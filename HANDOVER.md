@@ -107,10 +107,10 @@ With Ziva you can also run `scenes/main.tscn` directly and playtest with real in
 
 ## To-do (as of 2026-11-29)
 Waiting on the user:
-- Round system: planning beat as slow-mo / full pause / none? Does a ship that breaks through leave the battle?
-- New ships: build Harrier, Snare, Rapier, Salvo, Anvil first? Cruisers from a new Cruiser Berth or the Heavy Dock?
-- `git init` + first commit (not a repo yet).
-- Minotaur's orange neck power-feed dots: keep, remove or recolor?
+- New ships: build Harrier, Snare, Rapier, Salvo first (Anvil is done as a siege ship)? Cruisers from a new
+  Cruiser Berth or the Heavy Dock?
+Decided: slow-mo planning beat (default); ships that break through stay and attack structures; git repo
+created (branch main); Minotaur neck dots stay; no general building armor.
 
 Next work, in order: roadmap item 1 (wave rounds; break-through ships now hit structures, not just the
 flagship) → new ships → roadmap 2–7.
@@ -121,12 +121,24 @@ targets with `_siege_target`; pushing fleets advance to 170 px short of the near
 (`_closest_struct_y`); arty now damages its target structure at full strength and can hit flagships; the AI
 fields a Bombard after 140 s and stops rebuilding once its flagship dies. The HTML prototype has the new
 ships' data but not these rules. Sim test checks the win condition and the siege multiplier.
-**Measured problem:** in 10-minute AI-vs-scripted runs no structure falls on any difficulty (blue 13–14,
-red 19 left, both flagships alive). Fleets still never reach the enemy base — the stall that roadmap item 1
-must fix, now more urgent because games need to reach and level a whole base.
+Roadmap item 1, rounds (done 2026-11-29, Godot only; the HTML prototype still runs 18 s waves):
+- `DB.WAVE` = 30 s rounds; every dock launches together at the round start; starting docks are ready, so
+  round 1 launches at 8 s (fixes the empty first wave).
+- Planning beat: the last `DB.PLAN` = 1.25 sim-seconds before a launch run at 25% speed (≈5 s real), with a
+  card listing the enemy's next launch, what each enemy ship loses to, and yours. Space / "Launch now" skips
+  (`Sim.plan_skip`); Settings → "Planning beat" turns it off. Headless sims are not slowed.
+- Pushing: an engaged fleet advances when ≥1.15× stronger (push 0.3–0.8, was ≥1.4× and 0.15–0.45);
+  pulling back is never blocked; an *outgunned* fleet whose line the enemy has passed falls back behind it.
+- Ships shoot a structure that is closer than their ship target (ships at a base hit the base).
+- Overtime: from round `DB.OT_ROUND` = 8, structures and flagships take +`OT_STEP` = 20% damage per round
+  (shown next to the round number).
+- AI keeps up to two siege docks (Bombard, then Breacher) after 140 s and never retools them away.
+- Measured with `tests/stall_probe.tscn -- <diff>` (AI vs an idle player, until the match ends):
+  Easy 14:03, Normal 16:35, Hard 7:54. Before: no structure fell in 10 min on any difficulty.
+  Sim test (scripted player): Normal now ends at 9:45; Easy and Hard still run past 10 min.
+- Not done from the item: a "round winner" comeback bonus; tune Normal/Easy pace once a human plays.
 
 Bugs / polish seen on real hardware:
-- Wave 1 launches nothing (docks start part-built); first ships appear ~24 s in. Rounds will replace this.
 - Build sheet needs scrolling at 720p to reach Lab / Relay / Outpost.
 - Warp refuses with "Fleet full" and the sheet stays open; easy to miss why.
 - Placement ghost's default spot sits tight against the Capital Yard / flagship bow.

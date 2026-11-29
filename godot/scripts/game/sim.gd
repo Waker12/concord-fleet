@@ -20,7 +20,8 @@ var fx = FX.new()
 var diff: Dictionary
 var t = 0.0
 var wave = 0
-var wave_t = 6.0
+var wave_t = 8.0
+var plan_skip = -1                 # round index whose planning beat the player skipped
 var credits = 1240.0
 var income = 8.0
 var stance = "push"
@@ -83,6 +84,9 @@ func _init(difficulty := "normal") -> void:
 		for i in layout.size():
 			var l: Array = layout[i]
 			add_station(team, str(i), l[0], l[1] if l.size() > 1 else "", 1.0, slot_pos(team, i))
+	for st in stations:
+		if st.sid == "lightdock" or st.sid == "heavydock":
+			st.prog = 1.0
 	for team in ["blue", "red"]:
 		var dock: Ent.Station = null
 		for s in stations:
@@ -342,6 +346,8 @@ func damage(tg, amt: float, type: String, from: Vector2, cal: String = "m", by =
 				return
 	if by != null and by is Ent.Unit and by.rank > 0:
 		amt *= 1.0 + 0.12 * by.rank
+	if tg.kind == Ent.STATION or tg.kind == Ent.FLAG:
+		amt *= overtime()
 	if by != null and by is Ent.Unit and by.def.has("siege"):
 		amt *= by.def.siege if (tg.kind == Ent.STATION or tg.kind == Ent.FLAG) else by.def.get("vsShip", 1.0)
 	var m: Array = DB.MULT.get(type, [1, 1])
@@ -428,6 +434,25 @@ func station_down(st: Ent.Station) -> void:
 	fx.boom(st.pos, "l")
 	stations.erase(st)
 	_check_elim(st.team)
+
+## Overtime: bases weaken every round past DB.OT_ROUND so a match always ends.
+func overtime() -> float:
+	return 1.0 + DB.OT_STEP * maxf(0.0, wave - DB.OT_ROUND)
+
+## Planning beat: the last DB.PLAN sim-seconds before a round launches (Main slows time while it runs).
+func planning() -> bool:
+	return over == "" and wave_t <= DB.PLAN
+
+func plan_slow() -> bool:
+	return planning() and plan_skip != wave
+
+## Ships a team's docks will launch at the next round start, e.g. {"aegis": 2, "lancer": 1}.
+func next_wave(team: String) -> Dictionary:
+	var out := {}
+	for s in stations:
+		if s.team == team and s.alive and s.build >= 1 and (s.sid == "lightdock" or s.sid == "heavydock") and DB.U.has(s.ship):
+			out[s.ship] = out.get(s.ship, 0) + int(DB.U[s.ship].get("n", 1))
+	return out
 
 ## A side is beaten only when its flagship and every one of its structures are destroyed.
 func structures_left(team: String) -> int:
@@ -1157,7 +1182,14 @@ func formation(team: String, dt: float) -> void:
 	var ratio := power(team) / maxf(1.0, power(other(team)))
 	var push := 1.0
 	if engaged:
-		push = 0.0 if ratio < 1.4 else clampf((ratio - 1.4) * 0.5, 0.15, 0.45)
+		push = 0.0 if ratio < 1.15 else clampf((ratio - 1.15) * 1.2, 0.3, 0.8)
+	# the enemy fleet line is already deeper than ours: fall back behind it instead of stranding ships
+	var E: float = F[other(team)].ay
+	if outgunned and (E - Fm.ay) * fw < 0.0:
+		var back: float = E - fw * 140.0
+		goal = minf(back, Lp.home) if team == "blue" else maxf(back, Lp.home)
+	if (goal - Fm.ay) * -fw > 0.0:
+		push = 1.0  # pulling back is never blocked by being engaged
 	Fm.momentum = push if engaged else 0.0
 	if push > 0:
 		var d: float = goal - Fm.ay
@@ -1622,6 +1654,13 @@ func _update_unit(u: Ent.Unit, dt: float) -> void:
 			if e.def.get("cap", 0) and e.pos.distance_to(u.pos) < def.rng:
 				tg = e
 				break
+	# ships at a base shoot the structure in front of them rather than flying past it for a distant ship
+	if tg != null and not def.get("siege", 0):
+		var td: float = u.pos.distance_to(tg.pos)
+		for s in stations:
+			if s.team != u.team and s.alive and u.pos.distance_to(s.pos) < minf(td * 0.7, def.rng):
+				tg = s
+				break
 	if tg == null:
 		tg = nearest(u, softs(u.team), def.rng)
 	if tg == null:
@@ -1854,18 +1893,19 @@ func _ai(dt: float) -> void:
 		var cnt = func(k: String) -> int: return units.filter(func(u): return u.team == "blue" and u.ship == k).size()
 		var any_cap = units.any(func(u): return u.team == "blue" and u.def.get("cap", 0))
 		var want = ""
-		if cnt.call("wasp") >= 3: want = "aegis"
+		var siege_docks: int = stations.filter(func(s): return s.team == "red" and (s.ship == "bombard" or s.ship == "breacher")).size()
+		if t > 140 and siege_docks < 2: want = "bombard" if siege_docks == 0 else "breacher"
+		elif cnt.call("wasp") >= 3: want = "aegis"
 		elif any_cap or cnt.call("aegis") >= 2: want = "lancer"
 		elif cnt.call("lancer") >= 3: want = "prism"
 		elif cnt.call("hornet") >= 2: want = "wasp"
-		elif t > 140 and not stations.any(func(s): return s.team == "red" and (s.ship == "bombard" or s.ship == "breacher")): want = "bombard"
 		if want != "":
 			var has = stations.any(func(s): return s.team == "red" and s.ship == want)
 			var dock_t = "heavydock" if ["prism", "bombard", "breacher"].has(want) else "lightdock"
 			if not has:
 				var d: Ent.Station = null
 				for s in stations:
-					if s.team == "red" and s.sid == dock_t and s.ship != want and (not ["aegis", "lancer"].has(s.ship) or randf() < 0.4):
+					if s.team == "red" and s.sid == dock_t and s.ship != want and s.ship != "bombard" and s.ship != "breacher" and (not ["aegis", "lancer"].has(s.ship) or randf() < 0.4):
 						d = s
 						break
 				if d != null:

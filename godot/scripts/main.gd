@@ -81,7 +81,7 @@ func _on_over(winner: String) -> void:
 	var win := winner == "blue"
 	var mins := int(sim.t / 60.0)
 	var secs := int(fmod(sim.t, 60.0))
-	var info := "%s after %d min %d s, wave %d.\nShips built %d · kills %d · losses %d" % [
+	var info := "%s after %d min %d s, round %d.\nShips built %d · kills %d · losses %d" % [
 		"The enemy flagship and every enemy structure are destroyed" if win else "Your flagship and every structure are lost", mins, secs, sim.wave + 1, sim.stats.built, sim.stats.kills, sim.stats.lost]
 	playing = false
 	hud.close_sheet()
@@ -94,7 +94,7 @@ func set_paused(on: bool) -> void:
 	get_tree().paused = on
 	if on:
 		Audio.stop_all()
-		menus.show_pause("%s · wave %d · %d:%02d" % [Settings.difficulty.capitalize(), sim.wave + 1, int(sim.t / 60), int(fmod(sim.t, 60))])
+		menus.show_pause("%s · round %d · %d:%02d" % [Settings.difficulty.capitalize(), sim.wave + 1, int(sim.t / 60), int(fmod(sim.t, 60))])
 	else:
 		menus.visible = false
 
@@ -108,7 +108,9 @@ func _physics_process(dt: float) -> void:
 		return
 	if paused:
 		return
-	sim.update(dt)
+	# planning beat: time slows to a quarter just before each round launches (skip with Space)
+	var k := 0.25 if playing and Settings.plan_beat and sim.plan_slow() else 1.0
+	sim.update(dt * k)
 	if Settings.show_fps:
 		fps.text = "%d fps · %d ships · %d fx" % [Engine.get_frames_per_second(), sim.units.size(), sim.fx.bolts.size() + sim.fx.parts.size()]
 	else:
@@ -145,6 +147,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 	elif ev.is_action("zoom_out"): world.zoom_step(0.8)
 	elif ev.is_action("toggle_mute"): hud._toggle_sound()
 	elif ev.is_action("confirm_place"): hud.confirm_place()
+	elif ev is InputEventKey and ev.physical_keycode == KEY_SPACE and sim.planning(): sim.plan_skip = sim.wave
 	else:
 		return
 	get_viewport().set_input_as_handled()

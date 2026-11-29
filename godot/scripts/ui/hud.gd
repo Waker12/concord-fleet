@@ -39,6 +39,9 @@ var sheet_rows: VBoxContainer
 var sheet_kind = ""
 var retool_dock: Ent.Station
 var _toast_t = 0.0
+var plan_card: PanelContainer
+var plan_title: Label
+var plan_body: Label
 var _tick = 0.0
 
 func _ready() -> void:
@@ -142,6 +145,20 @@ func _build() -> void:
 	v3.add_child(lab_bar)
 	c3.add_child(v3)
 	top.add_child(c3)
+	# planning card: shown during the slow-mo beat before each round launches
+	plan_card = PanelContainer.new()
+	plan_card.add_theme_stylebox_override("panel", UI.box(Color(0.03, 0.045, 0.07, 0.92), UI.ACCENT, 12))
+	var pv = UI.vbox(6)
+	plan_title = UI.label("", 16, UI.FG, UI.display_bold)
+	pv.add_child(plan_title)
+	plan_body = UI.label("", 12, UI.FG)
+	plan_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	pv.add_child(plan_body)
+	var skip_b = UI.button("Launch now" + (" (Space)" if desktop else ""), func(): sim.plan_skip = sim.wave, 40)
+	pv.add_child(skip_b)
+	plan_card.add_child(pv)
+	plan_card.visible = false
+	add_child(plan_card)
 	# intel line
 	intel_l = UI.label("Next enemy wave: assembling", 11, UI.MUTED, UI.mono)
 	intel_l.clip_text = true
@@ -267,6 +284,9 @@ func _layout() -> void:
 	placebar.position = Vector2(m, vs.y - 52 - m)
 	placebar.size = Vector2(vs.x - m * 2, 52)
 	placebar.custom_minimum_size = placebar.size
+	plan_card.custom_minimum_size = Vector2(minf(470.0, vs.x - 40.0), 0)
+	plan_card.size = Vector2(minf(470.0, vs.x - 40.0), 0)
+	plan_card.position = Vector2((vs.x - plan_card.size.x) / 2.0, 96)
 	toast_l.position = Vector2(vs.x * 0.15, vs.y * 0.42)
 	toast_l.size = Vector2(vs.x * 0.7, 0)
 	var w = minf(440.0, vs.x * 0.42)
@@ -496,6 +516,33 @@ func confirm_place() -> void:
 	sim.place = {}
 	Audio.ui("build")
 
+func _short(list: Dictionary) -> String:
+	var parts: Array = []
+	for id in list.keys():
+		parts.append(("%d× " % list[id] if list[id] > 1 else "") + DB.ships[id].name)
+	return ", ".join(parts) if not parts.is_empty() else "nothing"
+
+func _update_plan() -> void:
+	var on: bool = Settings.plan_beat and sim.plan_slow() and sim.over == ""
+	plan_card.visible = on
+	if not on:
+		return
+	plan_title.text = "Round %d launches in %d s" % [sim.wave + 1, ceili(sim.wave_t / 0.25)]
+	var foe: Dictionary = sim.next_wave("red")
+	var mine: Dictionary = sim.next_wave("blue")
+	var lines: Array = ["Enemy launches:  " + _short(foe)]
+	var n := 0
+	for id in foe.keys():
+		if n >= 3:
+			break
+		var loses: String = DB.ships[id].get("loses", "")
+		if loses != "":
+			lines.append("   %s loses to %s" % [DB.ships[id].name, loses])
+			n += 1
+	lines.append("You launch:  " + _short(mine))
+	lines.append("Retool a dock, research or switch stance now.")
+	plan_body.text = "\n".join(lines)
+
 ## World tap: place (PC click), open research at a lab, or retool a dock.
 func on_tap(p: Vector2) -> void:
 	if sim == null or sim.over != "":
@@ -542,7 +589,8 @@ func _process(dt: float) -> void:
 	credits_l.text = UI.fmt(sim.credits)
 	income_l.text = "+%d/s" % int(sim.income)
 	fleet_l.text = "%d/%d" % [sim.fleet_count("blue"), sim.cap.blue]
-	wave_l.text = "Wave %d" % (sim.wave + 1)
+	wave_l.text = "Round %d" % (sim.wave + 1) + ("  ·  Overtime +%d%%" % roundi((sim.overtime() - 1.0) * 100) if sim.overtime() > 1.0 else "")
+	_update_plan()
 	timer_l.text = "0:%02d" % ceili(sim.wave_t)
 	wave_bar.value = 1.0 - sim.wave_t / DB.WAVE
 	tier_l.text = "T%d" % sim.tier.blue

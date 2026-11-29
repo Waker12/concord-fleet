@@ -156,6 +156,7 @@ func show_settings(back: String) -> void:
 	var checks = [["Screen shake", "screen_shake"]]
 	if Settings.is_desktop():
 		checks += [["Fullscreen", "fullscreen"], ["V-Sync", "vsync"], ["Edge panning", "edge_pan"]]
+	checks.append(["Planning beat (slow-mo before each round)", "plan_beat"])
 	checks.append(["Show FPS", "show_fps"])
 	for spec in checks:
 		var c = CheckButton.new()
