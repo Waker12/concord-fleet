@@ -1,0 +1,150 @@
+extends Node
+## Entry point: bakes the art, shows the menu (with a live battle behind it), runs the fixed-step
+## simulation and routes hotkeys. Landscape on every platform.
+
+var world: World
+var hud: Hud
+var menus: Menus
+var sim: Sim
+var fps: Label
+var playing := false
+var paused := false
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	world = World.new()
+	add_child(world)
+	var ui := CanvasLayer.new()
+	ui.layer = 10
+	add_child(ui)
+	hud = Hud.new()
+	hud.visible = false
+	ui.add_child(hud)
+	menus = Menus.new()
+	ui.add_child(menus)
+	fps = UI.label("", 11, UI.MUTED, UI.mono)
+	fps.position = Vector2(10, 84)
+	ui.add_child(fps)
+	hud.pause_pressed.connect(func(): set_paused(true))
+	menus.start_game.connect(_on_start)
+	menus.resume.connect(func(): set_paused(false))
+	menus.restart.connect(func(): _on_start(Settings.difficulty))
+	menus.to_menu.connect(_to_menu)
+	world.tapped.connect(func(p): if playing and not paused: hud.on_tap(p))
+	get_window().size_changed.connect(_fit)
+	Settings.changed.connect(_fit)
+	_fit()
+	_fit.call_deferred()
+	menus.show_loading()
+	await get_tree().process_frame
+	await Art.bake_all()
+	_attract()
+	menus.show_start()
+
+## UI units: 1280×720 (expanded to the screen's aspect), scaled by the UI-size setting.
+func _fit() -> void:
+	var win := get_window()
+	if win.content_scale_mode == Window.CONTENT_SCALE_MODE_DISABLED:
+		return
+	var k: float = Settings.ui_scale
+	win.content_scale_size = Vector2i(int(1280 / k), int(720 / k))
+
+## A quiet AI-vs-AI battle runs behind the start menu.
+func _attract() -> void:
+	sim = Sim.new("normal")
+	sim.stance = "push"
+	world.start(sim)
+	world.focus(Vector2(DB.CX, 900))
+	Audio.enabled = false
+	playing = false
+	hud.visible = false
+
+func _on_start(diff: String) -> void:
+	Audio.stop_all()
+	Audio.enabled = true
+	sim = Sim.new(diff)
+	sim.game_over.connect(_on_over)
+	world.start(sim)
+	hud.setup(sim, world)
+	hud.visible = true
+	menus.visible = false
+	playing = true
+	set_paused(false)
+
+func _to_menu() -> void:
+	paused = false
+	get_tree().paused = false
+	_attract()
+	menus.show_start()
+
+func _on_over(winner: String) -> void:
+	var win := winner == "blue"
+	var mins := int(sim.t / 60.0)
+	var secs := int(fmod(sim.t, 60.0))
+	var info := "%s after %d min %d s, wave %d.\nShips built %d · kills %d · losses %d" % [
+		"The enemy flagship and every enemy structure are destroyed" if win else "Your flagship and every structure are lost", mins, secs, sim.wave + 1, sim.stats.built, sim.stats.kills, sim.stats.lost]
+	playing = false
+	hud.close_sheet()
+	menus.show_over(win, info)
+
+func set_paused(on: bool) -> void:
+	if not playing and on:
+		return
+	paused = on
+	get_tree().paused = on
+	if on:
+		Audio.stop_all()
+		menus.show_pause("%s · wave %d · %d:%02d" % [Settings.difficulty.capitalize(), sim.wave + 1, int(sim.t / 60), int(fmod(sim.t, 60))])
+	else:
+		menus.visible = false
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED:
+		if playing and not paused and not Settings.is_desktop():
+			set_paused(true)
+
+func _physics_process(dt: float) -> void:
+	if sim == null or not Art.is_ready:
+		return
+	if paused:
+		return
+	sim.update(dt)
+	if Settings.show_fps:
+		fps.text = "%d fps · %d ships · %d fx" % [Engine.get_frames_per_second(), sim.units.size(), sim.fx.bolts.size() + sim.fx.parts.size()]
+	else:
+		fps.text = ""
+
+func _unhandled_input(ev: InputEvent) -> void:
+	if not ev.is_pressed() or ev.is_echo():
+		return
+	if ev.is_action("pause"):
+		if menus.screen() == "settings":
+			return
+		if playing and not paused:
+			if not sim.place.is_empty():
+				sim.place = {}
+			elif hud.sheet.visible:
+				hud.close_sheet()
+			else:
+				set_paused(true)
+		elif paused:
+			set_paused(false)
+		get_viewport().set_input_as_handled()
+		return
+	if not playing or paused:
+		return
+	if ev.is_action("stance_push"): hud.set_stance("push")
+	elif ev.is_action("stance_hold"): hud.set_stance("hold")
+	elif ev.is_action("stance_retreat"): hud.set_stance("retreat")
+	elif ev.is_action("open_build"): hud.toggle_sheet("build")
+	elif ev.is_action("open_research"): hud.toggle_sheet("research")
+	elif ev.is_action("open_warp"): hud.toggle_sheet("warp")
+	elif ev.is_action("focus_front"): world.focus_front()
+	elif ev.is_action("focus_base"): world.focus(sim.flag.blue.pos - Vector2(0, 200))
+	elif ev.is_action("zoom_in"): world.zoom_step(1.25)
+	elif ev.is_action("zoom_out"): world.zoom_step(0.8)
+	elif ev.is_action("toggle_mute"): hud._toggle_sound()
+	elif ev.is_action("confirm_place"): hud.confirm_place()
+	else:
+		return
+	get_viewport().set_input_as_handled()

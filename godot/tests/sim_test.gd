@@ -1,0 +1,86 @@
+extends Node
+## Headless simulation test: fast-forwards full battles and fails loudly on script errors or a
+## stalled game. Run: godot --headless --path . tests/sim_test.tscn
+func _ready() -> void:
+	var fails := 0
+	# A parse error in an autoload doesn't stop the run, so check every autoload actually loaded.
+	for a in ["DB", "Settings", "Audio", "Art"]:
+		var n := get_node_or_null("/root/" + a)
+		if n == null or n.get_script() == null:
+			printerr("autoload %s failed to load" % a)
+			fails += 1
+	for diff in ["easy", "normal", "hard"]:
+		var sim := Sim.new(diff)
+		var over := [""]
+		sim.game_over.connect(func(w): over[0] = w)
+		var peak := 0
+		var types := {}
+		var dt := 1.0 / 30.0
+		var steps := 0
+		while steps < 30 * 600 and over[0] == "":
+			sim.update(dt)
+			steps += 1
+			peak = maxi(peak, sim.units.size())
+			for u in sim.units: types[u.ship] = true
+			# a scripted player: research, build a lab + outpost, warp a capital, switch stance
+			if steps == 30 * 5: sim.buy_research("lancer_cap")
+			if steps == 30 * 20:
+				var p := sim.find_spot("blue", "lab", sim.flag.blue.pos + Vector2(0, -150))
+				if sim.try_build("lab", "", 250, p) != "": push_warning("lab placement failed")
+			if steps == 30 * 30:
+				var p := sim.find_spot("blue", "outpost", sim.flag.blue.pos + Vector2(0, -330))
+				sim.try_build("outpost", "", 250, p)
+			if steps == 30 * 110:
+				sim.credits += 3000
+				sim.buy_warp("wraith")
+				var gp := sim.find_spot("blue", "gantry", sim.flag.blue.pos + Vector2(0, -200))
+				var gm := sim.try_build("gantry", "minotaur", 2000, gp)
+				if gm != "": push_warning("gantry placement failed: " + gm)
+			if steps == 30 * 150:
+				for s2 in sim.stations:
+					if s2.team == "blue" and s2.sid == "heavydock":
+						sim.credits += 60
+						sim.retool(s2, "bombard")
+						break
+			if steps == 30 * 200: sim.stance = "hold"
+			if steps == 30 * 260: sim.stance = "push"
+		for i in 30 * 4: sim.update(dt)
+		print("%-6s t=%5.0fs wave=%2d winner=%-4s units now=%d peak=%d fx(bolts=%d parts=%d) kills=%d lost=%d structs blue=%d red=%d flags=%s/%s ships=%s" % [diff, sim.t, sim.wave, over[0] if over[0] != "" else "-", sim.units.size(), peak, sim.fx.bolts.size(), sim.fx.parts.size(), sim.stats.kills, sim.stats.lost, sim.structures_left("blue"), sim.structures_left("red"), sim.flag.blue.alive, sim.flag.red.alive, ",".join(types.keys())])
+		if peak < 8: fails += 1
+	# win condition: killing the flagship alone must not end the match; levelling every structure must
+	var ws := Sim.new("normal")
+	var res := [""]
+	ws.game_over.connect(func(w): res[0] = w)
+	ws.update(1.0 / 30.0)
+	ws.flag.red.sh = 0.0
+	ws.damage(ws.flag.red, 1e9, "kinetic", ws.flag.red.pos)
+	if ws.flag.red.alive:
+		printerr("win check: flagship did not die")
+		fails += 1
+	if ws.over != "":
+		printerr("win check: match ended with enemy structures still standing")
+		fails += 1
+	for st in ws.stations.filter(func(s): return s.team == "red"):
+		st.sh = 0.0
+		ws.damage(st, 1e9, "kinetic", st.pos)
+	if ws.over != "blue":
+		printerr("win check: levelling every structure did not win (over=%s)" % ws.over)
+		fails += 1
+	else:
+		print("win check: flagship + all structures -> blue wins")
+	# siege bonus: a Bombard hits a station harder than a ship
+	var ss := Sim.new("normal")
+	var b: Ent.Unit = ss.spawn("blue", "bombard", Vector2(260, 900), 0.0)[0]
+	var st0: Ent.Station = ss.stations.filter(func(s): return s.team == "red" and s.sid == "lightdock")[0]
+	st0.sh = 0.0
+	var h0: float = st0.hp
+	ss.damage(st0, 100.0, "kinetic", st0.pos, "m", b)
+	var e: Ent.Unit = ss.spawn("red", "vanguard", Vector2(260, 700), PI)[0]
+	e.sh = 0.0
+	var h1: float = e.hp
+	ss.damage(e, 100.0, "kinetic", e.pos, "m", b)
+	print("siege check: 100 dmg -> station %.0f, ship %.0f" % [h0 - st0.hp, h1 - e.hp])
+	if h0 - st0.hp <= (h1 - e.hp) * 2.0:
+		fails += 1
+	print("RESULT ", "FAIL" if fails else "PASS")
+	get_tree().quit(1 if fails else 0)

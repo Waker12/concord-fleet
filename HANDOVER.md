@@ -1,0 +1,196 @@
+# Handover: Concord Fleet (for the local Claude Code session)
+
+Read this, then `CLAUDE.md` (design decisions you must not regress) and `godot/README.md` (layout, controls,
+tests). Load the `space-tow-rts` skill for house rules and the `godot-*` / `game-*` skills for technique.
+Always research (web) before designing new content: the user asked for this explicitly.
+
+## Where things stand
+
+| Part | State |
+|---|---|
+| `art/` HTML prototype | Complete and the **source of truth for data** (ships, stats, costs). Still portrait. Playable via `art/play.html` (published artifact). |
+| `godot/` Godot 4.7.2 port | **Playable.** Full port of the prototype: 24 ships + 7 refit variants, 9 stations, formations, inertia steering, AI, free placement, research refits, warp-ins, 5 experimental specials, win/lose, Easy/Normal/Hard, menus, settings. |
+| Orientation | **Landscape only, on phone and PC** (user's decision). Lane runs left (you) → right (enemy). Android locked to sensor-landscape, UI 20% larger on phones. |
+| Tests | Headless sim test passes on all difficulties (3 × 10-min battles, no script errors). Screenshots verified at 1600×900 and 1170×540. |
+| Not yet verified | Real mouse/touch input, audio playback, real GPU performance, Windows/Android export. **Do these first with Ziva.** |
+
+The port was built and tested in a cloud Linux container (headless Godot + Xvfb software rendering), so
+this is the first time it runs on the user's real machine.
+
+## Tooling on this PC: Ziva MCP
+
+The user installed **Ziva** (Godot editor plugin + local MCP server). It gives you Godot tools from Claude
+Code: inspect the scene tree, edit nodes and scripts, read Godot's errors, and **run a scene with keyboard
+and mouse input and get a screenshot of the running game**.
+
+Setup (user does this once): open `godot/project.godot` in Godot 4.7.2 → sign in to Ziva's dock (free
+Hobby plan is fine) → Settings → Models & Providers → *Ziva as an MCP server* shows Running → *Install for
+Claude Code* (adds `ziva-godot`, user scope). In Claude Code run `/mcp` and confirm `ziva-godot` is connected.
+
+Rules for using it:
+- Ziva's run and screenshot tools need the dock **signed in**; signed-out runs are reported as failures
+  before the game starts (a known Ziva bug). If a run fails instantly, ask the user to check the sign-in.
+- Drive the work from Claude Code; don't let Ziva's own chat edit files at the same time.
+- Ziva snapshots files only for its own edits. Use git for yours: `git init` and commit before big changes
+  if the folder isn't a repo yet (ask the user before the first commit).
+- Screenshots go through Ziva's servers. Don't put anything private in the game window.
+- Most nodes in this project are **created in code** (see Architecture), so the editor scene tree is
+  nearly empty. Inspect the running game, not the `.tscn` files.
+- `run_scene` times out on runs much over ~50 s, and `speed: true` replays the run a second time
+  (so halve the length when profiling). Split long playtests into several runs.
+- `target` clicks on a button scrolled out of view inside a ScrollContainer land on the world behind
+  it. Page the list first (click the scrollbar track; there is no wheel input), then click by x,y.
+- Station buttons in the Build sheet read "Build\n<cost>"; Lab and Outpost both read "Build\n250".
+
+## Verified on the user's PC (Windows 10, RTX 2060, 2026-11-29)
+Sim test passes (~90 s). Real-input playtest: start, build a lab, stances 1/2/3, warp sheet, zoom
++/−, WASD pan, Front/Home, pause menu, research sheet — all inputs reach the game, ~140 fps, no
+runtime errors. Not yet exercised: mouse-wheel zoom, right/middle-drag pan, edge pan, audio levels
+(no ears on it), Windows/Android export.
+
+## Architecture (Godot)
+
+```
+godot/
+  project.godot           autoloads DB, Settings, Audio, Art; input map; GL Compatibility renderer
+  data/*.json             exported from art/ by tools/export_data.js; never hand-edit
+  assets/sfx/*.wav        154 takes rendered by tools/gen_sfx.py from art/sfx.js recipes
+  scenes/main.tscn        one node; everything else is built in code by scripts/main.gd
+  scripts/core/           db.gd (data + palettes + turret constants), settings.gd, audio.gd
+  scripts/art/            painter.gd + art.gd: bake all hulls/turrets/rocks into one 4096 atlas at startup;
+                          nebula_painter.gd
+  scripts/game/           entities.gd (class Ent: Body/Unit/Station/Flag/Miner/Builder/Drone/Mine),
+                          sim.gd (the battle; port of art/game.js), fx.gd (effects; port of art/fx.js),
+                          world.gd (8 draw layers, rotated Camera2D, all battlefield input)
+  scripts/ui/             ui.gd (theme), hud.gd, minimap.gd, menus.gd
+  tests/                  sim_test, perf, shot (screenshots), art_test
+```
+
+- **Rendering:** each ship = one atlas quad + one quad per turret (barrels recoil separately). Layers:
+  bg, ground, under (smoke/fragments), engines (additive), ships, glow (additive), over (weapons, additive),
+  top (HP bars, ghost). Effects are plain arrays in `FX`, never nodes.
+- **Simulation:** `Sim.update(dt)` from `Main._physics_process` at 60 Hz. ~1.7 ms/step in a busy battle
+  (server CPU). Enemy/foe lists are cached once per step (`_cache`); spawning clears it.
+- **Data flow:** edit `art/ships.js` / `art/game.js` → `node godot/tools/export_data.js` from the repo root.
+  Sounds: `python3 godot/tools/gen_sfx.py` (numpy + scipy).
+
+## GDScript gotchas already hit (don't reintroduce)
+- `var x := dict.value` fails to infer; use `var x = …` or an explicit type. (Most locals are untyped for this reason.)
+- JSON numbers are floats: `for i in int(w.n)`, not `for i in w.n`.
+- Don't name helpers after built-ins: `wrap()` clashed, so the angle helper is `Sim.wrapa()`.
+- Entity classes are inner classes: write `Ent.Unit`, `Ent.Station`, etc. in type hints.
+- Member named `ready` clashes with `Node.ready` (Art uses `is_ready`).
+- 2D MSAA is unsupported on GL Compatibility; don't rely on it.
+- Multi-line lambdas inside calls: count closing `)` carefully (`fx.at(t, func(): … ))`).
+- Upright text/icons in world space: draw at rotation `cam.rotation` (World `_screen_rot()`), not
+  `-cam.rotation` — that drew rank text upside down and HP bars filling backwards.
+- Don't regex-rename identifiers like `seed`: `rng.seed` is a real property (rocks vanished once).
+- A parse error in an autoload doesn't stop a headless run; `sim_test` now checks autoloads loaded.
+- `tests/art_test.tscn` needs a window (`--resolution 1800x700`, no `--headless`), or it hangs.
+
+## Tests (keep passing)
+```
+godot --headless --path godot godot/tests/sim_test.tscn     # must print RESULT PASS
+godot --headless --path godot godot/tests/perf.tscn         # report ms/step if you touch the sim
+godot --path godot --resolution 1600x900 godot/tests/shot.tscn -- pc   # screenshots → godot/tests/out/
+```
+With Ziva you can also run `scenes/main.tscn` directly and playtest with real input.
+
+## Known issues
+1. **Matches stall:** against an idle player a match runs past 10 minutes without either flagship dying
+   (same as the prototype). A "momentum" rule was added (a clearly stronger fleet keeps pushing), which moves
+   the front but doesn't end games. The roadmap's items 1–2 fix this properly.
+2. Hull lighting is a per-vertex gradient (no normal maps). Good enough; revisit only if the user asks.
+3. No music yet (ambience bus has the capital-ship presence hum only).
+4. Unverified on real hardware: input feel, audio mix levels, phone performance, exports.
+5. The HTML prototype is still portrait; the user hasn't asked to change it.
+
+## To-do (as of 2026-11-29)
+Waiting on the user:
+- Round system: planning beat as slow-mo / full pause / none? Does a ship that breaks through leave the battle?
+- New ships: build Harrier, Snare, Rapier, Salvo, Anvil first? Cruisers from a new Cruiser Berth or the Heavy Dock?
+- `git init` + first commit (not a repo yet).
+- Minotaur's orange neck power-feed dots: keep, remove or recolor?
+
+Next work, in order: roadmap item 1 (wave rounds; break-through ships now hit structures, not just the
+flagship) → new ships → roadmap 2–7.
+
+Win condition + siege (done 2026-11-29): `Sim._check_elim` ends the match only when a side's flagship and every
+structure are gone; `damage()` applies `def.siege` vs stations/flags and `def.vsShip` vs ships; siege ships pick
+targets with `_siege_target`; pushing fleets advance to 170 px short of the nearest enemy structure
+(`_closest_struct_y`); arty now damages its target structure at full strength and can hit flagships; the AI
+fields a Bombard after 140 s and stops rebuilding once its flagship dies. The HTML prototype has the new
+ships' data but not these rules. Sim test checks the win condition and the siege multiplier.
+**Measured problem:** in 10-minute AI-vs-scripted runs no structure falls on any difficulty (blue 13–14,
+red 19 left, both flagships alive). Fleets still never reach the enemy base — the stall that roadmap item 1
+must fix, now more urgent because games need to reach and level a whole base.
+
+Bugs / polish seen on real hardware:
+- Wave 1 launches nothing (docks start part-built); first ships appear ~24 s in. Rounds will replace this.
+- Build sheet needs scrolling at 720p to reach Lab / Relay / Outpost.
+- Warp refuses with "Fleet full" and the sheet stays open; easy to miss why.
+- Placement ghost's default spot sits tight against the Capital Yard / flagship bow.
+- Tests leak ObjectDB instances at exit (harmless noise).
+- `art/render.js` (HTML prototype) lacks the new painter shading; hull shapes are shared.
+
+Not yet verified: mouse-wheel zoom, right/middle-drag and edge pan, audio mix, phone performance,
+Windows and Android exports.
+
+## Sprite revamp (done 2026-11-29)
+Rules from research (Endless Sky / Starsector dev notes): silhouette first (no plain boxes, no dead-straight
+outlines, use notches and negative space), a dark lower hull with lighter top decks stacked over it, detail
+clustered around functional areas with calm plating between, big readable engine nacelles, portholes in rows
+for scale, one asymmetric touch (mast, dish) on capitals.
+- Painter (Godot only; `art/render.js` not updated): raised parts cast a short down-right shadow clipped to the
+  hull, a light/dark bevel on every part, exhaust soot ahead of engines, fewer random decals, portholes in rows,
+  slightly deeper `H` palette.
+- Redone in `art/ships.js`: Bastion, Minotaur, Heimdall, Dominion, Tyrant, Halo, Hive, Paladin, Leviathan,
+  Concordia (flagship), Warden, Aegis, Hornet, Sower; Vanguard got a canopy. Turret order kept everywhere;
+  special-weapon muzzles unchanged. Left as they were (already read well): Wasp, Lancer, Prism, Wraith, Mender,
+  Arc, Herald, Prospector, Builder. Stations: Light Dock (open bay slot, clamp arms, tanks, control tower),
+  Heavy Dock (crane, pylons, bridge), Capital Yard (off-centre tower, weld cranes, tanks), Defense Platform
+  (front armor); Gantry, Mining Dock, Lab, Relay, Outpost only got the new shading. Preview: `-- <name> @stations`.
+- Turrets (painter `_turret`): overhead-light shading (lit flat roof, darker sloped sides, centered barrel
+  highlight) so lighting is right at every heading; a distinct housing per type (battery wedge mantlet + ammo
+  bustle, quad cheeks, artillery fume extractors, cannon angled turret, rail twin rails + glow gap, lance hex +
+  focus rings, laser lensed dome, flak drum magazines, pd rotary cluster); hatches, vents, muzzle brakes, bores.
+  Barrel lengths still match `DB.TL`. Preview: `ship_sheet.tscn -- <name> @turrets`.
+- Hull plating: `_plating` draws an inset armor seam following each big deck's outline plus a few tinted panels.
+- Readability kit: `BR(x,y,w,h)` in ships.js = bridge block with a lit windscreen (use on every crewed hull);
+  the painter adds a recessed ring mount under every turret and baked engine bells with glowing throats;
+  `World._flames` draws a white core, team plume, faint trail and halo, with an idle glow at zero thrust.
+- Check hulls with `godot --path godot --resolution 1800x1000 res://tests/ship_sheet.tscn -- <name> id1 id2 ...`
+  (big view + in-game size) → `godot/tests/out/ship_sheet_<name>.png`.
+
+## Warp and experimentals (changed 2026-11-29, user's call: warp-in experimentals were unbalanced)
+Warp Relay only drops Wraith pairs now. Heimdall (1800), Minotaur (2000) and Dominion (3000) are built at
+the Experimental Gantry with Tyrant and Halo (90 s build, one experimental alive per team). Jump Drive
+research is gone. The AI's Gantry picks one of the five at random. Changed in `art/` and the port.
+
+## Roadmap (agreed direction, in this order)
+Research-backed notes from Mechabellum, Battlevoid: Harbinger and Battlevoid: Sector Siege. Keep what
+players loved and avoid their faults: power-creep unlocks, slow pacing, unfair random starts, repetitive
+missions and clunky small-screen UI.
+
+1. **Wave rounds + flagship damage.** A short planning beat between waves that shows what the enemy fields
+   next, so you can retool, research or reposition. Ships that push all the way through damage the enemy
+   flagship. Gives matches a clock and a comeback curve, and fixes the stall.
+2. **Capturable mid-lane objectives** (derelict station/relay) that give income or a bonus while held.
+3. **Salvage + flagship hardpoints** (Battlevoid): wrecks drop salvage that miners or Constructors tow home;
+   it buys weapon modules for 4–6 visible flagship hardpoints (battery, flak, beam, missile pod, ion).
+4. **Dock module slots:** sidegrades with trade-offs (armor, shield booster, range, cheap rebuilds), not power creep.
+5. **Visible unit roles:** screen / screen-clear / carry tags and "beats / loses to" on build and retool cards.
+6. **Sector campaign map** (Sector Siege): a small graph of 5–10-minute battles, each changing one rule
+   (nebula weakens shields, asteroid-heavy lane, convoy escort, capture a derelict capital); captured
+   systems grant perks.
+7. Later: choose-one reinforcement cards every few waves, an after-wave damage breakdown, a ×1/×2 speed
+   toggle that doesn't reset in combat, limited scouting, directional shields for capitals only.
+
+Prototype core-loop changes (1–2) in whichever version is quicker to tune (HTML or Godot); the user is now
+working in Godot, so prefer Godot unless they ask otherwise.
+
+## Working style the user expects
+- Research first; give a recommendation, not a survey.
+- Show visuals (screenshots) of changes; the user judges by look and feel.
+- Effects: subtle but readable, punchy, never over-flashy. Ships firm (no knockback or squish).
+- Report honestly what was and wasn't tested.

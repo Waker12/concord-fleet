@@ -1,0 +1,140 @@
+class_name Ent
+extends RefCounted
+## Plain data classes for everything on the battlefield. The simulation (Sim) owns the logic.
+
+enum { UNIT, STATION, FLAG, MINER, BUILDER }
+
+class TurretState:
+	var c := 0.0      # charge 0..1
+	var r := 0.0      # recoil 0..1
+	var f := 0.0      # muzzle flash 0..1
+	var b := 0        # last barrel fired
+	var busy := false
+
+class Body:
+	var kind := 0
+	var id := 0
+	var team := "blue"
+	var pos := Vector2.ZERO
+	var vel := Vector2.ZERO
+	var rot := 0.0
+	var s := 1.0
+	var d: Dictionary = {}       # hull data (parts, turrets, bounds...)
+	var key := ""                # atlas key
+	var hp := 100.0
+	var maxhp := 100.0
+	var sh := 0.0
+	var maxsh := 0.0
+	var ar := 0.0
+	var last_hit := -9.0
+	var flash := 0.0
+	var alive := true
+	var angs: Array[float] = []
+	var ts: Array = []
+	var pdcd: Array[float] = []
+	var pd_t: Array = []
+	var rad := 8.0
+	var length := 20.0
+	var stun_t := 0.0
+	var bubble := 0.0
+
+	func setup_turrets(face: float) -> void:
+		var n: int = d.get("turrets", []).size()
+		while angs.size() < n:
+			angs.append(face)
+		angs.resize(n)
+		while ts.size() < n:
+			ts.append(TurretState.new())
+		ts.resize(n)
+		pdcd.resize(n)
+		pd_t.resize(n)
+
+	func tick_turrets(dt: float) -> void:
+		for st in ts:
+			st.r = maxf(0.0, st.r - dt * 3.0)
+			st.f = maxf(0.0, st.f - dt * 5.0)
+
+class Unit extends Body:
+	var ship := ""
+	var def: Dictionary = {}     # stats (U table)
+	var role := "front"
+	var av := 0.0
+	var bank := 0.0
+	var th := 1.3
+	var adv := 0.0
+	var cds: Array[float] = []
+	var jitter := 0.0
+	var cl := 0.0
+	var st := "form"
+	var st_t := 1.2
+	var shots := 0
+	var bwcd := 4.0
+	var bubble_t := 0.0
+	var slot := Vector2.ZERO
+	var has_slot := false
+	var row_off := 0.0
+	var fall := false
+	var tgt: Body = null
+	var aim_tgt: Body = null
+	var dec_t := 0.0
+	var was_dec := false
+	var warp_t := 0.0
+	var arrive := 0.0
+	var xp := 0
+	var rank := 0
+	var buff := false
+	var bar := -1.0
+	var bar_down := 0.0
+	var bar_hit := -9.0
+	var bar_fl := 0.0
+	var bar_hp := Vector2.ZERO
+	var burn := 0.0
+	var bursts := 0
+	var seen := false
+	var size := "m"
+
+class Station extends Body:
+	var sid := ""
+	var ship := ""
+	var build := 1.0
+	var prog := 0.0
+	var cd := 2.0
+	var slot_id := ""
+
+class Flag extends Body:
+	var cds: Array[float] = [1.0, 2.5]
+
+class Miner extends Body:
+	var dock: Station
+	var field: Dictionary
+	var ph := 0.0
+	var last := 0.0
+	var mining := false
+	var dead := 0.0
+
+class Builder extends Body:
+	var target := Vector2.ZERO
+	var has_target := true
+	var st := "go"
+	var t := 0.0
+	var stn: Station = null
+
+class Drone:
+	var team := "blue"
+	var owner: Unit
+	var pos := Vector2.ZERO
+	var vel := Vector2.ZERO
+	var st := "out"
+	var t := 0.0
+	var oa := 0.0
+	var cd := 0.4
+	var alive := true
+
+class Mine:
+	var team := "blue"
+	var owner: Unit
+	var pos := Vector2.ZERO
+	var arm := 0.9
+	var life := 50.0
+	var dmg := 150.0
+	var ph := 0.0

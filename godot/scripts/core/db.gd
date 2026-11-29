@@ -1,0 +1,95 @@
+extends Node
+## Game data: hulls, stations, upgrades and rules, exported from the HTML prototype by
+## tools/export_data.js. Also holds the shared palettes and turret constants.
+
+const W := 520.0          # world width (lane)
+const H := 1800.0         # world height
+const WAVE := 18.0        # seconds between waves
+const CX := W / 2.0
+const CAP_BUILD := 54.0
+const ZMIN := 0.7
+const ZMAX := 2.4
+
+var ships: Dictionary = {}      # id -> hull dict (parts, turrets, engines, bounds, ...)
+var stations: Dictionary = {}
+var upgrades: Array = []
+var upg: Dictionary = {}        # id -> upgrade
+var upg_of_ship: Dictionary = {}  # ship id -> upgrade id
+var U: Dictionary = {}          # unit stats
+var COST: Dictionary = {}
+var WARP: Array = []
+var STHP: Dictionary = {}
+var STS: Dictionary = {}
+var LAYOUT: Dictionary = {}
+var LINES: Dictionary = {}
+var FIELDS: Array = []
+var SITES: Array = []
+var MULT: Dictionary = {}
+
+const TEAMS := {
+	"blue": {"t": Color("#4fb3ff"), "l": Color("#b5e2ff"), "d": Color("#17558c"), "e": Color("#7cc8ff")},
+	"red": {"t": Color("#ff5d4d"), "l": Color("#ffbcb2"), "d": Color("#8a1f17"), "e": Color("#ffa06a")},
+}
+const SHADE := {
+	"H": [Color("#d3dae3"), Color("#949fae"), Color("#465160")],
+	"D": [Color("#717c8c"), Color("#4a5563"), Color("#232a34")],
+	"P": [Color("#b6c0cc"), Color("#7d8999"), Color("#434e5e")],
+	"V": [Color("#080b10"), Color("#030508"), Color("#010203")],
+}
+const GLOWC := {"ion": Color("#6f9cff"), "mine": Color("#ff7050"), "hammer": Color("#ffb04a"), "wave": Color("#c4d4ff"),
+	"plasma": Color("#b38cff"), "warp": Color("#8fb8ff"), "glass": Color("#7fc4ef"), "mtip": Color("#ff9a3c"), "W": Color("#e6f5ff"),
+	"crystal": Color("#ff5ad1"), "heal": Color("#6dff9e"), "rail": Color("#ffb070"), "spinal": Color("#ffe08a"), "ore": Color("#ffb347"),
+	"shield": Color("#7fe3ff"), "lanceC": Color("#8ff0ff")}
+## weapon colors are fixed by damage type, never by team
+const WC := {"hammer": Color("#ffb04a"), "wave": Color("#c4d4ff"), "plasma": Color("#b38cff"), "ion": Color("#5c8cff"), "warp": Color("#8fb8ff"),
+	"laser": Color("#6ee7ff"), "pulse": Color("#6ee7ff"), "kinetic": Color("#ff7a2e"), "flak": Color("#b9c0ca"), "pd": Color("#ffc861"),
+	"missile": Color("#ff9a3c"), "beam": Color("#ff5ad1"), "heal": Color("#6dff9e"), "ore": Color("#ffb347"), "spinal": Color("#ffe08a"),
+	"lance": Color("#8ff0ff"), "shield": Color("#7fe3ff"), "tracer": Color("#ffb35c")}
+## turret barrel length (in turret radii) and traverse rate (rad/s)
+const TL := {"quad": [2.9, 0.9], "pod": [1.2, 1.6], "ion": [2.2, 1.2], "artillery": [3.3, 0.6], "cannon": [2.9, 1.7], "battery": [3.0, 1.1],
+	"lance": [2.8, 1.8], "prism": [2.0, 2.2], "dish": [1.0, 1.0], "rail": [2.3, 2.4], "laser": [2.0, 4.5], "flak": [1.5, 3.2], "pd": [1.9, 10.0], "heal": [0.2, 3.0]}
+
+func _ready() -> void:
+	ships = _load("res://data/ships.json")
+	stations = _load("res://data/stations.json")
+	upgrades = _load("res://data/upgrades.json")
+	var g: Dictionary = _load("res://data/game.json")
+	U = g.U; COST = g.COST; WARP = g.WARP; STHP = g.STHP; STS = g.STS; LAYOUT = g.LAYOUT
+	LINES = g.LINES; FIELDS = g.FIELDS; SITES = g.SITES; MULT = g.MULT
+	for u in upgrades:
+		upg[u.id] = u
+		if u.ship != null:
+			upg_of_ship[u.ship] = u.id
+
+func _load(path: String) -> Variant:
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		push_error("missing data file " + path)
+		return {}
+	return JSON.parse_string(f.get_as_text())
+
+## The hull a team currently fields for a ship id (base, or the refitted variant once researched).
+func hull_for(ship_id: String, ups: Dictionary) -> Dictionary:
+	var u = upg_of_ship.get(ship_id)
+	if u != null and ups.has(u):
+		var key: String = ship_id + "+" + u
+		if ships.has(key):
+			return ships[key]
+	return ships[ship_id]
+
+func def_of(id: String) -> Dictionary:
+	if ships.has(id):
+		return ships[id]
+	return stations.get(id, {})
+
+func tl_len(t: String) -> float:
+	return TL.get(t, [1.0, 2.0])[0]
+
+func tl_rate(t: String) -> float:
+	return TL.get(t, [1.0, 2.0])[1]
+
+func warp_of(id: String) -> Dictionary:
+	for o in WARP:
+		if o.id == id:
+			return o
+	return {}

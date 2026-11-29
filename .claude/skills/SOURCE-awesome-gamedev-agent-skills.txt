@@ -1,0 +1,2 @@
+c6ca6c41c839b68319ffc08430b99ab768debc32 Thu Nov 12 13:23:53 2026 +0545
+https://github.com/gamedev-skills/awesome-gamedev-agent-skills

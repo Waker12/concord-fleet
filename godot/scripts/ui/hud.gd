@@ -1,0 +1,568 @@
+class_name Hud
+extends Control
+## The battle HUD, landscape on every platform: stance and actions along the bottom, sheets open
+## as a right-hand panel, the minimap runs horizontally like the rotated lane. Hotkey hints show
+## on PC only.
+
+signal pause_pressed
+
+var sim: Sim
+var world: World
+var desktop = true
+
+var top: HBoxContainer
+var credits_l: Label
+var income_l: Label
+var fleet_l: Label
+var wave_l: Label
+var timer_l: Label
+var wave_bar: ProgressBar
+var tier_l: Label
+var lab_l: Label
+var lab_bar: ProgressBar
+var intel_l: Label
+var minimap: Minimap
+var side: VBoxContainer
+var sound_b: Button
+var bottom: HBoxContainer
+var stance_b = {}
+var warp_b: Button
+var research_b: Button
+var build_b: Button
+var placebar: HBoxContainer
+var place_l: Label
+var toast_l: Label
+var sheet: PanelContainer
+var sheet_title: Label
+var sheet_note: Label
+var sheet_rows: VBoxContainer
+var sheet_kind = ""
+var retool_dock: Ent.Station
+var _toast_t = 0.0
+var _tick = 0.0
+
+func _ready() -> void:
+	UI.init()
+	theme = UI.theme
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	desktop = Settings.is_desktop()
+	_build()
+	resized.connect(_layout)
+	get_viewport().size_changed.connect(_layout)
+	_layout.call_deferred()
+
+func setup(s: Sim, w: World) -> void:
+	sim = s
+	world = w
+	minimap.sim = s
+	minimap.world = w
+	sim.toast.connect(show_toast)
+	close_sheet()
+	_set_stance_buttons()
+	_layout()
+
+# ------------------------------------------------------------------ construction
+func _chip() -> PanelContainer:
+	var p = PanelContainer.new()
+	p.add_theme_stylebox_override("panel", UI.box(UI.PANEL, UI.LINE, 10))
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return p
+
+func _bar(col: Color) -> ProgressBar:
+	var b = ProgressBar.new()
+	b.show_percentage = false
+	b.custom_minimum_size = Vector2(0, 3)
+	b.max_value = 1.0
+	b.step = 0.0
+	b.add_theme_stylebox_override("background", UI.box(Color(1, 1, 1, 0.08), Color(0, 0, 0, 0), 2, 0))
+	var fill = UI.box(col, Color(0, 0, 0, 0), 2, 0)
+	fill.content_margin_top = 0
+	fill.content_margin_bottom = 0
+	b.add_theme_stylebox_override("fill", fill)
+	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return b
+
+func _build() -> void:
+	# top bar
+	top = UI.hbox(6)
+	add_child(top)
+	var c1 = _chip()
+	var h1 = UI.hbox(6)
+	var dot = ColorRect.new()
+	dot.color = UI.ORE
+	dot.custom_minimum_size = Vector2(9, 9)
+	dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h1.add_child(dot)
+	credits_l = UI.label("1,240", 17, UI.FG, UI.mono)
+	h1.add_child(credits_l)
+	income_l = UI.label("+8/s", 11, UI.MUTED, UI.mono)
+	income_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h1.add_child(income_l)
+	c1.add_child(h1)
+	top.add_child(c1)
+	var c2 = _chip()
+	var h2 = UI.hbox(6)
+	h2.add_child(UI.label("Fleet", 11, UI.MUTED))
+	fleet_l = UI.label("0/8", 15, UI.FG, UI.mono)
+	h2.add_child(fleet_l)
+	c2.add_child(h2)
+	c2.tooltip_text = "Ships in your fleet / fleet cap"
+	top.add_child(c2)
+	var sp = Control.new()
+	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top.add_child(sp)
+	var wv = UI.vbox(0)
+	wv.alignment = BoxContainer.ALIGNMENT_CENTER
+	wave_l = UI.label("Wave 1", 16, UI.FG, UI.display)
+	wave_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	timer_l = UI.label("0:06", 12, UI.ACCENT, UI.mono)
+	timer_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	wave_bar = _bar(UI.ACCENT)
+	wave_bar.custom_minimum_size.x = 80
+	wv.add_child(wave_l)
+	wv.add_child(timer_l)
+	wv.add_child(wave_bar)
+	top.add_child(wv)
+	var sp2 = Control.new()
+	sp2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sp2.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top.add_child(sp2)
+	var c3 = _chip()
+	var v3 = UI.vbox(2)
+	var h3 = UI.hbox(6)
+	tier_l = UI.label("T3", 15, UI.FG, UI.mono)
+	lab_l = UI.label("Lab idle", 11, UI.MUTED, UI.mono)
+	lab_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h3.add_child(tier_l)
+	h3.add_child(lab_l)
+	v3.add_child(h3)
+	lab_bar = _bar(UI.SHIELD)
+	v3.add_child(lab_bar)
+	c3.add_child(v3)
+	top.add_child(c3)
+	# intel line
+	intel_l = UI.label("Next enemy wave: assembling", 11, UI.MUTED, UI.mono)
+	intel_l.clip_text = true
+	intel_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	intel_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(intel_l)
+	# minimap
+	minimap = Minimap.new()
+	add_child(minimap)
+	# side buttons
+	side = UI.vbox(4)
+	add_child(side)
+	for spec in [["+", func(): world.zoom_step(1.3), "Zoom in (+ / wheel)"], ["−", func(): world.zoom_step(1 / 1.3), "Zoom out (− / wheel)"], ["II", func(): pause_pressed.emit(), "Pause (Esc / P)"]]:
+		var b = UI.button(spec[0], spec[1], 36)
+		b.custom_minimum_size.x = 44
+		b.tooltip_text = spec[2]
+		b.add_theme_font_size_override("font_size", 18)
+		side.add_child(b)
+	sound_b = UI.button("♪", _toggle_sound, 36)
+	sound_b.custom_minimum_size.x = 44
+	sound_b.tooltip_text = "Sound on / off (M)"
+	side.add_child(sound_b)
+	# bottom bar
+	bottom = UI.hbox(6)
+	add_child(bottom)
+	var stance_box = UI.hbox(0)
+	for s in ["push", "hold", "retreat"]:
+		var b = UI.button(s.capitalize(), _set_stance.bind(s), 44)
+		b.toggle_mode = true
+		b.custom_minimum_size.x = 58
+		b.add_theme_stylebox_override("normal", UI.box(UI.PANEL, UI.LINE, 0))
+		b.add_theme_stylebox_override("pressed", UI.box(UI.BLUE, UI.BLUE, 0))
+		b.add_theme_stylebox_override("hover_pressed", UI.box(UI.BLUE, UI.BLUE, 0))
+		b.add_theme_color_override("font_color", UI.MUTED)
+		b.add_theme_color_override("font_pressed_color", Color("#04121f"))
+		b.add_theme_color_override("font_hover_pressed_color", Color("#04121f"))
+		stance_b[s] = b
+		stance_box.add_child(b)
+	bottom.add_child(stance_box)
+	var sp3 = Control.new()
+	sp3.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sp3.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bottom.add_child(sp3)
+	var front_b = UI.button("Front", func(): world.focus_front(); Audio.ui("tap"), 44)
+	front_b.tooltip_text = "Jump the camera to the fighting (F)"
+	front_b.add_theme_color_override("font_color", UI.ACCENT)
+	bottom.add_child(front_b)
+	warp_b = UI.button("Warp", func(): open_sheet("warp"), 44)
+	warp_b.tooltip_text = "Warp in reinforcements (G)"
+	warp_b.add_theme_color_override("font_color", Color("#8fb8ff"))
+	bottom.add_child(warp_b)
+	research_b = UI.button("Research", func(): open_sheet("research"), 44)
+	research_b.tooltip_text = "Research upgrades (R)"
+	research_b.add_theme_color_override("font_color", UI.SHIELD)
+	bottom.add_child(research_b)
+	build_b = UI.button("+ Build", func(): open_sheet("build"), 40)
+	build_b.tooltip_text = "Build a station (B)"
+	build_b.add_theme_color_override("font_color", UI.BLUE_L)
+	build_b.add_theme_stylebox_override("normal", UI.box(UI.PANEL, Color(UI.BLUE, 0.45), 10))
+	add_child(build_b)
+	# placement bar
+	placebar = UI.hbox(8)
+	var cancel := UI.button("Cancel", cancel_place, 44)
+	cancel.custom_minimum_size.x = 90
+	placebar.add_child(cancel)
+	place_l = UI.label("Ready to build", 13)
+	place_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	place_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	place_l.clip_text = true
+	place_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	place_l.custom_minimum_size.x = 40
+	placebar.add_child(place_l)
+	var ok = UI.accent_button("Build here", confirm_place, 44)
+	ok.custom_minimum_size.x = 120
+	ok.add_theme_font_size_override("font_size", 15)
+	placebar.add_child(ok)
+	placebar.visible = false
+	add_child(placebar)
+	# toast
+	toast_l = UI.label("", 14, UI.FG, UI.display)
+	toast_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	toast_l.add_theme_stylebox_override("normal", UI.box(Color(0.03, 0.04, 0.06, 0.92), Color(UI.ACCENT, 0.5), 10))
+	toast_l.visible = false
+	add_child(toast_l)
+	# sheet
+	sheet = PanelContainer.new()
+	sheet.add_theme_stylebox_override("panel", UI.box(Color(0.035, 0.05, 0.075, 0.97), UI.LINE, 16))
+	var sv = UI.vbox(8)
+	var head = UI.hbox(8)
+	sheet_title = UI.label("Build station", 18, UI.FG, UI.display)
+	sheet_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(sheet_title)
+	head.add_child(UI.button("Close", close_sheet, 36))
+	sv.add_child(head)
+	sheet_note = UI.label("", 12, UI.MUTED)
+	sheet_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sv.add_child(sheet_note)
+	var scroll = ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sheet_rows = UI.vbox(8)
+	sheet_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(sheet_rows)
+	sv.add_child(scroll)
+	sheet.add_child(sv)
+	sheet.visible = false
+	add_child(sheet)
+
+func _layout() -> void:
+	var vs = get_viewport_rect().size
+	var m = 10.0
+	top.position = Vector2(m, m)
+	top.size = Vector2(vs.x - m * 2, 0)
+	intel_l.position = Vector2(m, 62)
+	intel_l.size = Vector2(vs.x * 0.5, 18)
+	minimap.position = Vector2(vs.x - 300 - m, 60)
+	minimap.size = Vector2(300, 64)
+	minimap.landscape = true
+	side.position = Vector2(vs.x - 44 - m, 132)
+	bottom.position = Vector2(m, vs.y - 44 - m)
+	bottom.size = Vector2(vs.x - m * 2, 44)
+	build_b.position = Vector2(m, vs.y - 44 - m - 50)
+	placebar.position = Vector2(m, vs.y - 52 - m)
+	placebar.size = Vector2(vs.x - m * 2, 52)
+	placebar.custom_minimum_size = placebar.size
+	toast_l.position = Vector2(vs.x * 0.15, vs.y * 0.42)
+	toast_l.size = Vector2(vs.x * 0.7, 0)
+	var w = minf(440.0, vs.x * 0.42)
+	sheet.position = Vector2(vs.x - w - m, 132)
+	sheet.size = Vector2(w - 54, vs.y - 132 - 64)
+	for s in stance_b:
+		var label: String = s.capitalize()
+		if desktop:
+			label += " " + {"push": "1", "hold": "2", "retreat": "3"}[s]
+		stance_b[s].text = label
+
+# ------------------------------------------------------------------ actions
+func _set_stance(s: String) -> void:
+	if sim == null:
+		return
+	sim.stance = s
+	_set_stance_buttons()
+	Audio.ui("tap")
+
+func set_stance(s: String) -> void:
+	_set_stance(s)
+
+func _set_stance_buttons() -> void:
+	for k in stance_b:
+		stance_b[k].set_pressed_no_signal(sim != null and sim.stance == k)
+
+func _toggle_sound() -> void:
+	Audio.enabled = not Audio.enabled
+	if not Audio.enabled:
+		Audio.stop_all()
+	sound_b.modulate = Color.WHITE if Audio.enabled else Color(1, 1, 1, 0.4)
+
+func show_toast(msg: String) -> void:
+	toast_l.text = msg
+	toast_l.visible = true
+	_toast_t = 1.9
+
+func close_sheet() -> void:
+	sheet.visible = false
+	sheet_kind = ""
+
+func toggle_sheet(kind: String) -> void:
+	if sheet.visible and sheet_kind == kind:
+		close_sheet()
+	else:
+		open_sheet(kind)
+
+func open_sheet(kind: String) -> void:
+	if sim == null or sim.over != "":
+		return
+	Audio.ui("tap")
+	sheet_kind = kind
+	for c in sheet_rows.get_children():
+		c.queue_free()
+	match kind:
+		"build":
+			sheet_title.text = "Build station"
+			sheet_note.text = "Place it anywhere inside your field of control. Outposts are built by a Constructor ship and grow your field."
+			for id in DB.stations.keys():
+				var d: Dictionary = DB.stations[id]
+				var list: Array = d.get("builds", [])
+				var opts: Array = []
+				if list.is_empty() or ["miningdock", "relay", "outpost"].has(id):
+					opts.append(["Build", id, ""])
+				else:
+					for sid in list:
+						opts.append([DB.ships[sid].name, id, sid])
+				var btns: Array = []
+				for o in opts:
+					var cost: int = DB.COST.get(o[2] if o[2] != "" else o[1], 0)
+					var b = _row_button("%s\n%d" % [o[0], cost], begin_place.bind(o[1], o[2], cost))
+					b.set_meta("cost", cost)
+					b.set_meta("station", o[1])
+					btns.append(b)
+				var sub = ""
+				if id == "outpost":
+					sub = "Built by a Constructor · expands your field of control"
+				elif Sim.LIMIT.has(id):
+					sub = "Max %d" % Sim.LIMIT[id]
+				_row("st:%s:blue" % id, d.name, sub, btns)
+		"research":
+			sheet_title.text = "Research"
+			sheet_note.text = "Each finished project refits every ship of that class on the spot, new parts included."
+			for u in DB.upgrades:
+				var key = "st:capyard:blue"
+				if u.ship != null:
+					key = "ship:%s+%s:blue" % [u.ship, u.id]
+				elif u.id == "logistics":
+					key = "st:miningdock:blue"
+				var b = _row_button("Research\n%d · %ds" % [u.cost, u.time], func(): if sim.buy_research(u.id): Audio.ui("build"); _refresh_sheet())
+				b.set_meta("research", u.id)
+				var title: String = u.name + ("  ·  " + DB.ships[u.ship].name if u.ship != null else "")
+				_row(key, title, u.desc, [b], "rstate:" + u.id)
+		"warp":
+			sheet_title.text = "Warp in reinforcements"
+			sheet_note.text = "Needs a Warp Relay. Ships drop out of hyperspace just behind your formation."
+			for o in DB.WARP:
+				var b = _row_button("Warp in\n%d · %ds" % [o.cost, o.cd], func():
+					var p = sim.buy_warp(o.id)
+					if p != Vector2.INF:
+						close_sheet()
+						world.focus(p))
+				b.set_meta("warp", o.id)
+				var nm: String = DB.ships[o.id].name + (" ×%d" % o.n if o.n > 1 else "")
+				_row("ship:%s:blue" % o.id, nm + "  ·  " + DB.ships[o.id].get("cls", ""), _warp_text(o), [b], "wstate:" + o.id)
+		"retool":
+			sheet_title.text = "Retool " + retool_dock.d.name
+			sheet_note.text = "Switch what this dock builds for 60 credits. The ship in the bay is scrapped and a new one starts."
+			for sid in retool_dock.d.get("builds", []):
+				var cur: bool = sid == retool_dock.ship
+				var b = _row_button("Current" if cur else "Retool\n60", func():
+					if sim.retool(retool_dock, sid):
+						Audio.ui("build")
+						close_sheet()
+					else:
+						Audio.ui("error"))
+				b.disabled = cur
+				_row("ship:%s:blue" % sim.hull_for("blue", sid).id, DB.ships[sid].name + "  ·  " + DB.ships[sid].get("cls", ""), DB.ships[sid].get("role", ""), [b])
+	sheet.visible = true
+	_refresh_sheet()
+
+func vs_w() -> float:
+	return get_viewport_rect().size.x
+
+func _warp_text(o: Dictionary) -> String:
+	var role: String = DB.ships[o.id].get("role", "")
+	return role if role != "" else str(o.txt)
+
+func _row_button(text: String, cb: Callable) -> Button:
+	var b = UI.button(text, cb, 48)
+	b.add_theme_font_size_override("font_size", 12)
+	b.custom_minimum_size.x = 96
+	return b
+
+func _row(icon_key: String, title: String, sub: String, btns: Array, state_key := "") -> void:
+	var row = UI.hbox(10)
+	var ic = TextureRect.new()
+	ic.texture = Art.icon(icon_key)
+	ic.custom_minimum_size = Vector2(52, 52)
+	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	ic.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	row.add_child(ic)
+	var v = UI.vbox(4)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var t = UI.label(title, 15, UI.FG, UI.display)
+	t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(t)
+	if sub != "":
+		var s = UI.label(sub, 12, UI.MUTED)
+		s.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		v.add_child(s)
+	var flow = HFlowContainer.new()
+	flow.add_theme_constant_override("h_separation", 6)
+	flow.add_theme_constant_override("v_separation", 6)
+	for b in btns:
+		flow.add_child(b)
+	v.add_child(flow)
+	if state_key != "":
+		var st = UI.label("", 11, UI.ACCENT, UI.mono)
+		st.name = state_key.replace(":", "_")
+		v.add_child(st)
+	row.add_child(v)
+	sheet_rows.add_child(row)
+	sheet_rows.add_child(HSeparator.new())
+
+func _refresh_sheet() -> void:
+	if not sheet.visible or sim == null:
+		return
+	for row in sheet_rows.get_children():
+		for b in row.find_children("*", "Button", true, false):
+			if b.has_meta("station"):
+				var id: String = b.get_meta("station")
+				var lim = false
+				if Sim.LIMIT.has(id):
+					lim = sim.stations.filter(func(s): return s.team == "blue" and s.sid == id).size() >= Sim.LIMIT[id]
+				b.disabled = lim or sim.credits < b.get_meta("cost")
+			elif b.has_meta("research"):
+				var id: String = b.get_meta("research")
+				b.disabled = not sim.can_research("blue", id) or sim.credits < DB.upg[id].cost
+				b.visible = not sim.ups.blue.has(id)
+			elif b.has_meta("warp"):
+				var o = DB.warp_of(b.get_meta("warp"))
+				b.disabled = sim.warp_state("blue", o) != "" or sim.credits < o.cost
+		for l in row.find_children("rstate_*", "Label", true, false):
+			var id: String = l.name.substr(7)
+			var u: Dictionary = DB.upg[id]
+			var r = null
+			for x in sim.research:
+				if x.team == "blue" and x.id == id:
+					r = x
+			var txt = ""
+			if sim.ups.blue.has(id): txt = "Installed"
+			elif r != null: txt = "Researching %d%%" % int(r.t / r.dur * 100)
+			elif u.tier and sim.tier.blue < u.tier: txt = "Needs Tier 3"
+			elif sim.labs("blue") == 0: txt = "Build a Research Lab"
+			elif sim.researching("blue").size() >= sim.labs("blue"): txt = "All labs busy"
+			l.text = txt
+		for l in row.find_children("wstate_*", "Label", true, false):
+			var o = DB.warp_of(l.name.substr(7))
+			var st = sim.warp_state("blue", o)
+			l.text = st if st != "" else ("Not enough credits" if sim.credits < o.cost else "Ready")
+
+# ------------------------------------------------------------------ placement
+func begin_place(id: String, ship: String, cost: int) -> void:
+	close_sheet()
+	var c = world.cam.position
+	var f: Ent.Flag = sim.flag.blue
+	var start = c if sim.in_field("blue", c, 40) else f.pos + Vector2(0, -150)
+	var p = sim.find_spot("blue", id, start)
+	sim.place = {"id": id, "ship": ship, "cost": cost, "pos": p, "msg": sim.can_place("blue", id, p)}
+	world.focus(p)
+	Audio.ui("tap")
+
+func cancel_place() -> void:
+	sim.place = {}
+
+func confirm_place() -> void:
+	if sim.place.is_empty():
+		return
+	var P: Dictionary = sim.place
+	var msg = sim.try_build(P.id, P.ship, P.cost, P.pos)
+	if msg != "":
+		show_toast("Can't build here: " + msg.trim_prefix("No space: ") if msg != "Not enough credits" else msg)
+		Audio.ui("error")
+		return
+	sim.place = {}
+	Audio.ui("build")
+
+## World tap: place (PC click), open research at a lab, or retool a dock.
+func on_tap(p: Vector2) -> void:
+	if sim == null or sim.over != "":
+		return
+	if not sim.place.is_empty():
+		sim.place.pos = p
+		sim.place.msg = sim.can_place("blue", sim.place.id, p)
+		if desktop:
+			confirm_place()
+		return
+	for s in sim.stations:
+		if s.team != "blue" or s.build < 1:
+			continue
+		if s.sid == "lab" and s.pos.distance_to(p) < 34:
+			open_sheet("research")
+			return
+		if ["lightdock", "heavydock", "capyard"].has(s.sid) and s.pos.distance_to(p) < (60.0 if s.sid == "capyard" else 34.0):
+			retool_dock = s
+			open_sheet("retool")
+			return
+	close_sheet()
+
+# ------------------------------------------------------------------ per-frame
+func _process(dt: float) -> void:
+	if sim == null:
+		return
+	if _toast_t > 0:
+		_toast_t -= dt
+		toast_l.modulate.a = clampf(_toast_t * 3.0, 0, 1)
+		if _toast_t <= 0:
+			toast_l.visible = false
+	var placing = not sim.place.is_empty()
+	placebar.visible = placing
+	bottom.visible = not placing
+	build_b.visible = not placing
+	if placing:
+		var msg: String = sim.place.msg
+		place_l.text = (("Click to build · right-click to cancel" if desktop else "Ready to build") if msg == "" else msg)
+		place_l.add_theme_color_override("font_color", UI.HEAL if msg == "" else UI.RED)
+	_tick -= dt
+	if _tick > 0:
+		return
+	_tick = 0.1
+	credits_l.text = UI.fmt(sim.credits)
+	income_l.text = "+%d/s" % int(sim.income)
+	fleet_l.text = "%d/%d" % [sim.fleet_count("blue"), sim.cap.blue]
+	wave_l.text = "Wave %d" % (sim.wave + 1)
+	timer_l.text = "0:%02d" % ceili(sim.wave_t)
+	wave_bar.value = 1.0 - sim.wave_t / DB.WAVE
+	tier_l.text = "T%d" % sim.tier.blue
+	var mine = sim.researching("blue")
+	if mine.size() > 0:
+		var r: Dictionary = mine[0]
+		lab_l.text = "%s %d%%" % [DB.upg[r.id].name.split(" ")[0], int(r.t / r.dur * 100)]
+		lab_bar.value = r.t / r.dur
+	else:
+		lab_l.text = "Lab idle" if sim.labs("blue") > 0 else "No lab"
+		lab_bar.value = 0
+	var line = sim.intel_line()
+	intel_l.text = line
+	intel_l.add_theme_color_override("font_color", UI.ACCENT if sim.t - sim.intel_note.t < 8 else UI.MUTED)
+	var ready_w = 0
+	for o in DB.WARP:
+		if sim.warp_state("blue", o) == "" and sim.credits >= o.cost:
+			ready_w += 1
+	var hints: bool = desktop
+	warp_b.text = ("Warp" if ready_w == 0 else "Warp •%d" % ready_w) + (" G" if hints else "")
+	research_b.text = "Research" + (" %d/%d" % [mine.size(), sim.labs("blue")] if mine.size() > 0 else "") + (" R" if hints else "")
+	build_b.text = "+ Build" + (" B" if hints else "")
+	_refresh_sheet()

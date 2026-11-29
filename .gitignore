@@ -1,0 +1,12 @@
+# Godot 4+ specific ignores
+.godot/
+/android/
+
+# vendor editor plugins with prebuilt binaries (reinstall from Ziva)
+**/addons/ziva_agent/
+# local snapshot folder (git history replaces it)
+/backup/
+# personal Claude Code settings
+.claude/settings.local.json
+# test screenshots
+godot/tests/out/

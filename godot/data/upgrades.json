@@ -1,0 +1,83 @@
+[
+ {
+  "id": "t3",
+  "name": "Capital Engineering",
+  "ship": null,
+  "cost": 400,
+  "time": 30,
+  "tier": 0,
+  "desc": "Unlocks Tier 3 and the Capital Yard (Bastion, Hive)."
+ },
+ {
+  "id": "logistics",
+  "name": "Fleet Logistics",
+  "ship": null,
+  "cost": 300,
+  "time": 30,
+  "tier": 0,
+  "desc": "Supply tenders and docking crews. Raises your fleet cap from 8 to 11 ships."
+ },
+ {
+  "id": "lancer_cap",
+  "name": "Sabot Loader",
+  "ship": "lancer",
+  "cost": 200,
+  "time": 20,
+  "tier": 0,
+  "desc": "Autoloader pods bolted to both flanks. Reloads 40% faster, and every third round is a sabot that punches through the whole line."
+ },
+ {
+  "id": "wasp_ab",
+  "name": "Afterburners",
+  "ship": "wasp",
+  "cost": 150,
+  "time": 16,
+  "tier": 0,
+  "desc": "Booster pods under each wing. Every attack run opens with an afterburner dash."
+ },
+ {
+  "id": "aegis_bulwark",
+  "name": "Bulwark Projector",
+  "ship": "aegis",
+  "cost": 200,
+  "time": 20,
+  "tier": 0,
+  "desc": "A projector dish on the stern and emitters on the cheeks. Throws a shield bubble over a struggling ally every 12 s."
+ },
+ {
+  "id": "hornet_cluster",
+  "name": "Cluster Warheads",
+  "ship": "hornet",
+  "cost": 250,
+  "time": 22,
+  "tier": 0,
+  "desc": "Extra launcher sponsons on both sides. Each missile splits into three just before impact."
+ },
+ {
+  "id": "prism_refract",
+  "name": "Refraction Array",
+  "ship": "prism",
+  "cost": 250,
+  "time": 22,
+  "tier": 0,
+  "desc": "Two satellite crystals on outriggers. The beam refracts into a second target."
+ },
+ {
+  "id": "bastion_turbo",
+  "name": "Turbolaser Refit",
+  "ship": "bastion",
+  "cost": 350,
+  "time": 26,
+  "tier": 3,
+  "desc": "Replaces the two laser turrets with heavy turbolaser batteries that charge up and fire twin bolts."
+ },
+ {
+  "id": "hive_hangar",
+  "name": "Expanded Hangars",
+  "ship": "hive",
+  "cost": 350,
+  "time": 26,
+  "tier": 3,
+  "desc": "Armored hangar pods on the aft quarters. Launches two more drones per sortie."
+ }
+]

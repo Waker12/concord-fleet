@@ -1,0 +1,926 @@
+class_name FX
+extends RefCounted
+## Effects engine, ported from art/fx.js. Short, readable effects: lines and dots with additive
+## glow, no bloom. Everything lives in plain arrays (pooled by reuse of Dictionaries) and is drawn
+## by World's layers: draw_under (normal blend), draw_over (additive), draw_top (normal blend).
+
+var t = 0.0
+var q: Array = []          # scheduled callbacks [{at, fn}]
+var bolts: Array = []
+var beams: Array = []
+var parts: Array = []
+var flashes: Array = []
+var missiles: Array = []
+var charges: Array = []
+var chunks: Array = []
+var waves: Array = []
+var specials: Array = []
+var novas: Array = []
+var shake = 0.0
+var shake_enabled = true
+var view = Rect2(-1e6, -1e6, 2e6, 2e6)   # world rect on screen, for culling and sound
+var font: Font
+
+static func rnd(a: float, b: float) -> float:
+	return randf_range(a, b)
+
+static func V(v: Variant) -> Variant:
+	return v.call() if v is Callable else v
+
+func visible(p: Vector2, m := 60.0) -> bool:
+	return view.grow(m).has_point(p)
+
+func at(dt: float, fn: Callable) -> void:
+	q.append({"at": t + dt, "fn": fn})
+
+func snd(name: String, pos: Variant = null, vol := 0.0) -> void:
+	if pos != null and not view.grow(420.0).has_point(pos):
+		return
+	Audio.play(name, pos, vol)
+
+func kick(v: float) -> void:
+	if shake_enabled:
+		shake = maxf(shake, v)
+
+func clear() -> void:
+	for a in [q, bolts, beams, parts, flashes, missiles, charges, chunks, waves, specials, novas]:
+		a.clear()
+
+# ------------------------------------------------------------------ primitives
+func spark(p: Vector2, n: int, col: Color, sp := 180.0, life := 0.32) -> void:
+	if not visible(p):
+		return
+	for i in n:
+		var a = rnd(0, TAU)
+		var v = rnd(sp * 0.3, sp)
+		parts.append({"k": "spark", "p": p, "v": Vector2(cos(a), sin(a)) * v, "life": rnd(life * 0.5, life), "max": life, "col": col})
+
+func smoke(p: Vector2, n: int, r := 5.0, life := 0.8) -> void:
+	if not visible(p):
+		return
+	for i in n:
+		parts.append({"k": "smoke", "p": p + Vector2(rnd(-r, r), rnd(-r, r)), "v": Vector2(rnd(-14, 14), rnd(-14, 14)), "life": rnd(life * 0.6, life), "max": life, "r": rnd(r * 0.6, r)})
+
+func flash(p: Vector2, r: float, col: Color, life := 0.08) -> void:
+	if visible(p, r + 20.0):
+		flashes.append({"k": "dot", "p": p, "r": r, "col": col, "life": life, "max": life})
+
+func ring(p: Vector2, r0: float, r1: float, col: Color, life := 0.4, w := 1.6) -> void:
+	if visible(p, r1 + 10.0):
+		flashes.append({"k": "ring", "p": p, "r0": r0, "r1": r1, "col": col, "life": life, "max": life, "w": w})
+
+func shield_hit(e: Callable, a: float, cal := "m") -> void:
+	var C: Array = {"s": [0.3, 1.0, 0.24], "m": [0.45, 1.4, 0.32], "l": [0.6, 2.0, 0.4]}.get(cal, [0.45, 1.4, 0.32])
+	flashes.append({"k": "shield", "e": e, "a": a, "span": C[0], "lw": C[1], "life": C[2], "max": C[2], "big": cal == "l"})
+
+func impact(p: Vector2, cal := "m") -> void:
+	if cal == "s":
+		flash(p, 3, Color("#ffe6c0"), 0.08)
+		spark(p, 3, Color("#ffd9a0"), 90, 0.25)
+		return
+	if cal == "m":
+		flash(p, 6, Color("#fff0d0"), 0.12)
+		spark(p, 5, Color("#ffc888"), 120, 0.32)
+		snd("hit_m", p)
+		return
+	flash(p, 10, Color("#ffd9a8"), 0.16)
+	flash(p, 4, Color.WHITE, 0.06)
+	spark(p, 8, Color("#ffb060"), 160, 0.45)
+	smoke(p, 1, 4, 0.8)
+	ring(p, 2, 13, Color(1, 0.78, 0.55), 0.25, 1)
+	snd("hit_l", p)
+	for i in 2:
+		var a = rnd(0, TAU)
+		var v = rnd(30, 80)
+		chunks.append({"k": "bit", "p": p, "v": Vector2(cos(a), sin(a)) * v, "r": rnd(0, 6), "vr": rnd(-8, 8), "sz": rnd(1.2, 2.4), "life": rnd(0.5, 0.9), "max": 0.9})
+
+func text(p: Vector2, s: String, col: Color) -> void:
+	parts.append({"k": "text", "p": p, "v": Vector2(0, -16), "life": 1.3, "max": 1.3, "str": s, "col": col})
+
+# ------------------------------------------------------------------ weapons
+func _mk(f: Vector2, to: Vector2, sp: float) -> Dictionary:
+	var d = to - f
+	var L = maxf(d.length(), 0.001)
+	return {"p": f, "v": d / L * sp, "life": L / sp, "to": to}
+
+func bolt(f: Vector2, to: Vector2, o := {}) -> void:
+	var b = _mk(f, to, o.get("sp", 300.0))
+	b.merge({"kind": "bolt", "col": o.get("col", DB.WC.laser), "len": o.get("len", 10.0), "w": o.get("w", 1.8), "ball": o.get("ball", false), "on_hit": o.get("on_hit")})
+	bolts.append(b)
+	if o.get("muzzle", true):
+		flash(f, o.get("mr", 3.5) * 0.7, b.col, 0.05)
+
+func slug(f: Vector2, to: Vector2, o := {}) -> void:
+	var b = _mk(f, to, o.get("sp", 220.0))
+	var col: Color = o.get("col", DB.WC.kinetic)
+	b.merge({"kind": "bolt", "col": col, "len": o.get("len", 14.0), "w": o.get("w", 2.4), "head": true, "on_hit": o.get("on_hit")})
+	bolts.append(b)
+	flash(f, o.get("mr", 4.5) * 0.7, col, 0.07)
+	spark(f, 2, col, 50, 0.2)
+
+func plasma(f: Vector2, to: Vector2, o := {}) -> void:
+	var b = _mk(f, to, o.get("sp", 230.0))
+	var col: Color = o.get("col", DB.WC.laser)
+	b.merge({"kind": "plasma", "col": col, "w": o.get("w", 2.6), "on_hit": o.get("on_hit"), "hist": [], "ph": rnd(0, 6)})
+	bolts.append(b)
+	flash(f, 5, col, 0.08)
+
+func zap(f: Vector2, to: Vector2, col: Color, w := 1.4) -> void:
+	beams.append({"k": "rail", "f": f, "t": to, "life": 0.13, "max": 0.13, "col": col, "w": w, "core": Color.WHITE})
+	flash(f, 3, col, 0.06)
+
+func stream(f: Callable, to: Callable, n: int, col: Color, on_each: Callable) -> void:
+	for i in n:
+		at(i * 0.055, func():
+			var ff: Vector2 = f.call()
+			var tt: Vector2 = to.call()
+			bolt(ff, tt + Vector2(rnd(-5, 5), rnd(-5, 5)), {"col": col, "sp": 420.0, "len": 5.0, "w": 0.9, "muzzle": i == 0, "mr": 2.6,
+				"on_hit": func(p: Vector2):
+					spark(p, 1, Color("#ffd9a0"), 80, 0.2)
+					on_each.call(p)}))
+
+func flak(f: Vector2, to: Vector2, on_hit: Callable) -> void:
+	var p = to + Vector2(rnd(-18, 18), rnd(-12, 14))
+	bolt(f, p, {"col": Color("#ffe2b0"), "sp": 180.0, "ball": true, "mr": 5.0, "on_hit": func(qq: Vector2):
+		puff(qq)
+		on_hit.call(qq)})
+	snd("flak_fire", f)
+
+func puff(p: Vector2) -> void:
+	if visible(p):
+		flashes.append({"k": "puff", "p": p, "r": 15.0, "life": 0.7, "max": 0.7})
+	spark(p, 4, Color("#ffd28a"), 100, 0.4)
+	snd("flak_burst", p)
+
+func missile(f: Vector2, vel: Vector2, goal: Callable, o := {}) -> void:
+	missiles.append({"team": o.get("team", ""), "p": f, "v": vel, "goal": goal, "sp": o.get("sp", 110.0), "turn": o.get("turn", 2.4),
+		"life": o.get("life", 4.0), "trail": 0.0, "pts": [], "col": DB.WC.missile, "on_hit": o.get("on_hit"), "hit_r": o.get("hit_r", 12.0), "dead": false})
+	flash(f, 5, DB.WC.missile, 0.08)
+	snd("launch", f)
+
+func beam(from: Callable, to: Callable, dur: float, o := {}) -> void:
+	var kind: String = o.get("kind", "beam")
+	beams.append({"k": kind, "fget": from, "tget": to, "life": dur, "max": dur, "col": o.get("col", DB.WC.beam), "w": o.get("w", 2.6), "tick": 0.0, "on_tick": o.get("on_tick")})
+	var p: Vector2 = from.call()
+	if kind == "heal":
+		snd("heal", p)
+	elif kind == "mine":
+		snd("mine", p, -4.0)
+	else:
+		snd("beam", p)
+
+func lance(fget: Callable, aget: Callable, length: float, dur: float, o := {}) -> void:
+	beams.append({"k": "lance", "fget": fget, "aget": aget, "len": length, "life": dur, "max": dur, "w": o.get("w", 9.0), "col": o.get("col", Color("#8fb0ff")), "tick": 0.0, "on_tick": o.get("on_tick")})
+	kick(3)
+	snd("beam_long", fget.call(), 2.0)
+
+func rail_shot(f: Vector2, to: Vector2, o := {}) -> void:
+	var a = (to - f).angle()
+	var over: float = o.get("over", 26.0)
+	beams.append({"k": "rail", "f": f, "t": to + Vector2(cos(a), sin(a)) * over, "life": 0.34, "max": 0.34, "col": DB.WC.kinetic, "core": Color("#ffd2a8"), "w": o.get("w", 3.2)})
+	flash(f, 10, Color("#ffc08a"), 0.1)
+	spark(f, 4, Color("#ffb070"), 90, 0.25)
+	kick(o.get("kick", 2.0))
+	snd("battery_fire_heavy", f)
+
+func hammer_shot(f: Vector2, to: Vector2, on_hit: Callable) -> void:
+	var b = _mk(f, to, 150.0)
+	b.merge({"kind": "hammer", "col": DB.WC.hammer, "len": 34.0, "w": 6.0, "on_hit": on_hit})
+	bolts.append(b)
+	flash(f, 18, Color("#ffd08a"), 0.22)
+	ring(f, 6, 40, Color(1, 0.78, 0.47), 0.5, 2)
+	spark(f, 10, Color("#ffc070"), 160, 0.5)
+
+func shell(f: Vector2, to: Vector2, on_hit: Callable) -> void:
+	var b = _mk(f, to, 150.0)
+	b.merge({"kind": "shell", "col": Color("#ffb070"), "on_hit": on_hit, "h": minf(60.0, f.distance_to(to) * 0.22)})
+	b.max = b.life
+	bolts.append(b)
+	flash(f, 9, Color("#ffd08a"), 0.16)
+	smoke(f, 2, 3, 0.8)
+
+func lightning(pts: Array, col: Color, life := 0.35) -> void:
+	flashes.append({"k": "lightning", "pts": pts, "col": col, "life": life, "max": life})
+	for p in pts:
+		flash(p, 5, col, 0.15)
+
+## Turret charge cycle: glow builds on the barrels, then fire, then recoil.
+func charge(e, i: int, dur: float, fire: Callable) -> bool:
+	var st = e.ts[i]
+	if st.busy:
+		return false
+	st.busy = true
+	var t0 = t
+	var step = func(self_ref: Callable):
+		if not e.alive:
+			st.c = 0.0
+			st.busy = false
+			return
+		st.c = minf(1.0, (t - t0) / dur)
+		if st.c < 1.0:
+			at(0.0, func(): self_ref.call(self_ref))
+		else:
+			st.c = 0.0
+			st.busy = false
+			st.r = 1.0
+			st.f = 1.0
+			fire.call()
+	step.call(step)
+	return true
+
+# ------------------------------------------------------------------ explosions & deaths
+func boom(p: Vector2, size := "s") -> void:
+	var S: Array = {"s": [8.0, 5, 0.4, 0.0], "m": [16.0, 11, 0.65, 4.0], "l": [26.0, 18, 0.8, 8.0]}[size]
+	if visible(p, 80):
+		flashes.append({"k": "boom", "p": p, "r": S[0], "life": S[2], "max": S[2]})
+	ring(p, S[0] * 0.4, S[0] * 2.2, Color(1, 0.78, 0.55), S[2] * 1.1)
+	spark(p, S[1], Color("#ffb060"), S[0] * 11.0, 0.45)
+	smoke(p, 1 if size == "s" else 4, S[0] * 0.4, 0.9)
+	if visible(p, 100):
+		kick(S[3])
+	if size != "s":
+		for i in (10 if size == "l" else 5):
+			var a = rnd(0, TAU)
+			chunks.append({"k": "bit", "p": p, "v": Vector2(cos(a), sin(a)) * rnd(30, 110), "r": rnd(0, 6), "vr": rnd(-8, 8), "sz": rnd(1.5, 3.5), "life": rnd(0.6, 1.2), "max": 1.2})
+	snd({"s": "death_s", "m": "death_m", "l": "boom"}[size], p)
+
+## A hull cut into wedges that tumble apart, burning. key = atlas key of the hull.
+func fragment(key: String, d: Dictionary, p: Vector2, s: float, rot: float, vel := Vector2.ZERO, o := {}) -> Array:
+	var b: Dictionary = d.bounds
+	var n: int = o.get("n", 3)
+	var a0 = rnd(0, TAU)
+	var hw: float = b.hw * s
+	var hh: float = (b.bot - b.top) / 2.0 * s
+	var cy0: float = (b.top + b.bot) / 2.0 * s
+	var R = maxf(hw, hh) * 2.4
+	var spd: float = o.get("speed", 40.0)
+	var out: Array = []
+	for i in n:
+		var s0 = a0 + i * TAU / n + rnd(-0.25, 0.25)
+		var s1 = a0 + (i + 1) * TAU / n + rnd(-0.25, 0.25)
+		var m = (s0 + s1) / 2.0
+		var poly = [Vector2(0, cy0), Vector2(cos(s0), sin(s0)) * R + Vector2(0, cy0), Vector2(cos(m), sin(m)) * R * 1.3 + Vector2(0, cy0), Vector2(cos(s1), sin(s1)) * R + Vector2(0, cy0)]
+		var pv = Vector2(cos(m) * hw * 0.45, cy0 + sin(m) * hh * 0.45)
+		var dir = Vector2(cos(m), sin(m)).rotated(rot)
+		var ch = {"k": "frag", "key": key, "s": s, "poly": poly, "pv": pv, "cy0": cy0, "p": p + pv.rotated(rot), "v": vel * 0.6 + dir * rnd(spd * 0.6, spd),
+			"r": rot, "vr": rnd(-1, 1) * o.get("spin", 1.6), "life": o.get("life", rnd(1.6, 2.4)), "max": o.get("life", 2.4), "emit": o.get("emit", 1.0), "glow": minf(hw, hh) * 0.9}
+		chunks.append(ch)
+		out.append(ch)
+	return out
+
+func death_small(key: String, d: Dictionary, p: Vector2, s: float, rot: float, vel := Vector2.ZERO) -> void:
+	var spin = {"k": "frag", "key": key, "s": s, "whole": true, "poly": null, "pv": Vector2.ZERO, "cy0": 0.0, "p": p, "v": vel * 0.8, "r": rot,
+		"vr": rnd(7, 11) * (1 if randf() < 0.5 else -1), "life": 0.45, "max": 0.45, "emit": 2.0, "glow": d.bounds.hw * s}
+	chunks.append(spin)
+	flash(p, 5, Color("#ffd7a0"), 0.12)
+	spark(p, 5, Color("#ffb060"), 120, 0.4)
+	snd("hit_hull", p)
+	at(0.42, func():
+		var px: Vector2 = spin.p
+		flash(px, 10, Color("#fff0c8"), 0.22)
+		if visible(px):
+			flashes.append({"k": "boom", "p": px, "r": 9.0, "life": 0.45, "max": 0.45})
+		ring(px, 3, 22, Color(1, 0.82, 0.59), 0.4, 1.2)
+		fragment(key, d, px, s, spin.r, spin.v, {"n": 2, "speed": 55.0, "spin": 5.0, "life": 0.9, "emit": 0.5})
+		spark(px, 9, Color("#ffc070"), 150, 0.5)
+		smoke(px, 2, 3, 0.9)
+		kick(1.5)
+		snd("death_s", px))
+
+func death_medium(key: String, d: Dictionary, p: Vector2, s: float, rot: float, vel := Vector2.ZERO) -> void:
+	flash(p, 14, Color("#fff4dc"), 0.25)
+	if visible(p, 60):
+		flashes.append({"k": "boom", "p": p, "r": 14.0, "life": 0.6, "max": 0.6})
+	ring(p, 6, 46, Color(1, 0.82, 0.59), 0.6, 1.8)
+	ring(p, 4, 30, Color(0.55, 0.86, 1), 0.45, 1)
+	var fr = fragment(key, d, p, s, rot, vel, {"n": 3, "speed": 34.0, "spin": 1.8})
+	spark(p, 12, Color("#ffb060"), 170, 0.55)
+	smoke(p, 3, 6, 1.1)
+	if visible(p, 80):
+		kick(4)
+	snd("death_m", p)
+	for i in 2:
+		var c: Dictionary = fr[i]
+		at(rnd(0.3, 0.7) + i * 0.2, func():
+			if c.life > 0:
+				flash(c.p, 7, Color("#ffd7a0"), 0.2)
+				spark(c.p, 6, Color("#ffb060"), 120, 0.4)
+				snd("pop", c.p))
+	for i in 4:
+		var a = rnd(0, TAU)
+		chunks.append({"k": "bit", "p": p, "v": Vector2(cos(a), sin(a)) * rnd(30, 90), "r": rnd(0, 6), "vr": rnd(-8, 8), "sz": rnd(1.5, 3), "life": rnd(0.7, 1.3), "max": 1.3})
+
+## Capital death: chain blasts run along the intact hull, then it breaks into four burning sections.
+func break_ship(key: String, d: Dictionary, p: Vector2, s: float, rot: float) -> void:
+	var b: Dictionary = d.bounds
+	var L: float = (b.bot - b.top) * s
+	for i in 4:
+		at([0.0, 0.16, 0.3, 0.46][i], func():
+			var off = rnd(-0.35, 0.35) * L
+			var px = p + Vector2(rnd(-b.hw * s * 0.6, b.hw * s * 0.6), off).rotated(rot)
+			flash(px, 9, Color("#ffd7a0"), 0.25)
+			spark(px, 10, Color("#ffb060"), 200)
+			smoke(px, 2, 4)
+			if visible(px, 100):
+				kick(2.5))
+	snd("death_l", p)
+	chunks.append({"k": "frag", "key": key, "s": s, "whole": true, "keep": true, "poly": null, "pv": Vector2.ZERO, "cy0": 0.0, "p": p, "v": Vector2.ZERO,
+		"r": rot, "vr": rnd(-0.04, 0.04), "life": 0.72, "max": 0.72, "emit": 2.0, "glow": 1.0})
+	at(0.7, func():
+		if visible(p, L):
+			flashes.append({"k": "boom", "p": p, "r": L * 0.42, "life": 0.8, "max": 0.8})
+		ring(p, L * 0.15, L * 1.1, Color(1, 0.86, 0.67), 0.8, 2.4)
+		ring(p, L * 0.1, L * 0.7, Color(0.55, 0.86, 1), 0.55, 1.4)
+		var fr = fragment(key, d, p, s, rot, Vector2.ZERO, {"n": 4, "speed": 18.0, "spin": 0.35, "life": 3.0})
+		spark(p, 22, Color("#ffc070"), 300, 0.6)
+		smoke(p, 6, L * 0.12, 1.5)
+		if visible(p, L):
+			kick(10)
+		for c in fr:
+			at(rnd(0.4, 1.2), func():
+				if c.life > 0:
+					flash(c.p, 10, Color("#ffd7a0"), 0.25)
+					spark(c.p, 8, Color("#ffb060"), 140, 0.45)
+					snd("pop", c.p))
+		for i in 12:
+			var a = rnd(0, TAU)
+			chunks.append({"k": "bit", "p": p, "v": Vector2(cos(a), sin(a)) * rnd(30, 120), "r": rnd(0, 6), "vr": rnd(-8, 8), "sz": rnd(2, 5), "life": rnd(0.9, 1.8), "max": 1.8}))
+
+func shield_break(e: Callable) -> void:
+	var q0: Dictionary = e.call()
+	for i in 18:
+		var a: float = i / 18.0 * TAU + rnd(-0.1, 0.1)
+		var p: Vector2 = q0.c + Vector2(cos(a) * q0.rx, sin(a) * q0.ry)
+		parts.append({"k": "shard", "p": p, "v": Vector2(cos(a), sin(a)) * rnd(60, 140), "a": a + PI / 2, "life": rnd(0.35, 0.6), "max": 0.6, "len": rnd(4, 8)})
+	flashes.append({"k": "shieldpop", "e": e, "life": 0.3, "max": 0.3})
+	snd("shield_break", q0.c)
+
+func launch(p: Vector2, team: String) -> void:
+	var te: Color = DB.TEAMS[team].e
+	flash(p, 9, te, 0.18)
+	ring(p, 3, 18, te, 0.3, 1.2)
+	spark(p, 6, DB.TEAMS[team].l, 120)
+	snd("launch_ship", p)
+
+func refit(p: Vector2, r: float) -> void:
+	ring(p, r * 0.4, r * 1.6, DB.WC.shield, 0.7, 1.6)
+	if visible(p):
+		flashes.append({"k": "scan", "p": p, "r": r, "life": 0.8, "max": 0.8})
+		for i in 10:
+			parts.append({"k": "spark", "p": p + Vector2(rnd(-r, r), rnd(-r, r)), "v": Vector2(0, -rnd(20, 50)), "life": 0.7, "max": 0.7, "col": Color("#9ff0ff")})
+	snd("refit", p)
+
+func bubble(e: Callable, dur: float) -> void:
+	flashes.append({"k": "bubble", "e": e, "life": dur, "max": dur})
+	snd("dome", e.call().c)
+
+## Hyperspace arrival: streaks converge from behind, a tunnel flare, then the flash.
+func warp_in(p: Vector2, rot: float, length: float, col: Color, dur := 2.0) -> void:
+	var back = Vector2(-sin(rot), cos(rot))
+	var side = Vector2(-back.y, back.x)
+	var n = int(round(10 + length / 6.0))
+	for i in n:
+		var o = rnd(-length * 0.35, length * 0.35)
+		var d0 = rnd(260, 560)
+		var st = rnd(0, dur * 0.45)
+		at(st, func(): flashes.append({"k": "streak", "s": p + back * d0 + side * o, "e": p + side * o * 0.3, "life": dur - st, "max": dur - st, "col": col}))
+	flashes.append({"k": "rift", "p": p, "rot": rot, "len": length, "life": dur + 0.25, "max": dur + 0.25, "col": col})
+	flashes.append({"k": "tunnel", "p": p, "rot": rot, "len": length, "life": dur, "max": dur, "col": col})
+	snd("warp_in", p)
+	at(dur, func():
+		flash(p, length * 0.35 + 8.0, Color.WHITE, 0.18)
+		flash(p, length * 0.6 + 12.0, col, 0.4)
+		ring(p, length * 0.2, length * 1.3 + 30.0, col, 0.7, 2)
+		ring(p, length * 0.1, length * 0.8, Color.WHITE, 0.4, 1)
+		kick(minf(6.0, length / 22.0))
+		snd("warp_boom", p))
+
+## Helical wave (Tempest / Helix specials).
+func wave(f: Vector2, ang: float, o := {}) -> void:
+	waves.append({"p": f, "v": Vector2(cos(ang), sin(ang)) * o.get("sp", 220.0), "life": o.get("life", 1.6), "max": o.get("life", 1.6), "ph": 0.0, "w": o.get("w", 7.0),
+		"on_tick": o.get("on_tick"), "hist": [], "c1": o.get("c1", Color8(170, 190, 255)), "c2": o.get("c2", Color8(230, 238, 255)), "n": o.get("trail", 18)})
+	flash(f, 12.0 + o.get("w", 7.0), o.get("c1", Color8(170, 190, 255)), 0.22)
+	kick(o.get("kick", 1.0))
+	snd("wave_fire", f)
+
+## Tyrant mass driver: a dense white-gold slug that leaves shock rings along its path.
+func driver(f: Vector2, ang: float, on_tick: Callable, sp := 280.0, life := 1.8) -> void:
+	specials.append({"k": "driver", "p": f, "v": Vector2(cos(ang), sin(ang)) * sp, "life": life, "max": life, "dist": 0.0, "on_tick": on_tick, "hist": []})
+	flash(f, 22, Color("#ffe6b0"), 0.25)
+	ring(f, 6, 60, Color(1, 0.86, 0.59), 0.6, 2.4)
+	kick(4)
+	snd("hammer_fire", f)
+
+## Dominion ion storm: a slow ball of lightning that arcs to nearby targets, then bursts.
+func storm(f: Vector2, ang: float, on_tick: Callable, on_end: Callable, sp := 85.0, life := 3.6) -> void:
+	specials.append({"k": "storm", "p": f, "v": Vector2(cos(ang), sin(ang)) * sp, "life": life, "max": life, "zap": 0.0, "on_tick": on_tick, "on_end": on_end})
+	flash(f, 20, Color("#8fb0ff"), 0.3)
+	kick(2)
+	snd("ion", f)
+
+## Halo nova: an expanding double-helix ring.
+func nova(p: Vector2, R: float, c1: Color, life: float, on_ring: Callable) -> void:
+	novas.append({"p": p, "R": R, "r": 4.0, "life": life, "max": life, "c1": c1, "hit": {}, "on_ring": on_ring})
+	flash(p, 24, c1, 0.3)
+	kick(2)
+	snd("wave_fire", p)
+
+# ------------------------------------------------------------------ simulation
+func update(dt: float) -> void:
+	t += dt
+	var i = q.size() - 1
+	while i >= 0:
+		if i < q.size() and q[i].at <= t:
+			var fn: Callable = q[i].fn
+			q.remove_at(i)
+			fn.call()
+		i -= 1
+	i = bolts.size() - 1
+	while i >= 0:
+		var b: Dictionary = bolts[i]
+		b.p += b.v * dt
+		b.life -= dt
+		if b.kind == "plasma":
+			b.ph += dt * 22.0
+			b.hist.push_front(b.p)
+			if b.hist.size() > 7:
+				b.hist.pop_back()
+		elif b.kind == "hammer" and visible(b.p):
+			var dir: Vector2 = b.v.normalized()
+			for e in 2:
+				parts.append({"k": "spark", "p": b.p - dir * rnd(4, 14) + Vector2(rnd(-3, 3), rnd(-3, 3)), "v": -b.v * 0.25 + Vector2(rnd(-40, 40), rnd(-40, 40)),
+					"life": rnd(0.2, 0.45), "max": 0.45, "col": Color("#ffb04a") if randf() < 0.5 else Color("#ffe2b0")})
+		if b.life <= 0:
+			bolts.remove_at(i)
+			if b.on_hit != null:
+				if b.on_hit.get_argument_count() > 0:
+					b.on_hit.call(b.to)
+				else:
+					b.on_hit.call()
+		i -= 1
+	i = missiles.size() - 1
+	while i >= 0:
+		var m: Dictionary = missiles[i]
+		m.life -= dt
+		if m.dead:
+			missiles.remove_at(i)
+			i -= 1
+			continue
+		var g: Vector2 = m.goal.call()
+		var d: Vector2 = g - m.p
+		var L = maxf(d.length(), 0.001)
+		var k = minf(1.0, m.turn * dt)
+		m.v += (d / L * m.sp - m.v) * k
+		m.p += m.v * dt
+		m.trail -= dt
+		if m.trail <= 0:
+			m.trail = 0.03
+			m.pts.append(m.p)
+			if m.pts.size() > 14:
+				m.pts.pop_front()
+		if L < m.hit_r or m.life <= 0:
+			missiles.remove_at(i)
+			if m.on_hit != null:
+				m.on_hit.call(m.p)
+			else:
+				boom(m.p, "s")
+		i -= 1
+	i = beams.size() - 1
+	while i >= 0:
+		var b: Dictionary = beams[i]
+		b.life -= dt
+		if b.life <= 0:
+			beams.remove_at(i)
+			i -= 1
+			continue
+		if b.k == "lance":
+			b.tick -= dt
+			if b.tick <= 0:
+				b.tick = 0.06
+				var f: Vector2 = b.fget.call()
+				var a: float = b.aget.call()
+				for n in 3:
+					spark(f + Vector2(cos(a), sin(a)) * rnd(20, b.len), 1, Color("#cfe0ff"), 90, 0.3)
+				if b.on_tick != null:
+					b.on_tick.call(f, a)
+		elif b.has("fget"):
+			b.tick -= dt
+			if b.tick <= 0:
+				b.tick = 0.06
+				var f: Vector2 = b.fget.call()
+				var to: Vector2 = b.tget.call()
+				if b.k == "beam":
+					spark(to, 2, b.col, 140)
+				elif b.k == "heal" and visible(to):
+					parts.append({"k": "plus", "p": to + Vector2(rnd(-10, 10), rnd(-8, 8)), "v": Vector2(0, -28), "life": 0.6, "max": 0.6})
+				elif b.k == "mine" and visible(to):
+					var a = rnd(0, TAU)
+					parts.append({"k": "chunk", "p": to + Vector2(cos(a) * 10, sin(a) * 8), "to": f, "v": Vector2.ZERO, "life": 0.55, "max": 0.55})
+				if b.on_tick != null:
+					b.on_tick.call()
+		i -= 1
+	i = parts.size() - 1
+	while i >= 0:
+		var p: Dictionary = parts[i]
+		p.life -= dt
+		if p.life <= 0:
+			parts.remove_at(i)
+		elif p.k == "chunk":
+			var kk: float = 1.0 - p.life / p.max
+			p.c = p.p + (p.to - p.p) * kk * kk
+		else:
+			p.p += p.v * dt
+			if p.k == "spark" or p.k == "shard":
+				p.v *= pow(0.05, dt)
+		i -= 1
+	i = chunks.size() - 1
+	while i >= 0:
+		var c: Dictionary = chunks[i]
+		c.life -= dt
+		if c.life <= 0:
+			chunks.remove_at(i)
+			i -= 1
+			continue
+		c.p += c.v * dt
+		c.r += c.vr * dt
+		if c.k == "bit":
+			c.v *= pow(0.3, dt)
+		elif c.k == "frag":
+			if c.emit > 0 and randf() < dt * 10.0 * c.emit and visible(c.p):
+				if randf() < 0.6:
+					parts.append({"k": "smoke", "p": c.p, "v": Vector2(rnd(-6, 6), rnd(-6, 6)), "life": 0.8, "max": 0.8, "r": rnd(1.5, 3) * (1.0 if c.get("whole", false) else 1.4)})
+				if c.life / c.max > 0.3:
+					spark(c.p, 1, Color("#ff9a50"), 40, 0.35)
+			c.v *= pow(0.6, dt)
+			c.vr *= pow(0.8, dt)
+		i -= 1
+	i = flashes.size() - 1
+	while i >= 0:
+		flashes[i].life -= dt
+		if flashes[i].life <= 0:
+			flashes.remove_at(i)
+		i -= 1
+	i = charges.size() - 1
+	while i >= 0:
+		var ch: Dictionary = charges[i]
+		ch.life -= dt
+		if ch.get("grow", false) and randf() < 0.7:
+			var p: Vector2 = ch.get_pos.call()
+			if visible(p):
+				var a = rnd(0, TAU)
+				var r: float = ch.r * 3.0
+				parts.append({"k": "spark", "p": p + Vector2(cos(a), sin(a)) * r, "v": -Vector2(cos(a), sin(a)) * r * 4.0, "life": 0.2, "max": 0.2, "col": ch.col})
+		if ch.life <= 0:
+			charges.remove_at(i)
+		i -= 1
+	for w in waves:
+		w.life -= dt
+		w.ph += dt * 16.0
+		w.p += w.v * dt
+		w.hist.push_front(w.p)
+		if w.hist.size() > w.n:
+			w.hist.pop_back()
+		if w.on_tick != null:
+			w.on_tick.call(w)
+		if randf() < 0.5:
+			spark(w.p, 1, w.c1, 60, 0.3)
+	waves = waves.filter(func(w): return w.life > 0)
+	for s in specials:
+		s.life -= dt
+		var op: Vector2 = s.p
+		s.p += s.v * dt
+		if s.k == "driver":
+			s.dist += op.distance_to(s.p)
+			if s.dist > 34:
+				s.dist = 0.0
+				ring(s.p, 3, 22, Color(1, 0.84, 0.59), 0.45, 1.3)
+			s.hist.push_front(s.p)
+			if s.hist.size() > 10:
+				s.hist.pop_back()
+			if randf() < 0.8:
+				spark(s.p, 1, Color("#ffd890"), 90, 0.35)
+		elif s.k == "storm" and randf() < 0.4:
+			spark(s.p + Vector2(rnd(-8, 8), rnd(-8, 8)), 1, Color("#9fbcff"), 70, 0.3)
+		if s.on_tick != null:
+			s.on_tick.call(s, dt)
+		if s.life <= 0 and s.has("on_end") and s.on_end != null:
+			s.on_end.call(s)
+	specials = specials.filter(func(s): return s.life > 0)
+	for n in novas:
+		n.life -= dt
+		var kk: float = 1.0 - n.life / n.max
+		n.r = 4.0 + (n.R - 4.0) * (1.0 - (1.0 - kk) * (1.0 - kk))
+		n.on_ring.call(n)
+	novas = novas.filter(func(n): return n.life > 0)
+	shake *= pow(0.0009, dt)
+
+func shake_offset() -> Vector2:
+	return Vector2(rnd(-shake, shake), rnd(-shake, shake)) if shake > 0.1 else Vector2.ZERO
+
+# ------------------------------------------------------------------ drawing
+func _glow_line(g: CanvasItem, a: Vector2, b: Vector2, col: Color, w: float, alpha: float, core := Color.WHITE) -> void:
+	w *= 0.72
+	g.draw_line(a, b, Color(col, alpha * 0.16), w * 2.4, true)
+	g.draw_line(a, b, Color(col, alpha * 0.85), w, true)
+	g.draw_line(a, b, Color(core, alpha * 0.7), maxf(0.6, w * 0.3), true)
+
+func _dot(g: CanvasItem, p: Vector2, r: float, col: Color) -> void:
+	g.draw_texture_rect(Art.dot, Rect2(p - Vector2(r, r), Vector2(r, r) * 2.0), false, col)
+
+func _ellipse_arc(g: CanvasItem, c: Vector2, rx: float, ry: float, a0: float, a1: float, col: Color, w: float, n := 16) -> void:
+	var pts = PackedVector2Array()
+	for i in n + 1:
+		var a = lerpf(a0, a1, float(i) / n)
+		pts.append(c + Vector2(cos(a) * rx, sin(a) * ry))
+	g.draw_polyline(pts, col, w, true)
+
+## Layer under ships (normal blend): smoke, burning fragments, debris.
+func draw_under(g: CanvasItem) -> void:
+	for p in parts:
+		if p.k != "smoke" and p.k != "trail":
+			continue
+		var k: float = p.life / p.max
+		var col = Color(0.75, 0.75, 0.78, k * 0.32) if p.k == "trail" else Color(0.41, 0.41, 0.46, k * 0.42)
+		g.draw_circle(p.p, p.r * (1.0 + (1.0 - k) * 1.2), col)
+	for c in chunks:
+		if c.k == "frag":
+			_draw_frag(g, c)
+	for c in chunks:
+		if c.k != "bit":
+			continue
+		var k: float = c.life / c.max
+		g.draw_set_transform(c.p, c.r)
+		g.draw_rect(Rect2(-c.sz / 2.0, -c.sz / 3.0, c.sz, c.sz * 0.66), Color(0.43, 0.47, 0.53, minf(1, k * 2)))
+		g.draw_rect(Rect2(-c.sz / 2.0, -c.sz / 3.0, c.sz * 0.35, c.sz * 0.66), Color(1, 0.55, 0.24, k))
+	g.draw_set_transform(Vector2.ZERO)
+
+func _draw_frag(g: CanvasItem, c: Dictionary) -> void:
+	var r = Art.regions.get(c.key)
+	if r == null or r.tex == null:
+		return
+	var k: float = c.life / c.max
+	var alpha: float = 1.0 if c.get("keep", false) else minf(1.0, k * 2.2)
+	var s: float = c.s
+	var kk: float = r.k
+	g.draw_set_transform(c.p, c.r)
+	var tex: Texture2D = r.tex
+	var tsz = tex.get_size()
+	var rect: Rect2 = r.rect
+	var img_rect = Rect2(r.off * s, rect.size / kk * s)
+	var core = Color(1 - (1 - k) * 0.55, 1 - (1 - k) * 0.6, 1 - (1 - k) * 0.65, alpha)
+	if c.poly == null:
+		g.draw_texture_rect_region(tex, Rect2(img_rect.position - c.pv, img_rect.size), rect, core)
+	else:
+		var clipped = Geometry2D.intersect_polygons(PackedVector2Array(c.poly), PackedVector2Array([img_rect.position, Vector2(img_rect.end.x, img_rect.position.y), img_rect.end, Vector2(img_rect.position.x, img_rect.end.y)]))
+		for poly in clipped:
+			var pts = PackedVector2Array()
+			var uvs = PackedVector2Array()
+			for q2 in poly:
+				pts.append(q2 - c.pv)
+				var u: Vector2 = (q2 - img_rect.position) / img_rect.size
+				uvs.append((rect.position + u * rect.size) / tsz)
+			if Geometry2D.triangulate_polygon(pts).size() > 0:
+				g.draw_polygon(pts, PackedColorArray([core]), uvs, tex)
+	g.draw_set_transform(Vector2.ZERO)
+
+## Glow pass over the fragments (additive), drawn in draw_over.
+func _frag_glow(g: CanvasItem) -> void:
+	for c in chunks:
+		if c.k != "frag":
+			continue
+		var k: float = c.life / c.max
+		var a: float = minf(1.0, k * 1.5) * (0.5 if c.get("whole", false) else 0.85)
+		var gp: Vector2 = c.p + Vector2(0, c.cy0 - c.pv.y).rotated(c.r) if c.poly != null else c.p
+		_dot(g, gp, maxf(c.glow, 3.0) * 1.2, Color(1, 0.55, 0.2, a * 0.8))
+
+## Additive layer over ships: everything bright.
+func draw_over(g: CanvasItem) -> void:
+	_frag_glow(g)
+	for m in missiles:
+		var c = Color(1, 0.59, 0.27)
+		var pts: Array = m.pts
+		var n = pts.size()
+		for j in range(maxi(1, n - 8), n):
+			var k = float(j - n + 9) / 9.0
+			g.draw_line(pts[j - 1], pts[j], Color(c, k * 0.32), 0.5 + k * 0.6, true)
+		if n > 0:
+			g.draw_line(pts[n - 1], m.p, Color(c, 0.45), 1.0, true)
+		_dot(g, m.p - m.v.normalized() * 4.8, 2.6, Color(DB.WC.missile, 0.55))
+	for b in bolts:
+		var sp: float = maxf(b.v.length(), 0.001)
+		var dir: Vector2 = b.v / sp
+		match b.kind:
+			"plasma":
+				var nrm = Vector2(-dir.y, dir.x)
+				var h: Array = b.hist
+				for j in h.size():
+					var f = 1.0 - float(j) / h.size()
+					var o = sin(b.ph - j * 0.9) * 2.2 * f
+					g.draw_circle(h[j] + nrm * o, b.w * f * 0.9, Color(b.col, 0.45 * f))
+				_dot(g, b.p, b.w * 2.4, b.col)
+				g.draw_circle(b.p, b.w * 0.6, Color(1, 1, 1, 0.9))
+			"shell":
+				var qq: float = 1.0 - b.life / b.max
+				var lift = sin(qq * PI) * b.h
+				var sz = 2.2 + sin(qq * PI) * 1.6
+				_dot(g, b.p - Vector2(0, lift), sz * 2.4, Color(1, 0.67, 0.35, 0.9))
+				g.draw_circle(b.p - Vector2(0, lift), sz * 0.5, Color(1, 0.94, 0.82))
+			"hammer":
+				var pr = 1.0 + sin(t * 38.0) * 0.12
+				_glow_line(g, b.p - dir * b.len, b.p, b.col, b.w * 0.8, 0.8, Color("#ffe6c0"))
+				var R = 10.0 * pr
+				_dot(g, b.p, R * 1.8, Color(1, 0.6, 0.2, 0.7))
+				_dot(g, b.p, R * 0.9, Color(1, 1, 0.94, 0.9))
+				for ph in [0.0, 2.1, 4.2]:
+					_ellipse_arc(g, b.p - dir * 2.0, 4.0, R * absf(sin(t * 14.0 + ph)) + 1.0, 0, TAU, Color(1, 0.75, 0.43, 0.6), 1.3, 14)
+			_:
+				if b.get("ball", false):
+					g.draw_circle(b.p, 1.6, b.col)
+					g.draw_circle(b.p, 3.6, Color(b.col, 0.18))
+				else:
+					_glow_line(g, b.p - dir * b.len, b.p, b.col, b.w, 1.0)
+					if b.get("head", false):
+						_dot(g, b.p, b.w * 1.6, b.col)
+						g.draw_circle(b.p, b.w * 0.35, Color(1, 0.84, 0.67, 0.95))
+	for b in beams:
+		var k: float = b.life / b.max
+		match b.k:
+			"rail":
+				_glow_line(g, b.f, b.t, b.col, b.w * k + 0.5, k, b.get("core", Color.WHITE))
+			"lance":
+				var f: Vector2 = b.fget.call()
+				var a: float = b.aget.call()
+				var e = f + Vector2(cos(a), sin(a)) * b.len
+				var fade = minf(1.0, minf(b.life * 4.0, (b.max - b.life) * 8.0))
+				var W: float = b.w * (0.85 + sin(t * 70.0) * 0.1 + randf() * 0.08)
+				g.draw_line(f, e, Color(b.col, 0.16 * fade), W * 2.6, true)
+				g.draw_line(f, e, Color(b.col, 0.75 * fade), W, true)
+				g.draw_line(f, e, Color(0.96, 0.97, 1, 0.95 * fade), W * 0.38, true)
+				_dot(g, f, W * 2.4, Color(1, 1, 1, fade))
+			_:
+				var f: Vector2 = b.fget.call()
+				var t0: Vector2 = b.tget.call()
+				var j = 0.0 if b.k == "heal" else 1.6
+				var to = t0 + Vector2(rnd(-j, j), rnd(-j, j))
+				var fade = minf(1.0, minf(b.life * 6.0, (b.max - b.life) * 12.0))
+				_glow_line(g, f, to, b.col, b.w * (0.85 + sin(t * 60.0) * 0.15), fade)
+				g.draw_circle(to, 3.5 + randf() * 3.0, Color(b.col, 0.5 * fade))
+	for ch in charges:
+		var p: Vector2 = ch.get_pos.call()
+		var k: float = 1.0 - ch.life / ch.max
+		var r: float = ch.r * (0.3 + k * 0.9 if ch.get("grow", false) else 1.0 - k * 0.3)
+		_dot(g, p, r * 2.0, ch.col)
+		_dot(g, p, r * 0.8, Color.WHITE)
+	for f in flashes:
+		var k: float = f.life / f.max
+		match f.k:
+			"dot":
+				_dot(g, f.p, f.r * (0.6 + k * 0.4) * 1.6, Color(f.col, k))
+			"ring":
+				g.draw_arc(f.p, f.r1 - (f.r1 - f.r0) * k, 0, TAU, 40, Color(f.col, k * 0.7), f.w, true)
+			"shield":
+				var e: Dictionary = f.e.call()
+				var sp = minf(f.span, 18.0 / maxf(10.0, e.rx))
+				_ellipse_arc(g, e.c, e.rx, e.ry, f.a - sp, f.a + sp, Color(DB.WC.shield, k * 0.55), f.lw)
+				_ellipse_arc(g, e.c, e.rx, e.ry, f.a - sp, f.a + sp, Color(DB.WC.shield, k * 0.12), f.lw * 2.6)
+				if f.big:
+					_ellipse_arc(g, e.c, e.rx, e.ry, 0, TAU, Color(DB.WC.shield, k * 0.05), 1.0, 40)
+			"streak":
+				var qq = 1.0 - k
+				var hp: Vector2 = f.s.lerp(f.e, minf(1.0, qq * qq * 1.6))
+				var dir: Vector2 = (f.e - f.s).normalized()
+				_glow_line(g, hp - dir * (60.0 * k + 10.0), hp, f.col, 1.2, minf(1.0, k * 2.0))
+			"tunnel":
+				var qq = 1.0 - k
+				var a = sin(minf(1.0, qq / 0.75) * PI)
+				var L: float = f.len * (0.6 + qq * 0.8)
+				var Wd: float = f.len * 0.18 * a + 2.0
+				g.draw_set_transform(f.p, f.rot, Vector2(Wd / L, 1.0))
+				_dot(g, Vector2.ZERO, L, Color(0.75, 0.85, 1, a * 0.5))
+				g.draw_set_transform(Vector2.ZERO)
+			"lightning":
+				var pts: Array = f.pts
+				for j in range(1, pts.size()):
+					var a: Vector2 = pts[j - 1]
+					var b2: Vector2 = pts[j]
+					var zig = PackedVector2Array([a])
+					for n in range(1, 8):
+						zig.append(a.lerp(b2, n / 8.0) + Vector2(rnd(-5, 5), rnd(-5, 5)))
+					zig.append(b2)
+					g.draw_polyline(zig, Color(f.col, minf(1.0, k * 2.0)), 2.4, true)
+					g.draw_polyline(zig, Color(0.91, 0.94, 1, minf(1.0, k * 2.0)), 1.0, true)
+			"rift":
+				var qq = 1.0 - k
+				var open = minf(1.0, qq * 1.6)
+				var a = minf(1.0, k * 5.0) * open
+				var L: float = f.len * (0.4 + open * 0.9)
+				g.draw_set_transform(f.p, f.rot)
+				g.draw_rect(Rect2(-0.6 - open * 1.2, -L / 2.0, 1.2 + open * 2.4, L), Color(f.col, a * 0.85))
+				g.draw_rect(Rect2(-0.4, -L / 2.0 * 0.9, 0.8, L * 0.9), Color(1, 1, 1, a))
+				for n in 5:
+					g.draw_rect(Rect2(-open * rnd(3, 10), (randf() - 0.5) * L, open * rnd(6, 20), 0.6), Color(1, 1, 1, a * 0.6))
+				g.draw_set_transform(Vector2.ZERO)
+			"scan":
+				var yy: float = f.p.y + f.r - (1.0 - k) * f.r * 2.0
+				g.draw_rect(Rect2(f.p.x - f.r, yy - 0.75, f.r * 2.0, 1.5), Color(0.5, 0.89, 1, k * 0.8))
+				g.draw_rect(Rect2(f.p.x - f.r, yy, f.r * 2.0, f.r * 0.6), Color(0.5, 0.89, 1, k * 0.12))
+			"bubble":
+				var e: Dictionary = f.e.call()
+				if not e.alive:
+					continue
+				var a = minf(1.0, minf(f.life * 2.0, (f.max - f.life) * 5.0))
+				_ellipse_arc(g, e.c, e.rx + 3.0, e.ry + 3.0, 0, TAU, Color(DB.WC.shield, a * (0.45 + sin(t * 9.0) * 0.1)), 1.4, 40)
+				for j in 6:
+					var an = j * 1.047 + t * 0.6
+					g.draw_line(e.c + Vector2(cos(an) * (e.rx + 3.0), sin(an) * (e.ry + 3.0)), e.c + Vector2(cos(an + 1.047) * (e.rx + 3.0), sin(an + 1.047) * (e.ry + 3.0)), Color(DB.WC.shield, a * 0.25), 1.0)
+			"shieldpop":
+				var e: Dictionary = f.e.call()
+				_ellipse_arc(g, e.c, e.rx * (1.25 - k * 0.25), e.ry * (1.25 - k * 0.25), 0, TAU, Color(DB.WC.shield, k), 2.5 * k + 0.5, 40)
+			"boom":
+				var r: float = f.r * (1.15 - k * 0.6)
+				_dot(g, f.p, r * 1.6, Color(1, (160.0 + k * 80.0) / 255.0, 0.35, k * 0.85))
+				_dot(g, f.p, r * 0.7, Color(1, 1, 0.9, maxf(0.0, k - 0.5) * 2.0))
+	for p in parts:
+		var k: float = p.life / p.max
+		match p.k:
+			"spark":
+				g.draw_line(p.p, p.p - p.v * 0.035, Color(p.col, k), 1.3, true)
+			"shard":
+				var d = Vector2(cos(p.a), sin(p.a)) * p.len / 2.0
+				g.draw_line(p.p - d, p.p + d, Color(DB.WC.shield, k), 1.4, true)
+			"plus":
+				g.draw_rect(Rect2(p.p.x - 3, p.p.y - 0.8, 6, 1.6), Color(DB.WC.heal, k))
+				g.draw_rect(Rect2(p.p.x - 0.8, p.p.y - 3, 1.6, 6), Color(DB.WC.heal, k))
+			"chunk":
+				g.draw_rect(Rect2(p.c - Vector2(1.4, 1.4), Vector2(2.8, 2.8)), Color(DB.WC.ore, k))
+	for w in waves:
+		var k = minf(1.0, w.life / w.max * 3.0)
+		var dir: Vector2 = w.v.normalized()
+		var nrm = Vector2(-dir.y, dir.x)
+		var h: Array = w.hist
+		for j in range(1, h.size()):
+			var f = 1.0 - float(j) / h.size()
+			for sg in [1, -1]:
+				var o1: float = sin(w.ph - (j - 1) * 0.7) * w.w * f * sg
+				var o2: float = sin(w.ph - j * 0.7) * w.w * f * sg
+				g.draw_line(h[j - 1] + nrm * o1, h[j] + nrm * o2, Color(w.c1, f * 0.7 * k), 1.6 * f + 0.4, true)
+			g.draw_line(h[j - 1], h[j], Color(w.c2, f * 0.5 * k), 3.0 * f, true)
+		_dot(g, w.p, w.w * 2.0, Color(w.c1, 0.7 * k))
+		_dot(g, w.p, w.w * 0.8, Color(1, 1, 1, k))
+	for s in specials:
+		var k = minf(1.0, s.life * 3.0)
+		if s.k == "driver":
+			var h: Array = s.hist
+			for j in range(1, h.size()):
+				var f = 1.0 - float(j) / h.size()
+				g.draw_line(h[j - 1], h[j], Color(1, 0.78, 0.47, f * 0.6 * k), 5.0 * f + 1.0, true)
+			g.draw_set_transform(s.p, s.v.angle(), Vector2(1.0, 0.56))
+			_dot(g, Vector2.ZERO, 16, Color(1, 0.78, 0.43, 0.8 * k))
+			g.draw_set_transform(s.p, s.v.angle(), Vector2(1.0, 0.4))
+			g.draw_circle(Vector2.ZERO, 6, Color(1, 1, 0.96, k))
+			g.draw_set_transform(Vector2.ZERO)
+		elif s.k == "storm":
+			var R = 12.0 * (1.0 + sin(t * 30.0) * 0.15)
+			_dot(g, s.p, R * 2.2, Color(0.47, 0.63, 1, 0.75 * k))
+			_dot(g, s.p, R * 0.7, Color(0.92, 0.95, 1, k))
+			for n in 5:
+				var a = rnd(0, TAU)
+				var pts = PackedVector2Array([s.p + Vector2(cos(a), sin(a)) * 4.0])
+				for j in range(1, 5):
+					var aa = a + rnd(-0.4, 0.4)
+					pts.append(s.p + Vector2(cos(aa), sin(aa)) * R * j * 0.45)
+				g.draw_polyline(pts, Color(0.75, 0.82, 1, 0.8 * k), 1.0, true)
+	for n in novas:
+		var k: float = n.life / n.max
+		for sg in [1, -1]:
+			var pts = PackedVector2Array()
+			for j in 65:
+				var a = j / 64.0 * TAU
+				var rr: float = n.r + sin(a * 9.0 + t * 14.0 * sg) * 5.0 * k
+				pts.append(n.p + Vector2(cos(a), sin(a)) * rr)
+			g.draw_polyline(pts, Color(n.c1, 0.6 * k), 1.6, true)
+		g.draw_arc(n.p, n.r, 0, TAU, 64, Color(1, 1, 1, 0.5 * k), 3.0 * k, true)
+
+## Normal-blend layer on top: flak puffs, missile bodies, floating text.
+func draw_top(g: CanvasItem, text_rot := 0.0) -> void:
+	for f in flashes:
+		if f.k != "puff":
+			continue
+		var k: float = f.life / f.max
+		g.draw_circle(f.p, f.r * (1.1 - k * 0.6), Color(0.65, 0.67, 0.71, k * 0.5))
+	for m in missiles:
+		g.draw_set_transform(m.p, m.v.angle())
+		g.draw_rect(Rect2(-4, -0.9, 6, 1.8), Color("#c9d2dc"))
+		g.draw_rect(Rect2(1.6, -0.9, 1.4, 1.8), DB.WC.missile)
+	g.draw_set_transform(Vector2.ZERO)
+	if font == null:
+		return
+	for p in parts:
+		if p.k != "text":
+			continue
+		var k: float = p.life / p.max
+		var a = minf(1.0, k * 2.0)
+		g.draw_set_transform(p.p, text_rot)
+		g.draw_string(font, Vector2(-29.4, 0.6), p.str, HORIZONTAL_ALIGNMENT_CENTER, 60, 9, Color(0, 0, 0, 0.6 * a))
+		g.draw_string(font, Vector2(-30, 0), p.str, HORIZONTAL_ALIGNMENT_CENTER, 60, 9, Color(p.col, a))
+	g.draw_set_transform(Vector2.ZERO)

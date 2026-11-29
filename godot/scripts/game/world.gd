@@ -1,0 +1,760 @@
+class_name World
+extends Node2D
+## Draws the battle and owns the camera and battlefield input.
+## Landscape on every platform: the camera is rotated so the lane runs left (you) to right
+## (enemy) and you see far more of it. All drawing happens in a handful of layers, each one _draw pass per frame.
+
+signal tapped(world_pos: Vector2)
+signal place_moved
+
+class Layer extends Node2D:
+	var fn: Callable
+	func _draw() -> void:
+		fn.call(self)
+
+var sim: Sim
+var cam: Camera2D
+var zoom_k = 1.0                  # player zoom multiplier (DB.ZMIN..DB.ZMAX)
+var base_zoom = 1.0
+var cam_goal = Vector2.INF
+var cam_vel = Vector2.ZERO
+var layers: Array[Layer] = []
+var view = Rect2()
+var time = 0.0
+var font: Font
+
+# input state
+var _touches = {}
+var _pinch_d = 0.0
+var _pinch_c = Vector2.ZERO
+var _drag = {}
+var _mouse_pan = false
+var _hover = Vector2.ZERO
+
+func _ready() -> void:
+	cam = Camera2D.new()
+	cam.ignore_rotation = false
+	add_child(cam)
+	cam.make_current()
+	var add = CanvasItemMaterial.new()
+	add.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	for spec in [["bg", null], ["ground", null], ["under", null], ["engines", add], ["ships", null], ["glow", add], ["over", add], ["top", null]]:
+		var l = Layer.new()
+		l.name = spec[0]
+		l.fn = Callable(self, "_draw_" + spec[0])
+		if spec[1] != null:
+			l.material = spec[1]
+		add_child(l)
+		layers.append(l)
+	font = load("res://assets/fonts/IBMPlexMono-Medium.ttf")
+	get_viewport().size_changed.connect(_on_resize)
+	_on_resize()
+
+func start(s: Sim) -> void:
+	sim = s
+	sim.fx.font = font
+	zoom_k = 1.0
+	cam.position = Vector2(DB.CX, DB.H - _half_view().y)
+	cam_goal = Vector2.INF
+	_clamp()
+
+# ------------------------------------------------------------------ camera
+func _on_resize() -> void:
+	var vs = get_viewport_rect().size
+	cam.rotation = -PI / 2
+	# fit the lane (520 wide) across the screen height
+	base_zoom = vs.y / 600.0
+	_apply_zoom()
+
+func _apply_zoom() -> void:
+	cam.zoom = Vector2.ONE * base_zoom * zoom_k
+	if sim != null:
+		_clamp()
+
+## Half of the visible world area along world axes (x = across the lane, y = along it).
+func _half_view() -> Vector2:
+	var vs = get_viewport_rect().size / (base_zoom * zoom_k)
+	return Vector2(vs.y, vs.x) / 2.0
+
+func _clamp() -> void:
+	var h = _half_view()
+	var margin = 40.0
+	if h.x * 2.0 >= DB.W + margin * 2.0:
+		cam.position.x = DB.CX
+	else:
+		cam.position.x = clampf(cam.position.x, h.x - margin, DB.W - h.x + margin)
+	if h.y * 2.0 >= DB.H:
+		cam.position.y = DB.H / 2.0
+	else:
+		cam.position.y = clampf(cam.position.y, h.y - margin, DB.H - h.y + margin)
+
+func zoom_at(f: float, screen_p: Vector2) -> void:
+	var before = screen_to_world(screen_p)
+	zoom_k = clampf(zoom_k * f, DB.ZMIN, DB.ZMAX)
+	_apply_zoom()
+	var after = screen_to_world(screen_p)
+	cam.position += before - after
+	cam_goal = Vector2.INF
+	_clamp()
+
+func zoom_step(f: float) -> void:
+	zoom_at(f, get_viewport_rect().size / 2.0)
+
+func screen_to_world(p: Vector2) -> Vector2:
+	return get_canvas_transform().affine_inverse() * p
+
+func world_to_screen(p: Vector2) -> Vector2:
+	return get_canvas_transform() * p
+
+## Screen-space drag delta to world delta.
+func screen_delta_to_world(d: Vector2) -> Vector2:
+	return (d / (base_zoom * zoom_k)).rotated(cam.rotation)
+
+func focus(p: Vector2) -> void:
+	cam_goal = p
+	cam_vel = Vector2.ZERO
+
+func focus_front() -> void:
+	var gap: float = sim.F.red.ay - sim.F.blue.ay
+	var y: float = sim.front if absf(gap) < 480 else sim.F.blue.ay - 120.0
+	focus(Vector2(DB.CX, y))
+
+func view_rect() -> Rect2:
+	var vs = get_viewport_rect().size
+	var inv = get_canvas_transform().affine_inverse()
+	var r = Rect2(inv * Vector2.ZERO, Vector2.ZERO)
+	for c in [Vector2(vs.x, 0), vs, Vector2(0, vs.y)]:
+		r = r.expand(inv * c)
+	return r
+
+func _process(dt: float) -> void:
+	time += dt
+	if sim == null:
+		return
+	if cam_goal != Vector2.INF:
+		cam.position += (cam_goal - cam.position) * minf(1.0, dt * 3.5)
+		if cam.position.distance_to(cam_goal) < 1.0:
+			cam_goal = Vector2.INF
+		_clamp()
+	elif _drag.is_empty() and not _mouse_pan:
+		cam.position += cam_vel * dt
+		cam_vel *= pow(0.03, dt)
+		_keyboard_and_edge_pan(dt)
+		_clamp()
+	cam.offset = sim.fx.shake_offset() if Settings.screen_shake else Vector2.ZERO
+	view = view_rect()
+	sim.fx.view = view
+	sim.fx.shake_enabled = Settings.screen_shake
+	for l in layers:
+		l.queue_redraw()
+
+func _keyboard_and_edge_pan(dt: float) -> void:
+	var dir = Vector2.ZERO
+	if Input.is_action_pressed("pan_left"): dir.x -= 1
+	if Input.is_action_pressed("pan_right"): dir.x += 1
+	if Input.is_action_pressed("pan_up"): dir.y -= 1
+	if Input.is_action_pressed("pan_down"): dir.y += 1
+	if Settings.edge_pan and Settings.is_desktop() and get_window().has_focus() and not get_tree().paused:
+		var m = get_viewport().get_mouse_position()
+		var vs = get_viewport_rect().size
+		var e = 6.0
+		if m.x >= 0 and m.y >= 0 and m.x <= vs.x and m.y <= vs.y:
+			if m.x < e: dir.x -= 1
+			elif m.x > vs.x - e: dir.x += 1
+			if m.y < e: dir.y -= 1
+			elif m.y > vs.y - e: dir.y += 1
+	if dir != Vector2.ZERO:
+		cam_goal = Vector2.INF
+		cam.position += screen_delta_to_world(dir.normalized() * 900.0 * dt)
+
+# ------------------------------------------------------------------ input
+func _unhandled_input(ev: InputEvent) -> void:
+	if sim == null:
+		return
+	if ev is InputEventScreenTouch:
+		_touch(ev)
+	elif ev is InputEventScreenDrag:
+		_touch_drag(ev)
+	elif ev is InputEventMouseButton:
+		_mouse_button(ev)
+	elif ev is InputEventMouseMotion:
+		_mouse_motion(ev)
+	elif ev is InputEventMagnifyGesture:
+		zoom_at(ev.factor, ev.position)
+	elif ev is InputEventPanGesture:
+		cam.position += screen_delta_to_world(ev.delta * 12.0)
+		_clamp()
+
+func _touch(ev: InputEventScreenTouch) -> void:
+	if ev.pressed:
+		_touches[ev.index] = ev.position
+		cam_goal = Vector2.INF
+		cam_vel = Vector2.ZERO
+		if _touches.size() == 2:
+			var ps: Array = _touches.values()
+			_pinch_d = (ps[0] as Vector2).distance_to(ps[1])
+			_pinch_c = (ps[0] + ps[1]) / 2.0
+			_drag = {}
+			return
+		_begin_drag(ev.position)
+	else:
+		_touches.erase(ev.index)
+		if _touches.size() < 2:
+			_pinch_d = 0.0
+		_end_drag(ev.position)
+
+func _touch_drag(ev: InputEventScreenDrag) -> void:
+	_touches[ev.index] = ev.position
+	if _touches.size() == 2 and _pinch_d > 0:
+		var ps: Array = _touches.values()
+		var d = (ps[0] as Vector2).distance_to(ps[1])
+		var c: Vector2 = (ps[0] + ps[1]) / 2.0
+		zoom_at(d / _pinch_d, c)
+		cam.position -= screen_delta_to_world(c - _pinch_c)
+		_clamp()
+		_pinch_d = d
+		_pinch_c = c
+		return
+	_move_drag(ev.position, ev.velocity)
+
+func _begin_drag(p: Vector2) -> void:
+	var wp = screen_to_world(p)
+	if not sim.place.is_empty() and wp.distance_to(sim.place.pos) < sim.footprint(sim.place.id) + 14:
+		_drag = {"ghost": true, "off": sim.place.pos - wp, "moved": false}
+		return
+	_drag = {"start": p, "cam": cam.position, "moved": false, "last": p, "t": Time.get_ticks_msec()}
+
+func _move_drag(p: Vector2, velocity := Vector2.ZERO) -> void:
+	if _drag.is_empty():
+		return
+	if _drag.get("ghost", false):
+		_drag.moved = true
+		_set_ghost(screen_to_world(p) + _drag.off)
+		return
+	var d: Vector2 = p - _drag.start
+	if d.length() > 6:
+		_drag.moved = true
+	cam.position = _drag.cam - screen_delta_to_world(d)
+	_clamp()
+	if velocity != Vector2.ZERO:
+		cam_vel = -screen_delta_to_world(velocity)
+	_drag.last = p
+
+func _end_drag(p: Vector2) -> void:
+	if _drag.is_empty():
+		return
+	var was = _drag
+	_drag = {}
+	if was.get("ghost", false):
+		return
+	if not was.moved:
+		cam_vel = Vector2.ZERO
+		tapped.emit(screen_to_world(p))
+
+func _mouse_button(ev: InputEventMouseButton) -> void:
+	match ev.button_index:
+		MOUSE_BUTTON_WHEEL_UP:
+			if ev.pressed: zoom_at(1.12, ev.position)
+		MOUSE_BUTTON_WHEEL_DOWN:
+			if ev.pressed: zoom_at(1.0 / 1.12, ev.position)
+		MOUSE_BUTTON_LEFT:
+			if ev.pressed:
+				cam_goal = Vector2.INF
+				cam_vel = Vector2.ZERO
+				if not sim.place.is_empty():
+					_set_ghost(screen_to_world(ev.position))
+					_drag = {"ghost": true, "off": Vector2.ZERO, "moved": false, "click": true}
+					return
+				_begin_drag(ev.position)
+			else:
+				if _drag.get("click", false):
+					_drag = {}
+					tapped.emit(screen_to_world(ev.position))
+					return
+				_end_drag(ev.position)
+		MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE:
+			if ev.button_index == MOUSE_BUTTON_RIGHT and ev.pressed and not sim.place.is_empty():
+				sim.place = {}
+				place_moved.emit()
+				return
+			_mouse_pan = ev.pressed
+			if ev.pressed:
+				cam_goal = Vector2.INF
+				cam_vel = Vector2.ZERO
+
+func _mouse_motion(ev: InputEventMouseMotion) -> void:
+	_hover = ev.position
+	if _mouse_pan:
+		cam.position -= screen_delta_to_world(ev.relative)
+		_clamp()
+		return
+	if not _drag.is_empty():
+		_move_drag(ev.position)
+		return
+	# PC: the placement ghost follows the mouse
+	if not sim.place.is_empty() and Settings.is_desktop():
+		_set_ghost(screen_to_world(ev.position))
+
+func _set_ghost(p: Vector2) -> void:
+	sim.place.pos = Vector2(clampf(p.x, 0, DB.W), clampf(p.y, 0, DB.H))
+	sim.place.msg = sim.can_place("blue", sim.place.id, sim.place.pos)
+	place_moved.emit()
+
+# ------------------------------------------------------------------ drawing helpers
+func _vis(p: Vector2, m := 60.0) -> bool:
+	return view.grow(m).has_point(p)
+
+## Rotation that makes world-space text and icons upright on screen (the canvas applies the
+## inverse camera rotation, so an item drawn at cam.rotation ends up at 0).
+func _screen_rot() -> float:
+	return cam.rotation
+
+func _draw_body(g: CanvasItem, e, s: float, alpha := 1.0) -> void:
+	g.draw_set_transform(e.pos, e.rot)
+	Art.draw(g, e.key, s, Color(1, 1, 1, alpha))
+	var tl: Array = e.d.get("turrets", [])
+	for i in tl.size():
+		var tt: Dictionary = tl[i]
+		var p: Vector2 = e.pos + Vector2(tt.x, tt.y).rotated(e.rot) * s
+		var a: float = e.angs[i] if i < e.angs.size() else e.rot - PI / 2
+		var st = e.ts[i] if i < e.ts.size() else null
+		var rec: float = (st.r if st != null else 0.0) * tt.r * s * 0.4
+		var team: String = e.team
+		g.draw_set_transform(p, a)
+		Art.draw_offset(g, "tur:%s:barrels:%s" % [tt.type, team], tt.r * s, Vector2(-rec, 0), Color(1, 1, 1, alpha))
+		Art.draw(g, "tur:%s:top:%s" % [tt.type, team], tt.r * s, Color(1, 1, 1, alpha))
+	g.draw_set_transform(Vector2.ZERO)
+
+func _shadow(g: CanvasItem, e, s: float, off: Vector2, alpha := 1.0) -> void:
+	g.draw_set_transform(e.pos + off.rotated(cam.rotation * 0.0), e.rot)
+	Art.draw(g, e.key, s, Color(0, 0, 0, 0.42 * alpha))
+
+func _flames(g: CanvasItem, e, s: float, thrust: float, alpha := 1.0) -> void:
+	thrust = maxf(thrust, 0.45)  # engines idle-glow even while coasting
+	var engines: Array = e.d.get("engines", [])
+	if engines.is_empty():
+		return
+	var te: Color = DB.TEAMS[e.team].e
+	g.draw_set_transform(e.pos, e.rot)
+	for i in engines.size():
+		var en: Array = engines[i]
+		var ex: float = en[0] * s
+		var ey: float = en[1] * s
+		var ew: float = en[2] * s
+		var flick := 1.0 + sin(time * 31.0 + i * 1.7) * 0.12 + sin(time * 13.0 + i) * 0.07
+		var lf: float = ew * 7.5 * flick * thrust
+		# wide halo around the nozzle
+		g.draw_texture_rect(Art.dot, Rect2(Vector2(ex, ey + ew * 1.2) - Vector2(ew, ew) * 4.6, Vector2(ew, ew) * 9.2), false, Color(te, (0.4 + 0.35 * thrust) * alpha))
+		# faint long trail
+		g.draw_polygon(PackedVector2Array([Vector2(ex - ew * 0.9, ey), Vector2(ex + ew * 0.9, ey), Vector2(ex + ew * 0.15, ey + lf * 2.2), Vector2(ex - ew * 0.15, ey + lf * 2.2)]),
+			PackedColorArray([Color(te, 0.35 * alpha), Color(te, 0.35 * alpha), Color(te, 0.0), Color(te, 0.0)]))
+		# team-colored plume
+		g.draw_polygon(PackedVector2Array([Vector2(ex - ew * 1.05, ey), Vector2(ex + ew * 1.05, ey), Vector2(ex + ew * 0.3, ey + lf), Vector2(ex - ew * 0.3, ey + lf)]),
+			PackedColorArray([Color(te, 0.95 * alpha), Color(te, 0.95 * alpha), Color(te, 0.0), Color(te, 0.0)]))
+		# white-hot core
+		g.draw_polygon(PackedVector2Array([Vector2(ex - ew * 0.6, ey), Vector2(ex + ew * 0.6, ey), Vector2(ex + ew * 0.12, ey + lf * 0.45), Vector2(ex - ew * 0.12, ey + lf * 0.45)]),
+			PackedColorArray([Color(1, 1, 1, 0.95 * alpha), Color(1, 1, 1, 0.95 * alpha), Color(1, 1, 1, 0.0), Color(1, 1, 1, 0.0)]))
+	g.draw_set_transform(Vector2.ZERO)
+
+func _turret_glows(g: CanvasItem, e, s: float) -> void:
+	var tl: Array = e.d.get("turrets", [])
+	for i in mini(tl.size(), e.ts.size()):
+		var st = e.ts[i]
+		if st.c <= 0.01 and st.f <= 0.01:
+			continue
+		var tt: Dictionary = tl[i]
+		var col: Color
+		if tt.type == "ion" or tt.get("wt", "") == "ion":
+			col = DB.GLOWC.ion
+		elif tt.get("wt", "") == "laser" or tt.type == "laser":
+			col = DB.WC.laser
+		elif tt.type == "prism":
+			col = DB.WC.beam
+		else:
+			col = Color("#ffb27a")
+		var p: Vector2 = e.pos + Vector2(tt.x, tt.y).rotated(e.rot) * s
+		var a: float = e.angs[i]
+		var r: float = tt.r * s
+		var mz = p + Vector2(cos(a), sin(a)) * DB.tl_len(tt.type) * r
+		var k: float = st.c * 0.7 + st.f * 0.7
+		g.draw_texture_rect(Art.dot, Rect2(mz - Vector2(r, r) * (0.5 + st.c * 0.6), Vector2(r, r) * (1.0 + st.c * 1.2)), false, Color(col, minf(1.0, k)))
+		if st.c > 0:
+			g.draw_line(p + Vector2(cos(a), sin(a)) * r * 1.1, mz, Color(col, st.c * 0.35), r * 0.18, true)
+
+func _nav(g: CanvasItem, e, s: float, alpha := 1.0) -> void:
+	var lights: Array = e.d.get("lights", [])
+	var pts: Array = []
+	if lights.is_empty():
+		var best = Vector2(-1, 0)
+		for p in e.d.parts:
+			if p.has("p") and (p.c == "H" or p.c == "T"):
+				for q in p.p:
+					if q[0] > best.x:
+						best = Vector2(q[0], q[1])
+		if best.x <= 0:
+			return
+		pts = [[-best.x + 0.8, best.y, Color("#ff4b4b")], [best.x - 0.8, best.y, Color("#45ff8a")]]
+	else:
+		for i in lights.size():
+			pts.append([lights[i][0], lights[i][1], Color("#45ff8a") if i % 2 else Color("#ff4b4b")])
+	var ph = fposmod(time * 0.75 + float(hash(e.d.id) % 100) / 100.0, 1.0)
+	if ph >= 0.1:
+		return
+	var a = (1.0 - ph / 0.1) * alpha
+	for n in pts:
+		var p: Vector2 = e.pos + Vector2(n[0], n[1]).rotated(e.rot) * s
+		var r = maxf(2.2, s * 1.8)
+		g.draw_texture_rect(Art.dot, Rect2(p - Vector2(r, r) * 2.2, Vector2(r, r) * 4.4), false, Color(n[2], a))
+		g.draw_circle(p, r * 0.3, Color(1, 1, 1, a))
+
+func _rays(g: CanvasItem, e, s: float) -> void:
+	var rays: Array = e.d.get("rays", [])
+	if rays.is_empty():
+		return
+	g.draw_set_transform(e.pos, e.rot, Vector2(s, s))
+	for i in rays.size():
+		var r: Array = rays[i]
+		var x1: float = r[0]; var y1: float = r[1]; var x2: float = r[2]; var y2: float = r[3]
+		var fl = 0.5 + sin(time * 7.0 + i * 2) * 0.15 + sin(time * 23.0 + i) * 0.08
+		var rect = Rect2(x1, y1, x2 - x1, y2 - y1)
+		g.draw_rect(rect, Color(0.5, 0.89, 1, 0.26 * fl))
+		g.draw_rect(rect, Color(0.67, 0.94, 1, 0.55 * fl), false, 0.35)
+		var k = fposmod(time * 0.8 + i * 0.37, 1.0)
+		if (y2 - y1) > (x2 - x1):
+			g.draw_rect(Rect2(x1 - 0.3, y1 + (y2 - y1) * k, x2 - x1 + 0.6, 0.5), Color(0.92, 1, 1, 0.75))
+		else:
+			g.draw_rect(Rect2(x1 + (x2 - x1) * k, y1 - 0.3, 0.5, y2 - y1 + 0.6), Color(0.92, 1, 1, 0.75))
+	g.draw_set_transform(Vector2.ZERO)
+
+func _hp_bar(g: CanvasItem, e, p: Vector2, w: float) -> void:
+	var dmg: bool = e.hp < e.maxhp - 1 or e.sh < e.maxsh - 1
+	var age: float = sim.t - e.last_hit
+	if not dmg or age > 4:
+		return
+	var a = minf(1.0, 4.0 - age)
+	g.draw_set_transform(p, _screen_rot())
+	g.draw_rect(Rect2(-w / 2 - 1, -1, w + 2, 3), Color(0, 0, 0, 0.55 * a))
+	g.draw_rect(Rect2(-w / 2, 0, w * maxf(0, e.hp / e.maxhp), 1.1), Color(0.78, 0.82, 0.87, a))
+	if e.maxsh > 0:
+		g.draw_rect(Rect2(-w / 2, 1.1, w * maxf(0, e.sh) / e.maxsh, 0.9), Color(DB.WC.shield, a))
+	g.draw_set_transform(Vector2.ZERO)
+
+func _bar_offset(e, extra: float) -> Vector2:
+	# below the hull on screen
+	var down = Vector2(0, 1).rotated(cam.rotation)
+	return e.pos + down * (e.length / 2.0 + extra)
+
+# ------------------------------------------------------------------ layers
+func _draw_bg(g: CanvasItem) -> void:
+	if Art.nebula != null:
+		g.draw_texture_rect(Art.nebula, Rect2(0, 0, DB.W, DB.H), false)
+	else:
+		g.draw_rect(Rect2(0, 0, DB.W, DB.H), Color("#04060b"))
+	# a faint parallax star layer for depth
+	var off = cam.position * 0.35
+	for i in 70:
+		var p = Vector2(fposmod(i * 137.7 - off.x, DB.W + 200) - 100, fposmod(i * 263.3 - off.y, DB.H + 200) - 100)
+		if _vis(p, 4):
+			g.draw_rect(Rect2(p, Vector2(1, 1)), Color(0.82, 0.88, 1, 0.45))
+
+func _draw_ground(g: CanvasItem) -> void:
+	if sim == null:
+		return
+	# front line glow and hold line
+	g.draw_line(Vector2(40, sim.front), Vector2(DB.W - 40, sim.front), Color(0.94, 0.71, 0.3, 0.14), 1.0)
+	if sim.stance == "hold":
+		g.draw_dashed_line(Vector2(40, DB.LINES.blue.hold - 8), Vector2(DB.W - 40, DB.LINES.blue.hold - 8), Color(0.31, 0.7, 1, 0.35), 1.0, 6.0)
+	if not sim.place.is_empty():
+		_draw_field(g, "red", 0.05)
+		_draw_field(g, "blue", 0.12, [sim.place.pos, Sim.CTRL_OUTPOST] if sim.place.id == "outpost" else [])
+	for f in sim.fields:
+		for r in f.rocks:
+			if _vis(r.pos):
+				g.draw_set_transform(r.pos, r.rot)
+				Art.draw(g, "rock:%d" % r.seed, 1.0)
+	g.draw_set_transform(Vector2.ZERO)
+	for m in sim.mines:
+		if not _vis(m.pos):
+			continue
+		var own: bool = m.team == "blue"
+		var seen = own
+		if not seen:
+			for o in sim.units:
+				if o.team == "blue" and o.pos.distance_to(m.pos) < 120:
+					seen = true
+					break
+		if not seen:
+			continue
+		g.draw_circle(m.pos, 3, Color("#2a313b"))
+		for i in 4:
+			var a = i * 1.571 + 0.4
+			g.draw_line(m.pos + Vector2(cos(a), sin(a)) * 3, m.pos + Vector2(cos(a), sin(a)) * 4.6, Color("#6a7482"), 0.8)
+		if m.arm <= 0 and sin(m.ph) > 0.6:
+			g.draw_circle(m.pos, 1.2, DB.TEAMS.blue.e if own else Color("#ff7050"))
+	# stations
+	for st in sim.stations:
+		if not _vis(st.pos, 90):
+			continue
+		if st.build < 1:
+			_assembly(g, st.key, st.d, st.team, st.pos, st.s, st.rot, st.build, 0.0)
+			continue
+		var so = Vector2(8, 12) if st.sid == "capyard" else Vector2(2 + st.s * 3, 3.5 + st.s * 5)
+		_shadow(g, st, st.s, so)
+		_draw_body(g, st, st.s)
+	for team in ["blue", "red"]:
+		var f: Ent.Flag = sim.flag[team]
+		if f.alive and _vis(f.pos, 110):
+			_shadow(g, f, f.s, Vector2(9, 14))
+			_draw_body(g, f, f.s)
+	for m in sim.miners:
+		if m.alive and _vis(m.pos):
+			_shadow(g, m, 0.7, Vector2(3, 5))
+			_draw_body(g, m, 0.7)
+	for b in sim.builders:
+		if _vis(b.pos):
+			_shadow(g, b, b.s, Vector2(3, 5))
+			_draw_body(g, b, b.s)
+
+## a ship or station being built: a translucent hologram with a scan line and corner brackets
+func _assembly(g: CanvasItem, key: String, d: Dictionary, team: String, p: Vector2, s: float, rot: float, k: float, phase: float) -> void:
+	k = clampf(k, 0, 1)
+	g.draw_set_transform(p, rot)
+	Art.draw(g, key, s, Color(1, 1, 1, 0.1 + k * 0.45))
+	var b: Dictionary = d.bounds
+	var top: float = b.top * s
+	var bot: float = b.bot * s
+	var hw: float = b.hw * s
+	var te: Color = DB.TEAMS[team].e
+	var sy = bot - (bot - top) * fposmod((time + phase) * 0.45, 1.0)
+	g.draw_rect(Rect2(-hw, sy - 0.5, hw * 2, 1), Color(te, 0.55))
+	g.draw_rect(Rect2(-hw, sy, hw * 2, 6), Color(te, 0.12))
+	var c = minf(8.0, hw * 0.4)
+	for corner in [[-hw, top, 1, 1], [hw, top, -1, 1], [-hw, bot, 1, -1], [hw, bot, -1, -1]]:
+		g.draw_polyline(PackedVector2Array([Vector2(corner[0] + corner[2] * c, corner[1]), Vector2(corner[0], corner[1]), Vector2(corner[0], corner[1] + corner[3] * c)]), Color(te, 0.5), 1.0)
+	g.draw_rect(Rect2(-hw, bot + 4, hw * 2 * k, 1.4), Color(te, 0.8))
+	g.draw_rect(Rect2(-hw, bot + 4, hw * 2, 1.4), Color(te, 0.2))
+	g.draw_set_transform(Vector2.ZERO)
+
+func _draw_field(g: CanvasItem, team: String, a: float, extra: Array = []) -> void:
+	var cs = sim.field_circles(team, extra)
+	var c: Color = DB.TEAMS[team].t
+	for k in cs:
+		g.draw_circle(k[0], k[1], Color(c, a * 0.35))
+	for ci in cs.size():
+		var k: Array = cs[ci]
+		var n = maxi(40, int(k[1] * 0.6))
+		for i in n:
+			var an = float(i) / n * TAU
+			var p: Vector2 = k[0] + Vector2(cos(an), sin(an)) * k[1]
+			var inside = false
+			for oi in cs.size():
+				if oi != ci and p.distance_to(cs[oi][0]) < cs[oi][1] - 1:
+					inside = true
+					break
+			if not inside:
+				g.draw_rect(Rect2(p - Vector2.ONE, Vector2(2, 2)), Color(c, minf(1.0, a * 4)))
+	if not extra.is_empty():
+		g.draw_arc(extra[0], extra[1], 0, TAU, 64, Color(DB.WC.heal, 0.6), 1.0)
+
+func _draw_under(g: CanvasItem) -> void:
+	if sim == null:
+		return
+	# assembly holograms of ships in dock bays
+	for st in sim.stations:
+		if st.build < 1 or st.ship == "" or not DB.U.has(st.ship) or not st.d.has("bay") or not _vis(st.pos, 90):
+			continue
+		var def: Dictionary = DB.U[st.ship]
+		if def.get("cap", 0) and sim.cap_alive(st.team, st.ship):
+			continue
+		var hd = sim.hull_for(st.team, st.ship)
+		var p = sim.l2w(st, st.d.bay[0], st.d.bay[1])
+		var n: int = def.get("n", 1)
+		var rot: float = (0.0 if st.team == "blue" else PI) if st.sid == "gantry" else st.rot
+		for i in n:
+			var ox = (i - (n - 1) / 2.0) * 9.0
+			_assembly(g, "ship:%s:%s" % [hd.id, st.team], hd, st.team, p + Vector2(cos(st.rot), sin(st.rot)) * ox, def.sc, rot, st.prog, i)
+	sim.fx.draw_under(g)
+
+func _cloak_alpha(u) -> float:
+	if u.cl <= 0.02:
+		return 1.0
+	var base: float
+	if u.team == "blue":
+		base = 1.0 - 0.6 * u.cl
+	else:
+		base = (1.0 - 0.5 * u.cl) if sim.detected("blue", u) else (1.0 - 0.93 * u.cl)
+	return base * (0.9 + sin(sim.t * 23.0 + u.jitter) * 0.1)
+
+func _sorted_units() -> Array:
+	var list = sim.units.duplicate()
+	list.sort_custom(func(a, b): return Sim.SIZE_ORDER[a.size] < Sim.SIZE_ORDER[b.size])
+	return list
+
+func _draw_engines(g: CanvasItem) -> void:
+	if sim == null:
+		return
+	for u in sim.units:
+		if _vis(u.pos, u.length):
+			_flames(g, u, u.s, u.th, _cloak_alpha(u))
+	for m in sim.miners:
+		if m.alive and _vis(m.pos):
+			_flames(g, m, 0.7, 1.0)
+	for b in sim.builders:
+		if _vis(b.pos):
+			_flames(g, b, b.s, 0.2 if b.st == "build" else 1.0)
+
+func _draw_ships(g: CanvasItem) -> void:
+	if sim == null:
+		return
+	var list = _sorted_units()
+	for u in list:
+		if _vis(u.pos, u.length):
+			var ca = _cloak_alpha(u)
+			if ca > 0.5:
+				_shadow(g, u, u.s, Vector2(12, 20) if u.def.get("cap", 0) else Vector2(2 + u.s * 3, 3.5 + u.s * 5), ca)
+	for u in list:
+		if not _vis(u.pos, u.length):
+			continue
+		var ca = _cloak_alpha(u)
+		if u.arrive > 0:
+			for k in range(4, 0, -1):
+				var o: float = u.arrive * u.length * 0.55 * k
+				var ghost = u.pos - Vector2(sin(u.rot), -cos(u.rot)) * o
+				g.draw_set_transform(ghost, u.rot)
+				Art.draw(g, u.key, u.s, Color(1, 1, 1, 0.18 * (1.0 - k / 5.0) * u.arrive))
+			g.draw_set_transform(Vector2.ZERO)
+		_draw_body(g, u, u.s, ca)
+	# drones
+	for d in sim.drones:
+		if not _vis(d.pos):
+			continue
+		g.draw_set_transform(d.pos, d.vel.angle() + PI / 2)
+		g.draw_colored_polygon(PackedVector2Array([Vector2(0, -4.5), Vector2(3.2, 3), Vector2(0, 1.5), Vector2(-3.2, 3)]), Color("#b9c3cf"))
+		g.draw_rect(Rect2(-0.7, -1.5, 1.4, 2.6), DB.TEAMS[d.team].t)
+	g.draw_set_transform(Vector2.ZERO)
+
+func _draw_glow(g: CanvasItem) -> void:
+	if sim == null:
+		return
+	var bodies: Array = []
+	for u in sim.units:
+		if _vis(u.pos, u.length):
+			bodies.append(u)
+	for st in sim.stations:
+		if st.build >= 1 and _vis(st.pos, 90):
+			bodies.append(st)
+	for team in ["blue", "red"]:
+		if sim.flag[team].alive and _vis(sim.flag[team].pos, 110):
+			bodies.append(sim.flag[team])
+	for e in bodies:
+		var alpha: float = _cloak_alpha(e) if e is Ent.Unit else 1.0
+		if e.flash > 0:
+			g.draw_set_transform(e.pos, e.rot)
+			Art.draw(g, e.key, e.s, Color(1, 1, 1, minf(1.0, e.flash) * 0.5 * alpha))
+			g.draw_set_transform(Vector2.ZERO)
+		_turret_glows(g, e, e.s)
+		_nav(g, e, e.s, alpha)
+		_rays(g, e, e.s)
+	for m in sim.miners:
+		if m.alive and m.flash > 0 and _vis(m.pos):
+			g.draw_set_transform(m.pos, m.rot)
+			Art.draw(g, m.key, 0.7, Color(1, 1, 1, m.flash * 0.5))
+	g.draw_set_transform(Vector2.ZERO)
+	for b in sim.builders:
+		if b.st == "build" and b.stn != null and _vis(b.pos):
+			var q = sim.l2w(b, 0, -10)
+			var to: Vector2 = b.stn.pos + Vector2(randf_range(-6, 6), randf_range(-6, 6))
+			g.draw_line(q, to, Color(1, 0.82, 0.54, 0.6), 1.0, true)
+	for u in sim.units:
+		if not _vis(u.pos, 120):
+			continue
+		var def: Dictionary = u.def
+		if def.get("aura", 0):
+			g.draw_arc(u.pos, def.aura, 0, TAU, 64, Color(DB.TEAMS[u.team].e, 0.06), 1.0)
+		if def.get("barrier", 0) and u.bar > 0 and sim.units.any(func(e): return e.team != u.team and e.pos.distance_to(u.pos) < 320):
+			var R: float = 46.0 * u.s
+			var a0: float = u.rot - PI / 2
+			var k: float = u.bar / def.barrier
+			g.draw_arc(u.pos, R, a0 - 0.62, a0 + 0.62, 24, Color(DB.WC.shield, 0.18 + k * 0.22 + u.bar_fl * 0.3), 2.2, true)
+			g.draw_arc(u.pos, R, a0 - 0.62, a0 + 0.62, 24, Color(DB.WC.shield, 0.07 + k * 0.06), 7.0, true)
+			for i in range(-3, 4):
+				var a = a0 + i * 0.18
+				g.draw_line(u.pos + Vector2(cos(a), sin(a)) * (R - 3), u.pos + Vector2(cos(a), sin(a)) * (R + 3), Color(DB.WC.shield, 0.25 * k), 0.8)
+		if def.get("dome", 0):
+			var r: float = def.dome * u.s
+			g.draw_circle(u.pos, r, Color(DB.WC.shield, 0.03))
+			g.draw_arc(u.pos, r, 0, TAU, 64, Color(DB.WC.shield, 0.14), 1.0, true)
+		if u.stun_t > 0:
+			for i in 3:
+				var a1 = randf_range(0, TAU)
+				var a2 = a1 + randf_range(0.6, 1.6)
+				var p1: Vector2 = u.pos + Vector2(cos(a1) * u.rad, sin(a1) * u.length * 0.4)
+				var p2: Vector2 = u.pos + Vector2(cos(a2) * u.rad, sin(a2) * u.length * 0.4)
+				var pts = PackedVector2Array([p1])
+				for n in range(1, 6):
+					pts.append(p1.lerp(p2, n / 6.0) + Vector2(randf_range(-3, 3), randf_range(-3, 3)))
+				pts.append(p2)
+				g.draw_polyline(pts, DB.WC.ion, 1.1, true)
+	# lab research ring, relay rings
+	for st in sim.stations:
+		if st.build < 1 or not _vis(st.pos, 60):
+			continue
+		if st.sid == "relay":
+			for i in 3:
+				var a = sim.t * (1.5 + i * 0.6) + i * 2
+				g.draw_arc(st.pos, st.s * (5 + i * 2.4), a, a + 2.2, 16, Color(DB.WC.warp, 0.5), 1.2, true)
+		elif st.sid == "lab":
+			for r in sim.research:
+				if r.team == st.team:
+					g.draw_arc(st.pos, 33, -PI / 2, -PI / 2 + r.t / r.dur * TAU, 48, DB.WC.shield, 2.0, true)
+					break
+
+func _draw_over(g: CanvasItem) -> void:
+	if sim != null:
+		sim.fx.draw_over(g)
+
+func _draw_top(g: CanvasItem) -> void:
+	if sim == null:
+		return
+	sim.fx.draw_top(g, _screen_rot())
+	for u in sim.units:
+		if not _vis(u.pos, u.length):
+			continue
+		if u.rank > 0:
+			var c = _bar_offset(u, 5) - Vector2(0, 1).rotated(cam.rotation) * (u.length + 10)
+			g.draw_set_transform(c, _screen_rot())
+			for r in u.rank:
+				var yy = -r * 2.6
+				g.draw_polyline(PackedVector2Array([Vector2(-4, yy + 1.6), Vector2(0, yy - 0.6), Vector2(4, yy + 1.6)]), Color("#ffc861"), 1.1)
+			g.draw_set_transform(Vector2.ZERO)
+		_hp_bar(g, u, _bar_offset(u, 6), maxf(12.0, u.rad * 2.0))
+	for st in sim.stations:
+		if _vis(st.pos, 90):
+			_hp_bar(g, st, _bar_offset(st, 6), maxf(20.0, st.d.bounds.hw * st.s * 1.4))
+	for team in ["blue", "red"]:
+		var f: Ent.Flag = sim.flag[team]
+		if f.alive and _vis(f.pos, 110):
+			_hp_bar(g, f, _bar_offset(f, 2) , 70)
+	for m in sim.miners:
+		if m.alive and _vis(m.pos):
+			_hp_bar(g, m, _bar_offset(m, 4), 14)
+	for b in sim.builders:
+		if _vis(b.pos):
+			_hp_bar(g, b, _bar_offset(b, 4), 16)
+	# placement ghost
+	if not sim.place.is_empty():
+		var P: Dictionary = sim.place
+		var fp = sim.footprint(P.id)
+		var ok: bool = P.msg == ""
+		var col = Color(0.43, 1, 0.62) if ok else Color(1, 0.36, 0.3)
+		g.draw_set_transform(P.pos, 0)
+		Art.draw(g, "st:%s:blue" % P.id, DB.STS.get(P.id, 1.0), Color(1, 1, 1, 0.5))
+		g.draw_set_transform(Vector2.ZERO)
+		g.draw_circle(P.pos, fp, Color(col, 0.08))
+		g.draw_dashed_line(P.pos + Vector2(fp, 0), P.pos + Vector2(fp, 0), col, 1.0)
+		g.draw_arc(P.pos, fp, 0, TAU, 48, Color(col, 0.9), 1.4, true)
+		if P.ship != "":
+			var hd = sim.hull_for("blue", P.ship)
+			g.draw_set_transform(P.pos - Vector2(0, fp + 12), 0)
+			Art.draw(g, "ship:%s:blue" % hd.id, 0.5, Color(1, 1, 1, 0.4))
+			g.draw_set_transform(Vector2.ZERO)

@@ -1,0 +1,323 @@
+<title>Concord Art Bible</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: art bible. Hero = live phone mock beside the art direction notes; then sprite sheet, stations, effects board, map kit, UI kit, Godot pipeline. Dark-only by design (space). */
+:root{
+  color-scheme:dark;
+  --bg:#080b11; --surface:#0e141d; --surface2:#131b27; --line:#1d2836; --fg:#d9e1eb; --muted:#8393a8; --accent:#f0b44c;
+  --blue:#4fb3ff; --blue-l:#7cc8ff; --red:#ff5d4d; --shield:#7fe3ff; --heal:#6dff9e; --ore:#ffb347;
+  --f-display:'Chakra Petch','Segoe UI',system-ui,sans-serif;
+  --f-body:'IBM Plex Sans',system-ui,-apple-system,sans-serif;
+  --f-mono:'IBM Plex Mono',ui-monospace,Menlo,monospace;
+}
+[hidden]{display:none!important}
+html,body{background:var(--bg)}
+body{color:var(--fg);font-family:var(--f-body);font-size:15px;line-height:1.55}
+.wrap{max-width:1240px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:28px 80px}
+h1,h2,h3{font-family:var(--f-display);text-wrap:balance;margin:0}
+h1{font-size:clamp(32px,6vw,56px);font-weight:700;line-height:1.02}
+h2{font-size:clamp(22px,3.4vw,30px);font-weight:600}
+h3{font-size:17px;font-weight:600}
+p{margin:0}
+.eyebrow{font-family:var(--f-mono);font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--accent)}
+.lede{color:var(--muted);max-width:64ch}
+section{margin-top:56px;display:grid;gap:14px}
+.sec-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:12px}
+.sec-head .lede{margin-top:6px}
+
+/* hero */
+.hero{display:grid;grid-template-columns:minmax(0,380px) minmax(0,1fr);gap:40px;align-items:start;margin-top:22px}
+@media (max-width:820px){.hero{grid-template-columns:1fr;gap:24px}}
+.notes{display:grid;gap:18px;align-content:start}
+.notes ol{margin:0;padding:0;list-style:none;display:grid;gap:12px}
+.notes li{display:grid;grid-template-columns:28px 1fr;gap:10px;color:var(--muted);font-size:14.5px}
+.notes li b{color:var(--fg);font-weight:600}
+.notes li span.n{font-family:var(--f-mono);font-size:12px;color:var(--bg);background:var(--accent);border-radius:3px;height:22px;display:grid;place-items:center}
+.try{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:14px 16px;display:grid;gap:6px;font-size:14px;color:var(--muted)}
+.try b{color:var(--fg)}
+
+/* phone */
+.game{display:grid;gap:10px;justify-items:center}
+.phone{width:100%;max-width:360px;border-radius:34px;padding:10px;background:linear-gradient(160deg,#2a3342,#0d1118 40%,#1c2330);box-shadow:0 0 0 1px #2d3747,0 30px 60px -20px rgba(0,0,0,.8)}
+.screen{position:relative;border-radius:26px;overflow:hidden;background:#04060b;container-type:inline-size}
+.screen canvas{display:block;width:100%;touch-action:manipulation}
+.hud-top{position:absolute;inset:0 0 auto;display:flex;justify-content:space-between;align-items:flex-start;gap:6px;padding:10px 10px 0;pointer-events:none;background:linear-gradient(#04060bcc,transparent);padding-bottom:16px}
+.chip{display:flex;align-items:center;gap:5px;background:rgba(8,12,18,.78);border:1px solid rgba(255,255,255,.08);border-radius:8px;padding:4px 8px;font-family:var(--f-mono);font-size:12px;font-variant-numeric:tabular-nums;backdrop-filter:blur(4px)}
+.chip b{font-weight:500;color:var(--fg)} .chip small{color:var(--muted);font-size:10.5px}
+.ore{width:9px;height:9px;background:var(--ore);transform:rotate(45deg);border-radius:1px;box-shadow:0 0 6px var(--ore)}
+.wavebox{display:grid;justify-items:center;gap:0;font-family:var(--f-mono);text-align:center;line-height:1.15}
+.wavebox b{font-family:var(--f-display);font-weight:600;font-size:13px;letter-spacing:.04em}
+.wavebox small{font-size:11px;color:var(--accent);font-variant-numeric:tabular-nums}
+.wbar{width:64px;height:3px;background:rgba(255,255,255,.12);border-radius:2px;overflow:hidden;margin-top:3px}
+.wbar span{display:block;height:100%;width:calc(var(--p,0)*100%);background:var(--accent)}
+.tierchip{display:grid;gap:3px;justify-items:end}
+.tierchip .prog{width:56px;height:3px;background:rgba(255,255,255,.12);border-radius:2px;overflow:hidden}
+.tierchip .prog::after{content:"";display:block;height:100%;width:calc(var(--p,0)*100%);background:var(--blue)}
+.zoom{position:absolute;right:6px;top:224px;display:grid;gap:4px}.zoom button{width:44px;height:36px;border-radius:8px;border:1px solid rgba(255,255,255,.14);background:rgba(8,12,18,.85);color:var(--fg);font-size:20px;line-height:1;cursor:pointer}.zoom button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.boss{position:absolute;left:62px;right:62px;top:56px;display:grid;gap:2px;pointer-events:none}
+.boss-top{display:flex;justify-content:space-between;font-family:var(--f-mono);font-size:10px;color:var(--red);letter-spacing:.06em;text-transform:uppercase}
+.boss-top b{font-family:var(--f-display);font-size:11.5px;color:var(--fg);letter-spacing:.04em}
+.bbar{height:4px;background:rgba(255,255,255,.1);border-radius:2px;overflow:hidden}.bbar i{display:block;height:100%;border-radius:2px;transition:width .2s}
+.bsh{background:var(--shield)}.bhu{background:var(--red)}
+.banner{position:absolute;left:0;right:0;top:38%;display:grid;justify-items:center;gap:2px;padding:12px 10px;pointer-events:none;background:linear-gradient(90deg,transparent,rgba(120,14,10,.78) 18%,rgba(120,14,10,.78) 82%,transparent);border-block:1px solid rgba(255,93,77,.7)}
+.banner[data-team="blue"]{background:linear-gradient(90deg,transparent,rgba(14,60,110,.78) 18%,rgba(14,60,110,.78) 82%,transparent);border-color:rgba(124,200,255,.7)}
+.banner b{font-family:var(--f-display);font-size:19px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.banner small{font-family:var(--f-mono);font-size:11px;color:#ffd6cf}.banner[data-team="blue"] small{color:#cfe9ff}
+.banner.show{animation:ban 3.8s ease forwards}
+@keyframes ban{0%{opacity:0;transform:scaleY(.2)}6%{opacity:1;transform:scaleY(1)}12%,24%,36%{opacity:1}18%,30%{opacity:.55}85%{opacity:1}100%{opacity:0}}
+@media (prefers-reduced-motion:reduce){.banner.show{animation:none}}
+.lcol{display:grid;gap:4px;justify-items:start}.chip.fleet span{font-family:var(--f-mono);font-size:10px;color:var(--muted)}
+.bases{position:absolute;left:10px;right:58px;top:66px;display:grid;grid-template-columns:1fr 1fr;gap:10px;pointer-events:none}
+.basebar{display:grid;gap:2px}.basebar span{font-family:var(--f-mono);font-size:9.5px;color:var(--muted);letter-spacing:.06em;text-transform:uppercase}
+.bbar .bhu.me{background:var(--blue)}
+.intel{position:absolute;left:10px;right:58px;top:68px;margin:0;font-family:var(--f-mono);font-size:10px;color:var(--muted);pointer-events:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.intel[data-alert="1"]{color:var(--accent)}
+.intel,.basebar span{text-shadow:0 1px 2px #000,0 0 6px #000}
+.over{position:absolute;inset:0;z-index:20;display:grid;place-content:center;justify-items:center;gap:10px;background:rgba(4,6,11,.72);backdrop-filter:blur(3px);text-align:center;padding:24px}
+.over b{font-family:var(--f-display);font-size:40px;letter-spacing:.06em;text-transform:uppercase;color:var(--red)}.over[data-win="1"] b{color:var(--blue)}
+.over p{color:var(--muted);font-size:13px;max-width:26ch}
+.placebar{position:absolute;left:8px;right:8px;bottom:10px;z-index:6;display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center;background:rgba(8,12,18,.9);border:1px solid var(--line);border-radius:12px;padding:8px}
+.placebar span{font-family:var(--f-mono);font-size:11px;text-align:center;color:var(--heal)}.placebar span[data-ok="0"]{color:var(--red)}
+.placebar .sbtn{min-height:44px}.placebar .ok{background:#16351f;border-color:#2e6b3c}.placebar .ghost{background:transparent}
+.toast{position:absolute;left:50%;top:44%;transform:translateX(-50%);z-index:21;background:rgba(80,14,10,.92);border:1px solid rgba(255,93,77,.7);color:#ffd6cf;font-family:var(--f-mono);font-size:12px;padding:8px 12px;border-radius:8px;white-space:nowrap;pointer-events:none}
+.toast.show{animation:tst 1.9s ease forwards}@keyframes tst{0%{opacity:0;transform:translate(-50%,6px)}10%{opacity:1;transform:translate(-50%,0)}80%{opacity:1}100%{opacity:0}}
+.screen canvas.minimap{position:absolute;right:6px;top:66px;width:44px;height:150px;border:1px solid rgba(255,255,255,.14);border-radius:6px;touch-action:none;cursor:pointer}
+.screen canvas.world{touch-action:none;cursor:grab}
+.hbtns{display:flex;gap:5px}.hbtns .hbtn{min-width:48px;padding-inline:4px}
+.hbtn{position:relative;display:grid;justify-items:center;gap:1px;min-width:52px;min-height:46px;padding:5px 6px 4px;border-radius:10px;border:1px solid rgba(255,255,255,.14);background:rgba(8,12,18,.85);color:var(--fg);font-family:var(--f-display);font-weight:600;font-size:11px;cursor:pointer}
+.hbtn svg{width:18px;height:18px}
+.hbtn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.hbtn small{position:absolute;top:-6px;right:-4px;font-family:var(--f-mono);font-size:10px;background:var(--shield);color:#04121f;border-radius:6px;padding:0 4px}
+.hbtn small:empty{display:none}
+.sheet-note{font-size:12px;color:var(--muted);margin:0 0 4px}
+.sinfo p{font-size:11.5px;color:var(--muted);line-height:1.4}
+.sinfo .for{font-family:var(--f-mono);font-size:10px;color:var(--blue-l);font-weight:500;margin-left:4px}
+.rstate{font-family:var(--f-mono);font-size:10.5px;color:var(--muted);align-self:center}
+.srow[data-state="done"] .rstate{color:var(--heal)}
+.srow[data-state="active"] .rstate{color:var(--shield)}
+.tug{display:none;position:absolute;right:4px;top:18%;bottom:20%;width:4px;border-radius:2px;background:var(--blue);overflow:hidden;pointer-events:none;opacity:.85}
+.tug span{position:absolute;inset:0 0 auto;height:calc(var(--p,.5)*100%);background:var(--red)}
+.tug::after{content:"";position:absolute;left:-2px;right:-2px;top:calc(var(--p,.5)*100% - 1px);height:2px;background:#fff}
+.hud-bottom{position:absolute;inset:auto 0 0;display:flex;justify-content:space-between;align-items:flex-end;gap:6px;padding:18px 8px 12px;background:linear-gradient(transparent,#04060bdd 40%)}
+.stance{display:flex;flex:0 0 auto;border:1px solid rgba(255,255,255,.12);border-radius:10px;overflow:hidden;background:rgba(8,12,18,.85)}
+.stance button{font-family:var(--f-display);font-weight:600;font-size:12.5px;letter-spacing:0;background:transparent;color:var(--muted);border:0;padding:0 7px;min-height:44px;cursor:pointer}
+.stance button[aria-pressed="true"]{background:var(--blue);color:#04121f}
+.abilities{display:flex;gap:7px}
+.ab{isolation:isolate;position:relative;width:46px;height:46px;border-radius:50%;border:1.5px solid rgba(255,255,255,.18);background:radial-gradient(circle at 35% 30%,#1d2a3b,#0a0f16);color:var(--fg);display:grid;place-items:center;cursor:pointer;padding:0;overflow:hidden}
+.ab svg{width:22px;height:22px;position:relative;z-index:1}
+.ab::before{content:"";position:absolute;inset:0;background:conic-gradient(rgba(0,0,0,.7) calc(var(--cd,0)*360deg),transparent 0);z-index:2}
+.ab small{position:absolute;z-index:3;font-family:var(--f-mono);font-size:11px;color:#fff;font-weight:500}
+.ab[data-ready="1"]{border-color:var(--accent);box-shadow:0 0 10px -2px var(--accent)}
+.ab[data-active="1"]{border-color:var(--shield);box-shadow:0 0 14px -2px var(--shield)}
+.ab:focus-visible,.stance button:focus-visible,.sbtn:focus-visible,.tile:focus-visible,.pill:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.fab{position:absolute;left:10px;bottom:74px;font-family:var(--f-display);font-weight:600;font-size:12.5px;background:rgba(8,12,18,.85);color:var(--blue-l);border:1px solid rgba(79,179,255,.45);border-radius:10px;min-height:36px;padding:0 12px;cursor:pointer}
+.sheet{z-index:10;position:absolute;inset:auto 0 0;background:#0b1119f2;border-top:1px solid var(--line);border-radius:18px 18px 0 0;padding:10px 12px 14px;max-height:72%;overflow:auto;backdrop-filter:blur(8px)}
+.sheet-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+.sheet-head b{font-family:var(--f-display);font-size:15px}
+.sheet-head button{background:transparent;border:1px solid var(--line);color:var(--muted);border-radius:8px;min-height:32px;padding:0 10px;font-family:var(--f-mono);font-size:12px;cursor:pointer}
+.srow{display:grid;grid-template-columns:48px 1fr;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.sicon{width:48px;height:48px;border-radius:10px;background:#05080d;display:grid;place-items:center;border:1px solid var(--line)}
+.sinfo{display:grid;gap:5px;min-width:0}
+.sinfo b{font-family:var(--f-display);font-size:14px;font-weight:600}
+.sinfo small{font-family:var(--f-mono);font-size:10.5px;color:var(--red)}
+.sbtns{display:flex;flex-wrap:wrap;gap:5px}
+.sbtn{display:inline-flex;gap:6px;align-items:center;font-family:var(--f-display);font-weight:600;font-size:12.5px;background:#142133;color:var(--fg);border:1px solid #24405f;border-radius:8px;min-height:34px;padding:0 10px;cursor:pointer}
+.sbtn small{font-family:var(--f-mono);font-size:10.5px;color:var(--ore);font-weight:500}
+.sbtn:disabled{opacity:.4;cursor:not-allowed}
+.belowphone{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.pill{font-family:var(--f-mono);font-size:12.5px;background:var(--surface);color:var(--muted);border:1px solid var(--line);border-radius:4px;min-height:36px;padding:0 12px;cursor:pointer}
+.pill[aria-pressed="true"]{color:var(--bg);background:var(--accent);border-color:var(--accent)}
+.pill[data-team="blue"][aria-pressed="true"]{background:var(--blue);border-color:var(--blue);color:#04121f}
+.pill[data-team="red"][aria-pressed="true"]{background:var(--red);border-color:var(--red);color:#200604}
+
+/* sheets */
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.tile{margin:0;background:var(--surface);border:1px solid var(--line);border-radius:6px;overflow:hidden;cursor:pointer;display:flex;flex-direction:column;min-width:0}
+.tile canvas{display:block;width:100%;border-bottom:1px solid var(--line)}
+.tile figcaption{padding:10px 12px 12px;display:grid;gap:4px}
+.cap-top{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.cap-top b{font-family:var(--f-display);font-size:16px;font-weight:600}
+.tag{font-family:var(--f-mono);font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--accent);white-space:nowrap}
+.tile p{font-size:13px;color:var(--muted)}
+.tile p.spec{font-family:var(--f-mono);font-size:11.5px;color:#6f8098}
+.teambar{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.teambar span{font-family:var(--f-mono);font-size:12px;color:var(--muted)}
+
+/* ui kit */
+.kit{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+.kitcard{background:#05080d;border:1px solid var(--line);border-radius:6px;padding:14px;display:grid;gap:10px;align-content:start;min-width:0}
+.kitcard h3{font-size:15px}
+.kitcard p{font-size:12.5px;color:var(--muted)}
+.kitrow{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.hb{width:100%;display:grid;gap:2px}
+.hb .seg{height:6px;border-radius:2px;background:rgba(255,255,255,.08);overflow:hidden;position:relative}
+.hb .seg i{position:absolute;inset:0 auto 0 0;border-radius:2px}
+.hb label{font-family:var(--f-mono);font-size:10.5px;color:var(--muted);display:flex;justify-content:space-between}
+.unitbar{width:42px;display:grid;gap:1px}
+.unitbar i{height:2px;display:block;border-radius:1px}
+.dmg{display:flex;flex-wrap:wrap;gap:6px}
+.dmg span{font-size:12px;padding:3px 8px 3px 7px;border:1px solid var(--line);border-left:3px solid var(--c);border-radius:2px;background:var(--surface2)}
+.kit-sheet{border:1px solid var(--line);border-radius:14px;padding:4px 12px;background:#0b1119}
+
+/* pipeline */
+.pipe{overflow-x:auto;border:1px solid var(--line);border-radius:6px}
+table{border-collapse:collapse;width:100%;min-width:640px;font-size:13.5px}
+th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-family:var(--f-mono);font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);font-weight:500;background:var(--surface)}
+td:first-child{font-weight:600;white-space:nowrap}
+td code{font-family:var(--f-mono);font-size:12px;color:var(--blue-l)}
+.rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+.rule{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:14px 16px;display:grid;gap:6px}
+.rule p{font-size:13.5px;color:var(--muted)}
+.swatches{display:flex;gap:4px;flex-wrap:wrap}
+.swatches i{width:22px;height:22px;border-radius:3px;background:var(--c);border:1px solid rgba(255,255,255,.1)}
+</style>
+
+<div class="wrap">
+  <header style="display:grid;gap:8px">
+    <span class="eyebrow">Concord Fleet · Art direction v1</span>
+    <h1>Concord Art Bible</h1>
+    <p class="lede">Ships, stations, map, effects and UI for the mobile build. Everything below is drawn live from the game's own data and renderer, so it is exactly what the prototype will show and what exports to Godot.</p>
+  </header>
+
+  <div class="hero">
+    <div class="game" id="game">
+      <div class="phone"><div class="screen">
+        <canvas class="world" aria-label="Live battle mock. Drag to pan."></canvas>
+        <div class="hud-top">
+          <div class="lcol"><div class="chip"><i class="ore"></i><b data-h="credits">1,240</b><small>+8/s</small></div><div class="chip fleet" title="Ships in your fleet / fleet cap"><span>Fleet</span><b data-h="fleet">0/8</b></div></div>
+          <div class="wavebox"><b data-h="wave">Wave 1</b><small data-h="timer">0:08</small><div class="wbar" data-h="wavering"><span></span></div></div>
+          <div class="tierchip"><div class="chip"><b data-h="tier">T2</b><small data-h="tierlabel">Lab idle</small></div><div class="prog" data-h="research"></div></div>
+        </div>
+        <div class="zoom" role="group" aria-label="Zoom"><button data-h="zin" aria-label="Zoom in">+</button><button data-h="zout" aria-label="Zoom out">−</button></div>
+        <p class="intel" data-h="intel">Next enemy wave: assembling</p>
+        <canvas class="minimap" aria-label="Minimap. Tap or drag to move the camera."></canvas>
+        <button class="fab" data-h="openbuild">+ Build</button>
+        <div class="placebar" data-h="placebar" hidden><button class="sbtn ghost" data-h="pcancel">Cancel</button><span data-h="placemsg">Ready to build</span><button class="sbtn ok" data-h="pok">Build here</button></div>
+        <div class="toast" data-h="toast" hidden></div>
+        <div class="hud-bottom" data-h="hudbottom">
+          <div class="stance" role="group" aria-label="Fleet stance">
+            <button id="st-push" data-stance="push" aria-pressed="true">Push</button><button id="st-hold" data-stance="hold" aria-pressed="false">Hold</button><button id="st-retreat" data-stance="retreat" aria-pressed="false">Retreat</button>
+          </div>
+          <div class="hbtns">
+            <button class="hbtn" id="hb-front" data-h="front" aria-label="Jump camera to the front line"><svg viewBox="0 0 24 24" fill="none" stroke="#f0b44c" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="7"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg><span>Front</span></button>
+            <button class="hbtn" id="hb-warp" data-h="wbtn" aria-label="Warp in reinforcements"><svg viewBox="0 0 24 24" fill="none" stroke="#8fb8ff" stroke-width="2" stroke-linecap="round"><path d="M3 12h7M5 7h6M5 17h6"/><circle cx="16.5" cy="12" r="4.5"/></svg><span>Warp</span><small></small></button>
+            <button class="hbtn" id="hb-research" data-h="rbtn" aria-label="Open research"><svg viewBox="0 0 24 24" fill="none" stroke="#7fe3ff" stroke-width="2" stroke-linejoin="round"><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-9V3"/><path d="M7.5 15h9"/></svg><span>Research</span><small></small></button>
+          </div>
+        </div>
+        <div class="sheet build" hidden>
+          <div class="sheet-head"><b>Build station</b><button data-h="closesheet">Close</button></div>
+          <div id="sheet-rows"></div>
+        </div>
+        <div class="sheet warp" hidden>
+          <div class="sheet-head"><b>Warp in reinforcements</b><button data-h="closesheet">Close</button></div>
+          <p class="sheet-note">Needs a Warp Relay. Ships drop out of hyperspace just behind your formation; the camera follows them in.</p>
+          <div id="warp-rows"></div>
+        </div>
+        <div class="sheet retool" hidden>
+          <div class="sheet-head"><b data-h="rtitle">Retool dock</b><button data-h="closesheet">Close</button></div>
+          <p class="sheet-note">Switch what this dock builds. The ship in the bay is scrapped and a new one starts.</p>
+          <div class="sbtns" data-h="rbtns"></div>
+        </div>
+        <div class="over" data-h="over" hidden><b>Victory</b><p></p><button class="sbtn" data-h="restart">Play again</button></div>
+        <div class="sheet research" hidden>
+          <div class="sheet-head"><b>Research</b><button data-h="closesheet">Close</button></div>
+          <p class="sheet-note">Each finished project refits every ship of that class on the spot, new parts included.</p>
+          <div id="research-rows"></div>
+        </div>
+      </div></div>
+      <div class="belowphone"><button class="pill" id="sound" data-h="sound" aria-pressed="false">Sound off</button></div>
+    </div>
+
+    <div class="notes">
+      <h2>The battle screen</h2>
+      <p class="lede">Portrait, one lane, one thumb. The map is 2.5 screens long: your base at the bottom, the enemy's at the top, and the asteroid core in the middle where fleets collide. Capitals are built on a pad in front of each flagship.</p>
+      <ol>
+        <li><span class="n">1</span><span><b>A big battlefield you pan and zoom.</b> Drag to pan, pinch (or ctrl + scroll, or the + and − buttons) to zoom in and see every turret, tap the minimap, or press Front to jump to the fighting.</span></li>
+        <li><span class="n">2</span><span><b>Fleets fly in formation.</b> Rows by role, spaced by ship length. The line stops where its back row can still fire, and ships with nothing in range edge forward. Ships pass over and under each other, with big hulls underneath.</span></li>
+        <li><span class="n">3</span><span><b>Ships fly with momentum; turrets fight.</b> Main engines push forward while retro and side thrusters are weak, so ships swing round in arcs and coast instead of spinning on the spot. Turrets do all the aiming. Wasps fly strafing runs.</span></li>
+        <li><span class="n">4</span><span><b>Win by destroying the enemy flagship.</b> Flagship health shows under the flagship once it takes damage. Defense Platforms can be destroyed too. Ships that score kills rank up to Veteran, Elite and Ace (chevrons) and hit harder.</span></li>
+        <li><span class="n">5</span><span><b>Research replaces abilities.</b> Tap the Research Lab (or Research) to start an upgrade. When it finishes, every ship of that class is refitted with new parts, a new attack or an automatic ability.</span></li>
+        <li><span class="n">6</span><span><b>Warp in reinforcements.</b> With a Warp Relay, call in a Heimdall, a pair of cloaked Wraiths, a Minotaur battlecruiser or a Dominion dreadnought. They drop out of hyperspace behind your line. The enemy warps too; watch the intel line for hyperspace signatures.</span></li>
+        <li><span class="n">7</span><span><b>Thumb-zone controls.</b> Stance, Front and Research sit at the bottom; every target is 44 px or larger.</span></li>
+      </ol>
+      <div class="try"><b>Try it</b>Turn sound on below the phone. Research Twin Capacitors, then watch the Lancers refit mid-battle. Switch to Hold and the fleet forms up at the Hold line. Watch the Capital Yard in front of your flagship: the Bastion is printed plate by plate, then slides out. Zoom in on it in combat. Press + Build, pick a structure and place it anywhere inside your field of control (drag the ghost or tap a spot). Outposts grow your field. Tap one of your docks to retool it when the intel line shows what the enemy is sending.</div>
+    </div>
+  </div>
+
+  <section>
+    <div class="sec-head"><div><h2>Ship sprites</h2><p class="lede">Each hull is baked with top-left key light, panel seams, greebles, an inner shadow edge and a rim highlight. Turrets, engine flames and nav lights stay live, and hulls bank as they drift. Switch to Researched to see the refitted versions. Tap a ship to destroy it.</p></div>
+      <div class="teambar"><div class="teambar" role="group" aria-label="Show upgrades"><span>Hull</span><button class="pill" id="up-0" data-upg="0" aria-pressed="true">Base</button><button class="pill" id="up-1" data-upg="1" aria-pressed="false">Researched</button></div><div class="teambar" role="group" aria-label="Team color"><span>Team</span><button class="pill" id="tm-blue" data-team="blue" aria-pressed="true">Blue</button><button class="pill" id="tm-red" data-team="red" aria-pressed="false">Red</button></div></div></div>
+    <div class="tiles" id="ship-sheet"></div>
+  </section>
+
+  <section>
+    <div class="sec-head"><div><h2>Stations</h2><p class="lede">Each station type has its own silhouette and animation: an open bay for docks, a rotating ring for the gantry, landing pads for mining, a turret for defense. All of them face the lane.</p></div></div>
+    <div class="tiles" id="station-sheet"></div>
+  </section>
+
+  <section>
+    <div class="sec-head"><div><h2>Effects</h2><p class="lede">Short, bright and readable, now slower so each one can be seen. Each tile loops on its own; tap one to hear it. Every sound picks from several variations so repeated fire doesn't get monotonous.</p></div></div>
+    <div class="tiles" id="fx-sheet"></div>
+  </section>
+
+  <section>
+    <div class="sec-head"><div><h2>Map kit</h2><p class="lede">The battlefield is three quiet layers plus props. Contrast is kept low so that hulls and weapon colors always sit on top.</p></div></div>
+    <div class="tiles" id="map-sheet"></div>
+  </section>
+
+  <section>
+    <div class="sec-head"><div><h2>UI kit</h2><p class="lede">Dark glass panels, mono numerals and one amber accent for things you can act on. These are the same components the phone mock uses.</p></div></div>
+    <div class="kit">
+      <div class="kitcard"><h3>Top bar</h3><div class="kitrow"><div class="chip"><i class="ore"></i><b>1,240</b><small>+14/s</small></div><div class="wavebox"><b>Wave 7</b><small>0:06</small><div class="wbar" style="--p:.6"><span></span></div></div><div class="chip"><b>T2</b><small>T3 62%</small></div></div><p>Credits with income rate, wave number and countdown, tech tier and research progress.</p></div>
+      <div class="kitcard"><h3>Health</h3>
+        <div class="hb"><label><span>Flagship</span><span>500 / 2,500</span></label><div class="seg"><i style="width:62%;background:var(--shield)"></i></div><div class="seg"><i style="width:88%;background:#c8d2de"></i></div></div>
+        <div class="kitrow"><div class="unitbar"><i style="width:100%;background:#c8d2de"></i><i style="width:70%;background:var(--shield)"></i></div><div class="unitbar"><i style="width:55%;background:#c8d2de"></i><i style="width:0"></i></div><div class="unitbar"><i style="width:20%;background:#c8d2de"></i></div></div>
+        <p>Shield on top, hull below. Unit bars appear only once a ship is damaged, so a full-health fleet stays clean.</p></div>
+      <div class="kitcard"><h3>Bottom bar</h3><div class="kitrow"><span class="hbtn"><svg viewBox="0 0 24 24" fill="none" stroke="#f0b44c" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="7"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg><span>Front</span></span><span class="hbtn"><svg viewBox="0 0 24 24" fill="none" stroke="#7fe3ff" stroke-width="2" stroke-linejoin="round"><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-9V3"/><path d="M7.5 15h9"/></svg><span>Research</span><small>1/1</small></span></div><p>Front jumps the camera to the fighting. Research shows how many labs are busy. The minimap on the right edge shows both fleets and your view.</p></div>
+      <div class="kitcard" style="grid-column:1/-1"><h3>Research</h3><p>Every upgrade changes the ship you see as well as its numbers.</p><div class="kit-sheet" id="kit-research"></div></div>
+      <div class="kitcard"><h3>Stance</h3><div class="stance" style="width:max-content"><button aria-pressed="false" tabindex="-1">Push</button><button aria-pressed="true" tabindex="-1">Hold</button><button aria-pressed="false" tabindex="-1">Retreat</button></div><p>One global switch. Segments are 44 px tall for thumbs.</p></div>
+      <div class="kitcard"><h3>Damage types</h3><div class="dmg"><span style="--c:#6ee7ff">Laser</span><span style="--c:#ff7a2e">Kinetic</span><span style="--c:#ff9a3c">Missile</span><span style="--c:#b9c0ca">Flak</span><span style="--c:#ffc861">Point defense</span><span style="--c:#ff5ad1">Beam</span><span style="--c:#6dff9e">Repair</span><span style="--c:#ffe08a">Spinal</span></div><p>The same colors as the projectiles, used on tooltips and unit cards.</p></div>
+      <div class="kitcard" style="grid-column:1/-1"><h3>Build sheet</h3><p>Slides up from the bottom when you tap an empty pad. Dock rows list their ship options with costs; locked rows show what they need.</p><div class="kit-sheet" id="kit-sheet"></div></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-head"><div><h2>Look rules</h2></div></div>
+    <div class="rules">
+      <div class="rule"><h3>Hull palette</h3><div class="swatches"><i style="--c:#e3e9f0"></i><i style="--c:#a9b4c2"></i><i style="--c:#525e6e"></i><i style="--c:#4a5563"></i><i style="--c:#232a34"></i></div><p>Cool gunmetal greys for every hull. Team color is limited to about 10% of a sprite: nose caps, fins and stripes.</p></div>
+      <div class="rule"><h3>Team colors</h3><div class="swatches"><i style="--c:#b5e2ff"></i><i style="--c:#4fb3ff"></i><i style="--c:#17558c"></i><i style="--c:#ffbcb2"></i><i style="--c:#ff5d4d"></i><i style="--c:#8a1f17"></i></div><p>Blue and red, each with a light and dark shade for lit and shadowed paint. Engines glow in the team tint.</p></div>
+      <div class="rule"><h3>Light and depth</h3><p>One key light from the top left on every sprite, a drop shadow offset to the lower right, and red and green nav lights blinking on the port and starboard tips. Capital hulls get tiny lit windows for scale.</p></div>
+      <div class="rule"><h3>Silhouette first</h3><p>A dark outline frames every hull so it reads against any background. Every class has a unique shape, and turrets sit on top where you can see them turn.</p></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-head"><div><h2>Godot pipeline</h2><p class="lede">How each piece above becomes a Godot asset.</p></div></div>
+    <div class="pipe"><table>
+      <thead><tr><th>Asset</th><th>Here</th><th>Godot 4</th><th>Export</th></tr></thead>
+      <tbody>
+        <tr><td>Hull</td><td>Baked canvas from polygon data</td><td><code>Sprite2D</code> + <code>ShipData.tres</code></td><td>PNG @3x, one per team (or one grey + team mask shader)</td></tr>
+        <tr><td>Turret</td><td>Live-drawn, rotates per type</td><td>Child <code>Node2D</code> + <code>Sprite2D</code>, own targeting script</td><td>PNG per turret type</td></tr>
+        <tr><td>Engine flame</td><td>Gradient quad + halo</td><td><code>GPUParticles2D</code> or shader on a quad</td><td>Gradient texture</td></tr>
+        <tr><td>Bolts, rails, beams</td><td>Glow lines</td><td><code>Line2D</code> with additive <code>CanvasItemMaterial</code></td><td>1D gradient textures</td></tr>
+        <tr><td>Sparks, smoke, debris</td><td>Particle lists</td><td><code>GPUParticles2D</code> one-shots, pooled</td><td>Small sprite atlas</td></tr>
+        <tr><td>Hull split</td><td>Baked sprite clipped in two</td><td>Two <code>Sprite2D</code> with <code>region_rect</code></td><td>Same hull PNG</td></tr>
+        <tr><td>Shield ripple / break</td><td>Ellipse arcs, shards</td><td>Shader on an ellipse quad + particles</td><td>Shader</td></tr>
+        <tr><td>Backdrop</td><td>Baked nebula</td><td><code>ParallaxBackground</code>, 3 layers</td><td>PNG 1080×2340 + tiling stars</td></tr>
+        <tr><td>HUD</td><td>HTML/CSS</td><td><code>Control</code> nodes + one <code>Theme</code></td><td>Theme .tres, SVG icons</td></tr>
+        <tr><td>Sound</td><td>WebAudio synth, random variants + reverb</td><td><code>AudioStreamRandomizer</code> on pooled <code>AudioStreamPlayer2D</code>, reverb bus</td><td>3–5 OGG takes per sound</td></tr>
+        <tr><td>Upgrades</td><td>Extra parts and turrets merged into the hull data</td><td>Child nodes toggled by research, or a separate baked variant</td><td>PNG per variant</td></tr>
+      </tbody></table></div>
+  </section>
+</div>
+
+<script src="ships.js"></script>
+<script src="render.js"></script>
+<script src="sfx.js"></script>
+<script src="fx.js"></script>
+<script src="game.js"></script>
+<script src="sheets.js"></script>

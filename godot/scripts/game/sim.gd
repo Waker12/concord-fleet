@@ -1,0 +1,1956 @@
+class_name Sim
+extends RefCounted
+## The battle simulation: a direct port of art/game.js (createGame minus rendering and input).
+## Ships fly with momentum, turrets aim, formations hold rows by role, the enemy AI retools,
+## researches, expands and warps in capitals. Runs on a fixed step from Main._physics_process.
+
+signal intel(text: String)
+signal toast(text: String)
+signal game_over(winner: String)
+
+const SLOTS := [[66, 1500], [146, 1528], [66, 1585], [146, 1613], [100, 1690], [454, 1500], [374, 1528], [454, 1585], [374, 1613], [420, 1690], [260, 1562], [260, 1428]]
+const XPAD := 11
+const CTRL_FLAG := 360.0
+const CTRL_OUTPOST := 190.0
+const LIMIT := {"gantry": 1, "capyard": 2}
+const DIFF := {"easy": {"cap": 6, "warp": 1.5, "res": 1.5, "dmg": 0.85}, "normal": {"cap": 8, "warp": 1.0, "res": 1.0, "dmg": 1.0}, "hard": {"cap": 10, "warp": 0.75, "res": 0.75, "dmg": 1.15}}
+const SIZE_ORDER := {"l": 0, "m": 1, "s": 2}
+
+var fx = FX.new()
+var diff: Dictionary
+var t = 0.0
+var wave = 0
+var wave_t = 6.0
+var credits = 1240.0
+var income = 8.0
+var stance = "push"
+var tier = {"blue": 3, "red": 3}
+var ups = {"blue": {"t3": true}, "red": {"t3": true}}
+var research: Array = []           # [{team, id, t, dur}]
+var ai_r = 25.0
+var ai_out = 45.0
+var ai_t = 30.0
+var ai_warp: Array = []
+var ai_warp_t = 260.0
+var cap = {"blue": 8, "red": 8}
+var wcd = {"blue": {}, "red": {}}
+var pending = {"blue": false, "red": false}
+var over = ""
+var units: Array = []
+var drones: Array = []
+var stations: Array = []
+var miners: Array = []
+var builders: Array = []
+var mines: Array = []
+var fields: Array = []
+var F := {"blue": {"ay": 0.0, "out": false, "momentum": 0.0}, "red": {"ay": 0.0, "out": false, "momentum": 0.0}}
+var front = 900.0
+var next_id = 1
+var flag = {}
+var intel_note = {"t": -99.0, "txt": ""}
+var place: Dictionary = {}         # active placement ghost {id, ship, cost, pos, msg}
+var stats = {"kills": 0, "lost": 0, "built": 0}
+
+# ------------------------------------------------------------------ setup
+func _init(difficulty := "normal") -> void:
+	diff = DIFF.get(difficulty, DIFF.normal)
+	cap.red = diff.cap
+	for w in [[125.0, "wraith"]]:
+		ai_warp.append([w[0] * diff.warp, w[1]])
+	ai_warp_t = 260.0 * diff.warp
+	F.blue.ay = DB.LINES.blue.start
+	F.red.ay = DB.LINES.red.start
+	for f in DB.FIELDS:
+		var rocks: Array = []
+		for r in f.rocks:
+			rocks.append({"pos": Vector2(r.x, r.y), "r": r.r, "seed": int(r.seed), "ore": r.ore, "rot": r.rot, "vr": r.vr})
+		fields.append({"pos": Vector2(f.x, f.y), "rocks": rocks})
+	for team in ["blue", "red"]:
+		var fl = Ent.Flag.new()
+		fl.kind = Ent.FLAG
+		fl.team = team
+		fl.pos = Vector2(DB.CX, 1712.0 if team == "blue" else DB.H - 1712.0)
+		fl.rot = 0.0 if team == "blue" else PI
+		fl.d = DB.ships.concordia
+		fl.key = "ship:concordia:" + team
+		fl.s = 0.8
+		fl.hp = 6000.0; fl.maxhp = 6000.0; fl.sh = 2000.0; fl.maxsh = 2000.0; fl.ar = 10.0
+		fl.rad = 40.0
+		fl.length = 100.0
+		fl.setup_turrets(-PI / 2 if team == "blue" else PI / 2)
+		flag[team] = fl
+		var layout: Array = DB.LAYOUT[team]
+		for i in layout.size():
+			var l: Array = layout[i]
+			add_station(team, str(i), l[0], l[1] if l.size() > 1 else "", 1.0, slot_pos(team, i))
+	for team in ["blue", "red"]:
+		var dock: Ent.Station = null
+		for s in stations:
+			if s.team == team and s.sid == "miningdock":
+				dock = s
+		for j in 2:
+			var m = Ent.Miner.new()
+			m.kind = Ent.MINER
+			m.team = team
+			m.dock = dock
+			m.field = fields[([3, 0] if team == "blue" else [5, 0])[j]]
+			m.ph = j * 0.5
+			m.pos = dock.pos
+			m.hp = 120.0; m.maxhp = 120.0
+			m.rad = 6.0; m.length = 16.0
+			m.d = DB.ships.prospector
+			m.key = "ship:prospector:" + team
+			m.s = 0.7
+			miners.append(m)
+
+func other(t2: String) -> String:
+	return "red" if t2 == "blue" else "blue"
+
+func fwd_of(t2: String) -> float:
+	return -1.0 if t2 == "blue" else 1.0
+
+func slot_pos(team: String, i: int) -> Vector2:
+	var s: Array = SLOTS[i]
+	return Vector2(s[0], s[1] if team == "blue" else DB.H - s[1])
+
+func add_station(team: String, slot_id: String, id: String, ship: String, built: float, p: Vector2) -> Ent.Station:
+	var st = Ent.Station.new()
+	st.kind = Ent.STATION
+	st.team = team
+	st.slot_id = slot_id
+	st.sid = id
+	st.ship = ship
+	st.pos = p
+	st.rot = 0.0 if team == "blue" else PI
+	st.d = DB.stations[id]
+	st.key = "st:%s:%s" % [id, team]
+	st.s = DB.STS.get(id, 1.0)
+	st.build = built
+	st.prog = randf_range(0.2, 0.6)
+	if id == "capyard":
+		st.prog = 0.62 if team == "blue" else 0.5
+	if id == "gantry":
+		st.prog = 0.0
+	var hp: Array = DB.STHP.get(id, [600, 200])
+	st.hp = hp[0]; st.maxhp = hp[0]; st.sh = hp[1]; st.maxsh = hp[1]
+	st.ar = 8.0 if id == "defense" else 5.0
+	var b: Dictionary = st.d.bounds
+	st.rad = maxf(b.hw, (b.bot - b.top) / 2.0) * st.s
+	st.length = (b.bot - b.top) * st.s
+	st.cd = randf_range(1, 3)
+	st.setup_turrets(-PI / 2 if team == "blue" else PI / 2)
+	stations = stations.filter(func(x): return not (x.team == team and x.slot_id == slot_id))
+	stations.append(st)
+	return st
+
+# ------------------------------------------------------------------ geometry
+static func wrapa(a: float) -> float:
+	return atan2(sin(a), cos(a))
+
+func l2w(e, lx: float, ly: float) -> Vector2:
+	return e.pos + Vector2(lx, ly).rotated(e.rot) * e.s
+
+func tpos(e, i: int) -> Vector2:
+	var tt: Dictionary = e.d.turrets[i]
+	return l2w(e, tt.x, tt.y)
+
+func muzzle(e, i: int, side := 0.0) -> Vector2:
+	var tt: Dictionary = e.d.turrets[i]
+	var p = tpos(e, i)
+	var a: float = e.angs[i]
+	var ln: float = DB.tl_len(tt.type) * tt.r * e.s
+	var off: float = side * tt.r * 0.36 * e.s
+	return p + Vector2(cos(a), sin(a)) * ln + Vector2(-sin(a), cos(a)) * off
+
+func ell(e) -> Dictionary:
+	var b: Dictionary = e.d.bounds
+	return {"c": e.pos, "rx": b.hw * e.s * 1.25 + 2.0, "ry": (b.bot - b.top) / 2.0 * e.s * 1.02 + 2.0, "alive": e.alive}
+
+func edge(e, from: Vector2, k := 1.0) -> Vector2:
+	var q = ell(e)
+	var a = (from - e.pos).angle()
+	return e.pos + Vector2(cos(a) * q.rx * k, sin(a) * q.ry * k)
+
+func hit_pt(tg, f: Vector2) -> Vector2:
+	if tg.sh > 0 or tg.kind == Ent.FLAG or tg.kind == Ent.STATION or tg.bubble > 0:
+		return edge(tg, f)
+	return edge(tg, f, 0.5)
+
+var _cache := {}
+
+## Enemy lists are rebuilt once per step (they were the hot path: every ship asked every frame).
+func enemies_of(team: String) -> Array:
+	var k := "e" + team
+	if not _cache.has(k):
+		_cache[k] = units.filter(func(u): return u.alive and u.team != team)
+	return _cache[k]
+
+func detected(team: String, e) -> bool:
+	if flag[team].pos.distance_to(e.pos) < 140:
+		return true
+	for o in units:
+		if o.alive and o.team == team:
+			var dd: float = o.pos.distance_to(e.pos)
+			if o.def.get("aura", 0) and dd < 200:
+				return true
+			if dd < (170.0 if o.ship == "aegis" else 60.0):
+				return true
+	for s in stations:
+		if s.team == team and s.sid == "outpost" and s.pos.distance_to(e.pos) < 150:
+			return true
+	return false
+
+func foes(team: String) -> Array:
+	var k := "f" + team
+	if not _cache.has(k):
+		_cache[k] = enemies_of(team).filter(func(e): return not (e.cl > 0.5) or detected(team, e))
+	return _cache[k]
+
+func pick_target(u: Ent.Unit) -> Ent.Body:
+	var rng: float = u.def.rng
+	var best: Ent.Body = null
+	var bs = 1e9
+	for e in foes(u.team):
+		var d = u.pos.distance_to(e.pos)
+		if d >= rng:
+			continue
+		var ar: float = DB.ships.get(e.ship, {}).get("ar", 0)
+		var shieldy: bool = e.sh > e.maxsh * 0.3
+		var big: bool = e.size == "l"
+		var ctr = 0.0
+		match u.ship:
+			"lancer", "minotaur": ctr = 1.0 if big else (0.6 if ar >= 3 else 0.0)
+			"wasp", "prism", "heimdall": ctr = 0.8 if shieldy else 0.0
+			"hornet", "wraith": ctr = 0.5 if e.size == "m" or big else 0.0
+			"aegis": ctr = 0.6 if e.size == "s" else 0.0
+		var sc: float = d / rng * 0.6 + (e.hp + e.sh) / (e.maxhp + e.maxsh) * 0.6 - ctr * 0.5 + (-0.2 if u.tgt == e else 0.0)
+		if sc < bs:
+			bs = sc
+			best = e
+	u.tgt = best
+	return best
+
+func barrier_hit(w: Ent.Unit, from: Vector2, tg) -> bool:
+	var B = l2w(w, 0, -46)
+	var fw = Vector2(sin(w.rot), -cos(w.rot))
+	var df = (from - B).dot(fw)
+	var dt2: float = (tg.pos - B).dot(fw)
+	if df < 4 or dt2 > 0 or tg.pos.distance_to(B) > 140:
+		return false
+	var k = df / (df - dt2)
+	var p: Vector2 = from + (tg.pos - from) * k
+	var lat = absf((p - B).dot(Vector2(-fw.y, fw.x)))
+	if lat > 30.0 * w.s / 0.95:
+		return false
+	w.bar_hp = p
+	return true
+
+func power(team: String) -> float:
+	var s = 0.0
+	for u in units:
+		if u.team == team and not u.fall:
+			s += u.hp + u.sh
+	return s
+
+func softs(team: String) -> Array:
+	var out: Array = []
+	for m in miners:
+		if m.alive and m.team != team:
+			out.append(m)
+	for b in builders:
+		if b.alive and b.team != team:
+			out.append(b)
+	return out
+
+func nearest(e, list: Array, max_d: float):
+	var best = null
+	var bd = max_d
+	for o in list:
+		var d: float = e.pos.distance_to(o.pos)
+		if d < bd:
+			bd = d
+			best = o
+	return best
+
+func vis(p: Vector2, m := 60.0) -> bool:
+	return fx.visible(p, m)
+
+func hull_for(team: String, ship: String) -> Dictionary:
+	return DB.hull_for(ship, ups[team])
+
+func set_def(u: Ent.Unit, nd: Dictionary) -> void:
+	u.d = nd
+	u.key = "ship:%s:%s" % [nd.id, u.team]
+	u.setup_turrets(u.rot - PI / 2)
+	var b: Dictionary = nd.bounds
+	u.rad = b.hw * u.s
+	u.length = (b.bot - b.top) * u.s
+
+func spawn(team: String, ship: String, p: Vector2, rot: float) -> Array:
+	var def: Dictionary = DB.U[ship]
+	var n: int = def.get("n", 1)
+	var out: Array = []
+	for i in n:
+		var ox = (i - (n - 1) / 2.0) * 9.0
+		var u = Ent.Unit.new()
+		u.kind = Ent.UNIT
+		u.id = next_id
+		next_id += 1
+		u.team = team
+		u.ship = ship
+		u.def = def
+		u.role = def.role
+		u.size = def.size
+		u.pos = p + Vector2(cos(rot), sin(rot)) * ox
+		u.rot = rot
+		u.s = def.sc
+		u.hp = def.hp; u.maxhp = def.hp; u.sh = def.sh; u.maxsh = def.sh
+		u.vel = Vector2(sin(rot), -cos(rot)) * def.sp * 0.4
+		for w in def.w:
+			u.cds.append(w.cd * randf_range(0.4, 0.9) + w.get("off", 0.0))
+		u.jitter = randf_range(0, 100)
+		u.cl = 1.0 if def.get("cloak", 0) else 0.0
+		u.ar = DB.ships[ship].get("ar", 0)
+		set_def(u, hull_for(team, ship))
+		units.append(u)
+		_cache.clear()
+		out.append(u)
+	return out
+
+# ------------------------------------------------------------------ damage
+func damage(tg, amt: float, type: String, from: Vector2, cal: String = "m", by = null) -> void:
+	if by != null and by.team == "red":
+		amt *= diff.dmg
+	if tg == null or not tg.alive or over != "":
+		return
+	var ang = (from - tg.pos).angle()
+	var show = cal != "" and vis(tg.pos)
+	if tg.kind == Ent.UNIT and type != "beam":
+		for w in units:
+			if w.alive and w.team == tg.team and w.def.get("barrier", 0) and w.bar > 0 and barrier_hit(w, from, tg):
+				w.bar -= amt
+				w.bar_hit = t
+				if vis(w.bar_hp):
+					fx.flash(w.bar_hp, 9.0 if cal == "l" else 6.0, DB.WC.shield, 0.18)
+					fx.spark(w.bar_hp, 3, DB.WC.shield, 90, 0.3)
+				w.bar_fl = 1.0
+				if w.bar <= 0:
+					w.bar = 0
+					w.bar_down = 8.0
+					var B = l2w(w, 0, -46)
+					fx.shield_break(func(): return {"c": B, "rx": 30.0, "ry": 12.0, "alive": true})
+				return
+	if by != null and by is Ent.Unit and by.rank > 0:
+		amt *= 1.0 + 0.12 * by.rank
+	if by != null and by is Ent.Unit and by.def.has("siege"):
+		amt *= by.def.siege if (tg.kind == Ent.STATION or tg.kind == Ent.FLAG) else by.def.get("vsShip", 1.0)
+	var m: Array = DB.MULT.get(type, [1, 1])
+	tg.last_hit = t
+	if cal != "":
+		tg.flash = maxf(tg.flash, {"s": 0.12, "m": 0.22, "l": 0.35}[cal])
+	if tg.kind == Ent.UNIT:
+		for h in units:
+			if h.alive and h.team == tg.team and h.def.get("dome", 0) and h.pos.distance_to(tg.pos) < h.def.dome * h.s:
+				amt *= 0.6
+				break
+	if tg.bubble > 0:
+		tg.bubble -= amt
+		if show:
+			fx.shield_hit(func(): var q := ell(tg); q.rx += 3.0; q.ry += 3.0; return q, ang, cal)
+		if tg.bubble <= 0:
+			tg.bubble = 0
+			tg.bubble_t = 0
+			fx.shield_break(func(): return ell(tg))
+		return
+	if tg.sh > 0:
+		tg.sh -= amt * m[0]
+		if show:
+			fx.shield_hit(func(): return ell(tg), ang, cal)
+		if tg.sh <= 0:
+			tg.sh = 0
+			if tg.kind != Ent.FLAG:
+				fx.shield_break(func(): return ell(tg))
+	else:
+		var ar: float = tg.ar * (0.0 if type == "ap" else (0.25 if type == "kinetic" else 1.0))
+		var raw: float = amt * m[1]
+		tg.hp -= maxf(raw * 0.2, raw - ar)
+		if show:
+			var p = edge(tg, from, 0.55) + Vector2(randf_range(-2, 2), randf_range(-2, 2))
+			var deflect: bool = tg.ar >= 4 and raw < tg.ar * 1.5
+			fx.impact(p, "s" if deflect else cal)
+			if deflect:
+				fx.spark(p, 2, Color("#e8eef5"), 110, 0.2)
+	if tg.hp <= 0:
+		match tg.kind:
+			Ent.FLAG: flag_down(tg)
+			Ent.STATION: station_down(tg)
+			Ent.MINER:
+				tg.alive = false
+				tg.dead = 15.0
+				fx.death_small(tg.key, tg.d, tg.pos, 0.7, tg.rot)
+			Ent.BUILDER:
+				tg.alive = false
+				fx.death_small(tg.key, tg.d, tg.pos, 1.1, tg.rot)
+			_: kill(tg, by)
+
+func kill(u: Ent.Unit, by) -> void:
+	u.alive = false
+	u.tgt = null
+	u.aim_tgt = null
+	if u.size == "s":
+		fx.death_small(u.key, u.d, u.pos, u.s, u.rot, u.vel)
+	elif u.size == "m":
+		fx.death_medium(u.key, u.d, u.pos, u.s, u.rot, u.vel)
+	else:
+		fx.break_ship(u.key, u.d, u.pos, u.s, u.rot)
+	if u.team == "red":
+		credits += round(DB.COST.get(u.ship, 100) / float(u.def.get("n", 1)) * 0.12)
+		stats.kills += 1
+	else:
+		stats.lost += 1
+	if by != null and by is Ent.Unit and by.alive:
+		by.xp += {"s": 1, "m": 2, "l": 6}[u.size]
+		var r = 3 if by.xp >= 16 else (2 if by.xp >= 8 else (1 if by.xp >= 3 else 0))
+		if r > by.rank:
+			var gain = 1.0 + 0.1 * r
+			var old = 1.0 + 0.1 * by.rank
+			by.maxhp = by.maxhp / old * gain
+			by.hp = minf(by.maxhp, by.hp + by.maxhp * 0.25)
+			by.rank = r
+			if vis(by.pos):
+				fx.ring(by.pos, by.rad, by.rad * 2.4, Color(1, 0.78, 0.35), 0.6, 1.4)
+				fx.text(by.pos - Vector2(0, by.length * 0.5 + 6), ["", "Veteran", "Elite", "Ace"][r], Color("#ffc861"))
+				fx.snd("refit", by.pos)
+
+func station_down(st: Ent.Station) -> void:
+	st.alive = false
+	fx.death_medium(st.key, st.d, st.pos, st.s, st.rot)
+	fx.boom(st.pos, "l")
+	stations.erase(st)
+	_check_elim(st.team)
+
+## A side is beaten only when its flagship and every one of its structures are destroyed.
+func structures_left(team: String) -> int:
+	return stations.filter(func(s): return s.team == team and s.alive).size()
+
+func _check_elim(team: String) -> void:
+	if over != "" or flag[team].alive or structures_left(team) > 0:
+		return
+	over = other(team)
+	var w: String = over
+	fx.at(2.6, func(): game_over.emit(w))
+
+## Siege ships: the nearest enemy structure in range (defense platforms first), else the flagship.
+func _siege_target(u: Ent.Unit):
+	var rng: float = u.def.rng + 20.0
+	var minr: float = u.def.get("minr", 0.0)
+	var best = null
+	var bs := 1e9
+	for s in stations:
+		if s.team == u.team or not s.alive:
+			continue
+		var d: float = u.pos.distance_to(s.pos)
+		if d < rng and d >= minr:
+			var sc: float = d - (200.0 if s.sid == "defense" else 0.0)
+			if sc < bs:
+				bs = sc
+				best = s
+	var ef: Ent.Flag = flag[other(u.team)]
+	if best == null and ef.alive:
+		var d: float = u.pos.distance_to(ef.pos)
+		if d < rng + 30.0 and d >= minr:
+			best = ef
+	return best
+
+## Lane position of the enemy structure (or flagship) closest to this team's side, INF if none.
+func _closest_struct_y(team: String) -> float:
+	var foe := other(team)
+	var best := INF
+	var ys: Array = []
+	for s in stations:
+		if s.team == foe and s.alive:
+			ys.append(s.pos.y)
+	if flag[foe].alive:
+		ys.append(flag[foe].pos.y)
+	for y in ys:
+		if best == INF or (team == "blue" and y > best) or (team == "red" and y < best):
+			best = y
+	return best
+
+func flag_down(f: Ent.Flag) -> void:
+	f.alive = false
+	fx.break_ship(f.key, f.d, f.pos, f.s, f.rot)
+	var key: String = f.key
+	var d: Dictionary = f.d
+	var p = f.pos
+	var s = f.s
+	var r = f.rot
+	fx.at(0.7, func(): fx.break_ship(key, d, p + Vector2(0, -30), s * 0.8, r + 0.3))
+	if f.team == "red":
+		toast.emit("Enemy flagship destroyed! Level their remaining structures to win")
+	else:
+		toast.emit("Flagship lost! Your structures are all that stand")
+	_check_elim(f.team)
+
+# ------------------------------------------------------------------ weapons
+func aimed_at_hull(u, tg, tol: float) -> bool:
+	return absf(wrapa((tg.pos - u.pos).angle() - (u.rot - PI / 2))) <= tol
+
+func fire_battery(e, i: int, tg, dmg: float, laser: String = "", splash := 0.0, sides := [-1.0, 1.0]) -> void:
+	fx.snd("battery_charge_laser" if laser != "" else "battery_charge", tpos(e, i))
+	fx.charge(e, i, 0.45 if laser != "" else 0.6, func():
+		for k in sides.size():
+			var side: float = sides[k]
+			fx.at(k * (0.1 if sides.size() > 2 else 0.16), func():
+				if not e.alive:
+					return
+				e.ts[i].b = k
+				e.ts[i].r = 1.0
+				e.ts[i].f = 1.0
+				var f = muzzle(e, i, side)
+				var to: Vector2 = hit_pt(tg, f) if tg.alive else tg.pos
+				var on_hit = func():
+					damage(tg, dmg, "laser" if laser != "" else "kinetic", f, "m" if laser != "" else "l", e)
+					if laser == "ion" and tg.alive and tg is Ent.Unit:
+						tg.stun_t = 2.4
+						fx.snd("ion", to)
+					if splash > 0:
+						for o in enemies_of(e.team):
+							if o != tg and o.pos.distance_to(to) < splash:
+								damage(o, dmg * 0.45, "kinetic", to, "s", e)
+				if laser == "laser":
+					fx.plasma(f, to, {"sp": 210.0, "w": 2.4, "col": DB.WC.laser, "on_hit": on_hit})
+				elif laser == "ion":
+					fx.slug(f, to, {"col": DB.WC.ion, "sp": 240.0, "w": 2.2, "len": 16.0, "on_hit": on_hit})
+				else:
+					fx.slug(f, to, {"col": DB.WC.kinetic, "sp": 200.0, "w": 2.4, "len": 12.0, "on_hit": on_hit})
+				var w = clampf(dmg / 45.0, 0.8, 2.4)
+				if laser != "":
+					fx.snd("battery_fire_laser", f)
+				else:
+					fx.snd("battery_fire_huge" if w > 1.9 else ("battery_fire_heavy" if w > 1.15 else "battery_fire"), f)
+					if vis(f):
+						fx.kick(0.5)))
+
+func fire_weapon(u: Ent.Unit, w: Dictionary, tg) -> float:
+	var tt: Dictionary = u.d.turrets[w.tur] if w.has("tur") and int(w.tur) < u.d.turrets.size() else {}
+	var up: Dictionary = ups[u.team]
+	match w.t:
+		"gun":
+			var tur: int = w.tur
+			match tt.type:
+				"quad":
+					fire_battery(u, tur, tg, w.dmg * 0.6, "", w.get("splash", 12.0), [-1.6, -0.55, 0.55, 1.6])
+					return w.cd
+				"ion":
+					fire_battery(u, tur, tg, w.dmg, "ion", 0.0)
+					return w.cd
+				"pod":
+					u.ts[tur].f = 1.0
+					for i in 4:
+						fx.at(i * 0.15, func():
+							if not u.alive:
+								return
+							var last = [tg.pos]
+							var goal = func():
+								if tg.alive:
+									last[0] = tg.pos
+								return last[0]
+							fx.missile(muzzle(u, tur), Vector2(randf_range(-40, 40), randf_range(-40, 40)), goal, {"team": u.team, "sp": 100.0, "turn": 2.4, "hit_r": 9.0,
+								"on_hit": func(qp: Vector2):
+									fx.boom(qp, "s")
+									damage(tg, 24, "missile", qp, "m", u)}))
+					return w.cd
+				"battery":
+					var wt: String = tt.get("wt", "")
+					fire_battery(u, tur, tg, maxf(28.0, w.dmg) if wt == "laser" else w.dmg, wt, 0.0 if wt != "" else w.get("splash", 0.0))
+					return maxf(5.0, w.cd) if wt == "laser" else w.cd
+			# plain laser turrets: instant pulse beams
+			var f = muzzle(u, tur)
+			var to = hit_pt(tg, f)
+			u.ts[tur].r = 1.0
+			u.ts[tur].f = 1.0
+			fx.zap(f, to, DB.WC.laser, 1.3)
+			fx.at(0.02, func():
+				if tg.alive:
+					damage(tg, w.dmg, "laser", f, "m", u)
+					fx.flash(to, 3, DB.WC.laser, 0.08))
+			fx.snd("laser", f)
+			return w.cd
+		"cannon":
+			var tur: int = w.tur
+			var capd: bool = u.ship == "lancer" and up.has("lancer_cap")
+			u.shots += 1
+			var sabot: bool = capd and u.shots % 3 == 0
+			fx.snd("battery_charge", tpos(u, tur))
+			fx.charge(u, tur, w.ch, func():
+				if not tg.alive:
+					return
+				var f = muzzle(u, tur)
+				var to = hit_pt(tg, f)
+				if sabot:
+					fx.rail_shot(f, to, {"w": 3.4, "kick": 0.8, "over": 260.0})
+					var a = (to - f).angle()
+					var dir = Vector2(cos(a), sin(a))
+					for e in enemies_of(u.team):
+						var vv: Vector2 = e.pos - f
+						var al = vv.dot(dir)
+						var pp = absf(vv.cross(dir))
+						if al > 0 and al < 480 and pp < 14:
+							damage(e, w.dmg, "ap", f, "l", u)
+				else:
+					fx.slug(f, to, {"col": DB.WC.kinetic, "sp": 240.0, "w": 2.8, "len": 14.0, "mr": 6.0, "on_hit": func(): damage(tg, w.dmg, "ap", f, "l", u)})
+					fx.snd("battery_fire_heavy", f)
+					if vis(f):
+						fx.kick(0.3))
+			return w.cd * 0.6 if capd else w.cd
+		"flak":
+			var tur: int = w.tur
+			u.ts[tur].r = 1.0
+			fx.flak(muzzle(u, tur), tg.pos, func(p: Vector2):
+				for e in enemies_of(u.team):
+					if e.pos.distance_to(p) < 24:
+						damage(e, w.dmg * 3.0 if e.ship == "wasp" else w.dmg, "flak", p, "", u)
+				for d in drones:
+					if d.team != u.team and d.pos.distance_to(p) < 24:
+						d.alive = false)
+			return w.cd
+		"missiles":
+			var cl: bool = u.ship == "hornet" and up.has("hornet_cluster")
+			var pts: Array = u.d.salvo[0].pts.duplicate()
+			if cl:
+				pts += [[12, -6.5], [-12, -6.5], [12, -1], [-12, -1]]
+			var n: int = w.n + (2 if cl else 0)
+			for i in n:
+				fx.at(i * 0.22, func():
+					if not u.alive:
+						return
+					var p: Array = pts[i % pts.size()]
+					var f = l2w(u, p[0], p[1])
+					var dir = signf(p[0])
+					var last = [tg.pos]
+					var goal = func():
+						if tg.alive:
+							last[0] = tg.pos
+						return last[0]
+					var vel = Vector2(dir * randf_range(35, 55) * cos(u.rot), dir * randf_range(35, 55) * sin(u.rot)) if dir != 0 else Vector2(sin(u.rot) * 60 + randf_range(-30, 30), -cos(u.rot) * 60 + randf_range(-30, 30))
+					fx.missile(f, vel, goal, {"team": u.team, "sp": 90.0, "turn": 2.0, "hit_r": 55.0 if cl else 9.0, "on_hit": func(qp: Vector2):
+						if not cl:
+							fx.boom(qp, "s")
+							damage(tg, w.dmg, "missile", qp, "m", u)
+							return
+						fx.flash(qp, 5, DB.WC.missile, 0.15)
+						fx.snd("pop", qp)
+						var gq: Vector2 = goal.call()
+						for j in 3:
+							var a = (gq - qp).angle() + (j - 1) * 0.7
+							fx.missile(qp, Vector2(cos(a), sin(a)) * 80.0, goal, {"team": u.team, "sp": 120.0, "turn": 3.5, "hit_r": 8.0, "on_hit": func(z: Vector2):
+								fx.boom(z, "s")
+								damage(tg, w.dmg * 0.5, "missile", z, "", u)})}))
+			return w.cd
+		"beam":
+			var tur: int = w.tur
+			var ref: bool = up.has("prism_refract")
+			fx.charge(u, tur, w.ch, func():
+				if not tg.alive:
+					return
+				var f = func(): return muzzle(u, tur)
+				var tick = [0]
+				fx.beam(f, func(): return hit_pt(tg, f.call()) if tg.alive else f.call(), w.dur, {"col": DB.WC.beam, "on_tick": func():
+					if u.alive and tg.alive:
+						tick[0] += 1
+						damage(tg, w.dps * 0.06, "beam", f.call(), "" if tick[0] % 4 else "s", u)})
+				if ref:
+					var t2 = null
+					var bd = 1e9
+					for e in enemies_of(u.team):
+						var dd = e.pos.distance_to(u.pos)
+						if e != tg and dd < u.def.rng + 30 and dd < bd:
+							bd = dd
+							t2 = e
+					if t2 != null:
+						var src = func(): return l2w(u, -16.2 if (t2.pos.x < u.pos.x) == (u.team == "blue") else 16.2, 2.6)
+						fx.beam(src, func(): return hit_pt(t2, src.call()) if t2.alive else src.call(), w.dur * 0.85, {"col": DB.WC.beam, "w": 1.8, "on_tick": func():
+							if u.alive and t2.alive:
+								damage(t2, w.dps * 0.5 * 0.06, "beam", src.call(), "", u)}))
+			return w.cd
+		"orb":
+			return 1.0
+		"torp":
+			if not aimed_at_hull(u, tg, 0.35):
+				return 0.3
+			if u.cl > 0.5:
+				fx.snd("decloak", u.pos)
+			u.dec_t = 3.6
+			fx.at(0.55, func():
+				for k in 2:
+					var sd = [-1, 1][k]
+					fx.at(k * 0.28, func():
+						if not u.alive or not tg.alive:
+							return
+						var f = l2w(u, sd * 2, -18)
+						var to = hit_pt(tg, f)
+						fx.slug(f, to, {"col": DB.WC.plasma, "sp": 150.0, "w": 3.2, "len": 10.0, "mr": 6.0, "on_hit": func():
+							damage(tg, w.dmg, "plasma", f, "l", u)
+							fx.flash(to, 10, DB.WC.plasma, 0.25)})
+						fx.snd("plasma", f)))
+			return w.cd
+		"hammer":
+			u.aim_tgt = tg
+			if not aimed_at_hull(u, tg, 0.2):
+				return 0.5
+			var nose = func(): return l2w(u, 0, -64)
+			fx.charges.append({"get_pos": nose, "life": w.ch, "max": w.ch, "col": DB.WC.hammer, "r": 12.0, "grow": true})
+			fx.snd("hammer_charge", u.pos)
+			fx.at(w.ch, func():
+				u.aim_tgt = null
+				if not u.alive:
+					return
+				var f: Vector2 = nose.call()
+				var t2 = tg if tg.alive else nearest(u, foes(u.team), u.def.rng)
+				if t2 == null:
+					return
+				var to = hit_pt(t2, f)
+				fx.hammer_shot(f, to, func():
+					damage(t2, w.dmg, "ap", f, "l", u)
+					fx.boom(to, "m")
+					fx.ring(to, 6, 50, Color(1, 0.75, 0.43), 0.6, 2)
+					fx.kick(3))
+				fx.snd("hammer_fire", f)
+				fx.kick(2.5))
+			return w.cd
+		"positron":
+			u.aim_tgt = tg
+			if not aimed_at_hull(u, tg, 0.16):
+				return 0.5
+			var nose = func(): return l2w(u, 0, -88)
+			var dur = 2.4
+			var ln = 380.0
+			fx.charges.append({"get_pos": nose, "life": w.ch, "max": w.ch, "col": DB.WC.wave, "r": 11.0, "grow": true})
+			fx.snd("wave_charge", u.pos)
+			fx.at(w.ch, func():
+				if not u.alive:
+					u.aim_tgt = null
+					return
+				fx.kick(2.5)
+				var n = [0]
+				fx.lance(func(): return nose.call() if u.alive else u.pos, func(): return u.rot - PI / 2, ln, dur, {"w": 9.0, "col": Color("#9cb8ff"), "on_tick": func(f: Vector2, a: float):
+					if not u.alive:
+						return
+					n[0] += 1
+					if tg.alive:
+						u.aim_tgt = tg
+					var dir = Vector2(cos(a), sin(a))
+					var targets: Array = enemies_of(u.team)
+					for s in stations:
+						if s.team != u.team:
+							targets.append(s)
+					targets.append(flag[other(u.team)])
+					for e in targets:
+						if not e.alive:
+							continue
+						var vv: Vector2 = e.pos - f
+						var al = vv.dot(dir)
+						var pp = absf(vv.cross(dir))
+						var r: float = e.rad
+						if al > -r and al < ln + r and pp < r + 6:
+							damage(e, w.dmg * 0.06 / dur * (0.6 if e.kind == Ent.FLAG or e.kind == Ent.STATION else 1.0), "beam", f, "" if n[0] % 5 else "m", u)})
+				fx.at(dur, func(): u.aim_tgt = null))
+			return w.cd
+		"driver", "storm":
+			u.aim_tgt = tg
+			if not aimed_at_hull(u, tg, 0.18):
+				return 0.5
+			var is_driver: bool = w.t == "driver"
+			var nose = func(): return l2w(u, 0, -80 if is_driver else -90)
+			fx.charges.append({"get_pos": nose, "life": w.ch, "max": w.ch, "col": DB.WC.spinal if is_driver else DB.WC.ion, "r": 13.0, "grow": true})
+			fx.snd("hammer_charge" if is_driver else "wave_charge", u.pos)
+			fx.at(w.ch, func():
+				u.aim_tgt = null
+				if not u.alive:
+					return
+				var f: Vector2 = nose.call()
+				var a = u.rot - PI / 2
+				if is_driver:
+					var hit = {}
+					fx.driver(f, a, func(p: Dictionary, _dt: float):
+						for e in enemies_of(u.team):
+							if not hit.has(e) and e.pos.distance_to(p.p) < e.rad + 8:
+								hit[e] = true
+								damage(e, w.dmg, "ap", p.p - p.v * 0.05, "l", u))
+				else:
+					fx.storm(f, a, func(p: Dictionary, dt2: float):
+						p.zap -= dt2
+						if p.zap > 0:
+							return
+						p.zap = 0.28
+						var near = enemies_of(u.team).filter(func(e): return e.pos.distance_to(p.p) < 90).slice(0, 3)
+						for e in near:
+							fx.lightning([p.p, e.pos], DB.WC.ion, 0.25)
+							damage(e, w.dmg, "laser", p.p, "m", u)
+							if e.alive:
+								e.stun_t = maxf(e.stun_t, 1.6)
+						for d in drones:
+							if d.team != u.team and d.pos.distance_to(p.p) < 60:
+								d.alive = false
+						if near.size() > 0:
+							fx.snd("ion", p.p),
+						func(p: Dictionary):
+							fx.nova(p.p, 90, Color8(110, 150, 255), 0.6, func(nv: Dictionary):
+								for e in enemies_of(u.team):
+									if not nv.hit.has(e) and e.pos.distance_to(nv.p) < nv.r + e.rad * 0.5:
+										nv.hit[e] = true
+										damage(e, 90, "laser", nv.p, "m", u)
+										if e.alive:
+											e.stun_t = 3.0)))
+			return w.cd
+		"nova":
+			if tg.pos.distance_to(u.pos) > 180:
+				return 1.0
+			fx.charges.append({"get_pos": func(): return u.pos, "life": w.ch, "max": w.ch, "col": DB.WC.shield, "r": 16.0, "grow": true})
+			fx.snd("wave_charge", u.pos)
+			fx.at(w.ch, func():
+				if not u.alive:
+					return
+				fx.nova(u.pos, 190, DB.WC.shield, 1.2, func(nv: Dictionary):
+					for e in units:
+						if not e.alive or nv.hit.has(e):
+							continue
+						if e.pos.distance_to(nv.p) < nv.r + e.rad * 0.5:
+							nv.hit[e] = true
+							if e.team != u.team:
+								damage(e, w.dmg, "beam", nv.p, "m", u)
+							elif e != u:
+								e.sh = minf(e.maxsh, e.sh + 150.0)))
+			return w.cd
+		"pulse":
+			if not aimed_at_hull(u, tg, 0.3):
+				return 0.3
+			for k in int(w.n):
+				fx.at(k * 0.14, func():
+					if not u.alive or not tg.alive:
+						return
+					var f = l2w(u, 2.5 if k % 2 else -2.5, -5)
+					fx.bolt(f, hit_pt(tg, f), {"col": DB.WC.pulse, "sp": 280.0, "len": 8.0, "w": 1.6, "on_hit": func(): damage(tg, w.dmg, "laser", f, "s", u)})
+					fx.snd("pew", f))
+			return w.cd
+		"chain":
+			var hit: Array = [tg]
+			var cur = tg
+			for j in range(1, int(w.jumps)):
+				var nx = null
+				var bd = 90.0
+				for e in enemies_of(u.team):
+					if not hit.has(e) and e.pos.distance_to(cur.pos) < bd:
+						bd = e.pos.distance_to(cur.pos)
+						nx = e
+				if nx == null:
+					break
+				hit.append(nx)
+				cur = nx
+			var src = func(): return l2w(u, 0, -25)
+			fx.charges.append({"get_pos": src, "life": 0.3, "max": 0.3, "col": DB.WC.ion, "r": 5.0})
+			fx.at(0.3, func():
+				if not u.alive:
+					return
+				var chain: Array = [src.call()]
+				for e in hit:
+					if e.alive:
+						chain.append(e.pos)
+				fx.lightning(chain, DB.WC.ion, 0.35)
+				for j in hit.size():
+					var e = hit[j]
+					if e.alive:
+						damage(e, w.dmg * (0.7 if j else 1.0), "laser", hit[j - 1].pos if j else src.call(), "m", u)
+				for d in drones:
+					if d.team != u.team and d.alive:
+						for p in chain:
+							if d.pos.distance_to(p) < 45:
+								d.alive = false
+								fx.flash(d.pos, 4, DB.WC.ion, 0.2)
+								break
+				fx.snd("ion", u.pos))
+			return w.cd
+		"mines":
+			var fw = fwd_of(u.team)
+			for i in int(w.n):
+				fx.at(i * 0.3, func():
+					if not u.alive:
+						return
+					var f = l2w(u, 0, 8)
+					var to = Vector2(clampf(u.pos.x + randf_range(-60, 60), 20, DB.W - 20), u.pos.y + fw * randf_range(80, 140))
+					fx.bolt(f, to, {"col": Color("#ff7050"), "sp": 120.0, "ball": true, "mr": 4.0, "on_hit": func():
+						var mn = Ent.Mine.new()
+						mn.team = u.team
+						mn.owner = u
+						mn.pos = to
+						mn.dmg = w.dmg
+						mn.ph = randf_range(0, 6)
+						mines.append(mn)
+						var mine_list = mines.filter(func(x): return x.owner == u)
+						if mine_list.size() > 9:
+							mines.erase(mine_list[0])})
+					fx.snd("clunk", f))
+			return w.cd
+		"arty":
+			var tur: int = w.tur
+			if tg.pos.distance_to(u.pos) < u.def.get("minr", 0):
+				return 1.0
+			fx.charge(u, tur, w.ch, func():
+				if not tg.alive:
+					return
+				var f = muzzle(u, tur)
+				var lead: Vector2 = tg.pos + tg.vel * 1.2 + Vector2(randf_range(-10, 10), randf_range(-10, 10))
+				fx.shell(f, lead, func(p: Vector2):
+					fx.boom(p, "m")
+					for e in enemies_of(u.team):
+						var dd = e.pos.distance_to(p)
+						if dd < 34 + e.rad * 0.5:
+							damage(e, w.dmg if dd < 14 + e.rad * 0.5 else w.dmg * 0.55, "kinetic", p, "l", u)
+					for st in stations.duplicate():
+						if st.team != u.team and st.pos.distance_to(p) < 40:
+							damage(st, w.dmg * (1.0 if st == tg else 0.6), "kinetic", p, "m", u)
+					if tg.kind == Ent.FLAG and tg.alive and tg.pos.distance_to(p) < 60:
+						damage(tg, w.dmg, "kinetic", p, "l", u))
+				fx.snd("battery_fire_huge", f))
+			return w.cd
+		"broadside":
+			var n = 0
+			var turs: Array = w.turs
+			for j in turs.size():
+				var ti: int = turs[j]
+				var p = tpos(u, ti)
+				var ang = absf(wrapa((tg.pos - p).angle() - u.angs[ti]))
+				if ang < 0.4 and not u.ts[ti].busy:
+					n += 1
+					fx.at(j * 0.09, func():
+						if not u.alive or not tg.alive:
+							return
+						u.ts[ti].f = 1.0
+						u.ts[ti].r = 1.0
+						fx.stream(func(): return muzzle(u, ti, 1.0 if j % 2 else -1.0), func(): return hit_pt(tg, tpos(u, ti)) if tg.alive else tg.pos, 5, DB.WC.tracer, func(_p: Vector2):
+							if tg.alive:
+								damage(tg, w.dmg / 5.0 * 1.2, "kinetic", tpos(u, ti), "s", u))
+						fx.snd("pd", tpos(u, ti), 6.0))
+			return w.cd if n > 0 else 0.5
+		"helix", "tempest":
+			var P: Dictionary = {"helix": {"y": -80, "c1": Color8(255, 196, 110), "c2": Color8(255, 240, 205), "w": 12.0, "sp": 175.0, "col": DB.WC.spinal, "life": 2.6},
+				"tempest": {"y": -86, "c1": Color8(100, 140, 255), "c2": Color8(210, 225, 255), "w": 17.0, "sp": 140.0, "col": DB.WC.ion, "life": 3.0}}[w.t]
+			u.aim_tgt = tg
+			if not aimed_at_hull(u, tg, 0.16):
+				return 0.5
+			var nose = func(): return l2w(u, 0, P.y)
+			fx.charges.append({"get_pos": nose, "life": w.ch, "max": w.ch, "col": P.col, "r": P.w * 0.9, "grow": true})
+			fx.snd("wave_charge", u.pos)
+			fx.at(w.ch, func():
+				u.aim_tgt = null
+				if not u.alive:
+					return
+				var hit = {}
+				fx.wave(nose.call(), u.rot - PI / 2, {"sp": P.sp, "life": P.life, "w": P.w, "c1": P.c1, "c2": P.c2, "trail": 26, "kick": 2.5, "on_tick": func(wv: Dictionary):
+					for e in enemies_of(u.team):
+						if not hit.has(e) and e.pos.distance_to(wv.p) < e.rad + P.w:
+							hit[e] = true
+							damage(e, w.dmg, "laser" if w.t == "tempest" else "wave", wv.p - wv.v * 0.05, "l", u)
+							if w.t == "tempest" and e.alive:
+								e.stun_t = 3.0}))
+			return w.cd
+		"drones":
+			var pts: Array = u.d.salvo[0].pts
+			var n: int = w.n + (2 if up.has("hive_hangar") else 0)
+			var extra = [[21, 31], [-21, 31]]
+			for i in n:
+				fx.at(i * 0.25, func():
+					if not u.alive:
+						return
+					var p: Array = pts[i] if i < pts.size() else (extra[i - pts.size()] if i - pts.size() < extra.size() else pts[i % pts.size()])
+					var f = l2w(u, p[0], p[1])
+					fx.flash(f, 4, DB.WC.shield, 0.25)
+					var d = Ent.Drone.new()
+					d.team = u.team
+					d.owner = u
+					d.pos = f
+					d.vel = Vector2(cos(u.rot), sin(u.rot)) * signf(p[0]) * 45.0
+					d.oa = randf_range(0, 6)
+					d.cd = randf_range(0.3, 0.6)
+					drones.append(d)
+					fx.snd("clunk", f))
+			return w.cd
+		"hangar":
+			if drones.filter(func(d): return d.owner == u).size() >= 8:
+				return 4.0
+			for i in 4:
+				fx.at(i * 0.25, func():
+					if not u.alive:
+						return
+					var p = l2w(u, 6 if i % 2 else -6, -1)
+					fx.flash(p, 4, DB.WC.shield, 0.25)
+					var d = Ent.Drone.new()
+					d.team = u.team
+					d.owner = u
+					d.pos = p
+					d.vel = Vector2(40 if i % 2 else -40, 0)
+					d.oa = randf_range(0, 6)
+					d.cd = randf_range(0.3, 0.6)
+					drones.append(d)
+					fx.snd("clunk", p))
+			return w.cd
+	return w.get("cd", 2.0)
+
+func pd_update(e, dt: float) -> void:
+	var tl: Array = e.d.get("turrets", [])
+	for i in tl.size():
+		if tl[i].type != "pd":
+			continue
+		var p = tpos(e, i)
+		var best = null
+		var bd = 130.0
+		for m in fx.missiles:
+			if m.team == e.team or m.dead:
+				continue
+			var d: float = m.p.distance_to(p)
+			if d < bd:
+				bd = d
+				best = m
+		for dr in drones:
+			if dr.team == e.team or not dr.alive:
+				continue
+			var d: float = dr.pos.distance_to(p)
+			if d < bd:
+				bd = d
+				best = dr
+		e.pd_t[i] = best
+		e.pdcd[i] -= dt
+		if best == null or e.pdcd[i] > 0:
+			continue
+		var bp: Vector2 = best.p if best is Dictionary else best.pos
+		var bv: Vector2 = best.v if best is Dictionary else best.vel
+		if absf(wrapa((bp - p).angle() - e.angs[i])) < 0.3:
+			e.pdcd[i] = 0.12
+			var tgt = best
+			fx.bolt(muzzle(e, i), bp + bv * 0.25, {"col": DB.WC.pd, "sp": 420.0, "len": 4.0, "w": 1.0, "muzzle": false, "on_hit": func():
+				if randf() < 0.28:
+					if tgt is Dictionary:
+						tgt.dead = true
+					else:
+						tgt.alive = false
+					var tp: Vector2 = tgt.p if tgt is Dictionary else tgt.pos
+					fx.flash(tp, 5, Color("#ffd27a"), 0.16)
+					fx.spark(tp, 4, DB.WC.pd, 90, 0.35)
+					fx.snd("pop", tp)})
+			fx.snd("pd", p)
+
+func aim_turrets(e, tg, dt: float) -> void:
+	var tl: Array = e.d.get("turrets", [])
+	for i in tl.size():
+		var tt: Dictionary = tl[i]
+		if tt.type == "dish":
+			e.angs[i] += dt * 1.3
+			continue
+		var p = tpos(e, i)
+		var aim = null
+		if tg != null:
+			aim = tg.pos
+		if tt.type == "pd" and e.pd_t[i] != null:
+			var pt = e.pd_t[i]
+			aim = pt.p if pt is Dictionary else pt.pos
+		var want: float = (aim - p).angle() if aim != null else e.rot - PI / 2
+		var df = wrapa(want - e.angs[i])
+		var r: float = DB.tl_rate(tt.type) * dt
+		e.angs[i] += clampf(df, -r, r)
+
+func aimed(e, i: int, tg) -> bool:
+	return absf(wrapa((tg.pos - tpos(e, i)).angle() - e.angs[i])) < 0.18
+
+# ------------------------------------------------------------------ formations & movement
+func formation(team: String, dt: float) -> void:
+	var Fm: Dictionary = F[team]
+	var fw = fwd_of(team)
+	var Lp: Dictionary = DB.LINES[team]
+	var all = units.filter(func(u): return u.team == team)
+	for u in all:
+		if u.fall:
+			u.slot = Vector2(u.pos.x + (DB.CX - u.pos.x) * 0.2, Fm.ay - fw * (260.0 + u.length))
+			u.has_slot = true
+	var mine = all.filter(func(u): return not u.fall)
+	var ships = mine.filter(func(u): return not u.def.get("fighter", 0))
+	var fighters = mine.filter(func(u): return u.def.get("fighter", 0))
+	if ships.is_empty() and fighters.is_empty():
+		Fm.ay += (Lp.start - Fm.ay) * minf(1.0, dt * 0.4)
+		return
+	var half_max = 40.0
+	var off = 0.0
+	var prev_depth = 0.0
+	for role in ["front", "mid", "back"]:
+		var list = ships.filter(func(u): return u.role == role)
+		list.sort_custom(func(a, b): return a.def.sc > b.def.sc or (a.def.sc == b.def.sc and a.id < b.id))
+		var r = 0
+		while r * 4 < list.size():
+			var row = list.slice(r * 4, r * 4 + 4)
+			var depth = 0.0
+			var ws: Array = []
+			var tot = 0.0
+			for u in row:
+				depth = maxf(depth, u.length)
+				ws.append(u.rad * 2.0 + 34.0)
+				tot += u.rad * 2.0 + 34.0
+			off = off + prev_depth / 2.0 + depth / 2.0 + 28.0 if prev_depth > 0 else 0.0
+			prev_depth = depth
+			half_max = maxf(half_max, tot / 2.0)
+			var x: float = DB.CX - tot / 2.0
+			for j in row.size():
+				var u: Ent.Unit = row[j]
+				u.row_off = off
+				u.slot = Vector2(x + ws[j] / 2.0, Fm.ay - fw * off)
+				u.has_slot = true
+				x += ws[j]
+			r += 1
+	fighters.sort_custom(func(a, b): return a.id < b.id)
+	for j in fighters.size():
+		var u: Ent.Unit = fighters[j]
+		var side = 1.0 if j % 2 else -1.0
+		var idx = j >> 1
+		u.slot = Vector2(clampf(DB.CX + side * (half_max + 46.0 + idx * 22.0), 16, DB.W - 16), Fm.ay - fw * (14.0 + idx * 24.0))
+		u.has_slot = true
+	var outgunned = power(team) < power(other(team)) * 0.65
+	Fm.out = outgunned
+	var stn = stance if team == "blue" else "push"
+	var goal: float
+	if stn == "push":
+		goal = (maxf(Lp.hold * -fw, Fm.ay * -fw) * -fw) if outgunned else Lp.siege
+	elif stn == "hold":
+		goal = Lp.hold
+	else:
+		goal = Lp.home
+	if stn == "push" and not outgunned:
+		var near_y := _closest_struct_y(team)
+		if near_y != INF:
+			var stand: float = near_y - fw * 170.0
+			goal = minf(goal, stand) if team == "blue" else maxf(goal, stand)
+	var shooters = ships.filter(func(u): return u.role != "mid")
+	var src = shooters if shooters.size() > 0 else ships
+	var front_half = 20.0
+	for u in ships:
+		if u.row_off == 0:
+			front_half = maxf(front_half, u.length / 2.0)
+	var reach = 1e9
+	for u in src:
+		reach = minf(reach, u.def.rng - u.row_off - u.length * 0.3 - 10.0)
+	var need = maxf(clampf(reach, 150, 240), front_half + 180.0)
+	var engaged = false
+	if stn == "push":
+		for e in enemies_of(team):
+			if not e.def.get("fighter", 0) and absf(e.pos.y - Fm.ay) < need and absf(e.pos.x - DB.CX) < 240:
+				engaged = true
+				break
+	var err = 0.0
+	for u in ships:
+		err += u.slot.distance_to(u.pos)
+	err /= maxf(1.0, ships.size())
+	var slow = 30.0
+	if ships.size() > 0:
+		slow = 1e9
+		for u in ships:
+			slow = minf(slow, u.def.sp)
+	var coh = 0.15 if err > 70 else (0.55 if err > 35 else 1.0)
+	# momentum: a clearly stronger fleet keeps grinding forward even while engaged
+	var ratio := power(team) / maxf(1.0, power(other(team)))
+	var push := 1.0
+	if engaged:
+		push = 0.0 if ratio < 1.4 else clampf((ratio - 1.4) * 0.5, 0.15, 0.45)
+	Fm.momentum = push if engaged else 0.0
+	if push > 0:
+		var d: float = goal - Fm.ay
+		Fm.ay += signf(d) * minf(absf(d), slow * 0.8 * coh * push * dt)
+
+func steer_ship(u: Ent.Unit, dt: float, has_target) -> void:
+	var aim_t = u.aim_tgt if u.aim_tgt != null else (has_target if u.def.get("aimHull", 0) and has_target != null else null)
+	var def = u.def
+	var fw = fwd_of(u.team)
+	var fwd_h = 0.0 if u.team == "blue" else PI
+	var slot: Vector2 = u.slot if u.has_slot else u.pos
+	var near = false
+	if has_target == null:
+		for e in enemies_of(u.team):
+			if e.pos.distance_to(u.pos) < def.rng + 130:
+				near = true
+				break
+	u.adv = clampf(u.adv + (14.0 if near else -18.0) * dt, 0, 40)
+	var target = Vector2(slot.x + sin(t * 0.3 + u.jitter) * 3.0, slot.y + fw * u.adv + cos(t * 0.25 + u.jitter) * 2.5)
+	var dv = target - u.pos
+	var d = maxf(dv.length(), 0.001)
+	var max_v: float = def.sp * (1.25 if u.team == "blue" and stance == "retreat" else 1.0)
+	var behind = (dv.x * sin(fwd_h) - dv.y * cos(fwd_h)) / d < -0.2
+	var far = d > 45 and not (behind and d < 170)
+	var want: float
+	if u.aim_tgt != null:
+		want = atan2(aim_t.pos.x - u.pos.x, -(aim_t.pos.y - u.pos.y))
+	elif far:
+		want = atan2(dv.x, -dv.y)
+	elif aim_t != null:
+		want = atan2(aim_t.pos.x - u.pos.x, -(aim_t.pos.y - u.pos.y))
+	else:
+		want = fwd_h
+	var sp0 = u.vel.length()
+	var turn_eff: float = def.turn * (0.5 + 0.5 * minf(1.0, sp0 / max_v + (0.0 if far else 0.5)))
+	var t_av = clampf(wrapa(want - u.rot) * 1.5, -turn_eff, turn_eff)
+	u.av += (t_av - u.av) * minf(1.0, dt * 1.8)
+	u.rot += u.av * dt
+	u.bank = clampf(u.av / def.turn, -1, 1)
+	# thrust: full along the nose, 35% retro, 25% lateral; the hull coasts on its momentum
+	var fv = Vector2(sin(u.rot), -cos(u.rot))
+	var lv = Vector2(cos(u.rot), sin(u.rot))
+	var align = maxf(0.0, cos(wrapa(atan2(dv.x, -dv.y) - u.rot)))
+	var ds: float = max_v * minf(1.0, d / 80.0) * ((0.25 + 0.75 * align) if far else (0.6 if behind else 1.0))
+	var acc = dv / d * ds - u.vel
+	var af = clampf(acc.dot(fv), -def.acc * (0.7 if behind and not far else 0.35), def.acc)
+	var al = clampf(acc.dot(lv), -def.acc * 0.25, def.acc * 0.25)
+	u.vel += (fv * af + lv * al) * dt
+	var sp = u.vel.length()
+	if sp > max_v * 1.15 and not (u.warp_t > 0):
+		u.vel *= max_v * 1.15 / sp
+	u.pos.x = clampf(u.pos.x + u.vel.x * dt, 14, DB.W - 14)
+	u.pos.y += u.vel.y * dt
+	u.th += ((0.25 + 0.75 * maxf(0.0, af) / def.acc) - u.th) * minf(1.0, dt * 3.0)
+
+# ------------------------------------------------------------------ warp reinforcements
+func exp_alive(team: String) -> bool:
+	if pending[team]:
+		return true
+	for u in units:
+		if u.team == team and u.def.get("exp", 0):
+			return true
+	return false
+
+func relay_of(team: String) -> bool:
+	for s in stations:
+		if s.team == team and s.sid == "relay" and s.build >= 1:
+			return true
+	return false
+
+func fleet_count(team: String) -> int:
+	var n = 0
+	for u in units:
+		if u.team == team and not u.def.get("cap", 0):
+			n += 1
+	return n
+
+func warp_state(team: String, o: Dictionary) -> String:
+	if not relay_of(team):
+		return "Build a Warp Relay"
+	if wcd[team].get(o.id, 0.0) > 0:
+		return "Recharging %ds" % ceili(wcd[team][o.id])
+	var def: Dictionary = DB.U[o.id]
+	if not def.get("cap", 0) and not def.get("exp", 0) and fleet_count(team) + int(o.n) > cap[team]:
+		return "Fleet full"
+	return ""
+
+func warp_in(team: String, id: String) -> Vector2:
+	var o = DB.warp_of(id)
+	var def: Dictionary = DB.U[id]
+	var Fm: Dictionary = F[team]
+	var fw = fwd_of(team)
+	var rot = 0.0 if team == "blue" else PI
+	var b: Dictionary = DB.ships[id].bounds
+	var ln: float = (b.bot - b.top) * def.sc
+	var first = Vector2.ZERO
+	for i in int(o.n):
+		var x = clampf(DB.CX + (randf_range(-30, 30) if def.get("cap", 0) else (i - (o.n - 1) / 2.0) * 60.0 + randf_range(-50, 50)), 50, DB.W - 50)
+		var y: float = Fm.ay - fw * (120.0 if def.get("cap", 0) else 60.0 + randf_range(0, 40))
+		if i == 0:
+			first = Vector2(x, y)
+		var dur = 2.6 if def.get("exp", 0) else 2.0
+		if def.get("exp", 0):
+			pending[team] = true
+		fx.warp_in(Vector2(x, y), rot, ln, Color("#8fb8ff") if team == "blue" else Color("#ffa08a"), dur)
+		fx.at(dur, func():
+			pending[team] = false
+			for u in spawn(team, id, Vector2(x, y), rot):
+				u.vel = Vector2(sin(rot), -cos(rot)) * maxf(50.0, def.sp * 4.0)
+				u.th = 2.2
+				u.warp_t = 1.4
+				u.arrive = 1.0
+			if def.get("cap", 0):
+				fx.snd("horn_ally" if team == "blue" else "horn_foe", Vector2(x, y)))
+	wcd[team][id] = o.cd
+	return first
+
+# ------------------------------------------------------------------ field of control & placement
+func field_circles(team: String, extra: Array = []) -> Array:
+	var c: Array = []
+	var f: Ent.Flag = flag[team]
+	if f.alive:
+		c.append([f.pos, CTRL_FLAG])
+	for s in stations:
+		if s.team == team and s.sid == "outpost" and s.build >= 1 and s.alive:
+			c.append([s.pos, CTRL_OUTPOST])
+	if not extra.is_empty():
+		c.append(extra)
+	return c
+
+func in_field(team: String, p: Vector2, m := 0.0) -> bool:
+	for c in field_circles(team):
+		if p.distance_to(c[0]) <= c[1] - m:
+			return true
+	return false
+
+func footprint(id: String) -> float:
+	var b: Dictionary = DB.stations[id].bounds
+	return maxf(b.hw, (b.bot - b.top) / 2.0) * DB.STS.get(id, 1.0) + 6.0
+
+func can_place(team: String, id: String, p: Vector2) -> String:
+	var fp = footprint(id)
+	if p.x < fp or p.x > DB.W - fp or p.y < fp or p.y > DB.H - fp:
+		return "Too close to the edge of the map"
+	if not in_field(team, p, minf(fp * 0.5, 30.0)):
+		return "Outside your field of control"
+	if LIMIT.has(id):
+		var n = 0
+		for s in stations:
+			if s.team == team and s.sid == id:
+				n += 1
+		if n >= LIMIT[id]:
+			return "Limit reached (%d)" % LIMIT[id]
+	for u in units:
+		if u.team != team and u.pos.distance_to(p) < 150:
+			return "Enemy ships too close"
+	var f: Ent.Flag = flag[team]
+	if f.alive and f.pos.distance_to(p) < fp + 62:
+		return "No space: too close to the flagship"
+	for s in stations:
+		if s.alive and s.pos.distance_to(p) < fp + footprint(s.sid) - 4:
+			return "No space: overlaps another structure"
+	for b in builders:
+		if b.team == team and b.has_target and b.target.distance_to(p) < fp + footprint("outpost"):
+			return "No space: a Constructor is already headed there"
+	for fl in fields:
+		for r in fl.rocks:
+			if r.pos.distance_to(p) < fp + r.r:
+				return "No space: asteroids in the way"
+	return ""
+
+## A good starting spot for the placement ghost near `start`.
+func find_spot(team: String, id: String, start: Vector2) -> Vector2:
+	var r = 0.0
+	while r <= 420.0:
+		var n = maxi(1, int(r / 6.0))
+		for k in n:
+			var a = float(k) / n * TAU - PI / 2
+			var p = start + Vector2(cos(a), sin(a)) * r
+			if can_place(team, id, p) == "":
+				return p
+		r += 18.0
+	return start
+
+func send_builder(team: String, p: Vector2) -> void:
+	var f: Ent.Flag = flag[team]
+	var b = Ent.Builder.new()
+	b.kind = Ent.BUILDER
+	b.team = team
+	b.target = p
+	b.pos = f.pos + Vector2(randf_range(-20, 20), -50 if team == "blue" else 50)
+	b.rot = 0.0 if team == "blue" else PI
+	b.hp = 160.0; b.maxhp = 160.0
+	b.rad = 7.0; b.length = 22.0
+	b.d = DB.ships.builder
+	b.key = "ship:builder:" + team
+	b.s = 1.1
+	builders.append(b)
+
+func update_builders(dt: float) -> void:
+	for b in builders:
+		if not b.alive:
+			continue
+		b.flash = maxf(0.0, b.flash - dt * 5.0)
+		if b.st == "go":
+			var p: Vector2 = b.target + Vector2(0, 14 if b.team == "blue" else -14)
+			var dv: Vector2 = p - b.pos
+			var d = dv.length()
+			b.vel += (dv / maxf(d, 0.001) * 36.0 - b.vel) * minf(1.0, dt * 1.5)
+			b.pos += b.vel * dt
+			b.rot += clampf(wrapa(atan2(b.vel.x, -b.vel.y) - b.rot), -2 * dt, 2 * dt)
+			if d < 16:
+				b.st = "build"
+				b.vel = Vector2.ZERO
+				b.stn = add_station(b.team, "o%d" % next_id, "outpost", "", 0.0, b.target)
+				next_id += 1
+		elif b.st == "build":
+			b.t += dt
+			if b.stn == null or not stations.has(b.stn):
+				b.alive = false
+				continue
+			if vis(b.pos) and randf() < dt * 5:
+				fx.spark(l2w(b, 0, -10), 2, Color("#ffe2b0"), 60, 0.25)
+			if b.stn.build >= 1:
+				b.st = "home"
+				b.has_target = false
+		if b.st == "home":
+			var f: Ent.Flag = flag[b.team]
+			var hv: Vector2 = f.pos - b.pos
+			var hd = hv.length()
+			b.vel += (hv / maxf(hd, 0.001) * 40.0 - b.vel) * minf(1.0, dt * 1.5)
+			b.pos += b.vel * dt
+			b.rot += clampf(wrapa(atan2(b.vel.x, -b.vel.y) - b.rot), -2 * dt, 2 * dt)
+			if hd < 40:
+				b.alive = false
+	builders = builders.filter(func(b): return b.alive)
+
+# ------------------------------------------------------------------ research
+func labs(team: String) -> int:
+	var n = 0
+	for s in stations:
+		if s.team == team and s.sid == "lab" and s.build >= 1:
+			n += 1
+	return n
+
+func researching(team: String) -> Array:
+	return research.filter(func(r): return r.team == team)
+
+func can_research(team: String, id: String) -> bool:
+	var u: Dictionary = DB.upg.get(id, {})
+	if u.is_empty() or ups[team].has(id):
+		return false
+	for r in research:
+		if r.team == team and r.id == id:
+			return false
+	if u.tier and tier[team] < u.tier:
+		return false
+	return researching(team).size() < labs(team)
+
+func start_research(team: String, id: String) -> void:
+	research.append({"team": team, "id": id, "t": 0.0, "dur": float(DB.upg[id].time)})
+
+func finish_research(r: Dictionary) -> void:
+	ups[r.team][r.id] = true
+	if r.id == "t3":
+		tier[r.team] = 3
+		return
+	if r.id == "logistics":
+		cap[r.team] += 3
+		return
+	for u in units:
+		if u.team == r.team and u.ship == DB.upg[r.id].ship:
+			set_def(u, hull_for(u.team, u.ship))
+			if vis(u.pos):
+				fx.refit(u.pos, u.rad * 1.4)
+	if r.team == "blue":
+		toast.emit("Research complete: " + DB.upg[r.id].name)
+
+# ------------------------------------------------------------------ production
+func cap_alive(team: String, ship: String) -> bool:
+	for u in units:
+		if u.team == team and u.ship == ship:
+			return true
+	return false
+
+func launch_from(st: Ent.Station) -> void:
+	var def: Dictionary = DB.U[st.ship]
+	var bay: Array = st.d.get("bay", [0, 0])
+	var p = l2w(st, bay[0], bay[1])
+	var us = spawn(st.team, st.ship, p, st.rot)
+	if vis(p):
+		fx.flash(p, 14.0 if def.get("cap", 0) else 7.0, DB.TEAMS[st.team].e, 0.25)
+		fx.snd("launch_ship", p)
+	if def.get("cap", 0):
+		fx.ring(p, 10, 90, DB.TEAMS[st.team].e, 1.1, 1.6)
+		fx.snd("horn_ally" if st.team == "blue" else "horn_foe", p)
+		for u in us:
+			u.th = 0.6
+	if st.team == "blue":
+		stats.built += us.size()
+
+# ------------------------------------------------------------------ update
+func update(dt: float) -> void:
+	if over != "":
+		fx.update(dt)
+		for u in units:
+			u.pos += u.vel * dt
+		return
+	t += dt
+	_cache.clear()
+	credits += income * dt
+	for tm in ["blue", "red"]:
+		for k in wcd[tm].keys():
+			wcd[tm][k] -= dt
+	_ai(dt)
+	for r in research:
+		r.t += dt
+	for r in research.filter(func(x): return x.t >= x.dur):
+		finish_research(r)
+	research = research.filter(func(x): return x.t < x.dur)
+	# production
+	wave_t -= dt
+	var wave_now = wave_t <= 0
+	if wave_now:
+		wave_t = DB.WAVE
+		wave += 1
+	for st in stations:
+		if st.build < 1:
+			st.build = minf(1.0, st.build + dt / 3.0)
+			if vis(st.pos) and randf() < dt * 6:
+				fx.spark(st.pos + Vector2(randf_range(-12, 12), randf_range(-12, 12)), 2, Color("#ffe2b0"), 70, 0.3)
+			if st.build >= 1:
+				fx.ring(st.pos, 4, 30, DB.TEAMS[st.team].e, 0.4)
+				fx.snd("build", st.pos)
+			continue
+		st.tick_turrets(dt)
+		if st.ship == "" or not DB.U.has(st.ship):
+			continue
+		var def: Dictionary = DB.U[st.ship]
+		if def.get("cap", 0):
+			var free: bool = (not exp_alive(st.team)) if def.get("exp", 0) else not cap_alive(st.team, st.ship)
+			if free:
+				st.prog = minf(1.0, st.prog + dt / (90.0 if st.sid == "gantry" else DB.CAP_BUILD))
+				if st.prog >= 1:
+					st.prog = 0
+					launch_from(st)
+		else:
+			st.prog = minf(1.0, st.prog + dt / (DB.WAVE * 0.85))
+			if wave_now and st.prog >= 1 and fleet_count(st.team) < cap[st.team]:
+				st.prog = 0
+				launch_from(st)
+	formation("blue", dt)
+	formation("red", dt)
+	for u in units:
+		if u.alive:
+			_update_unit(u, dt)
+	units = units.filter(func(u): return u.alive)
+	_update_drones(dt)
+	for team in ["blue", "red"]:
+		var f: Ent.Flag = flag[team]
+		if not f.alive:
+			continue
+		f.flash = maxf(0.0, f.flash - dt * 5)
+		if f.sh < f.maxsh and t - f.last_hit > 6:
+			f.sh = minf(f.maxsh, f.sh + 40 * dt)
+		f.tick_turrets(dt)
+		var tg = nearest(f, foes(team), 300)
+		pd_update(f, dt)
+		aim_turrets(f, tg, dt)
+		for i in 2:
+			f.cds[i] -= dt
+			if f.cds[i] <= 0 and tg != null and aimed(f, i, tg) and not f.ts[i].busy:
+				f.cds[i] = 7.8
+				fire_battery(f, i, tg, 60, "", 16)
+	for st in stations.duplicate():
+		st.flash = maxf(0.0, st.flash - dt * 5)
+		if st.sh < st.maxsh and t - st.last_hit > 6:
+			st.sh = minf(st.maxsh, st.sh + 20 * dt)
+		if st.build < 1:
+			continue
+		if st.sid == "lab":
+			st.angs[0] += dt * 1.3
+			continue
+		if st.sid != "defense":
+			if st.sid == "outpost":
+				pd_update(st, dt)
+			continue
+		var tg = nearest(st, foes(st.team), 260)
+		if tg == null:
+			tg = nearest(st, softs(st.team), 260)
+		pd_update(st, dt)
+		aim_turrets(st, tg, dt)
+		st.cd -= dt
+		if tg != null and st.cd <= 0 and aimed(st, 0, tg) and not st.ts[0].busy:
+			st.cd = 8.4
+			fire_battery(st, 0, tg, 60, "", 14)
+	update_builders(dt)
+	_update_mines(dt)
+	income = 8.0
+	for s in stations:
+		if s.team == "blue" and s.sid == "outpost" and s.build >= 1:
+			income += 3.0
+	_update_miners(dt)
+	fx.update(dt)
+	for f in fields:
+		for r in f.rocks:
+			r.rot += r.vr * dt
+	front += ((F.blue.ay + F.red.ay) / 2.0 - front) * minf(1.0, dt * 0.8)
+	# capital presence: a low hum while capitals are on screen, a distant horn the first time
+	# you see an enemy one
+	var pres = 0.0
+	for u in units:
+		if u.def.get("cap", 0) and vis(u.pos, 0):
+			pres += 1.2 if u.team == "red" else 0.8
+			if u.team == "red" and not u.seen:
+				u.seen = true
+				fx.snd("horn_foe", u.pos)
+	Audio.presence(minf(1.5, pres))
+
+func _update_unit(u: Ent.Unit, dt: float) -> void:
+	var def = u.def
+	u.tick_turrets(dt)
+	u.flash = maxf(0.0, u.flash - dt * 7.0)
+	if u.sh < u.maxsh and t - u.last_hit > 4:
+		u.sh = minf(u.maxsh, u.sh + u.maxsh * 0.1 * dt)
+	if u.bubble_t > 0:
+		u.bubble_t -= dt
+		if u.bubble_t <= 0:
+			u.bubble = 0
+	if u.team == "blue" and stance == "retreat" and absf(u.pos.y - flag.blue.pos.y) < 260:
+		u.hp = minf(u.maxhp, u.hp + u.maxhp * 0.02 * dt)
+	if u.warp_t > 0:
+		u.warp_t -= dt
+		u.vel *= pow(0.12, dt)
+	if u.arrive > 0:
+		u.arrive = maxf(0.0, u.arrive - dt * 1.1)
+	if u.stun_t > 0:
+		u.stun_t -= dt
+	if def.get("cloak", 0):
+		u.dec_t -= dt
+		var want_c = 0.0 if u.dec_t > 0 else 1.0
+		if want_c > 0 and u.was_dec:
+			u.was_dec = false
+			fx.snd("cloak", u.pos)
+		if want_c == 0:
+			u.was_dec = true
+		u.cl += (want_c - u.cl) * minf(1.0, dt * 3.0)
+	# damaged ships fall back to repair, then rejoin
+	var hf = u.hp / u.maxhp
+	var th = 0.2 if def.get("cap", 0) else 0.3
+	if not u.fall and hf < th and t - u.last_hit < 6:
+		u.fall = true
+	if u.fall and hf > 0.6:
+		u.fall = false
+	if u.fall and t - u.last_hit > 4:
+		u.hp = minf(u.maxhp, u.hp + u.maxhp * 0.025 * dt)
+	var tg = _siege_target(u) if def.get("siege", 0) else null
+	if tg == null:
+		tg = pick_target(u)
+	if def.get("prefCap", 0):
+		for e in foes(u.team):
+			if e.def.get("cap", 0) and e.pos.distance_to(u.pos) < def.rng:
+				tg = e
+				break
+	if tg == null:
+		tg = nearest(u, softs(u.team), def.rng)
+	if tg == null:
+		var sts: Array = stations.filter(func(s): return s.team != u.team and s.alive and u.pos.distance_to(s.pos) < def.rng + 20)
+		for s in sts:
+			if s.sid == "defense":
+				tg = s
+				break
+		if tg == null:
+			tg = nearest(u, sts, def.rng + 20)
+		var ef: Ent.Flag = flag[other(u.team)]
+		if tg == null and ef.alive and u.pos.distance_to(ef.pos) < def.rng + 50:
+			tg = ef
+	steer_ship(u, dt, tg)
+	if def.get("pd", 0) and not (u.stun_t > 0):
+		pd_update(u, dt)
+	var heal_t = null
+	if def.w[0].t == "heal":
+		var best_f = 2.0
+		for a in units:
+			if a.alive and a.team == u.team and a != u and a.pos.distance_to(u.pos) < def.rng and a.hp < a.maxhp and a.hp / a.maxhp < best_f:
+				best_f = a.hp / a.maxhp
+				heal_t = a
+	aim_turrets(u, heal_t if heal_t != null else tg, dt)
+	u.buff = false
+	for h in units:
+		if h != u and h.alive and h.team == u.team and h.def.get("aura", 0) and h.pos.distance_to(u.pos) < h.def.aura:
+			u.buff = true
+			break
+	if def.get("barrier", 0):
+		if u.bar < 0:
+			u.bar = def.barrier
+		if u.bar_down > 0:
+			u.bar_down -= dt
+			if u.bar_down <= 0:
+				u.bar = def.barrier * 0.5
+		elif u.bar < def.barrier and t - u.bar_hit > 3:
+			u.bar = minf(def.barrier, u.bar + 35 * dt)
+		u.bar_fl = maxf(0.0, u.bar_fl - dt * 4)
+	if not (u.stun_t > 0):
+		for i in def.w.size():
+			var w: Dictionary = def.w[i]
+			u.cds[i] -= dt * (1.25 if u.buff else 1.0)
+			if u.cds[i] > 0:
+				continue
+			if w.t == "heal":
+				if heal_t != null and aimed(u, 0, heal_t):
+					u.cds[i] = w.cd
+					var ht = heal_t
+					fx.beam(func(): return muzzle(u, 0), func(): return ht.pos, w.dur, {"kind": "heal", "col": DB.WC.heal, "w": 2.0, "on_tick": func():
+						if ht.alive:
+							ht.hp = minf(ht.maxhp, ht.hp + w.hps * 0.06)})
+				continue
+			if tg == null:
+				continue
+			if w.has("tur") and not aimed(u, w.tur, tg):
+				continue
+			if w.has("tur") and u.ts[w.tur].busy:
+				continue
+			u.cds[i] = fire_weapon(u, w, tg) * randf_range(0.92, 1.08)
+	if u.ship == "aegis" and ups[u.team].has("aegis_bulwark"):
+		u.bwcd -= dt
+		if u.bwcd <= 0:
+			var a = null
+			for o in units:
+				if o.alive and o.team == u.team and o != u and not o.def.get("fighter", 0) and o.pos.distance_to(u.pos) < 130 and o.sh < o.maxsh * 0.5 and o.bubble <= 0:
+					a = o
+					break
+			if a != null:
+				u.bwcd = 12.0
+				a.bubble = 120.0
+				a.bubble_t = 6.0
+				fx.bubble(func(): return ell(a), 6.0)
+				fx.beam(func(): return l2w(u, 0, 14), func(): return a.pos, 0.4, {"kind": "heal", "col": DB.WC.shield, "w": 1.4})
+			else:
+				u.bwcd = 1.0
+
+func _update_drones(dt: float) -> void:
+	for d in drones:
+		d.t += dt
+		if not d.owner.alive and d.st != "out":
+			d.alive = false
+		var tg = null
+		var bd = 240.0
+		for e in foes(d.team):
+			var ed: float = e.pos.distance_to(d.pos)
+			if ed < bd:
+				bd = ed
+				tg = e
+		var goal = Vector2.INF
+		if d.st == "out":
+			if tg == null:
+				d.st = "back"
+			else:
+				goal = tg.pos
+				if d.pos.distance_to(tg.pos) < tg.rad + 30:
+					d.st = "orb"
+		if d.st == "orb":
+			if tg == null or d.t > 8:
+				d.st = "back"
+			else:
+				d.oa += dt * 1.2
+				var R: float = tg.rad + 22.0
+				goal = tg.pos + Vector2(cos(d.oa) * R, sin(d.oa) * R * 0.75)
+				d.cd -= dt
+				if d.cd <= 0:
+					d.cd = 0.85
+					var to = hit_pt(tg, d.pos)
+					var from = d.pos
+					var tgt = tg
+					var owner = d.owner
+					fx.bolt(from, to, {"col": DB.WC.pulse, "sp": 240.0, "len": 5.0, "w": 1.1, "muzzle": false, "on_hit": func(): damage(tgt, 10, "laser", from, "s", owner)})
+					fx.snd("drone", from)
+		if d.st == "back":
+			goal = d.owner.pos
+			if d.pos.distance_to(d.owner.pos) < 12:
+				d.alive = false
+				fx.flash(d.pos, 3, DB.WC.shield, 0.2)
+		if goal == Vector2.INF:
+			goal = d.owner.pos
+		var dv = goal - d.pos
+		var dd = maxf(dv.length(), 0.001)
+		var sp = 70.0 if d.st == "orb" else 65.0
+		d.vel += (dv / dd * sp - d.vel) * minf(1.0, 3.0 * dt)
+		d.pos += d.vel * dt
+	drones = drones.filter(func(d): return d.alive)
+
+func _update_mines(dt: float) -> void:
+	for m in mines:
+		m.life -= dt
+		m.arm -= dt
+		m.ph += dt * 4
+		if m.arm > 0:
+			continue
+		for e in units:
+			if e.alive and e.team != m.team and not e.def.get("fighter", 0) and e.pos.distance_to(m.pos) < 18 + e.rad * 0.6:
+				m.life = 0
+				fx.boom(m.pos, "m")
+				fx.ring(m.pos, 4, 36, Color(1, 0.55, 0.35), 0.4, 1.4)
+				for o in enemies_of(m.team):
+					var dd: float = o.pos.distance_to(m.pos)
+					if dd < 30 + o.rad * 0.5:
+						damage(o, m.dmg if dd < 14 + o.rad * 0.5 else m.dmg * 0.5, "missile", m.pos, "l", m.owner)
+				break
+	mines = mines.filter(func(m): return m.life > 0)
+
+func _update_miners(dt: float) -> void:
+	for m in miners:
+		if not m.alive:
+			m.dead -= dt
+			if m.dead <= 0 and stations.has(m.dock):
+				m.alive = true
+				m.hp = m.maxhp
+				m.ph = -t * 0.035
+				m.last = 0
+			continue
+		m.flash = maxf(0.0, m.flash - dt * 5)
+		var cyc = fposmod(t * 0.035 + m.ph, 1.0)
+		var dock: Vector2 = m.dock.pos
+		var fp: Vector2 = m.field.pos
+		var tgt = fp + Vector2(12 if m.team == "blue" else -12, 16 if m.team == "blue" else -16)
+		if cyc < m.last and m.team == "blue":
+			credits += 30
+			if vis(dock):
+				fx.text(dock - Vector2(0, 24), "+30", DB.WC.ore)
+		m.last = cyc
+		var p: Vector2
+		var rot: float
+		if cyc < 0.4:
+			var k = cyc / 0.4
+			var e = k * k * (3 - 2 * k)
+			p = dock.lerp(tgt, e)
+			rot = atan2(tgt.x - dock.x, -(tgt.y - dock.y))
+			m.mining = false
+		elif cyc < 0.6:
+			p = tgt
+			rot = atan2(fp.x - p.x, -(fp.y - p.y))
+			if not m.mining:
+				m.mining = true
+				if vis(p):
+					fx.beam(func(): return l2w(m, 0, -12), func(): return fp, 3.5, {"kind": "mine", "col": DB.WC.ore, "w": 1.4})
+		else:
+			var k = (cyc - 0.6) / 0.4
+			var e = k * k * (3 - 2 * k)
+			p = tgt.lerp(dock, e)
+			rot = atan2(dock.x - tgt.x, -(dock.y - tgt.y))
+			m.mining = false
+		m.pos = p
+		var dr = wrapa(rot - m.rot)
+		m.vel.x += (clampf(dr * 2, -2, 2) - m.vel.x) * minf(1.0, dt * 3)   # vel.x doubles as angular velocity
+		m.rot += m.vel.x * dt
+
+# ------------------------------------------------------------------ enemy AI
+func _ai(dt: float) -> void:
+	if not ai_warp.is_empty() and t >= ai_warp[0][0]:
+		var id: String = ai_warp[0][1]
+		if DB.U[id].get("exp", 0) and exp_alive("red"):
+			ai_warp[0][0] += 20.0
+		else:
+			ai_warp.pop_front()
+			if warp_state("red", DB.warp_of(id)) == "":
+				warp_in("red", id)
+				_intel("Hyperspace signature: enemy %s inbound" % DB.ships[id].name)
+	if t > ai_warp_t:
+		ai_warp_t = t + randf_range(60, 80) * diff.warp
+		var id = "wraith"
+		if warp_state("red", DB.warp_of(id)) == "":
+			warp_in("red", id)
+	ai_r -= dt
+	if ai_r <= 0:
+		ai_r = randf_range(30, 42) * diff.res
+		var opts: Array = []
+		for u in DB.upgrades:
+			if not can_research("red", u.id):
+				continue
+			if u.ship != null:
+				var has = false
+				for s in stations:
+					if s.team == "red" and s.ship == u.ship:
+						has = true
+				if not has:
+					continue
+			opts.append(u.id)
+		if not opts.is_empty():
+			start_research("red", opts.pick_random())
+	# adaptive AI: every ~35 s the enemy retools one dock to counter what it sees
+	ai_t -= dt
+	if ai_t <= 0:
+		ai_t = randf_range(32, 40)
+		var cnt = func(k: String) -> int: return units.filter(func(u): return u.team == "blue" and u.ship == k).size()
+		var any_cap = units.any(func(u): return u.team == "blue" and u.def.get("cap", 0))
+		var want = ""
+		if cnt.call("wasp") >= 3: want = "aegis"
+		elif any_cap or cnt.call("aegis") >= 2: want = "lancer"
+		elif cnt.call("lancer") >= 3: want = "prism"
+		elif cnt.call("hornet") >= 2: want = "wasp"
+		elif t > 140 and not stations.any(func(s): return s.team == "red" and (s.ship == "bombard" or s.ship == "breacher")): want = "bombard"
+		if want != "":
+			var has = stations.any(func(s): return s.team == "red" and s.ship == want)
+			var dock_t = "heavydock" if ["prism", "bombard", "breacher"].has(want) else "lightdock"
+			if not has:
+				var d: Ent.Station = null
+				for s in stations:
+					if s.team == "red" and s.sid == dock_t and s.ship != want and (not ["aegis", "lancer"].has(s.ship) or randf() < 0.4):
+						d = s
+						break
+				if d != null:
+					d.ship = want
+					d.prog = 0
+					if vis(d.pos):
+						fx.refit(d.pos, 26)
+					_intel("Enemy retooled a dock to " + DB.ships[want].name)
+				elif flag.red.alive and not stations.any(func(s): return s.team == "red" and s.slot_id == "8"):
+					add_station("red", "8", dock_t, want, 0.0, slot_pos("red", 8))
+					_intel("Enemy built a %s dock" % DB.ships[want].name)
+	# expansion
+	ai_out -= dt
+	if ai_out <= 0 and flag.red.alive:
+		ai_out = randf_range(40, 55)
+		var cs = field_circles("red")
+		for k in 20:
+			var c: Array = cs.pick_random()
+			var a = PI / 2 + randf_range(-1, 1)
+			var p: Vector2 = c[0] + Vector2(cos(a), sin(a)) * c[1] * 0.85
+			if p.y < DB.H * 0.5 and can_place("red", "outpost", p) == "":
+				send_builder("red", p)
+				break
+	if t > 150 and flag.red.alive and not stations.any(func(s): return s.team == "red" and s.sid == "gantry"):
+		add_station("red", str(XPAD), "gantry", DB.stations.gantry.builds.pick_random(), 0.0, slot_pos("red", XPAD))
+
+func _intel(txt: String) -> void:
+	intel_note = {"t": t, "txt": txt}
+	intel.emit(txt)
+
+func intel_line() -> String:
+	if t - intel_note.t < 8:
+		return intel_note.txt
+	if not flag.red.alive:
+		return "Enemy flagship down · %d enemy structures left" % structures_left("red")
+	if not flag.blue.alive:
+		return "Your flagship is lost · %d of your structures left" % structures_left("blue")
+	if F.blue.out and stance == "push":
+		return "Outgunned: fleet holding for reinforcements"
+	var soon: Array = []
+	for s in stations:
+		if s.team == "red" and s.build >= 1 and s.ship != "" and DB.U.has(s.ship):
+			var capital: bool = DB.U[s.ship].get("cap", 0)
+			if (s.prog > 0.75) if capital else (s.prog > 0.5):
+				var nm: String = DB.ships[s.ship].name + (" (capital)" if capital else "")
+				if not soon.has(nm):
+					soon.append(nm)
+	return "Next enemy wave: " + (", ".join(soon) if soon.size() > 0 else "assembling")
+
+# ------------------------------------------------------------------ player commands
+func try_build(id: String, ship: String, cost: int, p: Vector2) -> String:
+	var msg = can_place("blue", id, p)
+	if msg != "":
+		return msg
+	if credits < cost:
+		return "Not enough credits"
+	credits -= cost
+	if id == "outpost":
+		send_builder("blue", p)
+	else:
+		add_station("blue", "b%d" % next_id, id, ship, 0.0, p)
+		next_id += 1
+	return ""
+
+func retool(st: Ent.Station, ship: String) -> bool:
+	if credits < 60 or st.ship == ship:
+		return false
+	credits -= 60
+	st.ship = ship
+	st.prog = 0
+	fx.refit(st.pos, 26)
+	return true
+
+func buy_research(id: String) -> bool:
+	if not can_research("blue", id) or credits < DB.upg[id].cost:
+		return false
+	credits -= DB.upg[id].cost
+	start_research("blue", id)
+	return true
+
+func buy_warp(id: String) -> Vector2:
+	var o = DB.warp_of(id)
+	if o.is_empty():
+		return Vector2.INF
+	if warp_state("blue", o) != "" or credits < o.cost:
+		return Vector2.INF
+	credits -= o.cost
+	return warp_in("blue", id)

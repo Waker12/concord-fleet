@@ -1,0 +1,71 @@
+# Concord Fleet — space tug-of-war RTS
+
+Mobile-first (now also PC) 2D space tug-of-war RTS: StarCraft Nexus Wars structure with
+Battlevoid: Harbinger-style ship-to-ship combat. A finished HTML5 canvas prototype lives in
+`art/`; a playable **Godot 4.7.2 port** lives in `godot/` (landscape on phone and PC).
+
+**Start with `HANDOVER.md`** (current state, Ziva MCP tooling, gotchas, roadmap).
+Load the `space-tow-rts` skill for house rules, plus the godot-* / game-* skills in
+`.claude/skills/` for technique. **Always research first** (web) before designing new content.
+
+## Prototype files (`art/`) — the source of truth
+| File | What it holds |
+|---|---|
+| `play.html` + `play.js` | Playable test: start menu, Easy/Normal/Hard, pause, sound, scale-to-fit |
+| `index.html` + `sheets.js` | Art bible: ship sheet, stations, effects tiles, map kit, UI kit |
+| `ships.js` | `window.CF`: 24 SHIPS, STATIONS, UPGRADES. Hulls are polygon "parts" |
+| `render.js` | `window.R2`: hull baking (lighting, seams, rim light, shadow), `drawShip`, `drawTurret` |
+| `fx.js` | `class FX`: bolts, slugs, plasma, zap, stream, lance beam, wave, hammer, driver, storm, nova, missiles, shells, impacts, shield hits, deaths, warp-in |
+| `sfx.js` | WebAudio synth SFX with random variation + reverb |
+| `game.js` | `createGame(root,{diff})`: stats `U`, costs, AI, formations, steering, targeting, placement, research, warp, HUD |
+
+To view locally: open `art/play.html` through any static server (e.g. `npx serve art`).
+Note: `play.html` has no `<html>/<head>` (it was published as an artifact); wrap it or open
+`index.html` for the art bible.
+
+### Ship data format (nose points -y, units = px at scale 1)
+`P(color,poly)`, `M` mirror, `R` rect, `MR` mirrored rect, `C` circle, `sym(halfPoly)`.
+Color keys: H/D/P/V hull tones, T team color, glow keys (W, glass, mtip, wave, ion, ...).
+Turrets `T(type,x,y,r,wt)`: battery, quad, artillery, pod, ion, cannon, lance, rail, laser,
+flak, pd, prism, heal, dish. Engines `[x,y,w]`. `salvo` = missile/drone launch points.
+
+## Design decisions the user has made (don't regress)
+- Ships are firm: no knockback, no sprite squish. Inertia movement; turrets aim, hulls don't.
+- Formations with gaps, no stacking, back rows still fire; support stays backline; smart
+  fallback/repair; outgunned fleets hold.
+- Subtle but readable, punchy hits scaled by caliber. Slower projectiles, slower reloads with
+  same DPS. Orange kinetic rounds. Missiles leave orange tracers, not smoke. No over-flashy FX.
+- Heavier guns: bigger turret sprites, charge-up, deeper sounds. Varied sounds per shot.
+- Weapon variety: laser turrets = instant pulse beams; laser batteries = wobbling plasma;
+  Paladin broadside = autocannon tracer streams; kinetic batteries = orange slugs.
+- Capitals rare and awe-inspiring; no warning banners. HP bars only when damaged.
+- Construction shows hologram assembly; warp-ins are slow and dramatic.
+- Carriers have side hangars with ray shields (no runways).
+- Experimentals each have a unique charged special: Heimdall positron = destructive laser
+  beam (2.6 s charge, 2.4 s burn, sweeps); Minotaur hammer cannon; Tyrant mass driver;
+  Dominion ion storm; Halo nova.
+- Pop-culture-inspired ships are original designs: Minotaur (Terran battlecruiser archetype:
+  hammer head, angular layered body), Dominion (wedge destroyer), Heimdall (R-Type box-girder
+  battleship, rocket pods along its ribbed hull, bow aperture). Never copy exact designs or
+  use trademark names.
+- Research replaces flagship abilities; upgrades physically change sprites.
+- Win condition: destroy the enemy flagship AND all enemy structures. Siege ships (Bombard, Breacher, Anvil)
+  do bonus damage to buildings, outrange them, and are slow and weak against ships.
+- Warp Relay only drops Wraiths; experimentals are built at the Experimental Gantry (one alive per team).
+
+## Godot port (`godot/`) — status
+Playable port exists: see `godot/README.md` for layout, controls and tests. The HTML prototype stays the
+data source (`node godot/tools/export_data.js`, `python3 godot/tools/gen_sfx.py`). Before changing Godot
+code, run `godot --headless --path godot godot/tests/sim_test.tscn` and keep it passing.
+Known gaps: matches against an idle player can stall past 10 min (same as the prototype); hull lighting is
+vertex-gradient (no per-pixel normal maps); no music yet; no save/replay.
+
+## Godot port goals
+- Godot 4.7.2, typed GDScript, data as custom `Resource`s (.tres) generated from `ships.js`.
+- Fixed-step sim in `_physics_process`, render separately; pooled projectiles/FX; bake hull
+  polygons to textures (or Polygon2D) per team; MultiMesh/batched draws for bullets.
+- Audio: `AudioStreamRandomizer`, buses (SFX, Weapons, UI, Music) with reverb; sound weight
+  follows caliber.
+- **Landscape only, on phone and PC** (one layout; lane runs left to right), mouse edge-pan, wheel zoom,
+  hotkeys (stances, build, research, warp, pause), settings (resolution, volume, fullscreen).
+- Export presets: Windows desktop + Android. Headless tests with `godot --headless`.
