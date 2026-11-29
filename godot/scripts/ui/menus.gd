@@ -39,6 +39,9 @@ func _ready() -> void:
 
 func _fit() -> void:
 	var vs := get_viewport_rect().size
+	# re-snap to the full screen on every resize (browser windows resize after startup)
+	for c in [self, $Dim, $Center]:
+		c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	panel.custom_minimum_size.x = minf(460.0, vs.x - 24.0)
 
 func _clear() -> void:
@@ -67,12 +70,12 @@ func show_start() -> void:
 	_screen = "start"
 	_clear()
 	_title("SPACE TUG-OF-WAR", "Concord Fleet")
-	_text("Build stations that launch ships in waves. Your fleet flies the lane on its own and fights the enemy's. Destroy the enemy flagship before they destroy yours.")
+	_text("Build stations that launch ships every round. Your fleet flies the lane on its own and fights the enemy's. To win, destroy the enemy flagship and every enemy structure; siege ships hit bases hardest.")
 	var tips = [
 		"Build: place docks, labs, outposts and defenses anywhere inside your field of control.",
 		"Tap or click a dock to switch the ship it builds. Read the intel line to counter the enemy.",
 		"Push / Hold / Retreat sets the whole fleet's stance.",
-		"Research refits ships with new parts. Warp calls in capitals once you have a Warp Relay.",
+		"Research refits ships with new parts. Hold Derelict Relays in the lane for extra fleet cap and income.",
 	]
 	if Settings.is_desktop():
 		tips.append("PC: WASD or screen edges pan, wheel zooms, right-drag pans. 1/2/3 stance, B build, R research, G warp, F front, Esc pause.")
@@ -100,7 +103,7 @@ func show_start() -> void:
 	var s = UI.button("Settings", func(): show_settings("start"))
 	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row2.add_child(s)
-	if Settings.is_desktop():
+	if Settings.is_desktop() and not OS.has_feature("web"):
 		var q = UI.button("Quit", func(): get_tree().quit())
 		q.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row2.add_child(q)

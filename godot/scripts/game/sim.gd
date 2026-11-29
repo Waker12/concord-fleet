@@ -21,7 +21,10 @@ var diff: Dictionary
 var t = 0.0
 var wave = 0
 var wave_t = 8.0
-var plan_skip = -1                 # round index whose planning beat the player skipped
+var plan_skip = -1
+var relays: Array = []             # [{pos, prog -1..1 (red..blue), owner, contested}]
+const RELAY_R := 150.0
+const RELAY_SPOTS := [[165.0, 900.0], [110.0, 640.0], [410.0, 1160.0]]  # mid-lane, red-side flank, blue-side flank
 var credits = 1240.0
 var income = 8.0
 var stance = "push"
@@ -87,6 +90,8 @@ func _init(difficulty := "normal") -> void:
 	for st in stations:
 		if st.sid == "lightdock" or st.sid == "heavydock":
 			st.prog = 1.0
+	for sp in RELAY_SPOTS:
+		relays.append({"pos": Vector2(sp[0], sp[1]), "prog": 0.0, "owner": "", "contested": false})
 	for team in ["blue", "red"]:
 		var dock: Ent.Station = null
 		for s in stations:
@@ -464,6 +469,47 @@ func _platform_shell(st: Ent.Station, tg) -> void:
 				if dd < 36 + e.rad * 0.5:
 					damage(e, 120.0 if dd < 14 + e.rad * 0.5 else 66.0, "kinetic", p, "l", null))
 		fx.snd("battery_fire_huge", f))
+
+## Derelict Relays: ships within RELAY_R take one in 16 s (an enemy-held one first reverts to neutral in
+## 10 s); both sides present = contested, no progress. Each held relay: +1 fleet cap, +3 credits/s (player).
+func relays_held(team: String) -> int:
+	return relays.filter(func(r): return r.owner == team).size()
+
+func cap_of(team: String) -> int:
+	return cap[team] + relays_held(team)
+
+func _update_relays(dt: float) -> void:
+	for r in relays:
+		var nb := 0
+		var nr := 0
+		for u in units:
+			if u.alive and not u.def.get("fighter", 0) and u.pos.distance_to(r.pos) < RELAY_R:
+				if u.team == "blue":
+					nb += 1
+				else:
+					nr += 1
+		r.contested = nb > 0 and nr > 0
+		if r.contested or (nb == 0 and nr == 0):
+			continue
+		var dir := 1.0 if nb > 0 else -1.0
+		var rate := 0.1 if r.prog * dir < 0.0 else 1.0 / 16.0
+		r.prog = clampf(r.prog + dir * rate * dt, -1.0, 1.0)
+		var was: String = r.owner
+		if r.prog >= 1.0:
+			r.owner = "blue"
+		elif r.prog <= -1.0:
+			r.owner = "red"
+		elif (was == "blue" and r.prog <= 0.0) or (was == "red" and r.prog >= 0.0):
+			r.owner = ""
+		if r.owner != was:
+			if r.owner == "blue":
+				toast.emit("Relay captured: +1 fleet cap, +3 credits/s")
+				fx.ring(r.pos, 10, 60, DB.TEAMS.blue.e, 0.8)
+			elif r.owner == "red":
+				_intel("The enemy captured a Derelict Relay")
+				fx.ring(r.pos, 10, 60, DB.TEAMS.red.e, 0.8)
+			elif was == "blue":
+				toast.emit("Relay lost")
 
 ## Overtime: bases weaken every round past DB.OT_ROUND so a match always ends.
 func overtime() -> float:
@@ -1303,7 +1349,7 @@ func warp_state(team: String, o: Dictionary) -> String:
 	if wcd[team].get(o.id, 0.0) > 0:
 		return "Recharging %ds" % ceili(wcd[team][o.id])
 	var def: Dictionary = DB.U[o.id]
-	if not def.get("cap", 0) and not def.get("exp", 0) and fleet_count(team) + int(o.n) > cap[team]:
+	if not def.get("cap", 0) and not def.get("exp", 0) and fleet_count(team) + int(o.n) > cap_of(team):
 		return "Fleet full"
 	return ""
 
@@ -1568,7 +1614,7 @@ func update(dt: float) -> void:
 					launch_from(st)
 		else:
 			st.prog = minf(1.0, st.prog + dt / (DB.WAVE * 0.85))
-			if wave_now and st.prog >= 1 and fleet_count(st.team) < cap[st.team]:
+			if wave_now and st.prog >= 1 and fleet_count(st.team) < cap_of(st.team):
 				st.prog = 0
 				launch_from(st)
 	formation("blue", dt)
@@ -1627,7 +1673,8 @@ func update(dt: float) -> void:
 			fire_battery(st, 0, tg, 60, "", 14)
 	update_builders(dt)
 	_update_mines(dt)
-	income = 8.0
+	_update_relays(dt)
+	income = 8.0 + 3.0 * relays_held("blue")
 	for s in stations:
 		if s.team == "blue" and s.sid == "outpost" and s.build >= 1:
 			income += 3.0

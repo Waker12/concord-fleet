@@ -82,5 +82,22 @@ func _ready() -> void:
 	print("siege check: 100 dmg -> station %.0f, ship %.0f" % [h0 - st0.hp, h1 - e.hp])
 	if h0 - st0.hp <= (h1 - e.hp) * 2.0:
 		fails += 1
+	# relays: a lone blue ship captures the middle relay; a red ship then reverts it to neutral
+	var rs := Sim.new("normal")
+	var mid: Dictionary = rs.relays[0]
+	var bu: Ent.Unit = rs.spawn("blue", "vanguard", mid.pos, 0.0)[0]
+	for i in 30 * 18:
+		bu.pos = mid.pos
+		rs._update_relays(1.0 / 30.0)
+	var cap_ok: bool = mid.owner == "blue" and rs.cap_of("blue") == rs.cap.blue + 1
+	bu.alive = false
+	rs.units.erase(bu)
+	var ru: Ent.Unit = rs.spawn("red", "vanguard", mid.pos, PI)[0]
+	for i in 30 * 11:
+		ru.pos = mid.pos
+		rs._update_relays(1.0 / 30.0)
+	print("relay check: captured=%s, reverted owner='%s' prog=%.2f" % [cap_ok, mid.owner, mid.prog])
+	if not cap_ok or mid.owner != "":
+		fails += 1
 	print("RESULT ", "FAIL" if fails else "PASS")
 	get_tree().quit(1 if fails else 0)

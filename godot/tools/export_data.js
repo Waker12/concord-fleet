@@ -16,7 +16,7 @@ const {SHIPS,STATIONS,UPGRADES,variant}=win.CF,G=win.GAMEDATA;
 function bounds(d){let hw=0,top=0,bot=0;const add=(x,y)=>{hw=Math.max(hw,Math.abs(x));top=Math.min(top,y);bot=Math.max(bot,y);};
   d.parts.forEach(p=>{if(p.p)p.p.forEach(q=>add(q[0],q[1]));if(p.circ){add(Math.abs(p.circ[0])+p.circ[2],p.circ[1]-p.circ[2]);add(Math.abs(p.circ[0])+p.circ[2],p.circ[1]+p.circ[2]);}if(p.ring){add(Math.abs(p.ring[0])+p.ring[2],p.ring[1]-p.ring[2]);add(Math.abs(p.ring[0])+p.ring[2],p.ring[1]+p.ring[2]);}});
   (d.engines||[]).forEach(e=>add(Math.abs(e[0])+e[2]*1.2,e[1]+1));(d.turrets||[]).forEach(t=>add(Math.abs(t.x)+t.r*2.4,t.y-t.r*2.4));return {hw,top,bot};}
-const clean=d=>{const o={};['id','base','name','tier','cls','cost','role','look','built','unlock','builds','bay','orb','lights','salvo','rays','engines','turrets','parts','wpn','beats','loses','sh','ar','hu','spd','rng'].forEach(k=>{if(d[k]!==undefined)o[k]=d[k];});o.bounds=bounds(d);return o;};
+const clean=d=>{const o={};['id','base','name','tier','cls','cost','role','nobuild','look','built','unlock','builds','bay','orb','lights','salvo','rays','engines','turrets','parts','wpn','beats','loses','sh','ar','hu','spd','rng'].forEach(k=>{if(d[k]!==undefined)o[k]=d[k];});o.bounds=bounds(d);return o;};
 const ships={};SHIPS.forEach(s=>{ships[s.id]=clean(s);});
 UPGRADES.filter(u=>u.ship).forEach(u=>{const v=variant(win.CF.SHIPS.find(s=>s.id===u.ship),[u.id]);ships[v.id]=clean(v);});
 const stations={};STATIONS.forEach(s=>{stations[s.id]=clean(s);});

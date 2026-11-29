@@ -467,6 +467,20 @@ func _draw_ground(g: CanvasItem) -> void:
 	if not sim.place.is_empty():
 		_draw_field(g, "red", 0.05)
 		_draw_field(g, "blue", 0.12, [sim.place.pos, Sim.CTRL_OUTPOST] if sim.place.id == "outpost" else [])
+	for rl in sim.relays:
+		if not _vis(rl.pos, 170):
+			continue
+		var oc: Color = DB.TEAMS[rl.owner].t if rl.owner != "" else Color(0.75, 0.78, 0.82)
+		g.draw_arc(rl.pos, Sim.RELAY_R, 0, TAU, 72, Color(oc, 0.10 if rl.owner != "" else 0.06), 1.2, true)
+		g.draw_set_transform(rl.pos, time * 0.05)
+		Art.draw(g, "st:derelict:blue", 1.0)
+		g.draw_set_transform(Vector2.ZERO)
+		var pc: Color = DB.TEAMS.blue.t if rl.prog > 0 else DB.TEAMS.red.t
+		g.draw_arc(rl.pos, 32, -PI / 2, -PI / 2 + absf(rl.prog) * TAU, 48, Color(0, 0, 0, 0.5), 4.0, true)
+		g.draw_arc(rl.pos, 32, -PI / 2, -PI / 2 + absf(rl.prog) * TAU, 48, Color(pc, 0.9 if not rl.contested else 0.45), 2.4, true)
+		if rl.contested:
+			g.draw_arc(rl.pos, 36, 0, TAU, 48, Color(1, 0.78, 0.35, 0.35 + 0.25 * sin(time * 6.0)), 1.2, true)
+		g.draw_circle(rl.pos, 3.2, oc)
 	for f in sim.fields:
 		for r in f.rocks:
 			if _vis(r.pos):

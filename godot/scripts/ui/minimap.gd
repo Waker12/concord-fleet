@@ -31,6 +31,10 @@ func _draw() -> void:
 		return
 	for f in sim.fields:
 		draw_rect(Rect2(m(f.pos) - Vector2.ONE, Vector2(2, 2)), Color(1, 0.7, 0.28, 0.6))
+	for rl in sim.relays:
+		var oc: Color = DB.TEAMS[rl.owner].t if rl.owner != "" else Color(0.8, 0.82, 0.86)
+		draw_circle(m(rl.pos), 3.0, Color(0, 0, 0, 0.6))
+		draw_arc(m(rl.pos), 3.0, 0, TAU, 12, oc, 1.2)
 	var a = m(Vector2(0, sim.front))
 	var b = m(Vector2(DB.W, sim.front))
 	draw_line(a, b, Color(0.94, 0.71, 0.3, 0.7), 1.0)

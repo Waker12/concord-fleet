@@ -107,8 +107,8 @@ With Ziva you can also run `scenes/main.tscn` directly and playtest with real in
 
 ## To-do (as of 2026-11-29)
 Waiting on the user:
-- New ships: build Harrier, Snare, Rapier, Salvo first (Anvil is done as a siege ship)? Cruisers from a new
-  Cruiser Berth or the Heavy Dock?
+- New ships: concept hulls for Harrier, Snare, Rapier, Salvo exist in `art/ships.js` (`concept:1`, no dock,
+  no stats yet) waiting for the user's review of designs/attacks/specials. Cruisers: Berth or Heavy Dock?
 Decided: slow-mo planning beat (default); ships that break through stay and attack structures; git repo
 created (branch main); Minotaur neck dots stay; no general building armor.
 
@@ -146,6 +146,22 @@ Revision (user: "no slow", "ships build way slower", "yes" to building armor):
 - New station **Artillery Platform** (300 cr, max 2, `Sim.LIMIT`): triple-barrel artillery, 110–440 px,
   prefers siege ships then capitals, 120/66 splash every 7.5 s, PD mount. The AI builds one after 200 s.
 - Idle-player match length now: Easy 8:12, Normal 13:03, Hard 9:35.
+
+Roadmap item 2, Derelict Relays (done 2026-11-29, Godot only):
+- Three neutral relays (`Sim.RELAY_SPOTS`): mid-lane (165,900), red-side flank (110,640), blue-side flank
+  (410,1160). Ships (not fighters) within 150 px capture one in 16 s; an enemy-held one first reverts to
+  neutral in 10 s; both sides present = contested, no progress. Not targetable, not part of the win condition.
+- Each held relay: +1 fleet cap (`Sim.cap_of`, both sides) and +3 credits/s for the player.
+- Drawn in `World._draw_ground` (capture zone, progress arc, contested pulse, owner beacon), minimap rings,
+  HUD "Relays n/3" chip, toasts/intel on capture and loss. Art: station `derelict` (`nobuild:1`, hidden from
+  the Build sheet). Sim test checks capture, +1 cap and revert.
+- Idle-player match length with relays: Easy 10:26, Normal 11:24, Hard 11:05.
+
+Web build (HTML playtest): export templates 4.7.2 (web + windows only) installed in
+%APPDATA%/Godot/export_templates/4.7.2.stable. Preset "Web" (no threads, so any static server works;
+`addons/*` excluded). Export: `godot --headless --path godot --export-release "Web" build/web/index.html`,
+serve: `python -m http.server 8061 -d godot/build/web`, open http://localhost:8061. Verified in a browser:
+no console errors. Fixed for the web: menu and HUD now re-snap to the full screen on resize.
 
 Bugs / polish seen on real hardware:
 - Build sheet needs scrolling at 720p to reach Lab / Relay / Outpost.

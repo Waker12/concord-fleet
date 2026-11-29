@@ -589,6 +589,18 @@ func _turret(type: String, team: String, origin: Vector2, k: float, layer: int) 
 				_housing(oct, 0.16)
 				_housing(_rect_pts(-0.95, -0.3, -0.55, 0.3), 0.06, T_SLOPE.lightened(0.1))
 				draw_circle(Vector2(0.05, 0), 0.14, T_OUT)
+		"tether":  # forked claw emitter that throws a latching beam
+			if layer == 0:
+				for sd in [-1.0, 1.0]:
+					_tpoly(PackedVector2Array([Vector2(0.5, sd * 0.2), Vector2(1.5, sd * 0.5), Vector2(1.9, sd * 0.3), Vector2(1.7, sd * 0.16), Vector2(1.3, sd * 0.3), Vector2(0.5, sd * 0.06)]), T_BARREL, 0.05)
+				draw_circle(Vector2(1.45, 0), 0.17, DB.WC.warp)
+			else:
+				var hx := PackedVector2Array()
+				for i in 6:
+					hx.append(Vector2(cos(TAU * i / 6.0), sin(TAU * i / 6.0)) * 0.85)
+				_housing(hx, 0.18)
+				draw_circle(Vector2.ZERO, 0.28, T_OUT)
+				draw_circle(Vector2.ZERO, 0.19, DB.WC.warp)
 		"prism":  # crystal focus on an octagonal pedestal
 			if layer == 0:
 				draw_colored_polygon(PackedVector2Array([Vector2(0.1, 0), Vector2(0.9, -0.5), Vector2(2, 0), Vector2(0.9, 0.5)]), Color(DB.WC.beam, 0.85))

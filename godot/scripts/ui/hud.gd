@@ -14,6 +14,7 @@ var top: HBoxContainer
 var credits_l: Label
 var income_l: Label
 var fleet_l: Label
+var relay_l: Label
 var wave_l: Label
 var timer_l: Label
 var wave_bar: ProgressBar
@@ -112,6 +113,14 @@ func _build() -> void:
 	c2.add_child(h2)
 	c2.tooltip_text = "Ships in your fleet / fleet cap"
 	top.add_child(c2)
+	var c4 = _chip()
+	var h4 = UI.hbox(6)
+	h4.add_child(UI.label("Relays", 11, UI.MUTED))
+	relay_l = UI.label("0/3", 15, UI.FG, UI.mono)
+	h4.add_child(relay_l)
+	c4.add_child(h4)
+	c4.tooltip_text = "Derelict Relays you hold: each gives +1 fleet cap and +3 credits/s"
+	top.add_child(c4)
 	var sp = Control.new()
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -267,6 +276,7 @@ func _build() -> void:
 
 func _layout() -> void:
 	var vs = get_viewport_rect().size
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var m = 10.0
 	top.position = Vector2(m, m)
 	top.size = Vector2(vs.x - m * 2, 0)
@@ -345,6 +355,8 @@ func open_sheet(kind: String) -> void:
 			sheet_note.text = "Place it anywhere inside your field of control. Outposts are built by a Constructor ship and grow your field."
 			for id in DB.stations.keys():
 				var d: Dictionary = DB.stations[id]
+				if d.get("nobuild", 0):
+					continue
 				var list: Array = d.get("builds", [])
 				var opts: Array = []
 				if list.is_empty() or ["miningdock", "relay", "outpost"].has(id):
@@ -586,7 +598,8 @@ func _process(dt: float) -> void:
 	_tick = 0.1
 	credits_l.text = UI.fmt(sim.credits)
 	income_l.text = "+%d/s" % int(sim.income)
-	fleet_l.text = "%d/%d" % [sim.fleet_count("blue"), sim.cap.blue]
+	fleet_l.text = "%d/%d" % [sim.fleet_count("blue"), sim.cap_of("blue")]
+	relay_l.text = "%d/%d" % [sim.relays_held("blue"), sim.relays.size()]
 	wave_l.text = "Round %d" % (sim.wave + 1) + ("  ·  Overtime +%d%%" % roundi((sim.overtime() - 1.0) * 100) if sim.overtime() > 1.0 else "")
 	_update_plan()
 	timer_l.text = "0:%02d" % ceili(sim.wave_t)
