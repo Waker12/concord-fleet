@@ -108,9 +108,7 @@ func _physics_process(dt: float) -> void:
 		return
 	if paused:
 		return
-	# planning beat: time slows to a quarter just before each round launches (skip with Space)
-	var k := 0.25 if playing and Settings.plan_beat and sim.plan_slow() else 1.0
-	sim.update(dt * k)
+	sim.update(dt)
 	if Settings.show_fps:
 		fps.text = "%d fps · %d ships · %d fx" % [Engine.get_frames_per_second(), sim.units.size(), sim.fx.bolts.size() + sim.fx.parts.size()]
 	else:
@@ -147,7 +145,6 @@ func _unhandled_input(ev: InputEvent) -> void:
 	elif ev.is_action("zoom_out"): world.zoom_step(0.8)
 	elif ev.is_action("toggle_mute"): hud._toggle_sound()
 	elif ev.is_action("confirm_place"): hud.confirm_place()
-	elif ev is InputEventKey and ev.physical_keycode == KEY_SPACE and sim.planning(): sim.plan_skip = sim.wave
 	else:
 		return
 	get_viewport().set_input_as_handled()

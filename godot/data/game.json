@@ -862,6 +862,7 @@
   }
  },
  "COST": {
+  "artillery": 300,
   "bombard": 240,
   "breacher": 380,
   "anvil": 800,
@@ -903,6 +904,10 @@
   }
  ],
  "STHP": {
+  "artillery": [
+   1100,
+   350
+  ],
   "lightdock": [
    700,
    250
@@ -941,6 +946,7 @@
   ]
  },
  "STS": {
+  "artillery": 1.1,
   "outpost": 1,
   "gantry": 1.05,
   "relay": 1.1,

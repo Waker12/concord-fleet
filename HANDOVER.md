@@ -122,6 +122,7 @@ targets with `_siege_target`; pushing fleets advance to 170 px short of the near
 fields a Bombard after 140 s and stops rebuilding once its flagship dies. The HTML prototype has the new
 ships' data but not these rules. Sim test checks the win condition and the siege multiplier.
 Roadmap item 1, rounds (done 2026-11-29, Godot only; the HTML prototype still runs 18 s waves):
+- (Revised same day at the user's request: 20 s rounds, no slow motion, building armor — see below.)
 - `DB.WAVE` = 30 s rounds; every dock launches together at the round start; starting docks are ready, so
   round 1 launches at 8 s (fixes the empty first wave).
 - Planning beat: the last `DB.PLAN` = 1.25 sim-seconds before a launch run at 25% speed (≈5 s real), with a
@@ -137,6 +138,14 @@ Roadmap item 1, rounds (done 2026-11-29, Godot only; the HTML prototype still ru
   Easy 14:03, Normal 16:35, Hard 7:54. Before: no structure fell in 10 min on any difficulty.
   Sim test (scripted player): Normal now ends at 9:45; Easy and Hard still run past 10 min.
 - Not done from the item: a "round winner" comeback bonus; tune Normal/Easy pace once a human plays.
+
+Revision (user: "no slow", "ships build way slower", "yes" to building armor):
+- `DB.WAVE` = 20 s; planning card shows for the last `DB.PLAN` = 5 s at normal speed (no slow-mo, no skip).
+- Building armor `DB.FORT` = 0.5: non-siege ship damage to structures and flagships is halved; siege ships
+  are exempt (their `siege` multiplier applies instead).
+- New station **Artillery Platform** (300 cr, max 2, `Sim.LIMIT`): triple-barrel artillery, 110–440 px,
+  prefers siege ships then capitals, 120/66 splash every 7.5 s, PD mount. The AI builds one after 200 s.
+- Idle-player match length now: Easy 8:12, Normal 13:03, Hard 9:35.
 
 Bugs / polish seen on real hardware:
 - Build sheet needs scrolling at 720p to reach Lab / Relay / Outpost.

@@ -12,7 +12,7 @@ const SLOTS := [[66, 1500], [146, 1528], [66, 1585], [146, 1613], [100, 1690], [
 const XPAD := 11
 const CTRL_FLAG := 360.0
 const CTRL_OUTPOST := 190.0
-const LIMIT := {"gantry": 1, "capyard": 2}
+const LIMIT := {"gantry": 1, "capyard": 2, "artillery": 2}
 const DIFF := {"easy": {"cap": 6, "warp": 1.5, "res": 1.5, "dmg": 0.85}, "normal": {"cap": 8, "warp": 1.0, "res": 1.0, "dmg": 1.0}, "hard": {"cap": 10, "warp": 0.75, "res": 0.75, "dmg": 1.15}}
 const SIZE_ORDER := {"l": 0, "m": 1, "s": 2}
 
@@ -350,6 +350,8 @@ func damage(tg, amt: float, type: String, from: Vector2, cal: String = "m", by =
 		amt *= overtime()
 	if by != null and by is Ent.Unit and by.def.has("siege"):
 		amt *= by.def.siege if (tg.kind == Ent.STATION or tg.kind == Ent.FLAG) else by.def.get("vsShip", 1.0)
+	elif by != null and by is Ent.Unit and (tg.kind == Ent.STATION or tg.kind == Ent.FLAG):
+		amt *= DB.FORT  # building armor: only siege ships hit bases at full strength
 	var m: Array = DB.MULT.get(type, [1, 1])
 	tg.last_hit = t
 	if cal != "":
@@ -435,6 +437,34 @@ func station_down(st: Ent.Station) -> void:
 	stations.erase(st)
 	_check_elim(st.team)
 
+## Artillery Platform: siege craft and capitals first, then the nearest ship, between 110 and 440 px.
+func _arty_target(st: Ent.Station):
+	var best = null
+	var bs := 1e9
+	for e in foes(st.team):
+		var d: float = st.pos.distance_to(e.pos)
+		if d > 440.0 or d < 110.0:
+			continue
+		var sc: float = d - (250.0 if e.def.has("siege") else (120.0 if e.def.get("cap", 0) else 0.0))
+		if sc < bs:
+			bs = sc
+			best = e
+	return best
+
+func _platform_shell(st: Ent.Station, tg) -> void:
+	fx.charge(st, 0, 0.6, func():
+		if not tg.alive:
+			return
+		var f = muzzle(st, 0)
+		var lead: Vector2 = tg.pos + tg.vel * 1.2 + Vector2(randf_range(-10, 10), randf_range(-10, 10))
+		fx.shell(f, lead, func(p: Vector2):
+			fx.boom(p, "m")
+			for e in enemies_of(st.team):
+				var dd = e.pos.distance_to(p)
+				if dd < 36 + e.rad * 0.5:
+					damage(e, 120.0 if dd < 14 + e.rad * 0.5 else 66.0, "kinetic", p, "l", null))
+		fx.snd("battery_fire_huge", f))
+
 ## Overtime: bases weaken every round past DB.OT_ROUND so a match always ends.
 func overtime() -> float:
 	return 1.0 + DB.OT_STEP * maxf(0.0, wave - DB.OT_ROUND)
@@ -444,7 +474,7 @@ func planning() -> bool:
 	return over == "" and wave_t <= DB.PLAN
 
 func plan_slow() -> bool:
-	return planning() and plan_skip != wave
+	return false  # the user chose no slow motion: the card shows while time keeps running
 
 ## Ships a team's docks will launch at the next round start, e.g. {"aegis": 2, "lancer": 1}.
 func next_wave(team: String) -> Dictionary:
@@ -1573,6 +1603,15 @@ func update(dt: float) -> void:
 		if st.sid == "lab":
 			st.angs[0] += dt * 1.3
 			continue
+		if st.sid == "artillery":
+			var atg = _arty_target(st)
+			pd_update(st, dt)
+			aim_turrets(st, atg, dt)
+			st.cd -= dt
+			if atg != null and st.cd <= 0 and aimed(st, 0, atg) and not st.ts[0].busy:
+				st.cd = 7.5
+				_platform_shell(st, atg)
+			continue
 		if st.sid != "defense":
 			if st.sid == "outpost":
 				pd_update(st, dt)
@@ -1929,6 +1968,11 @@ func _ai(dt: float) -> void:
 			if p.y < DB.H * 0.5 and can_place("red", "outpost", p) == "":
 				send_builder("red", p)
 				break
+	if t > 200 and flag.red.alive and not stations.any(func(s): return s.team == "red" and s.sid == "artillery"):
+		var ap := find_spot("red", "artillery", flag.red.pos + Vector2(0, 190))
+		if can_place("red", "artillery", ap) == "":
+			add_station("red", "art", "artillery", "", 0.0, ap)
+			_intel("Enemy is building an Artillery Platform")
 	if t > 150 and flag.red.alive and not stations.any(func(s): return s.team == "red" and s.sid == "gantry"):
 		add_station("red", str(XPAD), "gantry", DB.stations.gantry.builds.pick_random(), 0.0, slot_pos("red", XPAD))
 

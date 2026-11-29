@@ -154,8 +154,6 @@ func _build() -> void:
 	plan_body = UI.label("", 12, UI.FG)
 	plan_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	pv.add_child(plan_body)
-	var skip_b = UI.button("Launch now" + (" (Space)" if desktop else ""), func(): sim.plan_skip = sim.wave, 40)
-	pv.add_child(skip_b)
 	plan_card.add_child(pv)
 	plan_card.visible = false
 	add_child(plan_card)
@@ -523,11 +521,11 @@ func _short(list: Dictionary) -> String:
 	return ", ".join(parts) if not parts.is_empty() else "nothing"
 
 func _update_plan() -> void:
-	var on: bool = Settings.plan_beat and sim.plan_slow() and sim.over == ""
+	var on: bool = Settings.plan_beat and sim.planning() and sim.over == ""
 	plan_card.visible = on
 	if not on:
 		return
-	plan_title.text = "Round %d launches in %d s" % [sim.wave + 1, ceili(sim.wave_t / 0.25)]
+	plan_title.text = "Round %d launches in %d s" % [sim.wave + 1, ceili(sim.wave_t)]
 	var foe: Dictionary = sim.next_wave("red")
 	var mine: Dictionary = sim.next_wave("blue")
 	var lines: Array = ["Enemy launches:  " + _short(foe)]

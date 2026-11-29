@@ -31,6 +31,10 @@ page and is out of date.
   flagship alone doesn't end a match, but removes its field of control (only Outposts still grant one).
 - Siege ships (Bombard T2, Breacher T3, Anvil capital): long range, slow, target structures first,
   ~3x damage to structures/flagships, ~0.5x to ships. They need escorts; raiders that reach them win.
+  Every other ship does half damage to structures and flagships (building armor).
+- 20 s rounds: all docks launch together; a planning card shows the enemy's next launch for the last 5 s
+  (no slow motion). Overtime from round 8: structures take +20% damage per round.
+- Artillery Platform: long-range defensive station that counters siege ships (max 2).
 
 ## Combat model
 

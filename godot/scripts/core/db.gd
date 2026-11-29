@@ -4,10 +4,11 @@ extends Node
 
 const W := 520.0          # world width (lane)
 const H := 1800.0         # world height
-const WAVE := 30.0        # seconds per round: every dock launches together at the start of a round
+const WAVE := 20.0        # seconds per round: every dock launches together at the start of a round
 const OT_ROUND := 8        # overtime: from this round on, structures and flagships take more damage
 const OT_STEP := 0.2       # +20% per round past OT_ROUND
-const PLAN := 1.25        # sim seconds of planning beat before each launch (5 s real at 25% speed)
+const PLAN := 5.0         # seconds before each launch that the planning card is shown (time keeps running)
+const FORT := 0.5         # building armor: non-siege damage to structures and flagships
 const CX := W / 2.0
 const CAP_BUILD := 54.0
 const ZMIN := 0.7
