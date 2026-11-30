@@ -326,3 +326,22 @@ Now in the game:
   campaign_test. Hotkeys: Tab starmap (M stays mute).
 Next: node variety (siege / defend / assist / intercept framing, missions like Battlevoid's), Engineering
 (ship upgrades with salvage), pacing pass after the user plays.
+
+## Battlevoid: Harbinger reference (watched on YouTube 2026-11-30: gameplay review aFKv7mQmPdQ and a
+## mid-campaign let's-play ZpgkEA5Nggc; frames only, no audio)
+- Run start: pick a command ship (hull / shield / speed / thrusters bars, e.g. "Light Assault Carrier") and a
+  galaxy with a map preview.
+- Battle HUD: STARMAP / ENGINEERING / FORMATION tabs top-left; pause / play / fast-forward top-right; two
+  currencies (green tech points, grey scrap); a card per ship of yours on the left (hull bar, fighter count);
+  red banners: "HOSTILE SHIP PRESENT!", "DESTROY SHIP!", "SECTOR CLEARED!", "JUMPING TO SECTOR: YJ-4346".
+- Jumping is not instant: you pick a sector, the jump drive charges while the fight continues, then a
+  hyperspace streak transit, then you drop into the new sector.
+- Destroyed ships leave floating loot (scrap and green items) that your ships fly over to collect.
+- Engineering: your hull shown as a grid of hex hardpoint slots; a Cargo Hold of found modules (turrets,
+  items) and a jettison slot; drag modules onto slots; each turret has a stat panel (range, hull damage,
+  shield damage, recharge, accuracy, burst) and 4-5 upgrade tiers bought with tech points.
+- Battlestations (allied stations in a sector) have a shop: "Build new facility" (Bolter 200, Laser 250,
+  Gatling 350, Shield Boost 350 scrap) and a Reinforcement panel of ships to add to your fleet.
+- Starmap: fog of war (only explored and adjacent sectors visible, dark elsewhere), node colours (red hostile,
+  gold neutral/resources, green missions, blue allied, grey empty/visited), hostile fleets with red arrows,
+  a sector minimap, Jump / Legend / Missions / Close. Missions: deliver item, escort, eliminate, for rewards.
