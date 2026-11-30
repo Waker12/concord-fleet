@@ -154,7 +154,7 @@ func puff(p: Vector2) -> void:
 
 func missile(f: Vector2, vel: Vector2, goal: Callable, o := {}) -> void:
 	missiles.append({"team": o.get("team", ""), "p": f, "v": vel, "goal": goal, "sp": o.get("sp", 110.0), "turn": o.get("turn", 2.4),
-		"life": o.get("life", 4.0), "trail": 0.0, "pts": [], "col": DB.WC.missile, "on_hit": o.get("on_hit"), "hit_r": o.get("hit_r", 12.0), "dead": false})
+		"life": o.get("life", 4.0), "trail": 0.0, "pts": [], "col": o.get("col", DB.WC.missile), "photon": o.get("photon", false), "tough": o.get("tough", false), "on_hit": o.get("on_hit"), "hit_r": o.get("hit_r", 12.0), "dead": false})
 	flash(f, 5, DB.WC.missile, 0.08)
 	snd("launch", f)
 
@@ -697,6 +697,14 @@ func _frag_glow(g: CanvasItem) -> void:
 func draw_over(g: CanvasItem) -> void:
 	_frag_glow(g)
 	for m in missiles:
+		if m.photon:  # glowing energy torpedo: pulsing orb, short red-orange wake
+			var pp: Array = m.pts
+			for j in range(maxi(1, pp.size() - 6), pp.size()):
+				var kk = float(j - pp.size() + 7) / 7.0
+				g.draw_line(pp[j - 1], pp[j], Color(DB.WC.photon, kk * 0.4), 1.2 + kk * 1.6, true)
+			_dot(g, m.p, 6.5 + sin(t * 22.0) * 0.8, Color(DB.WC.photon, 0.55))
+			_dot(g, m.p, 3.2, Color(1, 0.86, 0.7, 0.95))
+			continue
 		var c = Color(1, 0.59, 0.27)
 		var pts: Array = m.pts
 		var n = pts.size()
@@ -909,6 +917,8 @@ func draw_top(g: CanvasItem, text_rot := 0.0) -> void:
 		var k: float = f.life / f.max
 		g.draw_circle(f.p, f.r * (1.1 - k * 0.6), Color(0.65, 0.67, 0.71, k * 0.5))
 	for m in missiles:
+		if m.photon:
+			continue
 		g.draw_set_transform(m.p, m.v.angle())
 		g.draw_rect(Rect2(-4, -0.9, 6, 1.8), Color("#c9d2dc"))
 		g.draw_rect(Rect2(1.6, -0.9, 1.4, 1.8), DB.WC.missile)

@@ -6,7 +6,9 @@
   "cost": 400,
   "time": 30,
   "tier": 0,
-  "desc": "Unlocks Tier 3 and the Capital Yard (Bastion, Hive)."
+  "desc": "Unlocks Tier 3 and the Capital Yard (Bastion, Hive).",
+  "mods": {},
+  "wadd": []
  },
  {
   "id": "logistics",
@@ -15,7 +17,9 @@
   "cost": 300,
   "time": 30,
   "tier": 0,
-  "desc": "Supply tenders and docking crews. Raises your fleet cap from 8 to 11 ships."
+  "desc": "Supply tenders and docking crews. Raises your fleet cap from 8 to 11 ships.",
+  "mods": {},
+  "wadd": []
  },
  {
   "id": "lancer_cap",
@@ -24,7 +28,9 @@
   "cost": 200,
   "time": 20,
   "tier": 0,
-  "desc": "Autoloader pods bolted to both flanks. Reloads 40% faster, and every third round is a sabot that punches through the whole line."
+  "desc": "Autoloader pods bolted to both flanks. Reloads 40% faster, and every third round is a sabot that punches through the whole line.",
+  "mods": {},
+  "wadd": []
  },
  {
   "id": "wasp_ab",
@@ -33,7 +39,9 @@
   "cost": 150,
   "time": 16,
   "tier": 0,
-  "desc": "Booster pods under each wing. Every attack run opens with an afterburner dash."
+  "desc": "Booster pods under each wing. Every attack run opens with an afterburner dash.",
+  "mods": {},
+  "wadd": []
  },
  {
   "id": "aegis_bulwark",
@@ -42,7 +50,9 @@
   "cost": 200,
   "time": 20,
   "tier": 0,
-  "desc": "A projector dish on the stern and emitters on the cheeks. Throws a shield bubble over a struggling ally every 12 s."
+  "desc": "A projector dish on the stern and emitters on the cheeks. Throws a shield bubble over a struggling ally every 12 s.",
+  "mods": {},
+  "wadd": []
  },
  {
   "id": "hornet_cluster",
@@ -51,7 +61,9 @@
   "cost": 250,
   "time": 22,
   "tier": 0,
-  "desc": "Extra launcher sponsons on both sides. Each missile splits into three just before impact."
+  "desc": "Extra launcher sponsons on both sides. Each missile splits into three just before impact.",
+  "mods": {},
+  "wadd": []
  },
  {
   "id": "prism_refract",
@@ -60,7 +72,9 @@
   "cost": 250,
   "time": 22,
   "tier": 0,
-  "desc": "Two satellite crystals on outriggers. The beam refracts into a second target."
+  "desc": "Two satellite crystals on outriggers. The beam refracts into a second target.",
+  "mods": {},
+  "wadd": []
  },
  {
   "id": "bastion_turbo",
@@ -69,7 +83,9 @@
   "cost": 350,
   "time": 26,
   "tier": 3,
-  "desc": "Replaces the two laser turrets with heavy turbolaser batteries that charge up and fire twin bolts."
+  "desc": "Replaces the two laser turrets with heavy turbolaser batteries that charge up and fire twin bolts.",
+  "mods": {},
+  "wadd": []
  },
  {
   "id": "hive_hangar",
@@ -78,6 +94,164 @@
   "cost": 350,
   "time": 26,
   "tier": 3,
-  "desc": "Armored hangar pods on the aft quarters. Launches two more drones per sortie."
+  "desc": "Armored hangar pods on the aft quarters. Launches two more drones per sortie.",
+  "mods": {},
+  "wadd": []
+ },
+ {
+  "id": "bastion_photon",
+  "name": "Photon Launchers",
+  "ship": "bastion",
+  "cost": 300,
+  "time": 24,
+  "tier": 3,
+  "desc": "Torpedo tubes set into both bow prongs. Adds a pair of homing photon torpedoes to every volley.",
+  "mods": {},
+  "wadd": [
+   {
+    "t": "photon",
+    "at": [
+     4.8,
+     -46
+    ],
+    "cd": 12,
+    "dmg": 140
+   },
+   {
+    "t": "photon",
+    "at": [
+     -4.8,
+     -46
+    ],
+    "cd": 12,
+    "dmg": 140,
+    "off": 0.6
+   }
+  ]
+ },
+ {
+  "id": "vanguard_photon",
+  "name": "Photon Tube",
+  "ship": "vanguard",
+  "cost": 220,
+  "time": 20,
+  "tier": 0,
+  "desc": "A torpedo tube slung under the bow. Adds a homing photon torpedo.",
+  "mods": {},
+  "wadd": [
+   {
+    "t": "photon",
+    "at": [
+     0,
+     -29
+    ],
+    "cd": 12,
+    "dmg": 130
+   }
+  ]
+ },
+ {
+  "id": "paladin_armor",
+  "name": "Reactive Armor",
+  "ship": "paladin",
+  "cost": 300,
+  "time": 24,
+  "tier": 3,
+  "desc": "Thick reactive plates bolted over both broadside sponsons. +30% hull.",
+  "mods": {
+   "hp": 1.3
+  },
+  "wadd": []
+ },
+ {
+  "id": "leviathan_range",
+  "name": "Rangefinders",
+  "ship": "leviathan",
+  "cost": 280,
+  "time": 22,
+  "tier": 3,
+  "desc": "Optical rangefinder domes on the boom tips. +15% range.",
+  "mods": {
+   "rng": 1.15
+  },
+  "wadd": []
+ },
+ {
+  "id": "mender_nanite",
+  "name": "Nanite Swarm",
+  "ship": "mender",
+  "cost": 200,
+  "time": 20,
+  "tier": 0,
+  "desc": "Two extra nanite emitters on the hull. +50% repair.",
+  "mods": {
+   "heal": 1.5
+  },
+  "wadd": []
+ },
+ {
+  "id": "herald_uplink",
+  "name": "Fleet Uplink",
+  "ship": "herald",
+  "cost": 220,
+  "time": 20,
+  "tier": 3,
+  "desc": "Tall relay masts behind the dish. Its command aura reaches 40% further.",
+  "mods": {
+   "aura": 1.4
+  },
+  "wadd": []
+ },
+ {
+  "id": "warden_cap",
+  "name": "Barrier Capacitors",
+  "ship": "warden",
+  "cost": 200,
+  "time": 20,
+  "tier": 0,
+  "desc": "Capacitor banks on the flanks. +50% barrier strength.",
+  "mods": {
+   "barrier": 1.5
+  },
+  "wadd": []
+ },
+ {
+  "id": "condor_ordnance",
+  "name": "Heavy Ordnance",
+  "ship": "condor",
+  "cost": 320,
+  "time": 24,
+  "tier": 3,
+  "desc": "Extra bomb magazines beside the deck. Bombers and flak hit 40% harder.",
+  "mods": {
+   "dmg": 1.4
+  },
+  "wadd": []
+ },
+ {
+  "id": "falchion_auto",
+  "name": "Autoloaders",
+  "ship": "falchion",
+  "cost": 200,
+  "time": 18,
+  "tier": 0,
+  "desc": "Drum autoloaders on the spine. Reloads 25% faster.",
+  "mods": {
+   "cd": 0.75
+  },
+  "wadd": []
+ },
+ {
+  "id": "bombard_long",
+  "name": "Long Mortar",
+  "ship": "bombard",
+  "cost": 200,
+  "time": 18,
+  "tier": 0,
+  "desc": "Extended stabilizer legs steady a longer barrel. +12% range.",
+  "mods": {
+   "rng": 1.12
+  },
+  "wadd": []
  }
 ]

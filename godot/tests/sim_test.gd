@@ -45,7 +45,7 @@ func _ready() -> void:
 			if steps == 30 * 200: sim.stance = "hold"
 			if steps == 30 * 260: sim.stance = "push"
 		for i in 30 * 4: sim.update(dt)
-		print("%-6s t=%5.0fs wave=%2d winner=%-4s units now=%d peak=%d fx(bolts=%d parts=%d) kills=%d lost=%d structs blue=%d red=%d flags=%s/%s ships=%s" % [diff, sim.t, sim.wave, over[0] if over[0] != "" else "-", sim.units.size(), peak, sim.fx.bolts.size(), sim.fx.parts.size(), sim.stats.kills, sim.stats.lost, sim.structures_left("blue"), sim.structures_left("red"), sim.flag.blue.alive, sim.flag.red.alive, ",".join(types.keys())])
+		print("%-6s t=%5.0fs wave=%2d winner=%-4s units now=%d peak=%d fx(bolts=%d parts=%d) kills=%d lost=%d structs blue=%d red=%d flags=%s/%s ships=%s" % [diff, sim.t, sim.wave, sim.over if sim.over != "" else "-", sim.units.size(), peak, sim.fx.bolts.size(), sim.fx.parts.size(), sim.stats.kills, sim.stats.lost, sim.structures_left("blue"), sim.structures_left("red"), sim.flag.blue.alive, sim.flag.red.alive, ",".join(types.keys())])
 		if peak < 8: fails += 1
 	# win condition: killing the flagship alone must not end the match; levelling every structure must
 	var ws := Sim.new("normal")
@@ -98,6 +98,35 @@ func _ready() -> void:
 		rs._update_relays(1.0 / 30.0)
 	print("relay check: captured=%s, reverted owner='%s' prog=%.2f" % [cap_ok, mid.owner, mid.prog])
 	if not cap_ok or mid.owner != "":
+		fails += 1
+	# new attacks: each attacker vs a lone Paladin, 12 s, report damage dealt
+	for spec in [["falchion", "photon torpedo + battery"], ["condor", "bombers + flak"], ["warden", "beam laser"]]:
+		var ws2 := Sim.new("normal")
+		var atk: Ent.Unit = ws2.spawn("blue", spec[0], Vector2(260, 1000), 0.0)[0]
+		var tgt: Ent.Unit = ws2.spawn("red", "paladin", Vector2(260, 840), PI)[0]
+		for k in atk.cds.size():
+			atk.cds[k] = 0.5 + k * 0.3
+		var h_0: float = tgt.hp + tgt.sh
+		for i in 30 * 12:
+			atk.pos = Vector2(260, 1000)
+			atk.vel = Vector2.ZERO
+			tgt.pos = Vector2(260, 840)
+			for k in tgt.cds.size():
+				tgt.cds[k] = 99.0
+			tgt.vel = Vector2.ZERO
+			ws2.update(1.0 / 30.0)
+			if not tgt.alive:
+				break
+		var dealt: float = h_0 - (tgt.hp + tgt.sh if tgt.alive else 0.0)
+		print("weapon check: %s (%s) dealt %.0f to a Paladin in 12 s, attacker alive=%s" % [spec[0], spec[1], dealt, atk.alive])
+		if dealt < 60.0:
+			fails += 1
+	# research mods: Paladin Reactive Armor gives +30% hull to new ships
+	var rs2 := Sim.new("normal")
+	rs2.ups.blue["paladin_armor"] = true
+	var pa: Ent.Unit = rs2.spawn("blue", "paladin", Vector2(260, 1200), 0.0)[0]
+	print("research check: armored Paladin hull %.0f (base %.0f)" % [pa.maxhp, DB.U.paladin.hp])
+	if absf(pa.maxhp - DB.U.paladin.hp * 1.3) > 1.0:
 		fails += 1
 	print("RESULT ", "FAIL" if fails else "PASS")
 	get_tree().quit(1 if fails else 0)

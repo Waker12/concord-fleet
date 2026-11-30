@@ -601,7 +601,6 @@ func _process(dt: float) -> void:
 	fleet_l.text = "%d/%d" % [sim.fleet_count("blue"), sim.cap_of("blue")]
 	relay_l.text = "%d/%d" % [sim.relays_held("blue"), sim.relays.size()]
 	wave_l.text = "Round %d" % (sim.wave + 1) + ("  ·  Overtime +%d%%" % roundi((sim.overtime() - 1.0) * 100) if sim.overtime() > 1.0 else "")
-	_update_plan()
 	timer_l.text = "0:%02d" % ceili(sim.wave_t)
 	wave_bar.value = 1.0 - sim.wave_t / DB.WAVE
 	tier_l.text = "T%d" % sim.tier.blue

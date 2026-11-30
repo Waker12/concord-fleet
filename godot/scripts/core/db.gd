@@ -43,12 +43,12 @@ const SHADE := {
 const GLOWC := {"ion": Color("#6f9cff"), "mine": Color("#ff7050"), "hammer": Color("#ffb04a"), "wave": Color("#c4d4ff"),
 	"plasma": Color("#b38cff"), "warp": Color("#8fb8ff"), "glass": Color("#7fc4ef"), "mtip": Color("#ff9a3c"), "W": Color("#e6f5ff"),
 	"crystal": Color("#ff5ad1"), "heal": Color("#6dff9e"), "rail": Color("#ffb070"), "spinal": Color("#ffe08a"), "ore": Color("#ffb347"),
-	"shield": Color("#7fe3ff"), "lanceC": Color("#8ff0ff")}
+	"shield": Color("#7fe3ff"), "lanceC": Color("#8ff0ff"), "photon": Color("#ff7a4a")}
 ## weapon colors are fixed by damage type, never by team
 const WC := {"hammer": Color("#ffb04a"), "wave": Color("#c4d4ff"), "plasma": Color("#b38cff"), "ion": Color("#5c8cff"), "warp": Color("#8fb8ff"),
 	"laser": Color("#6ee7ff"), "pulse": Color("#6ee7ff"), "kinetic": Color("#ff7a2e"), "flak": Color("#b9c0ca"), "pd": Color("#ffc861"),
 	"missile": Color("#ff9a3c"), "beam": Color("#ff5ad1"), "heal": Color("#6dff9e"), "ore": Color("#ffb347"), "spinal": Color("#ffe08a"),
-	"lance": Color("#8ff0ff"), "shield": Color("#7fe3ff"), "tracer": Color("#ffb35c")}
+	"lance": Color("#8ff0ff"), "shield": Color("#7fe3ff"), "tracer": Color("#ffb35c"), "photon": Color("#ff6a3d")}
 ## turret barrel length (in turret radii) and traverse rate (rad/s)
 const TL := {"quad": [2.9, 0.9], "pod": [1.2, 1.6], "ion": [2.2, 1.2], "artillery": [3.3, 0.6], "cannon": [2.9, 1.7], "battery": [3.0, 1.1],
 	"lance": [2.8, 1.8], "prism": [2.0, 2.2], "dish": [1.0, 1.0], "rail": [2.3, 2.4], "laser": [2.0, 4.5], "flak": [1.5, 3.2], "pd": [1.9, 10.0], "heal": [0.2, 3.0], "tether": [1.9, 2.0]}

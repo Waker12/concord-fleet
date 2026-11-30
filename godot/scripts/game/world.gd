@@ -643,8 +643,14 @@ func _draw_ships(g: CanvasItem) -> void:
 		if not _vis(d.pos):
 			continue
 		g.draw_set_transform(d.pos, d.vel.angle() + PI / 2)
-		g.draw_colored_polygon(PackedVector2Array([Vector2(0, -4.5), Vector2(3.2, 3), Vector2(0, 1.5), Vector2(-3.2, 3)]), Color("#b9c3cf"))
-		g.draw_rect(Rect2(-0.7, -1.5, 1.4, 2.6), DB.TEAMS[d.team].t)
+		if d.bomber:
+			g.draw_colored_polygon(PackedVector2Array([Vector2(0, -6.4), Vector2(2, -2), Vector2(6, 3.6), Vector2(2.2, 3.2), Vector2(0, 4.6), Vector2(-2.2, 3.2), Vector2(-6, 3.6), Vector2(-2, -2)]), Color("#8f9aa8"))
+			g.draw_rect(Rect2(-0.9, -3.2, 1.8, 4.6), DB.TEAMS[d.team].t)
+			if d.st == "out":
+				g.draw_circle(Vector2(0, 1.6), 1.2, DB.WC.missile)
+		else:
+			g.draw_colored_polygon(PackedVector2Array([Vector2(0, -4.5), Vector2(3.2, 3), Vector2(0, 1.5), Vector2(-3.2, 3)]), Color("#b9c3cf"))
+			g.draw_rect(Rect2(-0.7, -1.5, 1.4, 2.6), DB.TEAMS[d.team].t)
 	g.draw_set_transform(Vector2.ZERO)
 
 func _draw_glow(g: CanvasItem) -> void:

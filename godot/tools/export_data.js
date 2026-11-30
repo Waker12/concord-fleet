@@ -20,7 +20,7 @@ const clean=d=>{const o={};['id','base','name','tier','cls','cost','role','nobui
 const ships={};SHIPS.forEach(s=>{ships[s.id]=clean(s);});
 UPGRADES.filter(u=>u.ship).forEach(u=>{const v=variant(win.CF.SHIPS.find(s=>s.id===u.ship),[u.id]);ships[v.id]=clean(v);});
 const stations={};STATIONS.forEach(s=>{stations[s.id]=clean(s);});
-const upgrades=UPGRADES.map(u=>({id:u.id,name:u.name,ship:u.ship,cost:u.cost,time:u.time,tier:u.tier||0,desc:u.desc}));
+const upgrades=UPGRADES.map(u=>({id:u.id,name:u.name,ship:u.ship,cost:u.cost,time:u.time,tier:u.tier||0,desc:u.desc,mods:u.mods||{},wadd:u.wadd||[]}));
 const game={U:G.U,COST:G.COST,WARP:G.WARP,STHP:G.STHP,STS:G.STS,LAYOUT:G.LAYOUT,LINES:G.LINES,SITES:G.SITES,MULT:G.MULT,
   FIELDS:G.FIELDS.map(f=>({x:f.x,y:f.y,n:f.n,r:f.r,rocks:f.rocks}))};
 fs.mkdirSync(out,{recursive:true});

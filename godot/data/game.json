@@ -283,61 +283,26 @@
      "dmg": 40
     },
     {
-     "t": "gun",
+     "t": "lasbeam",
      "tur": 6,
-     "cd": 2,
-     "dmg": 14
+     "cd": 4,
+     "dps": 20,
+     "dur": 1.4,
+     "ch": 0.3
     },
     {
-     "t": "gun",
+     "t": "lasbeam",
      "tur": 7,
-     "cd": 2,
-     "dmg": 14,
+     "cd": 4,
+     "dps": 20,
+     "dur": 1.4,
+     "ch": 0.3,
      "off": 1
     }
    ],
    "pd": 1,
    "size": "l",
    "cap": 1
-  },
-  "arc": {
-   "hp": 240,
-   "sh": 120,
-   "sp": 24,
-   "acc": 22,
-   "turn": 1.2,
-   "rng": 200,
-   "sc": 0.9,
-   "role": "mid",
-   "w": [
-    {
-     "t": "chain",
-     "cd": 6,
-     "dmg": 45,
-     "jumps": 3
-    }
-   ],
-   "size": "m"
-  },
-  "sower": {
-   "hp": 260,
-   "sh": 80,
-   "sp": 22,
-   "acc": 20,
-   "turn": 1.1,
-   "rng": 220,
-   "sc": 0.9,
-   "role": "back",
-   "w": [
-    {
-     "t": "mines",
-     "cd": 9,
-     "dmg": 150,
-     "n": 3
-    }
-   ],
-   "pd": 1,
-   "size": "m"
   },
   "warden": {
    "hp": 300,
@@ -351,10 +316,12 @@
    "barrier": 420,
    "w": [
     {
-     "t": "gun",
+     "t": "lasbeam",
      "tur": 0,
-     "cd": 2.2,
-     "dmg": 16
+     "cd": 3,
+     "dps": 15,
+     "dur": 1.5,
+     "ch": 0.3
     }
    ],
    "size": "m"
@@ -824,6 +791,63 @@
    "size": "l",
    "cap": 1
   },
+  "falchion": {
+   "hp": 520,
+   "sh": 180,
+   "sp": 20,
+   "acc": 18,
+   "turn": 0.9,
+   "rng": 290,
+   "sc": 1,
+   "role": "front",
+   "w": [
+    {
+     "t": "gun",
+     "tur": 0,
+     "cd": 5.6,
+     "dmg": 42,
+     "ch": 0.5
+    },
+    {
+     "t": "photon",
+     "at": [
+      0,
+      -29
+     ],
+     "cd": 11,
+     "dmg": 150
+    }
+   ],
+   "pd": 1,
+   "size": "m"
+  },
+  "condor": {
+   "hp": 1600,
+   "sh": 500,
+   "sp": 11,
+   "acc": 7,
+   "turn": 0.35,
+   "rng": 380,
+   "sc": 1.15,
+   "role": "back",
+   "w": [
+    {
+     "t": "bombers",
+     "cd": 13,
+     "n": 4,
+     "dmg": 95
+    },
+    {
+     "t": "flak",
+     "tur": 4,
+     "cd": 3.6,
+     "dmg": 16
+    }
+   ],
+   "pd": 1,
+   "size": "l",
+   "cap": 1
+  },
   "halo": {
    "exp": 1,
    "hp": 3000,
@@ -843,16 +867,20 @@
      "ch": 2.2
     },
     {
-     "t": "gun",
+     "t": "lasbeam",
      "tur": 0,
-     "cd": 3,
-     "dmg": 30
+     "cd": 4,
+     "dps": 25,
+     "dur": 1.6,
+     "ch": 0.4
     },
     {
-     "t": "gun",
+     "t": "lasbeam",
      "tur": 1,
-     "cd": 3,
-     "dmg": 30,
+     "cd": 4,
+     "dps": 25,
+     "dur": 1.6,
+     "ch": 0.4,
      "off": 1.5
     }
    ],
@@ -866,8 +894,8 @@
   "bombard": 240,
   "breacher": 380,
   "anvil": 800,
-  "arc": 200,
-  "sower": 220,
+  "falchion": 260,
+  "condor": 620,
   "warden": 210,
   "vanguard": 300,
   "herald": 280,
@@ -1028,11 +1056,11 @@
    ],
    [
     "heavydock",
-    "arc"
+    "falchion"
    ],
    [
     "heavydock",
-    "sower"
+    "hornet"
    ],
    [
     "relay"

@@ -30,7 +30,7 @@ func _draw() -> void:
 			Art.draw(self, "tur:%s:top:blue" % t.type, t.r * s)
 		x += d.bounds.hw * 2 * s + 30
 	x = 60
-	for id in ["wasp", "lancer", "aegis", "hornet", "prism", "mender", "arc", "sower", "warden", "vanguard", "herald", "wraith", "prospector", "builder"]:
+	for id in ["wasp", "lancer", "aegis", "hornet", "prism", "mender", "falchion", "warden", "vanguard", "herald", "wraith", "prospector", "builder"]:
 		var d: Dictionary = DB.ships[id]
 		var s := 3.0
 		draw_set_transform(Vector2(x + d.bounds.hw * s, 640), 0.0, Vector2.ONE)

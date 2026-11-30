@@ -129,6 +129,8 @@ class Drone:
 	var oa := 0.0
 	var cd := 0.4
 	var alive := true
+	var bomber := false
+	var dmg := 0.0
 
 class Mine:
 	var team := "blue"

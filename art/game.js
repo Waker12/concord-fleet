@@ -18,10 +18,8 @@ const U={
   mender:{hp:220,sh:100,sp:24,acc:22,turn:1.1,rng:220,sc:.82,role:'back',w:[{t:'heal',tur:0,cd:4.5,hps:26,dur:3}],size:'m'},
   bastion:{hp:1400,sh:450,sp:11,acc:7,turn:.35,rng:270,sc:1.2,role:'front',w:[{t:'gun',tur:0,cd:7.6,dmg:86,ch:.75,splash:20},{t:'gun',tur:1,cd:7.6,dmg:86,ch:.75,off:3.8,splash:20},{t:'gun',tur:2,cd:5.8,dmg:46,ch:.6,off:1.3},{t:'gun',tur:3,cd:5.8,dmg:46,ch:.6,off:3.2},{t:'gun',tur:4,cd:2,dmg:22},{t:'gun',tur:5,cd:2,dmg:22,off:1}],pd:1,size:'l',cap:1},
   hive:{hp:1500,sh:500,sp:12,acc:7,turn:.35,rng:320,sc:1.15,role:'back',w:[{t:'drones',cd:9,n:8},{t:'gun',tur:4,cd:6,dmg:46},{t:'gun',tur:5,cd:6,dmg:46,off:3}],pd:1,size:'l',cap:1},
-  heimdall:{exp:1,hp:3400,sh:1500,sp:12,acc:8,turn:.32,rng:340,sc:1,role:'front',aimHull:1,w:[{t:'positron',cd:17,dmg:520,ch:2.6},{t:'missiles',cd:12,dmg:22,n:12},{t:'gun',tur:0,cd:7,dmg:60,ch:.6},{t:'gun',tur:1,cd:7,dmg:60,ch:.6,off:2},{t:'gun',tur:2,cd:7,dmg:70,ch:.6,off:4},{t:'gun',tur:3,cd:6,dmg:50,off:1},{t:'gun',tur:4,cd:6,dmg:50,off:3},{t:'gun',tur:5,cd:4.4,dmg:40},{t:'gun',tur:6,cd:2,dmg:14},{t:'gun',tur:7,cd:2,dmg:14,off:1}],pd:1,size:'l',cap:1},
-  arc:{hp:240,sh:120,sp:24,acc:22,turn:1.2,rng:200,sc:.9,role:'mid',w:[{t:'chain',cd:6,dmg:45,jumps:3}],size:'m'},
-  sower:{hp:260,sh:80,sp:22,acc:20,turn:1.1,rng:220,sc:.9,role:'back',w:[{t:'mines',cd:9,dmg:150,n:3}],pd:1,size:'m'},
-  warden:{hp:300,sh:140,sp:24,acc:22,turn:1.2,rng:190,sc:.95,role:'front',barrier:420,w:[{t:'gun',tur:0,cd:2.2,dmg:16}],size:'m'},
+  heimdall:{exp:1,hp:3400,sh:1500,sp:12,acc:8,turn:.32,rng:340,sc:1,role:'front',aimHull:1,w:[{t:'positron',cd:17,dmg:520,ch:2.6},{t:'missiles',cd:12,dmg:22,n:12},{t:'gun',tur:0,cd:7,dmg:60,ch:.6},{t:'gun',tur:1,cd:7,dmg:60,ch:.6,off:2},{t:'gun',tur:2,cd:7,dmg:70,ch:.6,off:4},{t:'gun',tur:3,cd:6,dmg:50,off:1},{t:'gun',tur:4,cd:6,dmg:50,off:3},{t:'gun',tur:5,cd:4.4,dmg:40},{t:'lasbeam',tur:6,cd:4,dps:20,dur:1.4,ch:.3},{t:'lasbeam',tur:7,cd:4,dps:20,dur:1.4,ch:.3,off:1}],pd:1,size:'l',cap:1},
+  warden:{hp:300,sh:140,sp:24,acc:22,turn:1.2,rng:190,sc:.95,role:'front',barrier:420,w:[{t:'lasbeam',tur:0,cd:3,dps:15,dur:1.5,ch:.3}],size:'m'},
   vanguard:{hp:620,sh:200,sp:22,acc:20,turn:1,rng:250,sc:1,role:'front',w:[{t:'cannon',tur:0,cd:6.4,dmg:95,ch:.45},{t:'cannon',tur:1,cd:6.4,dmg:95,ch:.45,off:3.2}],pd:1,size:'m'},
   herald:{hp:420,sh:260,sp:22,acc:20,turn:1,rng:220,sc:1,role:'back',aura:150,w:[{t:'gun',tur:1,cd:2.6,dmg:18},{t:'gun',tur:2,cd:2.6,dmg:18,off:1.3}],size:'m'},
   leviathan:{hp:1800,sh:600,sp:9,acc:5,turn:.28,rng:420,minr:110,sc:1.15,role:'back',w:[{t:'arty',tur:0,cd:9,dmg:130,ch:.5},{t:'arty',tur:1,cd:9,dmg:130,ch:.5,off:3},{t:'arty',tur:2,cd:9,dmg:130,ch:.5,off:6}],pd:1,size:'l',cap:1},
@@ -33,18 +31,20 @@ const U={
   bombard:{hp:280,sh:80,sp:14,acc:12,turn:.8,rng:400,minr:90,sc:.9,role:'back',siege:3,vsShip:.6,w:[{t:'arty',tur:0,cd:8,dmg:70,ch:.6}],pd:1,size:'m'},
   breacher:{hp:700,sh:220,sp:12,acc:10,turn:.6,rng:440,minr:120,sc:1,role:'back',siege:3.5,vsShip:.5,w:[{t:'cannon',tur:0,cd:9,dmg:150,ch:1.2}],pd:1,size:'m'},
   anvil:{hp:2200,sh:600,sp:7,acc:4,turn:.2,rng:460,minr:130,sc:1.15,role:'back',siege:3,vsShip:.5,w:[{t:'cannon',tur:0,cd:10,dmg:220,ch:1.4},{t:'arty',tur:1,cd:10,dmg:150,ch:.6},{t:'arty',tur:2,cd:10,dmg:150,ch:.6,off:3}],pd:1,size:'l',cap:1},
-  halo:{exp:1,hp:3000,sh:1500,sp:8,acc:5,turn:.3,rng:230,sc:1.1,role:'mid',dome:70,w:[{t:'nova',cd:18,dmg:130,ch:2.2},{t:'gun',tur:0,cd:3,dmg:30},{t:'gun',tur:1,cd:3,dmg:30,off:1.5}],pd:1,size:'l',cap:1},
+  falchion:{hp:520,sh:180,sp:20,acc:18,turn:.9,rng:290,sc:1,role:'front',w:[{t:'gun',tur:0,cd:5.6,dmg:42,ch:.5},{t:'photon',at:[0,-29],cd:11,dmg:150}],pd:1,size:'m'},
+  condor:{hp:1600,sh:500,sp:11,acc:7,turn:.35,rng:380,sc:1.15,role:'back',w:[{t:'bombers',cd:13,n:4,dmg:95},{t:'flak',tur:4,cd:3.6,dmg:16}],pd:1,size:'l',cap:1},
+  halo:{exp:1,hp:3000,sh:1500,sp:8,acc:5,turn:.3,rng:230,sc:1.1,role:'mid',dome:70,w:[{t:'nova',cd:18,dmg:130,ch:2.2},{t:'lasbeam',tur:0,cd:4,dps:25,dur:1.6,ch:.4},{t:'lasbeam',tur:1,cd:4,dps:25,dur:1.6,ch:.4,off:1.5}],pd:1,size:'l',cap:1},
 };
 const STHP={artillery:[1100,350],lightdock:[700,250],heavydock:[900,300],miningdock:[600,200],lab:[600,200],defense:[1100,350],relay:[700,250],capyard:[1600,500],gantry:[1800,600],outpost:[500,200]};
 const WARP=[{id:'wraith',n:2,cost:400,cd:40,txt:'Two cloaked raiders with plasma torpedoes.'}];
 const MULT={plasma:[1,1.3],wave:[1.2,1.2],ap:[.5,1.5],laser:[1.5,.5],kinetic:[.5,1.2],missile:[.75,1.5],flak:[1,1],beam:[1.6,.6]};
-const COST={artillery:300,bombard:240,breacher:380,anvil:800,arc:200,sower:220,warden:210,vanguard:300,herald:280,leviathan:650,paladin:600,tyrant:1800,halo:1800,outpost:250,heimdall:1800,wraith:200,minotaur:2000,dominion:3000,relay:300,wasp:100,lancer:125,aegis:125,hornet:225,prism:225,mender:200,bastion:500,hive:550,miningdock:150,defense:175,gantry:400,lab:250};
+const COST={artillery:300,bombard:240,breacher:380,anvil:800,falchion:260,condor:620,warden:210,vanguard:300,herald:280,leviathan:650,paladin:600,tyrant:1800,halo:1800,outpost:250,heimdall:1800,wraith:200,minotaur:2000,dominion:3000,relay:300,wasp:100,lancer:125,aegis:125,hornet:225,prism:225,mender:200,bastion:500,hive:550,miningdock:150,defense:175,gantry:400,lab:250};
 const STS={artillery:1.1,outpost:1,gantry:.72,relay:1.1,lightdock:1.25,heavydock:.9,miningdock:1,lab:1,defense:1.3,capyard:1.3,gantry:1.05};
 const SLOTS=[[66,1500],[146,1528],[66,1585],[146,1613],[100,1690],[454,1500],[374,1528],[454,1585],[374,1613],[420,1690],[CX,1562],[CX,1428]];
 const PAD=10,XPAD=11;
 const SITES=[[96,1215],[424,1215],[52,930],[468,930],[52,870],[468,870],[96,585],[424,585]];
 const LAYOUT={blue:[['lightdock','lancer'],['heavydock','hornet'],['lightdock','wasp'],['lightdock','aegis'],['miningdock'],['lab'],['defense'],['relay'],['heavydock','warden'],['heavydock','vanguard'],['capyard','paladin']],
-              red:[['lightdock','aegis'],['heavydock','prism'],['lightdock','lancer'],['lightdock','wasp'],['miningdock'],['lab'],['defense'],['heavydock','arc'],['heavydock','sower'],['relay'],['capyard','leviathan']]};
+              red:[['lightdock','aegis'],['heavydock','prism'],['lightdock','lancer'],['lightdock','wasp'],['miningdock'],['lab'],['defense'],['heavydock','falchion'],['heavydock','hornet'],['relay'],['capyard','leviathan']]};
 const LINES={blue:{start:1330,hold:1200,home:1350,siege:330},red:{start:470,hold:600,home:450,siege:1470}};
 const FIELDS=[{x:CX,y:900,n:5,r:10},{x:44,y:900,n:3,r:8},{x:476,y:900,n:3,r:8},{x:110,y:1330,n:3,r:7},{x:410,y:1330,n:3,r:7},{x:110,y:470,n:3,r:7},{x:410,y:470,n:3,r:7}];
 FIELDS.forEach((f,i)=>{const rng=R2.seeded(i*31+5);f.rocks=Array.from({length:f.n},(_,j)=>({x:f.x+(rng()-.5)*f.r*5.5,y:f.y+(rng()-.5)*f.r*3.6,r:f.r*(.45+rng()*.75),seed:i*20+j,ore:rng()<.6,rot:rng()*6,vr:(rng()-.5)*.2}));});

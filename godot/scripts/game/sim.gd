@@ -287,6 +287,41 @@ func vis(p: Vector2, m := 60.0) -> bool:
 func hull_for(team: String, ship: String) -> Dictionary:
 	return DB.hull_for(ship, ups[team])
 
+## A team's stats for a ship: the base table with its finished research applied (mods + extra weapons).
+var _defc := {}
+func def_for(team: String, ship: String) -> Dictionary:
+	var key := "%s:%s:%d" % [team, ship, ups[team].size()]
+	if _defc.has(key):
+		return _defc[key]
+	var d: Dictionary = DB.U[ship].duplicate(true)
+	for uid in ups[team].keys():
+		var up: Dictionary = DB.upg.get(uid, {})
+		if up.get("ship") != ship:
+			continue
+		var m: Dictionary = up.get("mods", {})
+		for k in m.keys():
+			match k:
+				"cd":
+					for w in d.w:
+						if w.has("cd"):
+							w.cd *= m.cd
+				"dmg":
+					for w in d.w:
+						for f in ["dmg", "dps"]:
+							if w.has(f):
+								w[f] *= m.dmg
+				"heal":
+					for w in d.w:
+						if w.has("hps"):
+							w.hps *= m.heal
+				_:
+					if d.has(k):
+						d[k] = d[k] * m[k]
+		for w in up.get("wadd", []):
+			d.w.append(w.duplicate(true))
+	_defc[key] = d
+	return d
+
 func set_def(u: Ent.Unit, nd: Dictionary) -> void:
 	u.d = nd
 	u.key = "ship:%s:%s" % [nd.id, u.team]
@@ -296,7 +331,7 @@ func set_def(u: Ent.Unit, nd: Dictionary) -> void:
 	u.length = (b.bot - b.top) * u.s
 
 func spawn(team: String, ship: String, p: Vector2, rot: float) -> Array:
-	var def: Dictionary = DB.U[ship]
+	var def: Dictionary = def_for(team, ship)
 	var n: int = def.get("n", 1)
 	var out: Array = []
 	for i in n:
@@ -777,6 +812,56 @@ func fire_weapon(u: Ent.Unit, w: Dictionary, tg) -> float:
 			return w.cd
 		"orb":
 			return 1.0
+		"lasbeam":  # laser cannon: a continuous cyan beam held on the target for a moment
+			var tur: int = w.tur
+			fx.charge(u, tur, w.get("ch", 0.3), func():
+				if not tg.alive:
+					return
+				var f = func(): return muzzle(u, tur)
+				var tick = [0]
+				fx.beam(f, func(): return hit_pt(tg, f.call()) if tg.alive else f.call(), w.dur, {"col": DB.WC.laser, "w": 2.0, "on_tick": func():
+					if u.alive and tg.alive:
+						tick[0] += 1
+						damage(tg, w.dps * 0.06, "laser", f.call(), "" if tick[0] % 4 else "s", u)})
+				fx.snd("laser", f.call()))
+			return w.cd
+		"photon":  # homing energy torpedo from a hull tube; point defense can shoot it down
+			var at: Array = w.at
+			var f = l2w(u, at[0], at[1])
+			var last = [tg.pos]
+			var goal = func():
+				if tg.alive:
+					last[0] = tg.pos
+				return last[0]
+			fx.missile(f, Vector2(sin(u.rot), -cos(u.rot)) * 40.0, goal, {"team": u.team, "sp": 95.0, "turn": 1.4, "hit_r": 10.0, "life": 7.0, "photon": true, "tough": true, "col": DB.WC.photon,
+				"on_hit": func(qp: Vector2):
+					fx.boom(qp, "m")
+					fx.flash(qp, 12, DB.WC.photon, 0.3)
+					damage(tg, w.dmg, "plasma", qp, "l", u)
+					for e in enemies_of(u.team):
+						if e != tg and e.pos.distance_to(qp) < 26:
+							damage(e, w.dmg * 0.35, "plasma", qp, "m", u)})
+			fx.snd("plasma", f)
+			return w.cd
+		"bombers":  # a wing of bombers that hunt big ships
+			var bpts: Array = u.d.salvo[0].pts
+			for i in int(w.n):
+				fx.at(i * 0.3, func():
+					if not u.alive:
+						return
+					var p: Array = bpts[i % bpts.size()]
+					var f2 = l2w(u, p[0], p[1])
+					fx.flash(f2, 4, DB.TEAMS[u.team].e, 0.25)
+					var d = Ent.Drone.new()
+					d.team = u.team
+					d.owner = u
+					d.pos = f2
+					d.vel = Vector2(cos(u.rot), sin(u.rot)) * signf(p[0]) * 40.0
+					d.bomber = true
+					d.dmg = w.dmg
+					drones.append(d))
+			fx.snd("launch_ship", u.pos)
+			return w.cd
 		"torp":
 			if not aimed_at_hull(u, tg, 0.35):
 				return 0.3
@@ -1107,7 +1192,7 @@ func pd_update(e, dt: float) -> void:
 		var best = null
 		var bd = 130.0
 		for m in fx.missiles:
-			if m.team == e.team or m.dead:
+			if m.team == e.team or m.dead or m.photon:  # photon torpedoes are energy: point defense can't stop them
 				continue
 			var d: float = m.p.distance_to(p)
 			if d < bd:
@@ -1130,7 +1215,9 @@ func pd_update(e, dt: float) -> void:
 			e.pdcd[i] = 0.12
 			var tgt = best
 			fx.bolt(muzzle(e, i), bp + bv * 0.25, {"col": DB.WC.pd, "sp": 420.0, "len": 4.0, "w": 1.0, "muzzle": false, "on_hit": func():
-				if randf() < 0.28:
+				# photon torpedoes and bombers are armored: point defense needs many more hits
+				var tough: bool = tgt.get("tough", false) if tgt is Dictionary else tgt.bomber
+				if randf() < (0.05 if tough else 0.28):
 					if tgt is Dictionary:
 						tgt.dead = true
 					else:
@@ -1538,6 +1625,14 @@ func finish_research(r: Dictionary) -> void:
 		return
 	for u in units:
 		if u.team == r.team and u.ship == DB.upg[r.id].ship:
+			var old: Dictionary = u.def
+			var nd := def_for(u.team, u.ship)
+			u.def = nd
+			var fh: float = u.hp / maxf(1.0, u.maxhp)
+			u.maxhp = u.maxhp * nd.hp / old.hp
+			u.hp = u.maxhp * fh
+			while u.cds.size() < nd.w.size():
+				u.cds.append(nd.w[u.cds.size()].cd * 0.5)
 			set_def(u, hull_for(u.team, u.ship))
 			if vis(u.pos):
 				fx.refit(u.pos, u.rad * 1.4)
@@ -1829,6 +1924,9 @@ func _update_drones(dt: float) -> void:
 		d.t += dt
 		if not d.owner.alive and d.st != "out":
 			d.alive = false
+		if d.bomber:
+			_bomber(d, dt)
+			continue
 		var tg = null
 		var bd = 240.0
 		for e in foes(d.team):
@@ -1873,6 +1971,39 @@ func _update_drones(dt: float) -> void:
 		d.vel += (dv / dd * sp - d.vel) * minf(1.0, 3.0 * dt)
 		d.pos += d.vel * dt
 	drones = drones.filter(func(d): return d.alive)
+
+## Bombers ignore small craft: they dive on the nearest capital (then destroyer), drop one heavy payload
+## and fly home to rearm. Slow enough that flak and point defense get their shots.
+func _bomber(d: Ent.Drone, dt: float) -> void:
+	var tg = null
+	if d.st == "out":
+		var best := 1e9
+		for e in foes(d.team):
+			if e.size == "s":
+				continue
+			var dd: float = e.pos.distance_to(d.pos)
+			var sc: float = dd - (200.0 if e.size == "l" else 0.0)
+			if dd < 360.0 and sc < best:
+				best = sc
+				tg = e
+		if tg == null or d.t > 14.0:
+			d.st = "back"
+			tg = null
+		elif d.pos.distance_to(tg.pos) < tg.rad + 12.0:
+			var hp: Vector2 = hit_pt(tg, d.pos)
+			damage(tg, d.dmg, "missile", d.pos, "l", d.owner)
+			fx.boom(hp, "m")
+			fx.snd("missile_hit", hp)
+			d.st = "back"
+			tg = null
+	var goal: Vector2 = tg.pos if tg != null else d.owner.pos
+	if d.st == "back" and d.pos.distance_to(d.owner.pos) < 14.0:
+		d.alive = false
+		fx.flash(d.pos, 3, DB.TEAMS[d.team].e, 0.2)
+	var dv: Vector2 = goal - d.pos
+	var dl := maxf(dv.length(), 0.001)
+	d.vel += (dv / dl * 52.0 - d.vel) * minf(1.0, 2.2 * dt)
+	d.pos += d.vel * dt
 
 func _update_mines(dt: float) -> void:
 	for m in mines:
@@ -2036,15 +2167,7 @@ func intel_line() -> String:
 		return "Your flagship is lost · %d of your structures left" % structures_left("blue")
 	if F.blue.out and stance == "push":
 		return "Outgunned: fleet holding for reinforcements"
-	var soon: Array = []
-	for s in stations:
-		if s.team == "red" and s.build >= 1 and s.ship != "" and DB.U.has(s.ship):
-			var capital: bool = DB.U[s.ship].get("cap", 0)
-			if (s.prog > 0.75) if capital else (s.prog > 0.5):
-				var nm: String = DB.ships[s.ship].name + (" (capital)" if capital else "")
-				if not soon.has(nm):
-					soon.append(nm)
-	return "Next enemy wave: " + (", ".join(soon) if soon.size() > 0 else "assembling")
+	return ""
 
 # ------------------------------------------------------------------ player commands
 func try_build(id: String, ship: String, cost: int, p: Vector2) -> String:
