@@ -120,7 +120,7 @@ func _init(difficulty := "normal", with_captain := true, config := {}) -> void:
 	for st in stations:
 		if st.sid == "lightdock" or st.sid == "heavydock":
 			st.prog = 1.0
-	if use_captain:
+	if use_captain and not cfg.has("arrive"):
 		_spawn_captain()
 	for sp in ([] if campaign else RELAY_SPOTS):
 		relays.append({"pos": Vector2(sp[0], sp[1]), "prog": 0.0, "owner": "", "contested": false})
@@ -648,7 +648,7 @@ func _captain_def() -> Dictionary:
 	d.role = "front"
 	return d
 
-func _spawn_captain() -> void:
+func _spawn_captain(at := Vector2.INF) -> void:
 	var home: Vector2 = flag.blue.pos if flag.blue.alive else (Vector2(DB.CX, 1600.0) if campaign else Vector2.INF)
 	if home == Vector2.INF:
 		for s in stations:
@@ -659,7 +659,7 @@ func _spawn_captain() -> void:
 		return
 	var p: Vector2 = home + Vector2(0, -150)
 	if campaign:
-		p = Vector2(DB.CX, 1460.0)
+		p = Vector2(DB.CX, 1460.0) if at == Vector2.INF else at
 	var u: Ent.Unit = spawn("blue", "falchion", p, 0.0)[0]
 	u.captain = true
 	u.def = _captain_def()
@@ -678,6 +678,34 @@ func _spawn_captain() -> void:
 func _default_ship(sid: String) -> String:
 	var b: Array = DB.stations.get(sid, {}).get("builds", [])
 	return b[0] if not b.is_empty() and sid != "gantry" else ""
+
+## Campaign arrival: your captain drops out of hyperspace at `at`, then each wingman around it.
+func warp_fleet_in(at: Vector2, wing: Array) -> void:
+	var col := Color("#8fb8ff")
+	var cl: float = (DB.ships.falchion.bounds.bot - DB.ships.falchion.bounds.top) * 1.2
+	fx.warp_in(at, 0.0, cl, col, 1.8)
+	fx.snd("horn_ally", at)
+	fx.at(1.8, func():
+		_spawn_captain(at)
+		if captain != null:
+			captain.vel = Vector2(0, -90)
+			captain.th = 2.2
+			fx.flash(at, 16, col, 0.35))
+	var n := wing.size()
+	for i in n:
+		var a: float = PI * 0.62 + (i % 6) * 0.55 * (1.0 if i % 2 == 0 else -1.0)
+		var p: Vector2 = at + Vector2(cos(a - PI / 2.0), sin(a - PI / 2.0)) * (44.0 + int(i / 6.0) * 30.0)
+		p = Vector2(clampf(p.x, 24.0, DB.W - 24.0), p.y)
+		var sid: String = wing[i].id
+		var dmg: float = float(wing[i].get("dmg", 0.0))
+		var dl: float = 2.2 + i * 0.35
+		var ln: float = (DB.ships[sid].bounds.bot - DB.ships[sid].bounds.top) * float(DB.U[sid].sc)
+		fx.at(dl - 1.4, func(): fx.warp_in(p, 0.0, ln, col, 1.4))
+		fx.at(dl, func():
+			for u in spawn_group("blue", [{"id": sid, "dmg": dmg}], p.y, true, true):
+				u.pos = p
+				u.vel = Vector2(0, -70)
+				u.th = 2.0)
 
 ## Campaign: put ships into the node. `ships` = [{id, dmg}]; arriving ones warp in.
 func spawn_group(team: String, ships: Array, y: float, wing := false, warp := false) -> Array:

@@ -360,3 +360,11 @@ Next: node variety (siege / defend / assist / intercept framing, missions like B
   crate (small 12%, medium 35%, capital 100%; 1-2 tech). Your captain and wingmen collect them by flying close
   (crates drift toward you within 90 px; they vanish after 45 s). Two currencies: scrap (credits) and tech
   (HUD chip; carried by the campaign). Tech has no use yet: Engineering is next.
+
+## Choose your arrival point + fleet warp-in (done 2026-11-30)
+- Starmap side panel has a sector minimap (`StarmapView.SectorPick`): what is known about the selected sector
+  (structures, flagships, fleets by side) and a gold ARRIVAL marker; click to place it (default: your end).
+- Jumping now carries the point (`Main.jump_at` → `CampaignBridge.make_sim(..., arrive)` → `Sim.warp_fleet_in`):
+  the camera opens on it, a hyperspace tunnel forms, the captain drops out after 1.8 s, then each wingman,
+  0.35 s apart, in formation around it. HUD shows "warping in" until then. Run start (home) does not warp.
+- Arriving deep in a sector is a real choice: you can drop in behind the enemy line next to their structures.

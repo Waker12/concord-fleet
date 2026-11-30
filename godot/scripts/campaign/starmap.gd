@@ -4,7 +4,7 @@ extends Control
 ## Battlevoid-style sector map: teal hex grid, dotted lanes, glowing node pads, fleets with their next move.
 ## Select a neighbour and Warp (1 turn) to fight there; Wait spends a turn where you are.
 
-signal warp(to: int)
+signal warp(to: int, at: Vector2)
 signal wait_turn
 signal closed
 
@@ -25,6 +25,79 @@ var log_l: Label
 var warp_b: Button
 var wait_b: Button
 var legend_l: Label
+var picker: SectorPick
+var arrive := Vector2(DB.CX, 1460.0)   # chosen drop-out point in the target sector (world coords)
+
+## Sector minimap: what is known about the selected sector, and where you will drop out of hyperspace.
+class SectorPick extends Control:
+	var view
+	func m(p: Vector2) -> Vector2:
+		return Vector2((1.0 - p.y / DB.H) * size.x, p.x / DB.W * size.y)
+	func inv(q: Vector2) -> Vector2:
+		return Vector2(q.y / size.y * DB.W, (1.0 - q.x / size.x) * DB.H)
+	func _gui_input(ev: InputEvent) -> void:
+		var q := Vector2.INF
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+			q = ev.position
+		elif ev is InputEventScreenTouch and ev.pressed:
+			q = ev.position
+		if q == Vector2.INF or view.camp == null or not view.camp.can_jump(view.sel):
+			return
+		var w := inv(q)
+		view.arrive = Vector2(clampf(w.x, 40.0, DB.W - 40.0), clampf(w.y, 200.0, 1660.0))
+		Audio.ui("tap")
+		accept_event()
+		view.refresh()
+	func _draw() -> void:
+		var c = view.camp
+		draw_rect(Rect2(Vector2.ZERO, size), Color("#061214"))
+		for i in 9:
+			var x := size.x * i / 8.0
+			draw_line(Vector2(x, 0), Vector2(x, size.y), Color(0.12, 0.83, 0.78, 0.08), 1.0)
+		for i in 4:
+			var y := size.y * i / 3.0
+			draw_line(Vector2(0, y), Vector2(size.x, y), Color(0.12, 0.83, 0.78, 0.08), 1.0)
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0.12, 0.83, 0.78, 0.6), false, 1.0)
+		var font: Font = UI.mono
+		draw_string(font, Vector2(4, size.y - 4), "your side", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.31, 0.7, 1, 0.8))
+		draw_string(font, Vector2(size.x - 60, size.y - 4), "enemy side", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(1, 0.3, 0.35, 0.8))
+		if c == null:
+			return
+		var n: Dictionary = c.nodes[view.sel]
+		if c.is_known(view.sel):
+			var team: String = "red" if n.owner == "enemy" else "blue"
+			var col := Color("#ff4d5a") if team == "red" else Color("#4fb3ff")
+			var k := 0
+			for st in n.structs:
+				var wp: Vector2
+				if st.id == "flagship":
+					wp = Vector2(DB.CX, 88.0)
+				else:
+					var sl: Array = Sim.SLOTS[Sim.CAMP_SLOTS[k % Sim.CAMP_SLOTS.size()]]
+					wp = Vector2(sl[0], sl[1] if team == "blue" else DB.H - sl[1])
+					k += 1
+				draw_rect(Rect2(m(wp) - Vector2(3, 3), Vector2(6, 6)), Color("#ffe27a") if st.id == "flagship" else col)
+			if n.kind == "home":
+				draw_rect(Rect2(m(Vector2(DB.CX, 1712.0)) - Vector2(5, 4), Vector2(10, 8)), Color("#4fb3ff"))
+			for team2 in ["ally", "enemy"]:
+				var cnt := 0
+				for f in c.ships_at(team2, view.sel):
+					cnt += f.ships.size()
+				for j in mini(cnt, 8):
+					var wp2 := Vector2(DB.CX + (j - mini(cnt, 8) / 2.0) * 30.0, 1290.0 if team2 == "ally" else 520.0)
+					var q := m(wp2)
+					var fc := Color("#4fb3ff") if team2 == "ally" else Color("#ff4d5a")
+					var d := 1.0 if team2 == "ally" else -1.0
+					draw_colored_polygon(PackedVector2Array([q + Vector2(4 * d, 0), q + Vector2(-3 * d, -3), q + Vector2(-3 * d, 3)]), fc)
+		else:
+			draw_string(font, Vector2(0, size.y * 0.5), "unexplored", HORIZONTAL_ALIGNMENT_CENTER, size.x, 11, Color(0.6, 0.7, 0.72))
+		if c.can_jump(view.sel):
+			var a := m(view.arrive)
+			draw_arc(a, 9.0, 0, TAU, 20, Color("#ffe27a"), 1.4, true)
+			draw_colored_polygon(PackedVector2Array([a + Vector2(0, -5), a + Vector2(4, 0), a + Vector2(0, 5), a + Vector2(-4, 0)]), Color("#ffe27a"))
+			draw_string(font, a + Vector2(-30, -12), "ARRIVAL", HORIZONTAL_ALIGNMENT_CENTER, 60, 9, Color("#ffe27a"))
+		else:
+			draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.45))
 
 func setup(c: Campaign) -> void:
 	camp = c
@@ -51,7 +124,13 @@ func _ready() -> void:
 	info_l = UI.label("", 12, UI.MUTED)
 	info_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(info_l)
-	warp_b = UI.accent_button("Warp here (1 turn)", func(): warp.emit(sel))
+	v.add_child(UI.label("ARRIVAL POINT (click to choose)", 10, TEAL, UI.mono))
+	picker = SectorPick.new()
+	picker.view = self
+	picker.custom_minimum_size = Vector2(296, 104)
+	picker.mouse_filter = Control.MOUSE_FILTER_STOP
+	v.add_child(picker)
+	warp_b = UI.accent_button("Warp here (1 turn)", func(): warp.emit(sel, arrive))
 	v.add_child(warp_b)
 	wait_b = UI.button("Wait (1 turn)", func(): wait_turn.emit(), 40)
 	v.add_child(wait_b)
@@ -89,7 +168,7 @@ func refresh() -> void:
 		info_l.text = "Unexplored sector.\nJump closer, or take ground nearby, to scout it." + ("\nIntelligence marks the enemy capital here." if sel == camp.capital else "")
 		warp_b.disabled = true
 		warp_b.text = "Out of jump range"
-		log_l.text = "\n".join(camp.log_lines.slice(maxi(0, camp.log_lines.size() - 8)))
+		log_l.text = "\n".join(camp.log_lines.slice(maxi(0, camp.log_lines.size() - 6)))
 		queue_redraw()
 		return
 	var lines: Array = ["%s · %s" % [Campaign.KIND_NAMES.get(n.kind, n.kind), {"ally": "Allied", "enemy": "Hostile", "neutral": "Unclaimed"}[n.owner]]]
@@ -114,7 +193,8 @@ func refresh() -> void:
 	warp_b.disabled = not camp.can_jump(sel)
 	warp_b.text = "Charge jump to %s (1 turn)" % n.name if camp.can_jump(sel) else "Select a teal-ringed node"
 	wait_b.disabled = camp.over != ""
-	log_l.text = "\n".join(camp.log_lines.slice(maxi(0, camp.log_lines.size() - 8)))
+	log_l.text = "\n".join(camp.log_lines.slice(maxi(0, camp.log_lines.size() - 6)))
+	picker.queue_redraw()
 	queue_redraw()
 
 func _gui_input(ev: InputEvent) -> void:
@@ -128,8 +208,10 @@ func _gui_input(ev: InputEvent) -> void:
 	for n in camp.nodes:
 		if P(n.id).distance_to(p) < 26.0:
 			if sel == n.id and camp.can_jump(n.id) and ev is InputEventMouseButton and ev.double_click:
-				warp.emit(n.id)
+				warp.emit(n.id, arrive)
 				return
+			if sel != n.id:
+				arrive = Vector2(DB.CX, 1460.0)
 			sel = n.id
 			Audio.ui("tap")
 			refresh()
@@ -145,10 +227,11 @@ func _unhandled_key_input(ev: InputEvent) -> void:
 		opts.sort()
 		var i := opts.find(sel)
 		sel = opts[(i + 1) % opts.size()]
+		arrive = Vector2(DB.CX, 1460.0)
 		refresh()
 		get_viewport().set_input_as_handled()
 	elif ev is InputEventKey and (ev.physical_keycode == KEY_ENTER or ev.physical_keycode == KEY_KP_ENTER) and camp.can_jump(sel):
-		warp.emit(sel)
+		warp.emit(sel, arrive)
 		get_viewport().set_input_as_handled()
 
 func _process(dt: float) -> void:

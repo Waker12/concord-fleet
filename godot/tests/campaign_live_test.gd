@@ -67,5 +67,18 @@ func _ready() -> void:
 	print("loot check: %d crate(s) dropped, %d left, scrap +%.0f, tech %d" % [dropped, ls.loot.size(), ls.credits - s0, ls.tech])
 	if dropped < 1 or ls.credits <= s0:
 		fails += 1
+	# arrival: you warp in at the point you chose, captain first, then each wingman
+	var ac := Campaign.new(9)
+	ac.player.wing = [{"id": "lancer", "dmg": 0.0}, {"id": "aegis", "dmg": 0.0}]
+	var at := Vector2(300, 700)
+	var as_: Sim = CampaignBridge.make_sim(ac, "normal", at)
+	var none_yet: bool = as_.captain == null
+	for i in 30 * 4:
+		as_.update(1.0 / 30.0)
+	var wing_in: int = as_.units.filter(func(u): return u.wing and u.alive).size()
+	var near: float = as_.captain.pos.distance_to(at) if as_.captain != null else 9999.0
+	print("arrival check: captain absent before drop-out=%s, %.0f px from the chosen point after 4 s, wingmen in %d/2" % [none_yet, near, wing_in])
+	if not none_yet or near > 120.0 or wing_in != 2:
+		fails += 1
 	print("RESULT ", "FAIL" if fails else "PASS")
 	get_tree().quit(1 if fails else 0)

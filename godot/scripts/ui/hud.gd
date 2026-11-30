@@ -722,7 +722,7 @@ func _process(dt: float) -> void:
 		ship_l.text = "%d%%" % roundi(cp.hp / cp.maxhp * 100.0)
 		ship_l.add_theme_color_override("font_color", UI.FG if cp.hp > cp.maxhp * 0.35 else UI.RED)
 	else:
-		ship_l.text = "destroyed"
+		ship_l.text = "warping in" if sim.campaign and sim.over == "" else "destroyed"
 		ship_l.add_theme_color_override("font_color", UI.RED)
 	od_b.disabled = sim.od_cd > 0.0 or cp == null or not cp.alive
 	od_b.text = ("Overdrive" if sim.od_cd <= 0.0 else "Overdrive %ds" % ceili(sim.od_cd)) + (" Q" if desktop else "")

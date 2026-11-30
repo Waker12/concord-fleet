@@ -26,13 +26,19 @@ static func make_cfg(camp: Campaign) -> Dictionary:
 	return {"blue": blue, "red": red, "blue_flag": n.kind == "home" and n.owner == Campaign.TEAM_ALLY, "red_flag": red_flag,
 		"red_flag_hp": red_flag_hp, "cap_hp": camp.player.hp / Campaign.CAPTAIN_HP, "node": n.id}
 
-static func make_sim(camp: Campaign, diff: String) -> Sim:
+static func make_sim(camp: Campaign, diff: String, arrive := Vector2.INF) -> Sim:
 	camp.live = true
-	var sim := Sim.new(diff, true, make_cfg(camp))
+	var cfg := make_cfg(camp)
+	if arrive != Vector2.INF:
+		cfg["arrive"] = arrive
+	var sim := Sim.new(diff, true, cfg)
 	sim.credits = camp.credits
 	sim.tech = camp.tech
 	sim.ups.blue = camp.ups.duplicate()
-	sim.spawn_group("blue", camp.player.wing, 0.0, true, true)
+	if arrive != Vector2.INF:
+		sim.warp_fleet_in(arrive, camp.player.wing)   # you jumped in: drop out of hyperspace at the chosen point
+	else:
+		sim.spawn_group("blue", camp.player.wing, 0.0, true, true)
 	for f in camp.ships_at(Campaign.TEAM_ALLY, camp.player.node):
 		sim.spawn_group("blue", f.ships, 1290.0)
 	for f in camp.ships_at(Campaign.TEAM_ENEMY, camp.player.node):

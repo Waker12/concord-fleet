@@ -7,6 +7,7 @@ var camp: Campaign = null          # set while a campaign run is active
 var starmap: StarmapView
 var transit: TransitView
 var jump_to := -1                  # sector the jump drive is charging for (-1 = none)
+var jump_at := Vector2.INF         # where in that sector to drop out of hyperspace
 var jump_t := 0.0
 const JUMP_CHARGE := 8.0           # seconds of charge, fighting on, before the jump
 var had_hostiles := false
@@ -93,10 +94,10 @@ func _start_campaign() -> void:
 	show_starmap(false)
 
 ## Build and play the battle of the node the player is in.
-func _enter_node() -> void:
+func _enter_node(arrive := Vector2.INF) -> void:
 	Audio.stop_all()
 	Audio.enabled = true
-	sim = CampaignBridge.make_sim(camp, Settings.difficulty)
+	sim = CampaignBridge.make_sim(camp, Settings.difficulty, arrive)
 	sim.game_over.connect(_on_over)
 	world.start(sim)
 	hud.camp = camp
@@ -105,6 +106,9 @@ func _enter_node() -> void:
 	menus.visible = false
 	playing = true
 	set_paused(false)
+	if arrive != Vector2.INF:
+		world.cam.position = arrive + Vector2(0, -40)
+		world.manual_t = 2.4   # hold the camera on the arrival point while the fleet drops in
 	var n: Dictionary = camp.nodes[camp.player.node]
 	var reds: int = sim.units.filter(func(u): return u.team == "red").size()
 	had_hostiles = reds > 0 or sim.structures_left("red") > 0 or sim.flag.red.alive
@@ -127,10 +131,11 @@ func show_starmap(on: bool) -> void:
 	get_tree().paused = on
 
 ## Warp chosen on the starmap: the jump drive charges while the battle goes on, then you jump.
-func _warp_to(to: int) -> void:
+func _warp_to(to: int, at := Vector2.INF) -> void:
 	if not camp.can_jump(to):
 		return
 	jump_to = to
+	jump_at = at if at != Vector2.INF else Vector2(DB.CX, 1460.0)
 	jump_t = JUMP_CHARGE
 	show_starmap(false)
 	hud.banner("JUMP DRIVE CHARGING: %s" % camp.nodes[to].name.to_upper(), Color("#1fd4c8"))
@@ -153,7 +158,7 @@ func _do_jump() -> void:
 	get_tree().paused = true
 	await get_tree().create_timer(1.8, true).timeout
 	transit.visible = false
-	_enter_node()
+	_enter_node(jump_at)
 
 func _wait_turn() -> void:
 	CampaignBridge.write_back(camp, sim)
