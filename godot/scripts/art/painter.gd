@@ -150,7 +150,7 @@ func _hull(d: Dictionary, team: String, origin: Vector2, k: float) -> void:
 			_lit_poly(pts, cols, box, 0.66)
 			for ip in inset:
 				_lit_poly(ip, cols, box)
-		if (p.c == "H" or p.c == "P") and area > 40.0:
+		if (p.c == "H" or p.c == "P") and area > 40.0 and team != "old":
 			_plating(pts, box, rng)
 			_details(p, pts, box, rng, idx < nozzles.size() + 3 and L > 60.0 and p.c == "H", L)
 		# rim light on edges facing the key light

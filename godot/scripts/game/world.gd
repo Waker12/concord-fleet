@@ -345,7 +345,20 @@ func _screen_rot() -> float:
 
 func _draw_body(g: CanvasItem, e, s: float, alpha := 1.0) -> void:
 	g.draw_set_transform(e.pos, e.rot)
+	var creature: bool = e.kind == Ent.UNIT and e.ship == "kraken"
+	if creature:
+		_tentacles(g, e, s, alpha)
 	Art.draw(g, e.key, s, Color(1, 1, 1, alpha))
+	if creature:
+		var pulse: float = 0.6 + 0.4 * sin(time * 2.3 + e.id)
+		for ex in [-14.0, 14.0]:
+			g.draw_circle(Vector2(ex, -26.0) * s, 6.0 * s, Color(1.0, 0.35, 0.95, 0.25 * pulse * alpha))
+			g.draw_circle(Vector2(ex, -26.0) * s, 2.6 * s, Color(1.0, 0.75, 1.0, pulse * alpha))
+	elif e.kind == Ent.STATION:
+		_station_life(g, e.sid, e.team, s, alpha, e.d)
+	elif e.kind == Ent.FLAG:
+		_station_life(g, "citadel", e.team, s, alpha, e.d)
+		g.draw_set_transform(e.pos, e.rot)
 	var tl: Array = e.d.get("turrets", [])
 	for i in tl.size():
 		var tt: Dictionary = tl[i]
@@ -358,6 +371,49 @@ func _draw_body(g: CanvasItem, e, s: float, alpha := 1.0) -> void:
 		Art.draw_offset(g, "tur:%s:barrels:%s" % [tt.type, team], tt.r * s, Vector2(-rec, 0), Color(1, 1, 1, alpha))
 		Art.draw(g, "tur:%s:top:%s" % [tt.type, team], tt.r * s, Color(1, 1, 1, alpha))
 	g.draw_set_transform(Vector2.ZERO)
+
+## Old One tentacles: eight limbs trailing from the mantle, each swaying in a slow travelling wave.
+func _tentacles(g: CanvasItem, e, s: float, alpha: float) -> void:
+	var flesh := Color(0.24, 0.13, 0.3, alpha)
+	var edge_c := Color(0.5, 0.3, 0.6, alpha)
+	for i in 8:
+		var bx: float = -28.0 + i * 8.0
+		var p := Vector2(bx, 22.0)
+		var dir := Vector2(bx / 70.0, 1.0).normalized()
+		var w := 13.0
+		for k in 9:
+			var sway: float = sin(time * 1.5 + i * 1.3 + k * 0.55 + e.id) * (0.1 + k * 0.035)
+			dir = dir.rotated(sway * 0.5)
+			var q: Vector2 = p + dir * 13.0
+			g.draw_line(p * s, q * s, flesh, w * s, true)
+			g.draw_line(p * s, q * s, edge_c, w * 0.35 * s, true)
+			p = q
+			w *= 0.86
+		g.draw_circle(p * s, 2.2 * s, Color(0.85, 0.35, 1.0, (0.5 + 0.5 * sin(time * 3.0 + i)) * alpha))
+
+## Structures feel alive: rotating rings, pulsing cores, a swirling rift, shipyard bays and blinking lights.
+func _station_life(g: CanvasItem, sid: String, team: String, s: float, alpha: float, d: Dictionary) -> void:
+	var tc: Dictionary = DB.TEAMS.get(team, DB.TEAMS.blue)
+	match sid:
+		"citadel":
+			for k in 6:
+				var a0: float = time * 0.35 + k * TAU / 6.0
+				g.draw_arc(Vector2.ZERO, 46.0 * s, a0, a0 + 0.55, 8, Color(tc.e, 0.45 * alpha), 2.0 * s, true)
+			g.draw_circle(Vector2.ZERO, (5.0 + 2.0 * sin(time * 2.6)) * s, Color(tc.l, 0.35 * alpha))
+		"rift":
+			for k in 3:
+				var a1: float = time * (1.2 + k * 0.5) + k * 2.0
+				g.draw_arc(Vector2.ZERO, (18.0 + k * 13.0) * s, a1, a1 + 2.4, 18, Color(0.75, 0.3, 1.0, 0.5 * alpha), 2.6 * s, true)
+			g.draw_circle(Vector2.ZERO, 44.0 * s, Color(0.7, 0.2, 1.0, (0.08 + 0.06 * sin(time * 4.0)) * alpha))
+		"lightdock", "heavydock", "capyard":
+			g.draw_circle(Vector2(0, -6) * s, 6.0 * s, Color(tc.e, (0.18 + 0.15 * sin(time * 2.2)) * alpha))
+		"outpost", "miningdock":
+			g.draw_circle(Vector2.ZERO, 4.0 * s, Color(tc.e, (0.2 + 0.2 * sin(time * 1.7)) * alpha))
+	var li := 0
+	for l in d.get("lights", []):
+		if fposmod(time * 1.1 + li * 0.37, 1.8) < 0.22:
+			g.draw_circle(Vector2(float(l[0]), float(l[1])) * s, 1.8 * s, Color(1.0, 0.35, 0.3, alpha) if li % 2 == 0 else Color(tc.e, alpha))
+		li += 1
 
 func _shadow(g: CanvasItem, e, s: float, off: Vector2, alpha := 1.0) -> void:
 	g.draw_set_transform(e.pos + off.rotated(cam.rotation * 0.0), e.rot)

@@ -264,7 +264,7 @@ func refresh() -> void:
 	_info_icons(n)
 	_missions_list()
 	warp_b.disabled = not camp.can_jump(sel)
-	warp_b.text = "Jump to %s" % n.name if camp.can_jump(sel) else "Out of range"
+	warp_b.text = ("Jump to %s (%d turn%s)" % [n.name, camp.jump_turns(sel), "" if camp.jump_turns(sel) == 1 else "s"]) if camp.can_jump(sel) else "Out of range"
 	wait_b.disabled = camp.over != ""
 	log_l.text = "\n".join(camp.log_lines.slice(maxi(0, camp.log_lines.size() - 4)))
 	picker.queue_redraw()
@@ -432,6 +432,10 @@ func _draw() -> void:
 			draw_arc(p, r - 4.0, -PI / 2, -PI / 2 + TAU * (1.0 - qq.left / float(Campaign.build_turns(qq.ship))), 24, Color(1, 1, 1, 0.7), 2.0, true)
 		var label: String = n.name + (" · HOME" if n.kind == "home" else (" · CAPITAL" if n.kind == "capital" else ""))
 		draw_string(font, p + Vector2(-70, -r - 10), label, HORIZONTAL_ALIGNMENT_CENTER, 140, 11, Color(0.82, 0.92, 0.92))
+		if not camp.nodes[camp.player.node].links.has(n.id) and camp.can_jump(n.id):
+			for k in 8:
+				var a2: float = t * 0.5 + k * TAU / 8.0
+				draw_arc(p, r + 6.0, a2, a2 + 0.35, 6, Color(TEAL, 0.45), 1.2, true)
 		if camp.nodes[camp.player.node].links.has(n.id):
 			draw_arc(p, r + 6.0, t, t + TAU * 0.8, 32, Color(TEAL, 0.85), 1.6, true)
 		if n.id == sel:

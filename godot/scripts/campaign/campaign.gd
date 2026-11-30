@@ -61,6 +61,7 @@ var last_phase := 0
 var nemesis := ""                # name of the enemy commander hunting you ("" until mid game)
 var nemesis_dead := false
 var rift_opened := false
+var rift_plan := -1              # where the next terror rift is forming (warned 2 turns ahead)
 var old_spawn_turn := -99
 var enemy_ups := {"t3": true}    # the enemy's finished research
 var enemy_tech_t := 6            # turns until the enemy finishes its next project (labs speed it up)
@@ -396,17 +397,25 @@ func _reveal() -> void:
 func is_known(id: int) -> bool:
 	return known.has(id) or nodes[id].owner == TEAM_ALLY
 
+## You can jump one sector (1 turn) or two sectors away (2 turns).
 func can_jump(to: int) -> bool:
-	return over == "" and nodes[player.node].links.has(to)
+	return over == "" and to != player.node and jump_turns(to) <= 2
+
+func jump_turns(to: int) -> int:
+	var d := _path(player.node, to).size()
+	return d if d > 0 else 99
 
 func jump(to: int) -> void:
 	if not can_jump(to):
 		return
+	var hops := jump_turns(to)
 	player.node = to
 	visited[to] = true
 	_reveal()
-	_log("You jump to %s." % nodes[to].name)
+	_log("You jump to %s%s." % [nodes[to].name, " (2 turns in hyperspace)" if hops == 2 else ""])
 	end_turn()
+	if hops == 2 and over == "":
+		end_turn()
 
 func wait() -> void:
 	if over == "":
@@ -658,10 +667,22 @@ func nemesis_fleet():
 ## Old Ones: a terror rift opens in mid game; every 8 turns an Old One crawls out (one at a time) and drifts
 ## to the nearest sector with structures, friend or foe, to tear it apart.
 func _old_ones_orders() -> void:
-	if not rift_opened and turn >= 12:
-		var cands: Array = nodes.filter(func(n): return n.owner == "neutral" and not n.get("hideout", false) and n.id != player.node and n.id != home and n.id != capital)
+	var maxc: int = 0
+	for n in nodes:
+		maxc = maxi(maxc, n.col)
+	if not rift_opened and rift_plan < 0 and turn >= 10:
+		# rifts tear open mostly in the middle of the system
+		var cands: Array = nodes.filter(func(n): return n.owner == "neutral" and not n.get("hideout", false) and not n.get("colony", false) and n.id != home and n.id != capital and n.col >= 2 and n.col <= maxc - 2)
+		if cands.is_empty():
+			cands = nodes.filter(func(n): return n.owner == "neutral" and n.id != home and n.id != capital)
 		if not cands.is_empty():
-			var rn: Dictionary = cands[rng.randi() % cands.size()]
+			rift_plan = cands[rng.randi() % cands.size()].id
+			known[rift_plan] = true
+			news.append(["TERROR RIFT FORMING AT %s: OPENS IN 2 TURNS" % nodes[rift_plan].name.to_upper(), Color("#d070ff")])
+			_log("Sensors detect a terror rift forming at %s." % nodes[rift_plan].name)
+	if not rift_opened and rift_plan >= 0 and turn >= 12:
+		if true:
+			var rn: Dictionary = nodes[rift_plan]
 			rift_opened = true
 			rn["rift"] = true
 			rn.kind = "rift"
@@ -700,6 +721,10 @@ func _old_ones_orders() -> void:
 			if best >= 0:
 				f.goal = best
 				f.path = _path(f.node, best)
+				if f.get("warned", -1) != best:
+					f["warned"] = best
+					news.append(["OLD ONE WILL STRIKE %s IN %d TURN%s" % [nodes[best].name.to_upper(), f.path.size(), "" if f.path.size() == 1 else "S"], Color("#d070ff")])
+					_log("The Old One turns toward %s; it arrives in %d turns." % [nodes[best].name, f.path.size()])
 
 func _old_ones_siege() -> void:
 	for f in fleets.duplicate():

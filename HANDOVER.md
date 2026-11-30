@@ -579,3 +579,15 @@ Next: node variety (siege / defend / assist / intercept framing, missions like B
 - Lancer redesigned (broad armored gunboat, side sponsons); Wasp, Aegis and Lancer scaled up so no small ship is
   under ~half a Falchion's footprint.
 - campaign_test 3 W / 25 L / 2 unfinished (bot only).
+
+## Warnings, two-turn jumps, hyperspace transit, living sprites (done 2026-11-30)
+- Terror rifts form mostly in the middle columns and are announced 2 turns early (`Campaign.rift_plan`, turn
+  10; opens turn 12). An Old One's next target is announced with the turns until it strikes (`warned`).
+- Jumps reach sectors two away (`Campaign.jump_turns`, 2 turns; dashed teal ring on the starmap, button says
+  the turns). `TransitView` shows your fleet (your ship + wingmen in formation) flying right through a
+  hyperspace tunnel, longer for 2-turn jumps, white flash on drop-out.
+- Void Kraken: mantle-only sprite without plating (painter skips panel lines for team `old`); eight live
+  tentacles drawn in `World._tentacles` (travelling sway, glowing tips) and pulsing eyes.
+- Structures breathe (`World._station_life`): Citadel rotating ring + pulsing core, swirling rift, pulsing
+  dock bays and habitat lights, blinking marker lights from each station's `lights`.
+- Debug builds: F6 spawns an Old One in the current sector.

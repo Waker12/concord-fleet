@@ -311,14 +311,19 @@ func _do_jump() -> void:
 	var to := jump_to
 	jump_to = -1
 	CampaignBridge.write_back(camp, sim)
+	var hops: int = camp.jump_turns(to)
+	var fleet_ids: Array = ["falchion"]
+	for w in camp.player.wing:
+		fleet_ids.append(w.id)
 	camp.jump(to)
 	if _campaign_over():
 		return
 	# hyperspace transit, then drop into the new sector
-	transit.start(camp.nodes[to].name)
+	transit.start(camp.nodes[to].name, fleet_ids, hops)
+	Audio.play("warp_in")
 	paused = true
 	get_tree().paused = true
-	await get_tree().create_timer(1.8, true).timeout
+	await get_tree().create_timer(1.8 + (hops - 1) * 1.4, true).timeout
 	transit.visible = false
 	_enter_node(jump_at)
 
@@ -505,6 +510,8 @@ func _unhandled_input(ev: InputEvent) -> void:
 	elif ev is InputEventKey and ev.physical_keycode == KEY_F9 and OS.is_debug_build() and sim.director != null:
 		sim.t = maxf(sim.t, 16.0)   # debug: the director acts now
 		sim.director._event()
+	elif ev is InputEventKey and ev.physical_keycode == KEY_F6 and OS.is_debug_build() and sim.director != null:
+		sim.director.spawn_old([{"id": "kraken"}])   # debug: an Old One appears
 	elif ev is InputEventKey and ev.physical_keycode == KEY_F4 and OS.is_debug_build() and sim.director != null:
 		var hz: Array = ["", "flare", "rocks", "gravity", "ion", "nebula"]
 		sim.director.hazard = hz[(hz.find(sim.director.hazard) + 1) % hz.size()]
