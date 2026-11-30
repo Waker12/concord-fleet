@@ -33,6 +33,8 @@ var phase := 0              # 0 early, 1 mid, 2 late: the war escalates
 var siege_t := 20.0
 var siege_side := "red"
 var chat_t := 8.0
+var mcv_here := false       # a Concordia task group reached its destination here: it deploys when the sector is clear
+var mcv_t := 2.0
 
 func _init(s, hz := "") -> void:
 	sim = s
@@ -60,6 +62,15 @@ func update(dt: float) -> void:
 	_chatter(dt)
 	_old_ai()
 	_colony()
+	if mcv_here:
+		mcv_t -= dt
+		if mcv_t <= 0.0:
+			mcv_t = 2.0
+			for u in sim.units:
+				if u.alive and u.team == "blue" and u.ship == "concordia" and u.fleet_tag >= 0 and sim.can_deploy() == "":
+					sim.deploy_mcv(u)
+					mcv_here = false
+					break
 	if ambush_t > 0.0:
 		ambush_t -= dt
 		if ambush_t <= 0.0:
@@ -399,8 +410,7 @@ func _convoy() -> void:
 		u.slot = Vector2(u.pos.x, u.pos.y - 80.0)
 		if u.pos.y < 110.0:
 			sim.convoy_in += 1
-			sim.fx.flash(u.pos, 12, DB.TEAMS.blue.e, 0.4)
-			u.alive = false
+			sim.warp_out(u)
 			sim.announce.emit("FREIGHTER MADE IT ACROSS", Color("#2fa86a"))
 	convoy = convoy.filter(func(x): return x.alive)
 

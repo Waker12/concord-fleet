@@ -277,22 +277,25 @@ func _ready() -> void:
 	print("mission check: bounty done=%s, salvage boxes %d done=%s, escort convoy ships %d, hideouts %d" % [bounty_ok, boxes, salvage_ok, convoy_n, hide.size()])
 	if not (bounty_ok and salvage_ok and convoy_n == 3 and hide.size() == 2):
 		fails += 1
-	# Concordia: the run starts with one in your fleet; deploying it claims the sector and allows building
+	# Concordia: an allied task group heads for an open sector on its own; it deploys there once the sector is clear
 	var mc3 := Campaign.new(17)
-	var first_ok: bool = mc3.player.wing.any(func(w): return w.id == "concordia") and mc3.missions.any(func(x): return x.kind == "deploy")
-	mc3.player.node = mc3.missions[0].target
+	var tg3 = null
+	for f in mc3.fleets:
+		if f.get("mcv", false):
+			tg3 = f
+	var first_ok: bool = tg3 != null and mc3.missions.any(func(x): return x.kind == "deploy")
+	var tgt3: int = mc3.missions[0].target
+	tg3.node = tgt3
+	tg3.path = []
+	mc3.player.node = tgt3
 	var ds3: Sim = CampaignBridge.make_sim(mc3, "normal")
-	for i in 30 * 3:
-		ds3.update(1.0 / 30.0)
 	var before_build: String = ds3.can_place("blue", "defense", Vector2(DB.CX, DB.H * 0.75))
-	var mcv: Array = ds3.units.filter(func(u): return u.ship == "concordia")
-	var why: String = ds3.can_deploy()
-	if not mcv.is_empty() and why == "":
-		ds3.deploy_mcv(mcv[0])
+	for i in 30 * 5:
+		ds3.update(1.0 / 30.0)
 	CampaignBridge.live_update(mc3, ds3)
-	var claimed: bool = mc3.nodes[mc3.player.node].owner == Campaign.TEAM_ALLY
+	var claimed: bool = mc3.nodes[tgt3].owner == Campaign.TEAM_ALLY
 	var deploy_done: bool = not mc3.missions.any(func(x): return x.kind == "deploy")
-	print("concordia check: starts with MCV+mission=%s, build before='%s', deploy blocker='%s', claimed=%s, mission done=%s" % [first_ok, before_build, why, claimed, deploy_done])
+	print("concordia check: task group + mission=%s, build before='%s', claimed=%s, mission done=%s" % [first_ok, before_build, claimed, deploy_done])
 	if not (first_ok and before_build != "" and claimed and deploy_done):
 		fails += 1
 	# phases, nemesis, rift and Old Ones

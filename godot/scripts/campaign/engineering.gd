@@ -62,6 +62,18 @@ static func fit(e: Dictionary, i: int) -> String:
 	e.cargo.remove_at(i)
 	return ""
 
+static func fit_at(e: Dictionary, i: int, kind: String, k: int) -> String:
+	var id: String = e.cargo[i]
+	if MODULES[id].kind != kind:
+		return "That module needs a %s hardpoint" % ("weapon" if MODULES[id].kind == "w" else "utility")
+	var list: Array = e.w if kind == "w" else e.u
+	var old: String = list[k]
+	list[k] = id
+	e.cargo.remove_at(i)
+	if old != "":
+		e.cargo.append(old)
+	return ""
+
 static func unfit(e: Dictionary, kind: String, k: int) -> String:
 	var list: Array = e.w if kind == "w" else e.u
 	if list[k] == "":

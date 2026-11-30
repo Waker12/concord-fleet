@@ -55,6 +55,7 @@ func _ready() -> void:
 	menus.restart.connect(_restart)
 	menus.to_menu.connect(_to_menu)
 	world.tapped.connect(func(p): if playing and not paused: hud.on_tap(p))
+	world.long_pressed.connect(func(p): if playing and not paused: hud.on_long(p))
 	get_window().size_changed.connect(_fit)
 	Settings.changed.connect(_fit)
 	_fit()

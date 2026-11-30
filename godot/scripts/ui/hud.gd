@@ -602,6 +602,10 @@ func open_sheet(kind: String) -> void:
 			_build_fleet()
 		"tech":
 			_build_tech()
+		"station":
+			_build_station()
+		"inspect":
+			_build_inspect()
 		"recruit_one":
 			_build_recruit_one()
 		"retool":
@@ -807,8 +811,11 @@ func _build_fleet() -> void:
 	for u in sim.units:
 		if u.alive and u.wing and u.wslot >= 0:
 			wings[u.wslot] = u
-	# landscape: your ship flies right; rear slots left, front slots right, left-hand slots on top
-	var cells := [[5, 3, 0], [6, -2, 1], [7, 4, 2]]
+	sheet_note.text = "Drag your wingmen to reshape the formation. Tap a + to warp a new ship into that spot." if pick_slot < 0 else ""
+	var fv := FormationView.new()
+	fv.setup(self)
+	sheet_rows.add_child(fv)
+	var cells := []
 	var grid := GridContainer.new()
 	grid.columns = 3
 	grid.add_theme_constant_override("h_separation", 8)
@@ -829,7 +836,6 @@ func _build_fleet() -> void:
 					pick_ship = ""
 					open_sheet("fleet")
 				grid.add_child(_tile(null, "", "Empty slot (%s)" % ["front", "front", "front", "flank", "flank", "rear", "rear", "rear"][kk], cb, Color("#ffe27a") if sel else UI.MUTED, not sel, "+"))
-	sheet_rows.add_child(grid)
 	if pick_slot >= 0:
 		_head("WARP IN · %s SLOT" % ["FRONT", "FRONT", "FRONT", "FLANK", "FLANK", "REAR", "REAR", "REAR"][pick_slot])
 		var f := _flow()
@@ -979,6 +985,182 @@ func _in_combat() -> bool:
 		return true
 	return sim.captain != null and sim.captain.alive and sim.t - sim.captain.last_hit < 6.0
 
+## Your ship drawn big with its hardpoints as buttons: tap a cargo module, then a hardpoint, to fit it there.
+class HardpointView extends Control:
+	var hud
+	const K := 4.4
+	func setup(h) -> void:
+		hud = h
+		custom_minimum_size = Vector2(300, 300)
+		mouse_filter = Control.MOUSE_FILTER_PASS
+		var e: Dictionary = hud.camp.eng
+		var pick: String = "" if hud.fit_pick < 0 or hud.fit_pick >= e.cargo.size() else Engineering.MODULES[e.cargo[hud.fit_pick]].kind
+		for kind in ["w", "u"]:
+			var pts: Array = Engineering.W_POINTS if kind == "w" else Engineering.U_POINTS
+			var list: Array = e[kind]
+			for k in list.size():
+				var id: String = list[k]
+				var b := Button.new()
+				b.size = Vector2(34, 34)
+				b.position = Vector2(150, 150) + pts[k] * K - Vector2(17, 17)
+				var col: Color = Color("#ffc861") if kind == "w" else UI.SHIELD
+				var lit: bool = pick == kind
+				b.add_theme_stylebox_override("normal", UI.box(Color(0.03, 0.05, 0.08, 0.92), Color(col, 0.95 if lit else 0.5), 17, 2 if lit else 1))
+				b.add_theme_stylebox_override("hover", UI.box(Color(0.1, 0.14, 0.2, 0.95), col, 17, 2))
+				b.tooltip_text = ("%s hardpoint: empty" % ("Weapon" if kind == "w" else "Utility")) if id == "" else "%s: %s" % [Engineering.MODULES[id].name, Engineering.MODULES[id].desc]
+				if id == "":
+					b.text = "+"
+					b.add_theme_color_override("font_color", col)
+				else:
+					b.add_child(hud._tur_icon(hud._mod_tur(id), 3.6))
+				var kd: String = kind
+				var kk: int = k
+				b.pressed.connect(func(): hud._hardpoint(kd, kk))
+				add_child(b)
+	func _draw() -> void:
+		var c := Vector2(150, 150)
+		draw_circle(c, 140.0, Color(0.05, 0.08, 0.12, 0.6))
+		draw_set_transform(c, 0.0)
+		Art.draw(self, "ship:falchion:blue", K * 1.05)
+		draw_set_transform(Vector2.ZERO)
+
+## Fleet formation: drag your wingmen around your ship; tap a "+" to warp a new ship into that spot.
+class FormationView extends Control:
+	var hud
+	var drag := -1
+	var icons: Array = []   # [unit, panel pos]
+	const K := 1.35
+	func setup(h) -> void:
+		hud = h
+		custom_minimum_size = Vector2(380, 300)
+		mouse_filter = Control.MOUSE_FILTER_STOP
+	func _off(u) -> Vector2:
+		return u.woff if u.woff != Vector2.INF else Sim.WING_SLOTS[maxi(0, u.wslot) % Sim.WING_SLOTS.size()]
+	func to_panel(off: Vector2) -> Vector2:
+		return size / 2.0 + Vector2(-off.y, off.x) * K   # your ship faces right, like on the battlefield
+	func to_off(q: Vector2) -> Vector2:
+		var d: Vector2 = (q - size / 2.0) / K
+		return Vector2(d.y, -d.x)
+	func _wings() -> Array:
+		return hud.sim.units.filter(func(u): return u.alive and u.wing)
+	func _free_slots() -> Array:
+		var out: Array = []
+		var used := {}
+		for u in _wings():
+			used[u.wslot] = true
+		for k in Sim.WING_SLOTS.size():
+			if not used.has(k) and _wings().size() + out.size() < Sim.WING_MAX:
+				out.append(k)
+		return out
+	func _gui_input(ev: InputEvent) -> void:
+		var pos := Vector2.INF
+		if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
+			pos = ev.position
+			if ev.pressed:
+				for u in _wings():
+					if to_panel(_off(u)).distance_to(pos) < 22.0:
+						drag = u.id
+						accept_event()
+						return
+				for k in _free_slots():
+					if to_panel(Sim.WING_SLOTS[k]).distance_to(pos) < 18.0:
+						hud.pick_slot = k
+						hud.pick_ship = ""
+						hud.open_sheet("fleet")
+						accept_event()
+						return
+			elif drag >= 0:
+				for u in _wings():
+					if u.id == drag:
+						var off := to_off(pos)
+						if off.length() < 40.0:
+							off = off.normalized() * 40.0
+						if off.length() > 170.0:
+							off = off.normalized() * 170.0
+						u.woff = off
+				drag = -1
+				Audio.ui("tap")
+				accept_event()
+		elif ev is InputEventMouseMotion and drag >= 0:
+			queue_redraw()
+			accept_event()
+	func _process(_dt: float) -> void:
+		if drag >= 0:
+			queue_redraw()
+	func _draw() -> void:
+		var c := size / 2.0
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0.03, 0.05, 0.08, 0.8))
+		for r in [60.0, 120.0, 170.0]:
+			draw_arc(c, r * K, 0, TAU, 48, Color(0.3, 0.5, 0.6, 0.15), 1.0, true)
+		draw_line(c, c + Vector2(80, 0), Color(1, 0.8, 0.4, 0.3), 1.0)
+		draw_set_transform(c, PI / 2.0)
+		Art.draw(self, "ship:falchion:blue", 1.2)
+		draw_set_transform(Vector2.ZERO)
+		var mp := get_local_mouse_position()
+		for u in _wings():
+			var q: Vector2 = mp if u.id == drag else to_panel(_off(u))
+			draw_circle(q, 20.0, Color(0.31, 0.7, 1.0, 0.12))
+			draw_set_transform(q, PI / 2.0)
+			Art.draw(self, "ship:%s:blue" % u.ship, 0.75)
+			draw_set_transform(Vector2.ZERO)
+		var font: Font = UI.mono
+		for k in _free_slots():
+			var q2: Vector2 = to_panel(Sim.WING_SLOTS[k])
+			var sel: bool = hud.pick_slot == k
+			draw_arc(q2, 14.0, 0, TAU, 20, Color("#ffe27a") if sel else Color(1, 1, 1, 0.35), 1.4, true)
+			draw_string(font, q2 + Vector2(-5, 5), "+", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("#ffe27a") if sel else Color(1, 1, 1, 0.6))
+
+var fit_pick := -1                 # Refit: cargo module waiting for a hardpoint
+var inspect_ent = null             # long-press details target
+
+func _hardpoint(kind: String, k: int) -> void:
+	var e: Dictionary = camp.eng
+	if fit_pick >= 0 and fit_pick < e.cargo.size():
+		var msg := Engineering.fit_at(e, fit_pick, kind, k)
+		fit_pick = -1
+		_eng_changed(msg)
+	elif e[kind][k] != "":
+		_eng_changed(Engineering.unfit(e, kind, k))
+	else:
+		show_toast("Pick a module from your cargo first")
+
+func on_long(p: Vector2) -> void:
+	if sim == null:
+		return
+	var best = null
+	var bd := 1e9
+	for u in sim.units:
+		var d: float = u.pos.distance_to(p)
+		if u.alive and d < maxf(18.0, u.rad + 8.0) and d < bd:
+			bd = d
+			best = u
+	if best == null:
+		for st in sim.stations:
+			if st.alive and st.pos.distance_to(p) < sim.footprint(st.sid):
+				best = st
+	if best == null:
+		return
+	inspect_ent = best
+	Audio.ui("tap")
+	open_sheet("inspect")
+
+func _build_inspect() -> void:
+	var e = inspect_ent
+	if e == null or not e.alive:
+		close_sheet()
+		return
+	var side_name: String = {"blue": "Allied", "red": "Enemy", "pirate": "Rust Clan", "old": "Old One", "civ": "Civilian"}.get(e.team, e.team)
+	sheet_title.text = side_name
+	sheet_note.text = ""
+	if e is Ent.Unit:
+		var tag: String = "Hull %d%% · Shields %d%%%s" % [roundi(100.0 * e.hp / maxf(1.0, e.maxhp)), roundi(100.0 * e.sh / maxf(1.0, e.maxsh)) if e.maxsh > 0 else 0,
+			("  ·  " + e.ace) if e.ace != "" else ""]
+		_ship_card(e.ship, "Close", close_sheet, true, tag)
+	else:
+		var d: Dictionary = DB.stations.get(e.sid, {})
+		_row("st:%s:%s" % [e.sid, "blue" if e.team == "blue" else ("red" if e.team == "red" else e.team)], str(Campaign.CAMP_NAMES.get(e.sid, d.get("name", e.sid))),
+			"%s\nHull %d%%" % [str(d.get("desc", "")), roundi(100.0 * e.hp / maxf(1.0, e.maxhp))], [])
+
 ## A turret drawn large (barrels up) for UI tiles and chips.
 class TurIcon extends Control:
 	var type := ""
@@ -1099,7 +1281,13 @@ func _build_eng() -> void:
 		elif e.tier + 1 == 5:
 			extra = ", +1 utility slot"
 		tf.add_child(_tile(null, "%d tech" % cost, "Upgrade to Mk %d: +12%% hull and shield, bigger frame%s" % [e.tier + 1, extra], do_up, UI.HEAL, sim.tech < cost, "▲"))
-	for kind in ["w", "u"]:
+	_head("HARDPOINTS · tap a cargo module, then a hardpoint" if fit_pick < 0 else "NOW TAP A HIGHLIGHTED HARDPOINT")
+	var hv := HardpointView.new()
+	hv.setup(self)
+	var hc := CenterContainer.new()
+	hc.add_child(hv)
+	sheet_rows.add_child(hc)
+	for kind in []:
 		_head("WEAPONS" if kind == "w" else "UTILITY")
 		var f := _flow()
 		var list: Array = e[kind]
@@ -1122,7 +1310,9 @@ func _build_eng() -> void:
 		var ii: int = i
 		var half: int = int(m.price / 2)
 		var do_fit := func():
-			_eng_changed(Engineering.fit(camp.eng, ii))
+			fit_pick = ii
+			Audio.ui("tap")
+			open_sheet("eng")
 		var do_sell := func():
 			camp.eng.cargo.remove_at(ii)
 			sim.salvage += half
@@ -1134,8 +1324,30 @@ func _build_eng() -> void:
 		sell.get_child(0).custom_minimum_size = Vector2(30, 58)
 		pair.add_child(sell)
 		cf.add_child(pair)
+	_head("Buy modules at an allied station" if not camp.shop_here() else "")
+
+## Station hub (click an allied Citadel or your HQ): missions, the module shop and research, as tabs.
+var hub_tab := "missions"
+func _build_station() -> void:
+	var tabs := UI.hbox(6)
+	for t in [["missions", "Missions"], ["shop", "Shop"], ["research", "Research"]]:
+		var tk: String = t[0]
+		var b := UI.button(t[1], func():
+			hub_tab = tk
+			open_sheet("station"), 38)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.add_theme_stylebox_override("normal", UI.box(Color(UI.ACCENT, 0.18) if hub_tab == tk else Color(1, 1, 1, 0.03), UI.ACCENT if hub_tab == tk else UI.LINE, 6))
+		tabs.add_child(b)
+	sheet_rows.add_child(tabs)
+	match hub_tab:
+		"missions": _build_missions()
+		"shop": _build_shop()
+		_: _build_tech()
+	sheet_title.text = "Station · " + str(camp.nodes[camp.player.node].name)
+
+func _build_shop() -> void:
+	sheet_note.text = "Special modules for your ship, paid in salvage (%d). Bought modules go to your cargo hold: fit them from Refit." % sim.salvage
 	if camp.shop_here():
-		_head("SHOP")
 		var sf := _flow()
 		for id in Engineering.MODULES.keys():
 			var m: Dictionary = Engineering.MODULES[id]
@@ -1151,7 +1363,9 @@ func _build_eng() -> void:
 				sim.salvage -= price
 				camp.salvage = sim.salvage
 				camp.eng.cargo.append(mid)
-				_eng_changed()
+				Audio.ui("build")
+				show_toast("%s in your hold. Open Refit to fit it." % m.name)
+				open_sheet("station")
 			sf.add_child(_tile(null, "%d" % price, "%s: %s" % [m.name, Engineering.preview(id)], do_buy, UI.ORE, sim.salvage < price, "", _mod_tur(id)))
 
 func vs_w() -> float:
@@ -1367,18 +1581,18 @@ func interact_at(p: Vector2) -> Dictionary:
 		if s.pos.distance_to(p) > r:
 			continue
 		if s.sid == "citadel" and camp != null:
-			return {"act": "tech", "ent": s, "pos": s.pos, "r": r + 6.0, "txt": "Research", "col": UI.SHIELD}
+			return {"act": "station", "ent": s, "pos": s.pos, "r": r + 6.0, "txt": "Station", "col": UI.SHIELD}
 		if s.sid == "lab" and camp == null:
 			return {"act": "research", "ent": s, "pos": s.pos, "r": r + 6.0, "txt": "Research", "col": UI.SHIELD}
 		if ["lightdock", "heavydock", "capyard"].has(s.sid):
 			if camp != null:
-				return {"act": "fleet", "ent": s, "pos": s.pos, "r": r + 6.0, "txt": "Fleet", "col": Color("#ffc861")}
+				continue   # in the campaign only stations are interactive
 			return {"act": "retool", "ent": s, "pos": s.pos, "r": r + 6.0, "txt": "Retool", "col": Color("#ffc861")}
 		if camp != null:
-			return {"act": "missions", "ent": s, "pos": s.pos, "r": r + 6.0, "txt": "Missions", "col": Color("#ffe27a")}
+			continue
 	var fb: Ent.Flag = sim.flag.blue
 	if camp != null and fb.alive and fb.pos.distance_to(p) < 60.0:
-		return {"act": "tech", "ent": fb, "pos": fb.pos, "r": 70.0, "txt": "Research", "col": UI.SHIELD}
+		return {"act": "station", "ent": fb, "pos": fb.pos, "r": 70.0, "txt": "Station", "col": UI.SHIELD}
 	if camp != null:
 		for st in sim.stations:
 			if st.alive and st.team == "civ" and st.pos.distance_to(p) < sim.footprint(st.sid):
@@ -1460,8 +1674,8 @@ func _process(dt: float) -> void:
 	recruit_b.visible = camp != null
 	distress_b.visible = camp != null
 	fleet_b.visible = camp != null
+	eng_b.visible = camp != null
 	_cap(fleet_b, "%d/%d" % [sim.units.filter(func(x): return x.alive and x.wing).size(), Sim.WING_MAX])
-	eng_b.visible = false
 	recruit_b.visible = false
 	front_b.visible = camp == null
 	warp_b.visible = camp == null

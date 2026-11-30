@@ -6,6 +6,7 @@ extends Node2D
 
 signal tapped(world_pos: Vector2)
 signal place_moved
+signal long_pressed(world_pos: Vector2)
 
 class Layer extends Node2D:
 	var fn: Callable
@@ -282,7 +283,10 @@ func _end_drag(p: Vector2) -> void:
 		return
 	if not was.moved:
 		cam_vel = Vector2.ZERO
-		tapped.emit(screen_to_world(p))
+		if Time.get_ticks_msec() - int(was.get("t", Time.get_ticks_msec())) > 450:
+			long_pressed.emit(screen_to_world(p))   # press and hold: details
+		else:
+			tapped.emit(screen_to_world(p))
 
 func _mouse_button(ev: InputEventMouseButton) -> void:
 	match ev.button_index:

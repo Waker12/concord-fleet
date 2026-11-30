@@ -843,8 +843,10 @@ func warp_fleet_in(at: Vector2, wing: Array) -> void:
 			fx.flash(at, 16, col, 0.35))
 	var n := wing.size()
 	for i in n:
-		var a: float = PI * 0.62 + (i % 6) * 0.55 * (1.0 if i % 2 == 0 else -1.0)
-		var p: Vector2 = at + Vector2(cos(a - PI / 2.0), sin(a - PI / 2.0)) * (44.0 + int(i / 6.0) * 30.0)
+		var off: Vector2 = WING_SLOTS[int(wing[i].get("slot", i)) % WING_SLOTS.size()]
+		if wing[i].has("off"):
+			off = Vector2(float(wing[i].off[0]), float(wing[i].off[1]))
+		var p: Vector2 = at + off
 		p = Vector2(clampf(p.x, 24.0, DB.W - 24.0), p.y)
 		var sid: String = wing[i].id
 		var dmg: float = float(wing[i].get("dmg", 0.0))
@@ -879,6 +881,8 @@ func spawn_group(team: String, ships: Array, y: float, wing := false, warp := fa
 			u.hp = maxf(u.maxhp * 0.1, u.maxhp - float(ships[i].get("dmg", 0.0)))
 			u.wing = wing
 			u.wslot = ws
+			if wing and ships[i].has("off"):
+				u.woff = Vector2(float(ships[i].off[0]), float(ships[i].off[1]))
 			var an: String = str(ships[i].get("ace", ""))
 			if an != "":
 				make_ace(u, an)
@@ -995,15 +999,45 @@ func warp_group(team: String, ships: Array, mode := "") -> String:
 	var col: Color = DB.TEAMS[team].e
 	var big := 0
 	var k := 0
+	var placed: Array = []   # [pos, radius] of this group's drop points
+	var row_y := 0.0
+	var row_w := 0.0
+	var row_n := 0
+	var row_depth := 0.0
 	for i in ships.size():
 		var sid: String = ships[i].id
 		if not DB.U.has(sid):
 			continue
 		var cl: String = DB.ship_class(sid)
-		var row: int = int(k / 3.0)
-		var spread: float = 40.0 if cl == "light" or cl == "medium" else 80.0
-		var p := c + Vector2((k % 3 - 1) * spread, -fw * row * 50.0)
+		var sc: float = float(DB.U[sid].sc)
+		var rr: float = DB.ships[sid].bounds.hw * sc + 14.0
+		var ll: float = (DB.ships[sid].bounds.bot - DB.ships[sid].bounds.top) * sc
+		if row_n >= 3:
+			row_y += row_depth + 24.0
+			row_w = 0.0
+			row_n = 0
+			row_depth = 0.0
+		var p := c + Vector2(row_w + rr - 1.5 * rr * (1 if row_n == 0 else 0), -fw * row_y)
+		if row_n > 0:
+			p.x = c.x + (row_w + rr) * (1.0 if row_n % 2 == 1 else -1.0)
+		row_w += rr * 2.0 if row_n > 0 else rr
+		row_n += 1
+		row_depth = maxf(row_depth, ll)
 		p = Vector2(clampf(p.x, 30.0, DB.W - 30.0), clampf(p.y, 50.0, DB.H - 50.0))
+		for tries in 6:
+			var clash := false
+			for o in units:
+				if o.alive and o.pos.distance_to(p) < o.rad + rr:
+					clash = true
+					break
+			for q in placed + pending_warps.map(func(w): return [w.pos, 30.0]):
+				if q[0].distance_to(p) < q[1] + rr:
+					clash = true
+					break
+			if not clash:
+				break
+			p.x = clampf(p.x + (rr * 1.5) * (1.0 if tries % 2 == 0 else -1.0) * (tries + 1), 30.0, DB.W - 30.0)
+		placed.append([p, rr])
 		var rot: float = 0.0 if team == "blue" else PI
 		var dur: float = WARP_T[cl] + k * 0.25
 		var ln: float = (DB.ships[sid].bounds.bot - DB.ships[sid].bounds.top) * float(DB.U[sid].sc)
@@ -1096,9 +1130,18 @@ func defect(u: Ent.Unit) -> void:
 ## A broken ship warps out (it survives and regroups next door).
 func flee(u: Ent.Unit) -> void:
 	fled.append({"team": u.team, "id": u.ship, "dmg": Campaign.ship_hp(u.ship) * (1.0 - u.hp / maxf(1.0, u.maxhp)), "ace": u.ace})
-	var col: Color = DB.TEAMS[u.team].e
-	fx.flash(u.pos, 12, col, 0.4)
-	fx.ring(u.pos, u.rad, u.rad * 3.0, col, 0.5, 1.4)
+	warp_out(u)
+
+## Any ship leaving the sector jumps out visibly: a flash, a ring and a streak along its heading.
+func warp_out(u: Ent.Unit) -> void:
+	var col: Color = DB.TEAMS.get(u.team, DB.TEAMS.blue).e
+	var fv := Vector2(sin(u.rot), -cos(u.rot))
+	if vis(u.pos):
+		fx.zap(u.pos, u.pos + fv * (260.0 + u.length * 2.0), col, 2.0 + u.rad * 0.08)
+		fx.zap(u.pos, u.pos + fv * (140.0 + u.length), Color.WHITE, 1.2)
+		fx.flash(u.pos, 10.0 + u.rad * 0.4, col, 0.35)
+		fx.ring(u.pos, u.rad, u.rad * 2.6, col, 0.45, 1.6)
+		fx.snd("launch_ship", u.pos)
 	u.alive = false
 	_cache.clear()
 
@@ -2244,21 +2287,23 @@ func steer_ship(u: Ent.Unit, dt: float, has_target) -> void:
 	var max_v: float = def.sp * u.sp_k * (0.6 if u.slow_t > 0.0 else 1.0) * (1.25 if u.team == "blue" and stance == "retreat" else 1.0)
 	var behind = (dv.x * sin(fwd_h) - dv.y * cos(fwd_h)) / d < -0.2
 	var far = d > 45 and not (behind and d < 170)
+	# ships handle like ships at sea: the hull points where it's going, turning needs way on, and big hulls
+	# turn slowly. Only fixed-gun ships swing the hull to aim.
 	var want: float
-	if u.aim_tgt != null:
-		want = atan2(aim_t.pos.x - u.pos.x, -(aim_t.pos.y - u.pos.y))
-	elif far:
+	if far:
 		want = atan2(dv.x, -dv.y)
-	elif aim_t != null:
+	elif def.get("aimHull", 0) and aim_t != null:
 		want = atan2(aim_t.pos.x - u.pos.x, -(aim_t.pos.y - u.pos.y))
 	else:
 		want = fwd_h
 	var sp0 = u.vel.length()
-	var turn_eff: float = def.turn * (0.5 + 0.5 * minf(1.0, sp0 / max_v + (0.0 if far else 0.5)))
+	var turn_cap: float = {"s": 1.5, "m": 0.75, "l": 0.3}.get(u.size, 0.75) * (1.4 if u.captain else 1.0)
+	var turn_max: float = minf(def.turn, turn_cap)
+	var turn_eff: float = turn_max * (0.2 + 0.8 * minf(1.0, sp0 / maxf(1.0, max_v) + (0.0 if far else 0.25)))
 	var t_av = clampf(wrapa(want - u.rot) * 1.5, -turn_eff, turn_eff)
 	u.av += (t_av - u.av) * minf(1.0, dt * 1.8)
 	u.rot += u.av * dt
-	u.bank = clampf(u.av / def.turn, -1, 1)
+	u.bank = clampf(u.av / maxf(0.01, turn_max), -1, 1)
 	# thrust: full along the nose, 35% retro, 25% lateral; the hull coasts on its momentum
 	var fv = Vector2(sin(u.rot), -cos(u.rot))
 	var lv = Vector2(cos(u.rot), sin(u.rot))
@@ -2266,8 +2311,10 @@ func steer_ship(u: Ent.Unit, dt: float, has_target) -> void:
 	var ds: float = max_v * minf(1.0, d / 80.0) * ((0.25 + 0.75 * align) if far else (0.6 if behind else 1.0))
 	var acc = dv / d * ds - u.vel
 	var af = clampf(acc.dot(fv), -def.acc * (0.7 if behind and not far else 0.35), def.acc)
-	var al = clampf(acc.dot(lv), -def.acc * 0.25, def.acc * 0.25)
+	var al = clampf(acc.dot(lv), -def.acc * 0.12, def.acc * 0.12)
 	u.vel += (fv * af + lv * al) * dt
+	# keel: sideways drift bleeds off, the hull carries its way forward
+	u.vel = fv * u.vel.dot(fv) + lv * u.vel.dot(lv) * pow(0.2, dt)
 	var sp = u.vel.length()
 	if sp > max_v * 1.15 and not (u.warp_t > 0):
 		u.vel *= max_v * 1.15 / sp
@@ -2723,7 +2770,7 @@ func _update_unit(u: Ent.Unit, dt: float) -> void:
 		if u.wslot < 0:
 			u.wslot = free_wing_slot()
 		if captain != null and captain.alive:
-			u.slot = wing_pos(u.wslot)
+			u.slot = captain.pos + u.woff.rotated(captain.rot) if u.woff != Vector2.INF else wing_pos(u.wslot)
 		else:
 			u.slot = u.pos
 		u.has_slot = true

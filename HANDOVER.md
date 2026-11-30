@@ -591,3 +591,22 @@ Next: node variety (siege / defend / assist / intercept framing, missions like B
 - Structures breathe (`World._station_life`): Citadel rotating ring + pulsing core, swirling rift, pulsing
   dock bays and habitat lights, blinking marker lights from each station's `lights`.
 - Debug builds: F6 spawns an Old One in the current sector.
+
+## Handling, task groups, stations, hardpoints, formations (done 2026-11-30)
+- Ship handling (`Sim.steer_ship`): hulls point where they go and hold heading when stopped (only `aimHull`
+  ships swing to aim), turn rate capped by size (small 1.5, medium 0.75, large 0.3 rad/s; your ship x1.4) and
+  needs way on; a keel term bleeds off sideways drift.
+- Concordia task groups (allied fleets with `mcv`: Concordia + escorts) travel on their own; the run starts
+  with one heading for the first open sector (the escort mission). In battle they keep their identity
+  (`Unit.fleet_tag`, write-back keeps the group) and deploy automatically once their destination is clear
+  (`Director.mcv_here`). Your fleet starts with a Lancer and an Aegis.
+- Only stations are interactive in the campaign: click an allied Citadel or your HQ for the station hub
+  (`Hud._build_station`: Missions / Shop / Research tabs). Docks and other structures do nothing.
+- Refit is a bottom-bar button (K). Refit shows your ship with hardpoint buttons (`Hud.HardpointView`): tap
+  a cargo module, then a highlighted hardpoint (`Engineering.fit_at`, swaps if occupied); tap a fitted
+  hardpoint to unfit. Shop purchases go to the hold.
+- Long press (hold 0.45 s) on any ship or structure: details card (`World.long_pressed`, `Hud.on_long`).
+- Fleet panel: drag wingmen around your ship (`Hud.FormationView`, `Unit.woff`, saved as `off`); tap a "+" to
+  warp a ship into that spot. Your fleet drops in from jumps holding its formation.
+- Warp-ins are laid out by ship size in rows and nudged clear of ships already there; every ship leaving a
+  sector (routs, Wait departures, convoys) warps out visibly (`Sim.warp_out`).

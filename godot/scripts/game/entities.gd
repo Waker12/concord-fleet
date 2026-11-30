@@ -104,6 +104,8 @@ class Unit extends Body:
 	var fire_t := 0.0          # burning (plasma flamer): hull damage over time while > 0
 	var convoy := false        # escort-mission freighter (not part of any formation)
 	var wslot := -1            # wingman: its slot in your fleet formation (Sim.WING_SLOTS)
+	var woff := Vector2.INF    # wingman: custom offset from your ship (set by dragging in the Fleet panel)
+	var fleet_tag := -1        # campaign fleet this ship belongs to (MCV task groups keep their identity)
 
 class Station extends Body:
 	var sid := ""

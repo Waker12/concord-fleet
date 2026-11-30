@@ -46,6 +46,14 @@ static func make_sim(camp: Campaign, diff: String, arrive := Vector2.INF) -> Sim
 		sim.spawn_group("blue", camp.player.wing, 0.0, true, true)
 	var allies: Array = []
 	for f in camp.ships_at(Campaign.TEAM_ALLY, camp.player.node):
+		if f.get("mcv", false):
+			# a Concordia task group keeps its identity in battle (and deploys if this is where it was going)
+			var us: Array = sim.spawn_group("blue", f.ships, DB.LINES.blue.start)
+			for u in us:
+				u.fleet_tag = f.id
+			if f.path.is_empty() and sim.director != null:
+				sim.director.mcv_here = true
+			continue
 		allies.append_array(f.ships)
 	var foes: Array = []
 	for f in camp.ships_at(Campaign.TEAM_ENEMY, camp.player.node):
@@ -108,6 +116,7 @@ static func write_back(camp: Campaign, sim: Sim) -> void:
 	camp.player.wing = []
 	var ally: Array = []
 	var enemy: Array = []
+	var tagged := {}
 	var raid: Array = []
 	var oldf: Array = []
 	for u in sim.units:
@@ -118,12 +127,18 @@ static func write_back(camp: Campaign, sim: Sim) -> void:
 			e["ace"] = u.ace
 		if u.wing:
 			e["slot"] = u.wslot
+			if u.woff != Vector2.INF:
+				e["off"] = [u.woff.x, u.woff.y]
 		if u.team == "old":
 			oldf.append(e)
 		elif u.team == "pirate":
 			raid.append(e)
 		elif u.wing:
 			camp.player.wing.append(e)
+		elif u.fleet_tag >= 0:
+			if not tagged.has(u.fleet_tag):
+				tagged[u.fleet_tag] = []
+			tagged[u.fleet_tag].append(e)
 		elif u.team == "blue":
 			ally.append(e)
 		else:
@@ -139,7 +154,16 @@ static func write_back(camp: Campaign, sim: Sim) -> void:
 	for f in camp.fleets:
 		if f.node == n.id and not keep.has(f.team):
 			keep[f.team] = {"goal": f.goal, "path": f.path.duplicate(), "garrison": f.garrison, "nemesis": f.get("nemesis", false)}
-	camp.fleets = camp.fleets.filter(func(f): return f.node != n.id)
+	for f in camp.fleets:
+		if f.node == n.id and f.get("mcv", false):
+			f.ships = tagged.get(f.id, [])
+			if not f.ships.any(func(x): return x.id == "concordia"):
+				f.erase("mcv")
+				f.garrison = true
+				f["keep"] = true
+	camp.fleets = camp.fleets.filter(func(f): return f.node != n.id or f.get("mcv", false) or f.get("keep", false))
+	for f in camp.fleets:
+		f.erase("keep")
 	for pair in [[Campaign.TEAM_ALLY, ally], [Campaign.TEAM_ENEMY, enemy], [Campaign.TEAM_PIRATE, raid], [Campaign.TEAM_OLD, oldf]]:
 		if pair[1].is_empty():
 			continue
@@ -262,8 +286,7 @@ static func sync(camp: Campaign, sim: Sim) -> void:
 			var extra: int = have[k] - want.get(k, 0)
 			for i in maxi(0, extra):
 				var u: Ent.Unit = by_id[k][i]
-				u.alive = false   # jumped away this turn
-				sim.fx.flash(u.pos, 8, DB.TEAMS[u.team].e, 0.3)
+				sim.warp_out(u)   # jumped away this turn
 	var have_p := sim.units.filter(func(u): return u.alive and u.team == "pirate").size()
 	var want_p: Array = []
 	for f in camp.ships_at(Campaign.TEAM_PIRATE, n.id):

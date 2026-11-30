@@ -190,10 +190,13 @@ func _generate() -> void:
 				_add_fleet(TEAM_ENEMY, id, ps, true)
 			elif c <= 3 and roll > 0.8:
 				_add_fleet(TEAM_ALLY, id, ["lancer", "aegis"], true)
-	player.wing = [{"id": "concordia", "dmg": 0.0, "slot": 6}, {"id": "aegis", "dmg": 0.0, "slot": 3}, {"id": "lancer", "dmg": 0.0, "slot": 4}]
+	player.wing = [{"id": "lancer", "dmg": 0.0, "slot": 0}, {"id": "aegis", "dmg": 0.0, "slot": 3}]
 	var first_m := Missions.make(self, "deploy", home)
 	if not first_m.is_empty():
 		missions.append(first_m)
+		var tg := _add_fleet(TEAM_ALLY, home, ["concordia", "aegis", "lancer", "vanguard"])
+		tg["mcv"] = true
+		_send(tg, first_m.target)
 	# opening fleets: a small allied patrol at home, an enemy raid group near the front
 	visited[home] = true
 	_reveal()
