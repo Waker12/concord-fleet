@@ -97,7 +97,7 @@ func _draw() -> void:
 	for id in ids:
 		var b: Dictionary = DB.ships[id].bounds
 		var cx: float = x + b.hw * big
-		_ship(id, Vector2(cx, top + 20.0 - b.top * big), big, "blue")
+		_ship(id, Vector2(cx, top + 20.0 - b.top * big), big, "pirate" if Art.has("ship:%s:pirate" % id) and not Art.has("ship:%s:blue" % id) else "blue")
 		draw_set_transform(Vector2.ZERO)
 		draw_string(font, Vector2(x, top + 14.0), id, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.7, 0.75, 0.8))
 		x += b.hw * 2.0 * big + 16.0 * big
@@ -107,7 +107,7 @@ func _draw() -> void:
 	for id in ids:
 		var b: Dictionary = DB.ships[id].bounds
 		var s := 1.2 * float(DB.U[id].get("sc", 1.0)) if DB.U.has(id) else 1.2
-		_ship(id, Vector2(x + b.hw * s, y2 - b.top * s), s, "red")
+		_ship(id, Vector2(x + b.hw * s, y2 - b.top * s), s, "pirate" if Art.has("ship:%s:pirate" % id) and not Art.has("ship:%s:red" % id) else "red")
 		x += b.hw * 2.0 * s + 40.0
 	draw_set_transform(Vector2.ZERO)
 	draw_string(font, Vector2(40, y2 - 10.0), "in-game size", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.5, 0.55, 0.6))

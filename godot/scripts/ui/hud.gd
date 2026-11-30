@@ -570,6 +570,8 @@ func open_sheet(kind: String) -> void:
 				cf2.add_child(t)
 		"eng":
 			_build_eng()
+		"missions":
+			_build_missions()
 		"retool":
 			sheet_title.text = "Retool " + retool_dock.d.name
 			sheet_note.text = "Switch what this dock builds for 60 credits. The ship in the bay is scrapped and a new one starts."
@@ -591,6 +593,85 @@ const DT_ICON := {"kinetic": "tur:battery:top:blue", "laser": "tur:laser:top:blu
 	"flak": "tur:flak:top:blue", "missile": "tur:pod:top:blue", "beam": "tur:prism:top:blue"}
 const DT_COL := {"kinetic": Color("#ff7a2e"), "laser": Color("#6ee7ff"), "photon": Color("#ff6a3d"), "flak": Color("#b9c0ca"),
 	"missile": Color("#ff9a3c"), "beam": Color("#ff5ad1")}
+
+## Rust Clan: pay them to fight for you this battle, or order an attack.
+func _bribe_card(u: Ent.Unit) -> void:
+	var n := 0
+	var boss := false
+	for x in sim.units:
+		if x.alive and x.team == "pirate":
+			n += 1
+			boss = boss or x.ship == "maw"
+	var price: int = 40 * n + (300 if boss else 0)
+	var pay := func():
+		if sim.credits < price:
+			show_toast("Not enough scrap")
+			return
+		sim.credits -= price
+		camp.credits = int(sim.credits)
+		sim.pirates_hired = true
+		sim._cache.clear()
+		banner("THE CLAN FIGHTS FOR YOU", DB.TEAMS.pirate.t)
+	var hit := func(): sim.order_attack(u)
+	show_event("Rust Clan", "Scavengers hail you. Pay %d scrap and they turn on the enemy for the rest of this battle." % price,
+		[["Pay %d" % price, pay], ["Attack them", hit], ["Ignore", func(): pass]])
+
+func _mission_row(m: Dictionary, btns: Array, active: bool) -> void:
+	var row := UI.hbox(10)
+	var g := Glyph.make(Missions.KINDS[m.kind].glyph, Color("#ffe27a") if active else UI.FG, 28)
+	g.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(g)
+	var v := UI.vbox(2)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_child(UI.label(str(m.title), 14, UI.FG, UI.display))
+	var bits: Array = [camp.nodes[m.target].name, "%dt" % m.turns]
+	if m.need > 1:
+		bits.append("%d/%d" % [m.got, m.need])
+	var r: Dictionary = m.reward
+	if r.scrap > 0:
+		bits.append("+%d scrap" % r.scrap)
+	if r.tech > 0:
+		bits.append("+%d tech" % r.tech)
+	if r.module != "":
+		bits.append(Engineering.MODULES[r.module].name)
+	if r.ship != "":
+		bits.append(DB.ships[r.ship].name)
+	if r.special != "":
+		bits.append({"delay": "armada delayed", "reveal": "capital revealed", "shipyard": "new shipyard"}[r.special])
+	var l := UI.label(" · ".join(bits), 12, UI.MUTED, UI.mono)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(l)
+	row.add_child(v)
+	for b in btns:
+		row.add_child(b)
+	sheet_rows.add_child(row)
+
+func _build_missions() -> void:
+	var here: int = camp.player.node
+	sheet_title.text = "Missions"
+	sheet_note.text = "%d/%d active" % [camp.missions.size(), Missions.MAX_ACTIVE]
+	if not camp.missions.is_empty():
+		_head("ACTIVE")
+		for m in camp.missions:
+			_mission_row(m, [], true)
+	var offers: Array = Missions.offers_at(camp, here)
+	if not offers.is_empty():
+		_head("BOARD · " + str(camp.nodes[here].name).to_upper())
+		for i in offers.size():
+			var idx := i
+			var take := func():
+				var msg := Missions.accept(camp, here, idx)
+				if msg != "":
+					show_toast(msg)
+					Audio.ui("error")
+				else:
+					Audio.ui("build")
+					open_sheet("missions")
+			var b := UI.button("Accept", take, 40)
+			b.disabled = camp.missions.size() >= Missions.MAX_ACTIVE
+			_mission_row(offers[i], [b], false)
+	elif camp.missions.is_empty():
+		sheet_note.text = "No mission board here. Allied bases post missions."
 
 func _in_combat() -> bool:
 	if sim.units.any(func(u): return u.alive and u.team == "red"):
@@ -946,6 +1027,8 @@ func on_tap(p: Vector2) -> void:
 		if it.act == "attack":
 			close_sheet()
 			sim.order_attack(it.ent)
+		elif it.act == "bribe":
+			_bribe_card(it.ent)
 		elif it.act == "retool":
 			retool_dock = it.ent
 			open_sheet("recruit" if camp != null else "retool")
@@ -973,10 +1056,14 @@ func interact_at(p: Vector2) -> Dictionary:
 		if ["lightdock", "heavydock", "capyard"].has(s.sid):
 			return {"act": "retool", "ent": s, "pos": s.pos, "r": r + 6.0, "txt": "Recruit" if camp != null else "Retool", "col": Color("#ffc861")}
 		if camp != null:
-			return {"act": "eng", "ent": s, "pos": s.pos, "r": r + 6.0, "txt": "Shop", "col": UI.ORE}
+			return {"act": "missions", "ent": s, "pos": s.pos, "r": r + 6.0, "txt": "Missions", "col": Color("#ffe27a")}
 	var fb: Ent.Flag = sim.flag.blue
 	if camp != null and fb.alive and fb.pos.distance_to(p) < 60.0:
 		return {"act": "eng", "ent": fb, "pos": fb.pos, "r": 70.0, "txt": "Shop", "col": UI.ORE}
+	if camp != null and cp != null and cp.alive and not sim.pirates_hired:
+		for u in sim.units:
+			if u.alive and u.team == "pirate" and u.pos.distance_to(p) < maxf(16.0, u.rad + 6.0):
+				return {"act": "bribe", "ent": u, "pos": u.pos, "r": u.rad + 10.0, "txt": "Bribe", "col": DB.TEAMS.pirate.t}
 	var e = sim.enemy_at(p)
 	if e != null and cp != null and cp.alive:
 		var er: float = (e.rad + 8.0) if e is Ent.Unit else (60.0 if e is Ent.Flag else sim.footprint(e.sid) + 6.0)

@@ -100,6 +100,9 @@ class Unit extends Body:
 	var dstate := 0            # capital damage state: 1 fires, 2 turret or engines hit, 3 bridge hit
 	var sp_k := 1.0            # speed factor (crippled engines, immobile derelicts)
 	var wdis: Array = []       # weapon indices knocked out
+	var slow_t := 0.0          # harpooned: slowed while > 0
+	var fire_t := 0.0          # burning (plasma flamer): hull damage over time while > 0
+	var convoy := false        # escort-mission freighter (not part of any formation)
 
 class Station extends Body:
 	var sid := ""

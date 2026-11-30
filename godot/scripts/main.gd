@@ -9,6 +9,7 @@ var transit: TransitView
 var jump_to := -1                  # sector the jump drive is charging for (-1 = none)
 var jump_at := Vector2.INF         # where in that sector to drop out of hyperspace
 var jump_t := 0.0
+var live_t := 1.0
 var reinf_t := 40.0               # live battle: every so often a fleet next door may jump in
 const JUMP_CHARGE := 8.0           # seconds of charge, fighting on, before the jump
 var had_hostiles := false
@@ -395,6 +396,13 @@ func _physics_process(dt: float) -> void:
 		else:
 			hud.set_jump(-1.0, "")
 		_live_reinforcements(dt)
+		live_t -= dt
+		if live_t <= 0.0:
+			live_t = 1.0
+			CampaignBridge.live_update(camp, sim)
+		while not camp.news.is_empty():
+			var nw: Array = camp.news.pop_front()
+			hud.banner(nw[0], nw[1])
 		if had_hostiles and not cleared_shown and sim.units.filter(func(u): return u.team == "red" and u.alive).is_empty() and sim.structures_left("red") == 0 and not sim.flag.red.alive:
 			cleared_shown = true
 			hud.banner("SECTOR CLEARED!", Color("#2fa86a"))

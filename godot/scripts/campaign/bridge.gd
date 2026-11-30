@@ -25,13 +25,15 @@ static func make_cfg(camp: Campaign) -> Dictionary:
 		else:
 			blue.append({"id": s.id, "frac": frac})
 	return {"blue": blue, "red": red, "blue_flag": n.kind == "home" and n.owner == Campaign.TEAM_ALLY, "red_flag": red_flag,
-		"red_flag_hp": red_flag_hp, "cap_hp": camp.player.hp / Campaign.CAPTAIN_HP, "node": n.id, "lane": camp.lane(n.id), "eng": camp.eng, "hazard": n.get("hazard", "")}
+		"red_flag_hp": red_flag_hp, "cap_hp": camp.player.hp / Campaign.CAPTAIN_HP, "node": n.id, "lane": camp.lane(n.id), "eng": camp.eng, "hazard": n.get("hazard", ""),
+		"hideout": n.get("hideout", false), "blackboxes": Missions.boxes_for(camp, n.id)}
 
 static func make_sim(camp: Campaign, diff: String, arrive := Vector2.INF) -> Sim:
 	camp.live = true
 	var cfg := make_cfg(camp)
 	if arrive != Vector2.INF:
 		cfg["arrive"] = arrive
+	cfg["convoy"] = Missions.convoy_for(camp, camp.player.node)
 	var sim := Sim.new(diff, true, cfg)
 	sim.credits = camp.credits
 	sim.tech = camp.tech
@@ -83,13 +85,14 @@ static func write_back(camp: Campaign, sim: Sim) -> void:
 			se["ace"] = fe.ace
 		ff.ships = [se]
 	sim.fled = []
+	live_update(camp, sim)
 	if sim.captain != null and sim.captain.alive:
 		camp.player.hp = Campaign.CAPTAIN_HP * sim.captain.hp / maxf(1.0, sim.captain.maxhp)
 	camp.player.wing = []
 	var ally: Array = []
 	var enemy: Array = []
 	for u in sim.units:
-		if not u.alive or u.captain or u.team == "pirate":
+		if not u.alive or u.captain or u.team == "pirate" or u.convoy:
 			continue
 		var e := {"id": u.ship, "dmg": _unit_dmg(u)}
 		if u.ace != "" and u.ace != "Derelict":
@@ -147,6 +150,25 @@ static func write_back(camp: Campaign, sim: Sim) -> void:
 	if n.kind == "home" and not sim.flag.blue.alive and blue_s.is_empty():
 		n.owner = Campaign.TEAM_ENEMY if not enemy.is_empty() else "neutral"
 
+## Live battle -> campaign, safe to call every second: hideout boss, black boxes, aces, convoy, missions.
+static func live_update(camp: Campaign, sim: Sim) -> void:
+	var n: Dictionary = camp.nodes[camp.player.node]
+	if sim.maw_killed and n.get("hideout", false):
+		n.hideout = false
+		camp._log("The clan hideout at %s is broken." % n.name)
+	if sim.blackboxes > 0:
+		Missions.add_boxes(camp, n.id, sim.blackboxes)
+		sim.blackboxes = 0
+	for a in sim.aces_down:
+		if not camp.aces_killed.has(a):
+			camp.aces_killed.append(a)
+	sim.aces_down = []
+	if sim.convoy_in > 0 or sim.convoy_lost > 0:
+		Missions.convoy_result(camp, n.id, sim.convoy_in, sim.convoy_lost)
+		sim.convoy_in = 0
+		sim.convoy_lost = 0
+	Missions.check(camp, sim)
+
 static func _count(list: Array) -> Dictionary:
 	var c := {}
 	for e in list:
@@ -157,6 +179,7 @@ static func _count(list: Array) -> Dictionary:
 static func sync(camp: Campaign, sim: Sim) -> void:
 	var n: Dictionary = camp.nodes[camp.player.node]
 	sim.credits = camp.credits
+	sim.tech = camp.tech
 	if sim.captain != null and sim.captain.alive:
 		sim.captain.hp = maxf(sim.captain.hp, sim.captain.maxhp * camp.player.hp / Campaign.CAPTAIN_HP)
 	var want_wing := _count(camp.player.wing)

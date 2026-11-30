@@ -153,6 +153,8 @@ func _ready() -> void:
 	legend_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	legend_l.visible = false
 	v.add_child(legend_l)
+	missions_box = UI.vbox(4)
+	v.add_child(missions_box)
 	v.add_child(UI.label("LOG", 11, TEAL, UI.mono))
 	log_l = UI.label("", 11, UI.FG)
 	log_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -162,6 +164,19 @@ func _ready() -> void:
 	add_child(side)
 
 var info_box: VBoxContainer
+var missions_box: VBoxContainer
+
+func _missions_list() -> void:
+	for ch in missions_box.get_children():
+		ch.queue_free()
+	if camp.missions.is_empty():
+		return
+	missions_box.add_child(UI.label("MISSIONS", 11, TEAL, UI.mono))
+	for m in camp.missions:
+		var h := UI.hbox(6)
+		h.add_child(Glyph.make(Missions.KINDS[m.kind].glyph, Color("#ffe27a"), 18))
+		h.add_child(UI.label("%s · %s · %dt" % [m.title, camp.nodes[m.target].name, m.turns], 12, UI.FG, UI.mono))
+		missions_box.add_child(h)
 
 static func _ic(key: String, px: float, tip: String) -> TextureRect:
 	var rect := TextureRect.new()
@@ -245,6 +260,7 @@ func refresh() -> void:
 	if n.get("hazard", "") != "":
 		info_l.text += "\n⚠ " + str(Director.HAZARD_NAMES[n.hazard])
 	_info_icons(n)
+	_missions_list()
 	warp_b.disabled = not camp.can_jump(sel)
 	warp_b.text = "Jump to %s" % n.name if camp.can_jump(sel) else "Out of range"
 	wait_b.disabled = camp.over != ""
@@ -404,6 +420,9 @@ func _draw() -> void:
 			draw_rect(Rect2(q - Vector2(3, 3), Vector2(6, 6)), GOLD if sid == "flagship" else scol.lightened(0.3))
 		if patrol:
 			draw_string(font, p + Vector2(-40, r + 22), "PATROL", HORIZONTAL_ALIGNMENT_CENTER, 80, 9, Color(ENEMY, 0.9))
+		if n.get("hideout", false):
+			draw_arc(p, r + 9.0, 0, TAU, 32, Color(DB.TEAMS.pirate.t, 0.9), 2.0, true)
+			draw_string(font, p + Vector2(-40, r + 32), "HIDEOUT", HORIZONTAL_ALIGNMENT_CENTER, 80, 9, DB.TEAMS.pirate.t)
 		if not n.queue.is_empty():
 			var qq: Dictionary = n.queue[0]
 			draw_arc(p, r - 4.0, -PI / 2, -PI / 2 + TAU * (1.0 - qq.left / float(Campaign.build_turns(qq.ship))), 24, Color(1, 1, 1, 0.7), 2.0, true)
@@ -413,6 +432,15 @@ func _draw() -> void:
 			draw_arc(p, r + 6.0, t, t + TAU * 0.8, 32, Color(TEAL, 0.85), 1.6, true)
 		if n.id == sel:
 			draw_arc(p, r + 13.0, 0, TAU, 36, Color(1, 1, 1, 0.9), 1.4, true)
+	# mission targets: a gold diamond
+	for m in camp.missions:
+		var ids: Array = m.get("nodes", [m.target])
+		for id in ids:
+			if m.kind == "recon" and camp.visited.has(id):
+				continue
+			var q := P(id) + Vector2(0, -36)
+			var gold := Color("#ffe27a")
+			draw_colored_polygon(PackedVector2Array([q + Vector2(0, -7), q + Vector2(6, 0), q + Vector2(0, 7), q + Vector2(-6, 0)]), Color(gold, 0.6 + 0.4 * sin(t * 4.0)))
 	# fleets and their next move
 	for f in camp.fleets:
 		if not camp.is_known(f.node):

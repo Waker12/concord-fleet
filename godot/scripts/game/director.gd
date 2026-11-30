@@ -6,7 +6,7 @@ extends RefCounted
 ## arriving, fighter squadrons clashing mid-lane. It also runs the sector hazard (solar flares, asteroid
 ## storms, gravity wells, ion storms, nebula haze, old minefields) and morale (a broken fleet warps out).
 
-const PIRATE_SHIPS := ["wasp", "lancer", "falchion", "hornet", "vanguard"]
+const PIRATE_SHIPS := ["gnat", "gnat", "jackal", "magpie", "torch"]
 const HAZARD_NAMES := {"flare": "Solar flares", "rocks": "Asteroid storm", "gravity": "Gravity well", "ion": "Ion storms",
 	"nebula": "Nebula haze", "mines": "Old minefield"}
 
@@ -25,6 +25,8 @@ var ion_on := 0.0           # seconds of storm left
 var rocks: Array = []       # {pos, vel, r, rot, vr}
 var rock_t := 3.0
 var ambush_t := -1.0        # arrival ambush countdown (-1 = none)
+var tmr := {}               # per-pirate ability timers by unit id
+var convoy: Array = []      # escort mission freighters
 
 func _init(s, hz := "") -> void:
 	sim = s
@@ -45,7 +47,8 @@ func _mark() -> void:
 func update(dt: float) -> void:
 	_hazards(dt)
 	_morale()
-	_pirates()
+	_pirates(dt)
+	_convoy()
 	if ambush_t > 0.0:
 		ambush_t -= dt
 		if ambush_t <= 0.0:
@@ -93,6 +96,8 @@ func _ev_pirates() -> void:
 		var sid: String = PIRATE_SHIPS[randi() % PIRATE_SHIPS.size()]
 		var p := c + Vector2(-side * (i % 2) * 30.0, (i - n / 2.0) * 36.0)
 		_spawn_pirate(sid, p, 1.0)
+	if randf() < 0.25:
+		_spawn_pirate("scrapmother", c + Vector2(side * 30.0, 0.0), 1.0)
 	sim.callout(c, DB.TEAMS.pirate.e)
 	sim.announce.emit("SCAVENGERS WARP IN: THEY ATTACK EVERYONE", DB.TEAMS.pirate.t)
 
@@ -135,8 +140,8 @@ func _ambush() -> void:
 	sim.announce.emit("AMBUSH! ENEMIES WARP IN BEHIND YOU", Color("#d8323c"))
 	_mark()
 
-func _spawn_pirate(sid: String, p: Vector2, hpk: float) -> Ent.Unit:
-	var us: Array = sim.spawn("pirate", sid, p, PI / 2.0 if p.x < DB.CX else -PI / 2.0)
+func _spawn_pirate(sid: String, p: Vector2, hpk: float, rot := INF) -> Ent.Unit:
+	var us: Array = sim.spawn("pirate", sid, p, (PI / 2.0 if p.x < DB.CX else -PI / 2.0) if rot == INF else rot)
 	if us.is_empty():
 		return null
 	var u: Ent.Unit = us[0]
@@ -146,28 +151,110 @@ func _spawn_pirate(sid: String, p: Vector2, hpk: float) -> Ent.Unit:
 	sim.fx.warp_in(p, u.rot, u.length, DB.TEAMS.pirate.e, 1.0)
 	return u
 
-## Pirates hunt whatever is closest (either side) and scoop up salvage crates before you can.
-func _pirates() -> void:
+## A clan hideout: the Maw and its guard wait at the far end of the sector.
+func setup_hideout() -> void:
+	var c := Vector2(DB.CX, 230.0)
+	var maw: Ent.Unit = _spawn_pirate("maw", c, 1.0, PI)
+	if maw != null:
+		maw.ace = "The Maw"
+	for i in 4:
+		_spawn_pirate(["torch", "gnat", "jackal", "gnat"][i], c + Vector2((i - 1.5) * 70.0, 130.0), 1.0, PI)
+
+## Escort mission: three freighters try to cross the sector to the far end.
+func setup_convoy() -> void:
+	for i in 3:
+		var us: Array = sim.spawn("blue", "mender", Vector2(DB.CX + (i - 1) * 60.0, DB.H - 150.0 - i * 30.0), 0.0)
+		var u: Ent.Unit = us[0]
+		u.convoy = true
+		u.sp_k = 0.6
+		u.has_slot = true
+		for k in u.def.w.size():
+			u.wdis.append(k)
+		convoy.append(u)
+	schedule_ambush(9.0)
+	sim.announce.emit("CONVOY RUNNING: GET THEM ACROSS", Color("#1fd4c8"))
+
+func _convoy() -> void:
+	for u in convoy:
+		if not u.alive:
+			continue
+		u.slot = Vector2(u.pos.x, u.pos.y - 80.0)
+		if u.pos.y < 110.0:
+			sim.convoy_in += 1
+			sim.fx.flash(u.pos, 12, DB.TEAMS.blue.e, 0.4)
+			u.alive = false
+			sim.announce.emit("FREIGHTER MADE IT ACROSS", Color("#2fa86a"))
+	convoy = convoy.filter(func(x): return x.alive)
+
+func _t(u: Ent.Unit, key: String) -> float:
+	return float(tmr.get("%d:%s" % [u.id, key], 0.0))
+
+func _set_t(u: Ent.Unit, key: String, v: float) -> void:
+	tmr["%d:%s" % [u.id, key]] = v
+
+## Pirate brains: hunt the nearest ship of any side, scavenge wrecks, dive the back line, weld, mine, call raids.
+func _pirates(dt: float) -> void:
 	for u in sim.units:
 		if not u.alive or u.team != "pirate":
 			continue
 		u.has_slot = true
+		var d: Dictionary = u.def
+		for k in ["horn", "mine", "grind"]:
+			_set_t(u, k, _t(u, k) - dt)
+		for l in sim.loot:
+			if l.kind != "blackbox" and l.pos.distance_to(u.pos) < 24.0:
+				l.t = 999.0
+		if d.get("weld", 0):
+			for o in sim.units:
+				if o.alive and o.team == "pirate" and o != u and o.pos.distance_to(u.pos) < 150.0:
+					o.hp = minf(o.maxhp, o.hp + o.maxhp * 0.02 * dt)
+			if _t(u, "mine") <= 0.0:
+				_set_t(u, "mine", 8.0)
+				sim.mines.append({"pos": u.pos + Vector2(randf_range(-20, 20), randf_range(-20, 20)), "team": "pirate", "life": 60.0, "arm": 1.5, "ph": 0.0, "dmg": 90.0, "owner": u})
+		if d.get("horn", 0) and _t(u, "horn") <= 0.0:
+			_set_t(u, "horn", 40.0)
+			if sim.t > 5.0:
+				for i in 3:
+					_spawn_pirate(["gnat", "gnat", "jackal"][i], u.pos + Vector2((i - 1) * 50.0, 110.0), 1.0, u.rot)
+				sim.announce.emit("CLAN HORN: MORE RAIDERS", DB.TEAMS.pirate.t)
 		if u.sp_k <= 0.0:
 			u.slot = u.pos
 			continue
+		# salvage first: the Magpie claws wrecks, the Maw grinds them to heal
+		var eat_r := 260.0 if d.get("scavenge", 0) else (140.0 if d.get("grinder", 0) else 0.0)
+		if eat_r > 0.0 and (d.get("scavenge", 0) or _t(u, "grind") <= 0.0):
+			var wk = null
+			var wd := eat_r
+			for w in sim.wrecks:
+				var dd: float = w.pos.distance_to(u.pos)
+				if dd < wd:
+					wd = dd
+					wk = w
+			if wk != null:
+				u.slot = wk.pos
+				if wd < (30.0 if d.get("scavenge", 0) else 80.0):
+					wk.t = 0.0
+					sim.fx.spark(wk.pos, 12, Color("#ffb060"), 160, 0.5)
+					if d.get("scavenge", 0):
+						u.hp = minf(u.maxhp, u.hp + u.maxhp * 0.15)
+						u.rank = mini(3, u.rank + 1)
+					else:
+						u.hp = minf(u.maxhp, u.hp + u.maxhp * 0.2)
+						_set_t(u, "grind", 15.0)
+						sim.announce.emit("THE MAW GRINDS A WRECK", DB.TEAMS.pirate.t)
+				continue
 		var best = null
 		var bd := 1e9
-		for e in sim.units:
-			if e.alive and e.team != "pirate":
-				var d: float = e.pos.distance_to(u.pos)
-				if d < bd:
-					bd = d
-					best = e
-		for l in sim.loot:
-			if l.pos.distance_to(u.pos) < 24.0:
-				l.t = 999.0
+		for e in sim.foes("pirate"):
+			var dd: float = e.pos.distance_to(u.pos)
+			if d.get("rush", 0) and (e.role == "back" or e.role == "mid"):
+				dd *= 0.4   # the Torch dives at support ships
+			if dd < bd:
+				bd = dd
+				best = e
 		if best != null:
-			u.slot = best.pos + (u.pos - best.pos).normalized() * u.def.rng * 0.7
+			var keep: float = 55.0 if u.ship == "gnat" else d.rng * 0.7
+			u.slot = best.pos + (u.pos - best.pos).normalized() * keep
 		else:
 			u.slot = u.pos
 

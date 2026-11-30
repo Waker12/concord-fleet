@@ -220,5 +220,57 @@ func _ready() -> void:
 	print("morale/hazard check: routed ace carried to a neighbour=%s, flare hit your ship=%s (shield was %.0f)" % [carried, flare_ok, hsh])
 	if not carried or not flare_ok:
 		fails += 1
+	# Rust Clans: leech drains shields, harpoon slows, flamer burns, magnet strips shields; bribes flip hostility
+	var pc := Campaign.new(15)
+	var ps: Sim = CampaignBridge.make_sim(pc, "normal")
+	var vic: Ent.Unit = ps.spawn("red", "vanguard", Vector2(DB.CX, ps.captain.pos.y - 420), PI)[0]
+	var gn: Ent.Unit = ps.spawn("pirate", "gnat", vic.pos + Vector2(40, 0), 0.0)[0]
+	var jk: Ent.Unit = ps.spawn("pirate", "jackal", vic.pos + Vector2(-120, 0), 0.0)[0]
+	var tc: Ent.Unit = ps.spawn("pirate", "torch", vic.pos + Vector2(0, 80), 0.0)[0]
+	var sh0: float = vic.sh
+	ps.fire_weapon(gn, gn.def.w[1], vic)
+	ps.fire_weapon(jk, jk.def.w[1], vic)
+	ps.fire_weapon(tc, tc.def.w[0], vic)
+	for i in 30:
+		ps.update(1.0 / 30.0)
+	var drained: bool = vic.sh < sh0
+	var slowed: bool = vic.slow_t > 0.0
+	var burning: bool = vic.fire_t > 0.0
+	var mw: Ent.Unit = ps.spawn("pirate", "maw", ps.captain.pos + Vector2(0, -150), PI)[0]
+	ps.captain.sh = ps.captain.maxsh
+	ps.fire_weapon(mw, mw.def.w[0], ps.captain)
+	var stripped: bool = ps.captain.sh == 0.0
+	var hostile_before: bool = ps.foes("blue").has(gn)
+	ps.pirates_hired = true
+	ps._cache.clear()
+	var hostile_after: bool = ps.foes("blue").has(gn)
+	print("pirate check: leech drained=%s, harpoon slowed=%s, flamer burning=%s, magnet stripped=%s, bribe: hostile %s -> %s" % [drained, slowed, burning, stripped, hostile_before, hostile_after])
+	if not (drained and slowed and burning and stripped and hostile_before and not hostile_after):
+		fails += 1
+	# missions: bounty (kill the ace), salvage (black boxes), recon (visits), escort convoy spawns
+	var qc := Campaign.new(16)
+	var bm := Missions.make(qc, "bounty", qc.home)
+	qc.offers[qc.home] = [bm]
+	var acc := Missions.accept(qc, qc.home, 0)
+	qc.aces_killed.append(bm.ace)
+	Missions.check(qc)
+	var bounty_ok: bool = acc == "" and qc.missions.is_empty() and qc.player.wing.any(func(w): return w.id == "vanguard")
+	var sm := Missions.make(qc, "salvage", qc.home)
+	qc.offers[qc.home] = [sm]
+	Missions.accept(qc, qc.home, 0)
+	var boxes: int = Missions.boxes_for(qc, sm.target)
+	Missions.add_boxes(qc, sm.target, 3)
+	Missions.check(qc)
+	var salvage_ok: bool = boxes == 3 and qc.missions.is_empty()
+	var em := Missions.make(qc, "escort", qc.home)
+	qc.offers[qc.home] = [em]
+	Missions.accept(qc, qc.home, 0)
+	qc.player.node = em.target
+	var es2: Sim = CampaignBridge.make_sim(qc, "normal")
+	var convoy_n: int = es2.units.filter(func(u): return u.convoy).size()
+	var hide: Array = qc.nodes.filter(func(n): return n.get("hideout", false))
+	print("mission check: bounty done=%s, salvage boxes %d done=%s, escort convoy ships %d, hideouts %d" % [bounty_ok, boxes, salvage_ok, convoy_n, hide.size()])
+	if not (bounty_ok and salvage_ok and convoy_n == 3 and hide.size() == 2):
+		fails += 1
 	print("RESULT ", "FAIL" if fails else "PASS")
 	get_tree().quit(1 if fails else 0)

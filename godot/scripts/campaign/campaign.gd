@@ -19,7 +19,7 @@ const CAPTAIN_FIRE := 240.0
 const ARMADA_EVERY := 7          # turns between enemy armadas (the pressure clock)
 const FINAL_PUSH := 21           # from this turn armadas go straight for the other side's core
 const KIND_NAMES := {"home": "Home", "capital": "Enemy Capital", "cluster": "Station cluster", "resource": "Resource field",
-	"derelict": "Derelict", "nebula": "Nebula", "empty": "Open space", "outpost": "Outpost"}
+	"derelict": "Derelict", "hideout": "Clan hideout", "nebula": "Nebula", "empty": "Open space", "outpost": "Outpost"}
 
 var rng := RandomNumberGenerator.new()
 var nodes: Array = []            # {id, name, pos, kind, owner, structs:[{id, hp}], links:[], queue:[], ready:[], siege}
@@ -39,6 +39,12 @@ var tech := 0                    # tech points (from salvage crates); spent in E
 var visited := {}
 var eng := Engineering.fresh()   # your ship's refit: hull tier, fitted modules, cargo hold
 var distress_turn := -1         # one distress call per turn
+var missions: Array = []         # active missions (Missions)
+var offers := {}                 # base node id -> offered missions
+var offer_turn := {}             # base node id -> turn the offers were posted
+var aces_killed: Array = []      # names of aces destroyed (bounties)
+var armada_skip := 0             # sabotage: armadas that won't sail
+var news: Array = []             # [text, colour] banners for the HUD (missions)
 var known := {}                  # fog of war: visited sectors and their neighbours          # the player's finished research (carries across nodes)
 
 # ------------------------------------------------------------------ setup
@@ -134,6 +140,16 @@ func _generate() -> void:
 					break
 	for n in nodes:
 		n["hazard"] = "" if n.id == home or n.id == capital else _hazard_for(n)
+	# two Rust Clan hideouts in open sectors of the middle columns
+	var hide: Array = []
+	for c in range(2, cols.size() - 2):
+		for id in by_col[c]:
+			if nodes[id].owner == "neutral":
+				hide.append(id)
+	hide.shuffle()
+	for id in hide.slice(0, 2):
+		nodes[id]["hideout"] = true
+		nodes[id].kind = "hideout"
 	# enemy patrols hold some open sectors (more of them toward the capital); a few allied pickets too
 	var patrol_pool := ["wasp", "lancer", "aegis", "falchion", "hornet", "vanguard"]
 	for c in range(2, cols.size() - 1):
@@ -406,6 +422,7 @@ func end_turn() -> void:
 	_production()
 	_economy()
 	_check_end()
+	Missions.tick(self)
 	turn += 1
 	if over == "" and (turn % ARMADA_EVERY) == ARMADA_EVERY - 1:
 		_log("Warning: an enemy armada musters at the capital. It sails next turn.")
@@ -415,7 +432,10 @@ func end_turn() -> void:
 func _ai_orders() -> void:
 	# garrisons strong enough go on the attack: enemies hit the nearest allied node, allies besiege the
 	# nearest enemy node. An armada leaves the capital every ARMADA_EVERY turns.
-	if turn % ARMADA_EVERY == 0 and nodes[capital].owner == TEAM_ENEMY:
+	if turn % ARMADA_EVERY == 0 and nodes[capital].owner == TEAM_ENEMY and armada_skip > 0:
+		armada_skip -= 1
+		_log("Sabotage holds the enemy armada at the capital this time.")
+	elif turn % ARMADA_EVERY == 0 and nodes[capital].owner == TEAM_ENEMY:
 		var pool := ["vanguard", "falchion", "prism", "aegis", "hornet", "bombard", "leviathan"]
 		var ships: Array = []
 		for i in 3 + int(turn / float(ARMADA_EVERY)):

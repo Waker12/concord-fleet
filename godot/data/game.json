@@ -1,5 +1,177 @@
 {
  "U": {
+  "gnat": {
+   "hp": 110,
+   "sh": 40,
+   "sp": 34,
+   "acc": 36,
+   "turn": 2,
+   "rng": 200,
+   "sc": 1.3,
+   "role": "front",
+   "w": [
+    {
+     "t": "gun",
+     "tur": 0,
+     "cd": 2.2,
+     "dmg": 9
+    },
+    {
+     "t": "leech",
+     "cd": 7,
+     "dur": 3,
+     "dps": 14
+    }
+   ],
+   "size": "s"
+  },
+  "jackal": {
+   "hp": 240,
+   "sh": 60,
+   "sp": 30,
+   "acc": 30,
+   "turn": 1.6,
+   "rng": 230,
+   "sc": 1,
+   "role": "front",
+   "w": [
+    {
+     "t": "gun",
+     "tur": 0,
+     "cd": 2.8,
+     "dmg": 16
+    },
+    {
+     "t": "harpoon",
+     "cd": 12,
+     "dur": 5
+    }
+   ],
+   "size": "s"
+  },
+  "magpie": {
+   "hp": 420,
+   "sh": 140,
+   "sp": 22,
+   "acc": 20,
+   "turn": 1.1,
+   "rng": 220,
+   "sc": 0.95,
+   "role": "mid",
+   "w": [
+    {
+     "t": "lasbeam",
+     "tur": 0,
+     "cd": 3.2,
+     "dps": 13,
+     "dur": 1.4,
+     "ch": 0.3
+    }
+   ],
+   "scavenge": 1,
+   "size": "m"
+  },
+  "torch": {
+   "hp": 460,
+   "sh": 120,
+   "sp": 26,
+   "acc": 26,
+   "turn": 1.3,
+   "rng": 120,
+   "sc": 1,
+   "role": "front",
+   "w": [
+    {
+     "t": "flamer",
+     "cd": 1,
+     "dmg": 10
+    }
+   ],
+   "rush": 1,
+   "size": "m"
+  },
+  "scrapmother": {
+   "hp": 1500,
+   "sh": 400,
+   "sp": 10,
+   "acc": 6,
+   "turn": 0.3,
+   "rng": 300,
+   "sc": 1,
+   "role": "back",
+   "w": [
+    {
+     "t": "drones",
+     "cd": 10,
+     "n": 6
+    },
+    {
+     "t": "flak",
+     "tur": 0,
+     "cd": 3.6,
+     "dmg": 16
+    },
+    {
+     "t": "flak",
+     "tur": 1,
+     "cd": 3.6,
+     "dmg": 16,
+     "off": 1.5
+    }
+   ],
+   "weld": 1,
+   "pd": 1,
+   "size": "l",
+   "cap": 1
+  },
+  "maw": {
+   "hp": 5200,
+   "sh": 1500,
+   "sp": 7,
+   "acc": 4,
+   "turn": 0.2,
+   "rng": 300,
+   "sc": 1,
+   "role": "front",
+   "w": [
+    {
+     "t": "magnet",
+     "cd": 11,
+     "rad": 240
+    },
+    {
+     "t": "gun",
+     "tur": 0,
+     "cd": 5,
+     "dmg": 60
+    },
+    {
+     "t": "gun",
+     "tur": 1,
+     "cd": 5,
+     "dmg": 60,
+     "off": 2.5
+    },
+    {
+     "t": "flak",
+     "tur": 2,
+     "cd": 3.6,
+     "dmg": 18
+    },
+    {
+     "t": "flak",
+     "tur": 3,
+     "cd": 3.6,
+     "dmg": 18,
+     "off": 1.8
+    }
+   ],
+   "grinder": 1,
+   "horn": 1,
+   "size": "l",
+   "cap": 1,
+   "exp": 1
+  },
   "wasp": {
    "hp": 150,
    "sh": 50,
@@ -911,6 +1083,12 @@
   }
  },
  "COST": {
+  "gnat": 60,
+  "jackal": 110,
+  "magpie": 200,
+  "torch": 220,
+  "scrapmother": 550,
+  "maw": 2000,
   "auger": 230,
   "artillery": 300,
   "bombard": 240,

@@ -96,6 +96,13 @@ func _draw() -> void:
 		"ship":
 			draw_colored_polygon(PackedVector2Array([P.call(0.36, 0), P.call(-0.3, -0.26), P.call(-0.16, 0), P.call(-0.3, 0.26)]), col)
 			draw_arc(c, s * 0.46, 0, TAU, 28, Color(col, 0.5), w * 0.6, true)
+		"pirate":
+			draw_circle(P.call(0, -0.08), s * 0.32, col)
+			draw_rect(Rect2(P.call(-0.2, 0.12), Vector2(0.4, 0.26) * s), col)
+			draw_circle(P.call(-0.12, -0.1), s * 0.08, Color(0, 0, 0, 0.75))
+			draw_circle(P.call(0.12, -0.1), s * 0.08, Color(0, 0, 0, 0.75))
+			for i in 3:
+				draw_line(P.call(-0.12 + i * 0.12, 0.18), P.call(-0.12 + i * 0.12, 0.38), Color(0, 0, 0, 0.6), w * 0.6)
 		"relay":
 			draw_colored_polygon(PackedVector2Array([P.call(0, -0.42), P.call(0.3, 0), P.call(0, 0.42), P.call(-0.3, 0)]), col)
 			draw_circle(c, s * 0.08, Color(0, 0, 0, 0.5))

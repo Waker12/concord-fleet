@@ -17,6 +17,13 @@ var heat := 0.0                    # recent damage dealt (how hot the fight is)
 var range_k := 1.0                 # weapon range factor (nebula, ion storm)
 var callouts: Array = []           # off-screen arrivals to point at: {pos, col, t}
 var fled: Array = []               # ships that warped out this battle: {team, id, dmg, ace}
+var wrecks: Array = []             # hulks of destroyed ships (pirates salvage them): {pos, key, s, rot, t, size}
+var pirates_hired := false         # bribed: the clan fights on your side for this battle
+var maw_killed := false            # a clan hideout's boss went down
+var blackboxes := 0                # salvage-mission black boxes picked up this battle
+var aces_down: Array = []          # names of aces destroyed this battle (bounty missions)
+var convoy_in := 0                 # escort mission: freighters that made it across / were lost
+var convoy_lost := 0
 
 const SLOTS := [[66, 1500], [146, 1528], [66, 1585], [146, 1613], [100, 1690], [454, 1500], [374, 1528], [454, 1585], [374, 1613], [420, 1690], [260, 1562], [260, 1428]]
 const XPAD := 11
@@ -151,6 +158,12 @@ func _init(difficulty := "normal", with_captain := true, config := {}) -> void:
 		_spawn_captain()
 	if campaign:
 		director = Director.new(self, str(cfg.get("hazard", "")))
+		if cfg.get("hideout", false):
+			director.setup_hideout()
+		if cfg.get("convoy", false):
+			director.setup_convoy()
+		for i in int(cfg.get("blackboxes", 0)):
+			loot.append({"pos": Vector2(randf_range(60.0, DB.W - 60.0), randf_range(DB.H * 0.25, DB.H * 0.6)), "vel": Vector2.ZERO, "kind": "blackbox", "amt": 0, "t": -999.0})
 	for sp in ([] if campaign else RELAY_SPOTS):
 		relays.append({"pos": Vector2(sp[0], sp[1]), "prog": 0.0, "owner": "", "contested": false})
 	for team in ["blue", "red"]:
@@ -254,8 +267,15 @@ var _cache := {}
 func enemies_of(team: String) -> Array:
 	var k := "e" + team
 	if not _cache.has(k):
-		_cache[k] = units.filter(func(u): return u.alive and u.team != team)
+		_cache[k] = units.filter(func(u): return u.alive and hostile(team, u.team))
 	return _cache[k]
+
+func hostile(a: String, b: String) -> bool:
+	if a == b:
+		return false
+	if pirates_hired and ((a == "pirate" and b == "blue") or (a == "blue" and b == "pirate")):
+		return false
+	return true
 
 func detected(team: String, e) -> bool:
 	if flag[team].pos.distance_to(e.pos) < 140:
@@ -508,6 +528,15 @@ func kill(u: Ent.Unit, by) -> void:
 		fx.death_medium(u.key, u.d, u.pos, u.s, u.rot, u.vel)
 	else:
 		fx.break_ship(u.key, u.d, u.pos, u.s, u.rot)
+	if campaign and u.size != "s":
+		wrecks.append({"pos": u.pos, "key": u.key, "s": u.s, "rot": u.rot, "t": 40.0, "size": u.size})
+	if u.ace != "" and u.ace != "Derelict":
+		aces_down.append(u.ace)
+	if u.convoy:
+		convoy_lost += 1
+	if u.ship == "maw":
+		maw_killed = true
+		announce.emit("THE MAW IS DOWN: THE HIDEOUT BREAKS", Color("#2fa86a"))
 	if u.size == "l":
 		var bp: Vector2 = u.pos
 		fx.at(0.75, func(): _reactor_blast(bp))
@@ -971,6 +1000,9 @@ func _update_loot(dt: float) -> void:
 				if l.kind == "scrap":
 					credits += l.amt
 					fx.text(l.pos, "+%d scrap" % l.amt, Color("#c9d2dc"))
+				elif l.kind == "blackbox":
+					blackboxes += 1
+					fx.text(l.pos, "+ black box", Color("#ffe27a"))
 				elif l.kind == "module":
 					found.append(l.mod)
 					fx.text(l.pos, "+ " + str(Engineering.MODULES[l.mod].name), Color("#ffe27a"))
@@ -1378,6 +1410,53 @@ func fire_weapon(u: Ent.Unit, w: Dictionary, tg) -> float:
 					fx.boom(to, "l")
 					fx.flash(to, 18, DB.WC.plasma, 0.3)})
 				fx.snd("plasma", f))
+			return w.cd
+		"leech":  # pirate clamp: drains the target's shields and patches the Gnat
+			if tg == null or not (tg is Ent.Unit) or u.pos.distance_to(tg.pos) > 90.0 + tg.rad:
+				return 0.5
+			for i in int(float(w.dur) / 0.25):
+				fx.at(i * 0.25, func():
+					if not u.alive or not tg.alive:
+						return
+					var take: float = minf(tg.sh, float(w.dps) * 0.25)
+					tg.sh -= take
+					u.sh = minf(u.maxsh, u.sh + take)
+					u.hp = minf(u.maxhp, u.hp + take * 0.5)
+					if vis(u.pos):
+						fx.zap(tg.pos, u.pos, DB.WC.shield, 1.0))
+			return w.cd
+		"harpoon":  # tethers a ship and slows it while the pack piles on
+			if tg == null or not (tg is Ent.Unit) or tg.size == "l" or u.pos.distance_to(tg.pos) > u.def.rng:
+				return 1.0
+			tg.slow_t = maxf(tg.slow_t, float(w.dur))
+			var hd: Vector2 = l2w(u, 0, -30)
+			fx.beam(func(): return l2w(u, 0, -30) if u.alive else hd, func(): return tg.pos, float(w.dur), {"col": DB.WC.kinetic, "w": 1.2, "kind": "rail"})
+			fx.snd("clunk", hd)
+			return w.cd
+		"flamer":  # short plasma cone: burns the target and anything right next to it
+			if tg == null or u.pos.distance_to(tg.pos) > u.def.rng + 10.0:
+				return 0.4
+			var f0: Vector2 = l2w(u, 0, -34)
+			if vis(u.pos):
+				for k in 3:
+					fx.plasma(f0, tg.pos + Vector2(randf_range(-14, 14), randf_range(-14, 14)), {"col": DB.WC.plasma, "w": 2.2, "sp": 260.0})
+			for e in foes(u.team):
+				if e.pos.distance_to(tg.pos) < 26.0 + e.rad:
+					damage(e, float(w.dmg), "plasma", f0, "s", u)
+					e.fire_t = 3.0
+			if tg is Ent.Station or tg is Ent.Flag:
+				damage(tg, float(w.dmg), "plasma", f0, "s", u)
+			return w.cd
+		"magnet":  # the Maw's core: a pulse that strips every shield around it
+			var near: Array = foes(u.team).filter(func(e): return e.pos.distance_to(u.pos) < float(w.rad))
+			if near.is_empty():
+				return 1.0
+			fx.ring(u.pos, 20.0, float(w.rad), DB.WC.wave, 0.8, 3.0)
+			fx.snd("wave", u.pos)
+			for e in near:
+				e.sh = 0.0
+				e.last_hit = t
+				fx.flash(e.pos, 8, DB.WC.wave, 0.2)
 			return w.cd
 		"lasbeam":  # laser cannon: a continuous cyan beam held on the target for a moment
 			var tur: int = w.tur
@@ -1822,7 +1901,7 @@ func formation(team: String, dt: float) -> void:
 	var Fm: Dictionary = F[team]
 	var fw = fwd_of(team)
 	var Lp: Dictionary = DB.LINES[team]
-	var all = units.filter(func(u): return u.team == team and not u.captain and not u.wing)
+	var all = units.filter(func(u): return u.team == team and not u.captain and not u.wing and not u.convoy)
 	for u in all:
 		if u.fall:
 			u.slot = Vector2(u.pos.x + (DB.CX - u.pos.x) * 0.2, Fm.ay - fw * (260.0 + u.length))
@@ -1947,7 +2026,7 @@ func steer_ship(u: Ent.Unit, dt: float, has_target) -> void:
 	var target = Vector2(slot.x, slot.y + fw * u.adv)
 	var dv = target - u.pos
 	var d = maxf(dv.length(), 0.001)
-	var max_v: float = def.sp * u.sp_k * (1.25 if u.team == "blue" and stance == "retreat" else 1.0)
+	var max_v: float = def.sp * u.sp_k * (0.6 if u.slow_t > 0.0 else 1.0) * (1.25 if u.team == "blue" and stance == "retreat" else 1.0)
 	var behind = (dv.x * sin(fwd_h) - dv.y * cos(fwd_h)) / d < -0.2
 	var far = d > 45 and not (behind and d < 170)
 	var want: float
@@ -2258,6 +2337,9 @@ func update(dt: float) -> void:
 		_ally_ai(dt)
 	_update_captain(dt)
 	heat *= pow(0.75, dt)
+	for w in wrecks:
+		w.t -= dt
+	wrecks = wrecks.filter(func(w): return w.t > 0.0)
 	for c in callouts:
 		c.t -= dt
 	callouts = callouts.filter(func(c): return c.t > 0.0)
@@ -2398,6 +2480,14 @@ func _update_unit(u: Ent.Unit, dt: float) -> void:
 		u.arrive = maxf(0.0, u.arrive - dt * 1.1)
 	if u.stun_t > 0:
 		u.stun_t -= dt
+	if u.slow_t > 0.0:
+		u.slow_t -= dt
+	if u.fire_t > 0.0:
+		u.fire_t -= dt
+		u.hp -= 6.0 * dt
+		if u.hp <= 0.0:
+			kill(u, null)
+			return
 	if def.get("cloak", 0):
 		u.dec_t -= dt
 		var want_c = 0.0 if u.dec_t > 0 else 1.0
@@ -2447,13 +2537,13 @@ func _update_unit(u: Ent.Unit, dt: float) -> void:
 	if tg != null and not def.get("siege", 0):
 		var td: float = u.pos.distance_to(tg.pos)
 		for s in stations:
-			if s.team != u.team and s.alive and u.pos.distance_to(s.pos) < minf(td * 0.7, def.rng):
+			if hostile(u.team, s.team) and s.alive and u.pos.distance_to(s.pos) < minf(td * 0.7, def.rng):
 				tg = s
 				break
 	if tg == null:
 		tg = nearest(u, softs(u.team), def.rng)
 	if tg == null:
-		var sts: Array = stations.filter(func(s): return s.team != u.team and s.alive and u.pos.distance_to(s.pos) < def.rng + 20)
+		var sts: Array = stations.filter(func(s): return hostile(u.team, s.team) and s.alive and u.pos.distance_to(s.pos) < def.rng + 20)
 		for s in sts:
 			if s.sid == "defense":
 				tg = s
@@ -2633,7 +2723,7 @@ func _update_mines(dt: float) -> void:
 		if m.arm > 0:
 			continue
 		for e in units:
-			if e.alive and e.team != m.team and not e.def.get("fighter", 0) and e.pos.distance_to(m.pos) < 18 + e.rad * 0.6:
+			if e.alive and hostile(m.team, e.team) and not e.def.get("fighter", 0) and e.pos.distance_to(m.pos) < 18 + e.rad * 0.6:
 				m.life = 0
 				fx.boom(m.pos, "m")
 				fx.ring(m.pos, 4, 36, Color(1, 0.55, 0.35), 0.4, 1.4)

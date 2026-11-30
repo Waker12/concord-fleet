@@ -39,6 +39,7 @@ const CLASS := {
 	"hornet": "medium", "prism": "medium", "mender": "medium", "falchion": "medium", "vanguard": "medium",
 	"herald": "medium", "auger": "medium", "bombard": "medium", "breacher": "medium",
 	"bastion": "large", "hive": "large", "leviathan": "large", "paladin": "large", "anvil": "large", "condor": "large",
+	"gnat": "light", "jackal": "light", "magpie": "medium", "torch": "medium", "scrapmother": "large", "maw": "capital",
 	"heimdall": "capital", "minotaur": "capital", "dominion": "capital", "tyrant": "capital", "halo": "capital",
 }
 const CLASS_NAME := {"light": "Light", "medium": "Medium", "large": "Large", "capital": "Capital"}
@@ -72,6 +73,13 @@ const TEAMS := {
 	"blue": {"t": Color("#4fb3ff"), "l": Color("#b5e2ff"), "d": Color("#17558c"), "e": Color("#7cc8ff")},
 	"red": {"t": Color("#ff5d4d"), "l": Color("#ffbcb2"), "d": Color("#8a1f17"), "e": Color("#ffa06a")},
 	"pirate": {"t": Color("#c6d84a"), "l": Color("#eef7b0"), "d": Color("#4d5a12"), "e": Color("#d8ff6a")},
+}
+## Rust Clan hulls: grimy gunmetal and rust brown instead of clean grey.
+const SHADE_PIRATE := {
+	"H": [Color("#9a8f80"), Color("#655b4f"), Color("#2e2822")],
+	"D": [Color("#5a5048"), Color("#3a332d"), Color("#1a1612")],
+	"P": [Color("#a2724a"), Color("#6e4a2c"), Color("#382414")],
+	"V": [Color("#080b10"), Color("#030508"), Color("#010203")],
 }
 const SHADE := {
 	"H": [Color("#d3dae3"), Color("#949fae"), Color("#465160")],

@@ -476,3 +476,26 @@ Next: node variety (siege / defend / assist / intercept framing, missions like B
 - campaign_test now 7 W / 19 L / 4 unfinished (large ships build in 3 turns instead of 4).
 - Pending user review: Rust Clans pirate ships (Gnat, Jackal, Magpie, Torch, Scrap Mother, The Maw; bribe,
   hideouts) and the mission list (escort, hold the line, bounty, sabotage, rescue, recon, clan war, salvage).
+
+## Rust Clans pirate faction + missions (done 2026-11-30)
+- Six original pirate hulls in `art/ships.js` (+ stats in `art/game.js` U/COST, exported): gnat (light, scrap gun
+  + `leech` shield drain), jackal (light, gun + `harpoon` tether: target `slow_t`, speed x0.6), magpie (medium,
+  cutting laser, `scavenge`: eats wrecks/crates, +15% hull, +1 rank each), torch (medium, `flamer` plasma cone:
+  burns `fire_t`, 6 hp/s; `rush`: dives support ships), scrapmother (large, drones + flak, `weld` heals pirates
+  2%/s, drops junk mines every 8 s), maw (capital clan boss: `magnet` pulse strips all shields in 240 px,
+  `grinder` eats a wreck to heal 20% every 15 s, `horn` calls 3 raiders every 40 s). Pirate hulls bake only in
+  the pirate palette (`DB.SHADE_PIRATE`: rust and gunmetal); `tests/ship_sheet.tscn -- pirates gnat ...`.
+- Wrecks: medium/large ships leave a dark hulk for 40 s (`Sim.wrecks`), salvaged by Magpies and the Maw.
+- Bribe: click a pirate ship -> card: pay 40 scrap per pirate (+300 with the Maw) and `Sim.pirates_hired` makes
+  them friendly to you (`Sim.hostile(a, b)` now decides who fights whom), or order an attack.
+- Hideouts: 2 neutral middle sectors (`kind` "hideout", `hideout` flag, yellow-green ring on the starmap). In
+  battle the Maw and four raiders wait at the far end (`Director.setup_hideout`); killing the Maw breaks it.
+- Missions (`scripts/campaign/missions.gd`, class `Missions`): click an allied non-dock structure for the board
+  (2 offers per base, refreshed every 6 turns, max 3 active). Types: escort (3 freighters cross the sector, need
+  2; `Director.setup_convoy`, `Unit.convoy`), hold the line (an enemy fleet is sent; hold N turns -> new
+  shipyard), bounty (named ace fleet; `Sim.aces_down` -> `camp.aces_killed`; reward the ace's Vanguard),
+  sabotage (wipe a dock -> `camp.armada_skip`), rescue (reach a damaged Paladin -> it joins your wing), recon
+  (visit 3 fogged sectors -> capital revealed), clan war (break a hideout), salvage (3 black-box crates).
+  `Missions.tick` each turn, `Missions.check` after battles and once a second live (`CampaignBridge.live_update`);
+  banners via `camp.news`. Starmap: gold diamonds on targets, active list in the side panel.
+- Tests: campaign_live_test pirate + mission checks. campaign_test 7 W / 19 L / 4 unfinished (bot ignores missions).

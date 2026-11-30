@@ -614,6 +614,14 @@ func _draw_field(g: CanvasItem, team: String, a: float, extra: Array = []) -> vo
 func _draw_under(g: CanvasItem) -> void:
 	if sim == null:
 		return
+	# wrecks: dark, slowly fading hulks (pirates salvage them)
+	for w in sim.wrecks:
+		if not _vis(w.pos, 80):
+			continue
+		var fa: float = clampf(w.t / 6.0, 0.0, 1.0)
+		g.draw_set_transform(w.pos, w.rot)
+		Art.draw(g, w.key, w.s * 0.92, Color(0.32, 0.28, 0.26, 0.85 * fa))
+		g.draw_set_transform(Vector2.ZERO)
 	# assembly holograms of ships in dock bays
 	for st in sim.stations:
 		if st.build < 1 or st.ship == "" or not DB.U.has(st.ship) or not st.d.has("bay") or not _vis(st.pos, 90):
@@ -811,10 +819,10 @@ func _draw_chaos(g: CanvasItem) -> void:
 				g.draw_set_transform(Vector2.ZERO)
 	# burning capitals
 	for u in sim.units:
-		if u.dstate <= 0 or not _vis(u.pos, u.length):
+		if (u.dstate <= 0 and u.fire_t <= 0.0) or not _vis(u.pos, u.length):
 			continue
 		var b: Dictionary = u.d.bounds
-		for k in u.dstate + 1:
+		for k in maxi(u.dstate, 1) + 1:
 			var hx: float = sin(u.id * 12.9898 + k * 78.233) * b.hw * 0.6
 			var hy: float = b.top + (b.bot - b.top) * (0.2 + fposmod(u.id * 0.37 + k * 0.29, 0.6))
 			var fp: Vector2 = sim.l2w(u, hx, hy)
