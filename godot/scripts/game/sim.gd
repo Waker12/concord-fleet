@@ -43,6 +43,8 @@ var ups = {"blue": {"t3": true}, "red": {"t3": true}}
 var research: Array = []           # [{team, id, t, dur}]
 var ai_r = 25.0
 var ai_out = 45.0
+var ai_build = 50.0
+const AI_PLAN := [["heavydock", "prism"], ["heavydock", "falchion"], ["relay", ""], ["capyard", "leviathan"], ["heavydock", "vanguard"], ["defense", ""], ["lightdock", "wasp"], ["capyard", "paladin"]]
 var ai_t = 30.0
 var ai_warp: Array = []
 var ai_warp_t = 260.0
@@ -702,7 +704,7 @@ func _assign_escorts(siege_u: Array, ships: Array, fw: float) -> Array:
 ## ---- ally AI: runs the player's docks and research (free, like the enemy AI) -----------------
 func _ally_ai(dt: float) -> void:
 	ally_r -= dt
-	if ally_r <= 0:
+	if false and ally_r <= 0:  # research is the player's call (user decision); ally only retools docks
 		ally_r = randf_range(32, 44)
 		var opts: Array = []
 		for up in DB.upgrades:
@@ -1572,8 +1574,8 @@ func steer_ship(u: Ent.Unit, dt: float, has_target) -> void:
 			if e.pos.distance_to(u.pos) < def.rng + 130:
 				near = true
 				break
-	u.adv = 0.0 if u.captain else clampf(u.adv + (14.0 if near else -18.0) * dt, 0, 40)
-	var target = Vector2(slot.x + sin(t * 0.3 + u.jitter) * 3.0, slot.y + fw * u.adv + cos(t * 0.25 + u.jitter) * 2.5)
+	u.adv = 0.0 if u.captain else clampf(u.adv + (10.0 if near else -18.0) * dt, 0, 14)
+	var target = Vector2(slot.x, slot.y + fw * u.adv)
 	var dv = target - u.pos
 	var d = maxf(dv.length(), 0.001)
 	var max_v: float = def.sp * (1.25 if u.team == "blue" and stance == "retreat" else 1.0)
@@ -1606,6 +1608,8 @@ func steer_ship(u: Ent.Unit, dt: float, has_target) -> void:
 	var sp = u.vel.length()
 	if sp > max_v * 1.15 and not (u.warp_t > 0):
 		u.vel *= max_v * 1.15 / sp
+	if d < 10.0:
+		u.vel *= pow(0.02, dt)  # station-keeping: hold position firmly instead of drifting around the slot
 	u.pos.x = clampf(u.pos.x + u.vel.x * dt, 14, DB.W - 14)
 	u.pos.y += u.vel.y * dt
 	u.th += ((0.25 + 0.75 * maxf(0.0, af) / def.acc) - u.th) * minf(1.0, dt * 3.0)
@@ -2364,6 +2368,21 @@ func _ai(dt: float) -> void:
 			if p.y < DB.H * 0.5 and can_place("red", "outpost", p) == "":
 				send_builder("red", p)
 				break
+	# base growth: one new structure every ~55 s (faster on Hard) into a free slot
+	ai_build -= dt
+	if ai_build <= 0 and flag.red.alive:
+		ai_build = randf_range(48, 62) * diff.res
+		var built := stations.filter(func(s): return s.team == "red" and s.slot_id.begins_with("g")).size()
+		if built < AI_PLAN.size():
+			var pl: Array = AI_PLAN[built]
+			for si in SLOTS.size():
+				if si == XPAD:
+					continue
+				var sp := slot_pos("red", si)
+				if not stations.any(func(s): return s.team == "red" and s.pos.distance_to(sp) < 30.0):
+					add_station("red", "g%d" % built, pl[0], pl[1], 0.0, sp)
+					_intel("Enemy is building a " + DB.stations[pl[0]].name)
+					break
 	if t > 200 and flag.red.alive and not stations.any(func(s): return s.team == "red" and s.sid == "artillery"):
 		var ap := find_spot("red", "artillery", flag.red.pos + Vector2(0, 190))
 		if can_place("red", "artillery", ap) == "":

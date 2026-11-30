@@ -1014,14 +1014,6 @@
     "lancer"
    ],
    [
-    "heavydock",
-    "hornet"
-   ],
-   [
-    "lightdock",
-    "wasp"
-   ],
-   [
     "lightdock",
     "aegis"
    ],
@@ -1030,24 +1022,6 @@
    ],
    [
     "lab"
-   ],
-   [
-    "defense"
-   ],
-   [
-    "relay"
-   ],
-   [
-    "heavydock",
-    "warden"
-   ],
-   [
-    "heavydock",
-    "vanguard"
-   ],
-   [
-    "capyard",
-    "paladin"
    ]
   ],
   "red": [
@@ -1056,16 +1030,8 @@
     "aegis"
    ],
    [
-    "heavydock",
-    "prism"
-   ],
-   [
     "lightdock",
     "lancer"
-   ],
-   [
-    "lightdock",
-    "wasp"
    ],
    [
     "miningdock"
@@ -1075,21 +1041,6 @@
    ],
    [
     "defense"
-   ],
-   [
-    "heavydock",
-    "falchion"
-   ],
-   [
-    "heavydock",
-    "hornet"
-   ],
-   [
-    "relay"
-   ],
-   [
-    "capyard",
-    "leviathan"
    ]
   ]
  },

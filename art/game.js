@@ -44,8 +44,8 @@ const STS={artillery:1.1,outpost:1,gantry:.72,relay:1.1,lightdock:1.25,heavydock
 const SLOTS=[[66,1500],[146,1528],[66,1585],[146,1613],[100,1690],[454,1500],[374,1528],[454,1585],[374,1613],[420,1690],[CX,1562],[CX,1428]];
 const PAD=10,XPAD=11;
 const SITES=[[96,1215],[424,1215],[52,930],[468,930],[52,870],[468,870],[96,585],[424,585]];
-const LAYOUT={blue:[['lightdock','lancer'],['heavydock','hornet'],['lightdock','wasp'],['lightdock','aegis'],['miningdock'],['lab'],['defense'],['relay'],['heavydock','warden'],['heavydock','vanguard'],['capyard','paladin']],
-              red:[['lightdock','aegis'],['heavydock','prism'],['lightdock','lancer'],['lightdock','wasp'],['miningdock'],['lab'],['defense'],['heavydock','falchion'],['heavydock','hornet'],['relay'],['capyard','leviathan']]};
+const LAYOUT={blue:[['lightdock','lancer'],['lightdock','aegis'],['miningdock'],['lab']],
+              red:[['lightdock','aegis'],['lightdock','lancer'],['miningdock'],['lab'],['defense']]};
 const LINES={blue:{start:1330,hold:1200,home:1350,siege:330},red:{start:470,hold:600,home:450,siege:1470}};
 const FIELDS=[{x:CX,y:900,n:5,r:10},{x:44,y:900,n:3,r:8},{x:476,y:900,n:3,r:8},{x:110,y:1330,n:3,r:7},{x:410,y:1330,n:3,r:7},{x:110,y:470,n:3,r:7},{x:410,y:470,n:3,r:7}];
 FIELDS.forEach((f,i)=>{const rng=R2.seeded(i*31+5);f.rocks=Array.from({length:f.n},(_,j)=>({x:f.x+(rng()-.5)*f.r*5.5,y:f.y+(rng()-.5)*f.r*3.6,r:f.r*(.45+rng()*.75),seed:i*20+j,ore:rng()<.6,rot:rng()*6,vr:(rng()-.5)*.2}));});
