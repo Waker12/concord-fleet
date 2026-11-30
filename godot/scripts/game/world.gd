@@ -869,10 +869,8 @@ func _draw_top(g: CanvasItem) -> void:
 	var cp: Ent.Unit = sim.captain
 	if cp != null and cp.alive:
 		var gold := Color("#ffc861")
-		var rr: float = cp.rad + 9.0
-		g.draw_arc(cp.pos, rr, time * 0.8, time * 0.8 + TAU * 0.8, 40, Color(gold, 0.75), 1.4, true)
 		if cp.od_t > 0.0:
-			g.draw_arc(cp.pos, rr + 4.0, 0, TAU, 40, Color(gold, 0.35 + 0.25 * sin(time * 12.0)), 2.0, true)
+			g.draw_arc(cp.pos, cp.rad + 10.0, 0, TAU, 40, Color(gold, 0.25 + 0.2 * sin(time * 12.0)), 1.5, true)
 		if sim.cap_goal != Vector2.INF and cp.pos.distance_to(sim.cap_goal) > 24.0:
 			g.draw_dashed_line(cp.pos, sim.cap_goal, Color(gold, 0.45), 1.0, 5.0)
 			g.draw_arc(sim.cap_goal, 7.0, 0, TAU, 20, Color(gold, 0.8), 1.2, true)

@@ -210,18 +210,18 @@ static func check(camp, sim = null) -> void:
 static func _reward(camp, m: Dictionary, sim) -> void:
 	var r: Dictionary = m.reward
 	if sim != null:
-		sim.credits += r.scrap
+		sim.salvage += r.scrap
 		sim.tech += r.tech
-		camp.credits = int(sim.credits)
+		camp.salvage = sim.salvage
 		camp.tech = sim.tech
 	else:
-		camp.credits += r.scrap
+		camp.salvage += r.scrap
 		camp.tech += r.tech
 	if r.module != "":
 		if camp.eng.cargo.size() < Engineering.cargo_cap(camp.eng):
 			camp.eng.cargo.append(r.module)
 		else:
-			camp.credits += int(Engineering.MODULES[r.module].price / 2)
+			camp.salvage += int(Engineering.MODULES[r.module].price / 2)
 	if r.ship != "":
 		if m.kind == "rescue" and sim != null:
 			for u in sim.units:

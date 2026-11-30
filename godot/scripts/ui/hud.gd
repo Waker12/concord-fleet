@@ -15,9 +15,13 @@ var starmap_b: Button
 var recruit_b: Button
 var distress_b: Button
 var eng_b: Button
+var fleet_b: Button
+var pick_slot := -1                # fleet panel: the empty slot you're buying a ship for
 var front_b: Button
 var tech_chip: PanelContainer
 var tech_l: Label
+var salv_l: Label
+var salv_chip: PanelContainer
 var banner_p: PanelContainer
 var banner_l: Label
 var _banner_t := 0.0
@@ -142,16 +146,25 @@ func _build() -> void:
 	add_child(top)
 	var c1 = _chip()
 	var h1 = UI.hbox(6)
-	h1.add_child(Glyph.make("scrap", UI.ORE, 18))
+	h1.add_child(Glyph.make("ore", UI.ORE, 18))
 	credits_l = UI.label("1,240", 17, UI.FG, UI.mono)
 	h1.add_child(credits_l)
 	income_l = UI.label("+8/s", 11, UI.MUTED, UI.mono)
 	income_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h1.add_child(income_l)
 	c1.add_child(h1)
-	c1.tooltip_text = "Scrap"
+	c1.tooltip_text = "Minerals (mined from asteroids): structures, recruits, warp-ins"
 	c1.mouse_filter = Control.MOUSE_FILTER_PASS
 	top.add_child(c1)
+	salv_chip = _chip()
+	salv_chip.mouse_filter = Control.MOUSE_FILTER_PASS
+	var hsv := UI.hbox(6)
+	hsv.add_child(Glyph.make("scrap", Color("#c9d2dc"), 18))
+	salv_l = UI.label("0", 17, UI.FG, UI.mono)
+	hsv.add_child(salv_l)
+	salv_chip.add_child(hsv)
+	salv_chip.tooltip_text = "Salvage from wrecks: modules and ship upgrades"
+	top.add_child(salv_chip)
 	tech_chip = _chip()
 	tech_chip.mouse_filter = Control.MOUSE_FILTER_PASS
 	var ht = UI.hbox(6)
@@ -159,7 +172,7 @@ func _build() -> void:
 	tech_l = UI.label("0", 17, UI.FG, UI.mono)
 	ht.add_child(tech_l)
 	tech_chip.add_child(ht)
-	tech_chip.tooltip_text = "Tech points from salvage crates (for Engineering upgrades)"
+	tech_chip.tooltip_text = "Tech: hull Mk upgrades and hardpoints"
 	top.add_child(tech_chip)
 	var c2 = _chip()
 	c2.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -289,6 +302,8 @@ func _build() -> void:
 	bottom.add_child(warp_b)
 	eng_b = _icon_btn("refit", UI.HEAL, "Refit: hull Mk, hardpoints, cargo, shop (K)", func(): toggle_sheet("eng"))
 	bottom.add_child(eng_b)
+	fleet_b = _icon_btn("fleet", Color("#ffc861"), "Fleet formation: buy ships to warp into a slot (V)", func(): pick_slot = -1; toggle_sheet("fleet"))
+	bottom.add_child(fleet_b)
 	distress_b = _icon_btn("distress", Color("#ff8a5c"), "Distress call: allies next door jump in, nearby enemies may too. Once per turn (E)", func(): distress_pressed.emit())
 	bottom.add_child(distress_b)
 	recruit_b = _icon_btn("recruit", Color("#ffc861"), "Recruit wingmen at allied shipyards here", func(): open_sheet("recruit"))
@@ -572,6 +587,8 @@ func open_sheet(kind: String) -> void:
 			_build_eng()
 		"missions":
 			_build_missions()
+		"fleet":
+			_build_fleet()
 		"retool":
 			sheet_title.text = "Retool " + retool_dock.d.name
 			sheet_note.text = "Switch what this dock builds for 60 credits. The ship in the bay is scrapped and a new one starts."
@@ -594,6 +611,96 @@ const DT_ICON := {"kinetic": "tur:battery:top:blue", "laser": "tur:laser:top:blu
 const DT_COL := {"kinetic": Color("#ff7a2e"), "laser": Color("#6ee7ff"), "photon": Color("#ff6a3d"), "flak": Color("#b9c0ca"),
 	"missile": Color("#ff9a3c"), "beam": Color("#ff5ad1")}
 
+## Recruiting: an allied ship already in this sector joins your fleet at once, for half its price in minerals.
+func recruit_cost(sid: String) -> int:
+	return int(DB.COST.get(sid, 150) * 0.5)
+
+func _recruit(u: Ent.Unit) -> void:
+	var cost := recruit_cost(u.ship)
+	if sim.credits < cost:
+		show_toast("Not enough minerals (%d)" % cost)
+		Audio.ui("error")
+		return
+	if not sim.recruit_unit(u):
+		show_toast("Your fleet formation is full")
+		Audio.ui("error")
+		return
+	sim.credits -= cost
+	camp.credits = int(sim.credits)
+	banner("%s JOINS YOUR FLEET" % DB.ships[u.ship].name.to_upper(), Color("#ffc861"))
+
+## Ships you can warp into a formation slot: front slots take front-line hulls, flanks mid-line, rear back-line.
+func _slot_ships(k: int) -> Array:
+	var role: String = "front" if k <= 2 else ("mid" if k <= 4 else "back")
+	var out: Array = []
+	for sid in DB.CLASS.keys():
+		var cl: String = DB.CLASS[sid]
+		if cl == "capital" or DB.ships.get(sid, {}).get("tier", "") == "P" or not DB.U.has(sid) or not DB.COST.has(sid):
+			continue
+		var r: String = DB.U[sid].role
+		if r == role or (role == "mid" and cl == "light"):
+			out.append(sid)
+	out.sort_custom(func(a, b): return DB.COST[a] < DB.COST[b])
+	return out
+
+func warp_cost(sid: String) -> int:
+	return int(DB.COST.get(sid, 150))
+
+func _build_fleet() -> void:
+	sheet_title.text = "Fleet"
+	sheet_note.text = "Tap an empty slot, then a ship to warp it in (minerals). Click allied ships in the sector to recruit them." if pick_slot < 0 else ""
+	var wings := {}
+	for u in sim.units:
+		if u.alive and u.wing and u.wslot >= 0:
+			wings[u.wslot] = u
+	# landscape: your ship flies right; rear slots left, front slots right, left-hand slots on top
+	var cells := [[5, 3, 0], [6, -2, 1], [7, 4, 2]]
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 8)
+	for row in cells:
+		for k in row:
+			if k == -2:
+				grid.add_child(_tile(Art.icon("ship:falchion:blue"), "you", "Your ship", func(): pass, Color("#ffc861")))
+				continue
+			var kk: int = k
+			if wings.has(k):
+				var w: Ent.Unit = wings[k]
+				grid.add_child(_tile(Art.icon("ship:%s:blue" % w.ship), "%d%%" % roundi(100.0 * w.hp / w.maxhp), DB.ships[w.ship].name, func(): pass, UI.BLUE_L))
+			else:
+				var sel: bool = pick_slot == kk
+				var cb := func():
+					pick_slot = kk
+					open_sheet("fleet")
+				grid.add_child(_tile(null, "", "Empty slot (%s)" % ["front", "front", "front", "flank", "flank", "rear", "rear", "rear"][kk], cb, Color("#ffe27a") if sel else UI.MUTED, not sel, "+"))
+	sheet_rows.add_child(grid)
+	if pick_slot >= 0:
+		_head("WARP IN · %s SLOT" % ["FRONT", "FRONT", "FRONT", "FLANK", "FLANK", "REAR", "REAR", "REAR"][pick_slot])
+		var f := _flow()
+		for sid in _slot_ships(pick_slot):
+			var cost := warp_cost(sid)
+			var ssid: String = sid
+			var buy := func():
+				if sim.credits < cost:
+					show_toast("Not enough minerals (%d)" % cost)
+					Audio.ui("error")
+					return
+				if sim.captain == null or not sim.captain.alive:
+					return
+				sim.credits -= cost
+				camp.credits = int(sim.credits)
+				var at: Vector2 = sim.wing_pos(pick_slot)
+				var us: Array = sim.spawn_group("blue", [{"id": ssid, "dmg": 0.0, "slot": pick_slot}], at.y, true, true)
+				for u in us:
+					u.pos = at
+					sim.fx.warp_in(at, u.rot, u.length, DB.TEAMS.blue.e, 1.0)
+				camp.player.wing.append({"id": ssid, "dmg": 0.0, "slot": pick_slot})
+				pick_slot = -1
+				Audio.ui("build")
+				open_sheet("fleet")
+			f.add_child(_tile(Art.icon("ship:%s:blue" % sid), "%d" % cost, "%s (%s)" % [DB.ships[sid].name, DB.class_name_of(sid)], buy, UI.ORE, sim.credits < cost))
+
 ## Rust Clan: pay them to fight for you this battle, or order an attack.
 func _bribe_card(u: Ent.Unit) -> void:
 	var n := 0
@@ -604,16 +711,16 @@ func _bribe_card(u: Ent.Unit) -> void:
 			boss = boss or x.ship == "maw"
 	var price: int = 40 * n + (300 if boss else 0)
 	var pay := func():
-		if sim.credits < price:
-			show_toast("Not enough scrap")
+		if sim.salvage < price:
+			show_toast("Not enough salvage")
 			return
-		sim.credits -= price
-		camp.credits = int(sim.credits)
+		sim.salvage -= price
+		camp.salvage = sim.salvage
 		sim.pirates_hired = true
 		sim._cache.clear()
 		banner("THE CLAN FIGHTS FOR YOU", DB.TEAMS.pirate.t)
 	var hit := func(): sim.order_attack(u)
-	show_event("Rust Clan", "Scavengers hail you. Pay %d scrap and they turn on the enemy for the rest of this battle." % price,
+	show_event("Rust Clan", "Scavengers hail you. Pay %d salvage and they turn on the enemy for the rest of this battle." % price,
 		[["Pay %d" % price, pay], ["Attack them", hit], ["Ignore", func(): pass]])
 
 func _mission_row(m: Dictionary, btns: Array, active: bool) -> void:
@@ -629,7 +736,7 @@ func _mission_row(m: Dictionary, btns: Array, active: bool) -> void:
 		bits.append("%d/%d" % [m.got, m.need])
 	var r: Dictionary = m.reward
 	if r.scrap > 0:
-		bits.append("+%d scrap" % r.scrap)
+		bits.append("+%d salvage" % r.scrap)
 	if r.tech > 0:
 		bits.append("+%d tech" % r.tech)
 	if r.module != "":
@@ -766,9 +873,9 @@ func _eng_changed(msg := "") -> void:
 
 func _build_eng() -> void:
 	var e: Dictionary = camp.eng
-	var locked := _in_combat()
+	var locked := false   # refit any time, even mid-fight
 	sheet_title.text = "Engineering"
-	sheet_note.text = "In combat: refit locked" if locked else ""
+	sheet_note.text = ""
 	var cp = sim.captain
 	var d: Dictionary = cp.def if cp != null else sim._captain_def()
 	var st := _flow()
@@ -811,9 +918,6 @@ func _build_eng() -> void:
 			var kk: int = k
 			var kd: String = kind
 			var do_unfit := func():
-				if _in_combat():
-					_eng_changed("Refit locked in combat")
-					return
 				_eng_changed(Engineering.unfit(camp.eng, kd, kk))
 			f.add_child(_tile(null, "", "%s: %s (click to unfit)" % [m.name, m.desc], do_unfit, DT_COL.get(m.get("dt", ""), UI.HEAL), false, "", _mod_tur(id)))
 	_head("CARGO  %d/%d" % [e.cargo.size(), Engineering.cargo_cap(e)])
@@ -824,18 +928,15 @@ func _build_eng() -> void:
 		var ii: int = i
 		var half: int = int(m.price / 2)
 		var do_fit := func():
-			if _in_combat():
-				_eng_changed("Refit locked in combat")
-				return
 			_eng_changed(Engineering.fit(camp.eng, ii))
 		var do_sell := func():
 			camp.eng.cargo.remove_at(ii)
-			sim.credits += half
-			camp.credits = int(sim.credits)
+			sim.salvage += half
+			camp.salvage = sim.salvage
 			_eng_changed()
 		var pair := UI.hbox(2)
 		pair.add_child(_tile(null, "", "%s: %s (click to fit)" % [m.name, Engineering.preview(id)], do_fit, DT_COL.get(m.get("dt", ""), UI.HEAL), locked, "", _mod_tur(id)))
-		var sell := _tile(null, "%d" % half, "Sell %s for %d scrap" % [m.name, half], do_sell, UI.ORE, false, "$")
+		var sell := _tile(null, "%d" % half, "Sell %s for %d salvage" % [m.name, half], do_sell, UI.ORE, false, "$")
 		sell.get_child(0).custom_minimum_size = Vector2(30, 58)
 		pair.add_child(sell)
 		cf.add_child(pair)
@@ -847,17 +948,17 @@ func _build_eng() -> void:
 			var price: int = m.price
 			var mid: String = id
 			var do_buy := func():
-				if sim.credits < price:
-					_eng_changed("Not enough scrap")
+				if sim.salvage < price:
+					_eng_changed("Not enough salvage")
 					return
 				if camp.eng.cargo.size() >= Engineering.cargo_cap(camp.eng):
 					_eng_changed("Cargo hold full")
 					return
-				sim.credits -= price
-				camp.credits = int(sim.credits)
+				sim.salvage -= price
+				camp.salvage = sim.salvage
 				camp.eng.cargo.append(mid)
 				_eng_changed()
-			sf.add_child(_tile(null, "%d" % price, "%s: %s" % [m.name, Engineering.preview(id)], do_buy, UI.ORE, sim.credits < price, "", _mod_tur(id)))
+			sf.add_child(_tile(null, "%d" % price, "%s: %s" % [m.name, Engineering.preview(id)], do_buy, UI.ORE, sim.salvage < price, "", _mod_tur(id)))
 
 func vs_w() -> float:
 	return get_viewport_rect().size.x
@@ -1029,6 +1130,11 @@ func on_tap(p: Vector2) -> void:
 			sim.order_attack(it.ent)
 		elif it.act == "bribe":
 			_bribe_card(it.ent)
+		elif it.act == "recruit":
+			_recruit(it.ent)
+		elif it.act == "fleet":
+			pick_slot = -1
+			open_sheet("fleet")
 		elif it.act == "retool":
 			retool_dock = it.ent
 			open_sheet("recruit" if camp != null else "retool")
@@ -1054,12 +1160,18 @@ func interact_at(p: Vector2) -> Dictionary:
 		if s.sid == "lab":
 			return {"act": "research", "ent": s, "pos": s.pos, "r": r + 6.0, "txt": "Research", "col": UI.SHIELD}
 		if ["lightdock", "heavydock", "capyard"].has(s.sid):
-			return {"act": "retool", "ent": s, "pos": s.pos, "r": r + 6.0, "txt": "Recruit" if camp != null else "Retool", "col": Color("#ffc861")}
+			if camp != null:
+				return {"act": "fleet", "ent": s, "pos": s.pos, "r": r + 6.0, "txt": "Fleet", "col": Color("#ffc861")}
+			return {"act": "retool", "ent": s, "pos": s.pos, "r": r + 6.0, "txt": "Retool", "col": Color("#ffc861")}
 		if camp != null:
 			return {"act": "missions", "ent": s, "pos": s.pos, "r": r + 6.0, "txt": "Missions", "col": Color("#ffe27a")}
 	var fb: Ent.Flag = sim.flag.blue
 	if camp != null and fb.alive and fb.pos.distance_to(p) < 60.0:
 		return {"act": "eng", "ent": fb, "pos": fb.pos, "r": 70.0, "txt": "Shop", "col": UI.ORE}
+	if camp != null:
+		for u in sim.units:
+			if u.alive and u.team == "blue" and not u.wing and not u.captain and not u.convoy and u.pos.distance_to(p) < maxf(16.0, u.rad + 6.0):
+				return {"act": "recruit", "ent": u, "pos": u.pos, "r": u.rad + 10.0, "txt": "Recruit %d" % recruit_cost(u.ship), "col": Color("#ffc861")}
 	if camp != null and cp != null and cp.alive and not sim.pirates_hired:
 		for u in sim.units:
 			if u.alive and u.team == "pirate" and u.pos.distance_to(p) < maxf(16.0, u.rad + 6.0):
@@ -1098,6 +1210,8 @@ func _process(dt: float) -> void:
 	relay_l.get_parent().get_parent().visible = camp == null
 	tech_chip.visible = camp != null
 	tech_l.text = str(sim.tech)
+	salv_l.text = str(sim.salvage)
+	salv_chip.visible = camp != null
 	_banner_t -= dt
 	if _banner_t <= 0.0:
 		banner_p.visible = false
@@ -1122,6 +1236,8 @@ func _process(dt: float) -> void:
 	starmap_b.visible = camp != null
 	recruit_b.visible = camp != null
 	distress_b.visible = camp != null
+	fleet_b.visible = camp != null
+	_cap(fleet_b, "%d/%d" % [sim.units.filter(func(x): return x.alive and x.wing).size(), Sim.WING_MAX])
 	eng_b.visible = false
 	recruit_b.visible = false
 	front_b.visible = camp == null

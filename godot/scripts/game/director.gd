@@ -27,6 +27,8 @@ var rock_t := 3.0
 var ambush_t := -1.0        # arrival ambush countdown (-1 = none)
 var tmr := {}               # per-pirate ability timers by unit id
 var convoy: Array = []      # escort mission freighters
+var squad_t := {"blue": 35.0, "red": 35.0}
+var squads := {"blue": 0, "red": 0}
 
 func _init(s, hz := "") -> void:
 	sim = s
@@ -49,6 +51,7 @@ func update(dt: float) -> void:
 	_morale()
 	_pirates(dt)
 	_convoy()
+	_dock_squads(dt)
 	if ambush_t > 0.0:
 		ambush_t -= dt
 		if ambush_t <= 0.0:
@@ -65,18 +68,27 @@ func _event() -> void:
 	var blue_p: float = sim.power("blue")
 	var red_p: float = sim.power("red")
 	var ratio: float = blue_p / maxf(1.0, red_p)
-	if not reds.is_empty() and ratio < 0.55:
-		next_t = 12.0   # the player is already in trouble: hold the next surprise back
-		return
 	var opts: Array = []
-	opts.append(["pirates", 2.0 if reds.is_empty() else 1.0])
-	opts.append(["derelict", 0.7])
-	if reds.filter(func(u): return u.size == "m" and not u.captain).size() >= 3 and ratio > 0.8:
-		opts.append(["defector", 1.2])
-	if not reds.is_empty() and ratio > 1.4:
-		opts.append(["capital", 0.6])
-	if not reds.is_empty() and sim.heat > 120.0:
-		opts.append(["dogfight", 1.2])
+	if reds.is_empty():
+		opts.append(["derelict", 0.6])
+		opts.append(["enemy_wave", 1.0])      # quiet sector: something finds you
+	elif ratio < 0.6:
+		# you're losing: sometimes help arrives, sometimes it doesn't (time to fall back and recoup)
+		opts.append(["ally_capital", 1.0])
+		opts.append(["ally_squad", 1.2])
+		opts.append(["none", 1.4])
+	elif ratio > 1.4:
+		# you're crushing them: they throw something big at you
+		opts.append(["capital", 1.2])
+		opts.append(["enemy_wave", 1.0])
+		opts.append(["defector", 0.5])
+	else:
+		opts.append(["enemy_wave", 1.0])
+		opts.append(["ally_squad", 0.8])
+		opts.append(["dogfight", 0.8 if sim.heat > 120.0 else 0.2])
+		if reds.filter(func(u): return u.size == "m").size() >= 3:
+			opts.append(["defector", 0.6])
+		opts.append(["capital", 0.4])
 	var tot := 0.0
 	for o in opts:
 		tot += o[1]
@@ -84,9 +96,59 @@ func _event() -> void:
 	for o in opts:
 		r -= o[1]
 		if r <= 0.0:
-			call("_ev_" + o[0])
-			_mark()
+			if o[0] != "none":
+				call("_ev_" + o[0])
+				_mark()
 			return
+
+## Enemy squad warps in: often into your back line, sometimes straight into the fight.
+func _ev_enemy_wave() -> void:
+	var pool := ["wasp", "lancer", "vanguard", "hornet", "falchion", "prism"]
+	var ships: Array = []
+	for i in 3 + randi() % 2:
+		ships.append({"id": pool[randi() % pool.size()]})
+	var mode: String = ["behind", "behind", "midst", "flank"][randi() % 4]
+	sim.warp_group("red", ships, mode)
+	sim.announce.emit({"behind": "ENEMIES WARP INTO YOUR BACK LINE!", "midst": "ENEMIES WARP STRAIGHT INTO THE FIGHT!", "flank": "ENEMIES ON THE FLANK!"}[mode], Color("#d8323c"))
+
+## Friendly reinforcements: a squad, or a large or capital ship dropping in to turn the tide.
+func _ev_ally_squad() -> void:
+	var pool := ["lancer", "aegis", "vanguard", "hornet", "falchion"]
+	var ships: Array = []
+	for i in 3:
+		ships.append({"id": pool[randi() % pool.size()]})
+	var mode: String = ["midst", "line", "flank"][randi() % 3]
+	sim.warp_group("blue", ships, mode)
+	sim.announce.emit("ALLIED SQUADRON WARPS IN", Color("#1fd4c8"))
+
+func _ev_ally_capital() -> void:
+	var big: String = ["paladin", "bastion", "leviathan", "hive"][randi() % 4] if randf() < 0.8 else ["minotaur", "halo", "dominion"][randi() % 3]
+	sim.warp_group("blue", [{"id": big}, {"id": "aegis"}], ["midst", "line"][randi() % 2])
+	sim.announce.emit("ALLIED %s WARPS IN TO HELP!" % DB.ships[big].name.to_upper(), Color("#1fd4c8"))
+
+## A side's shipyards in this sector send a squad every so often while there's fighting (defenders' reserves).
+func _dock_squads(dt: float) -> void:
+	for team in ["blue", "red"]:
+		squad_t[team] -= dt
+		if squad_t[team] > 0.0:
+			continue
+		squad_t[team] = randf_range(45.0, 60.0)
+		var builds: Array = []
+		for st in sim.stations:
+			if st.alive and st.team == team and st.build >= 1.0 and ["lightdock", "heavydock", "capyard"].has(st.sid):
+				for b in DB.stations[st.sid].get("builds", []):
+					if DB.U.has(b) and not DB.U[b].get("exp", 0):
+						builds.append(b)
+		var foe: String = "red" if team == "blue" else "blue"
+		var under_attack: bool = sim.units.any(func(u): return u.alive and u.team == foe)
+		if builds.is_empty() or not under_attack or squads[team] >= 3:
+			continue
+		squads[team] += 1
+		var ships: Array = []
+		for i in 2:
+			ships.append({"id": builds[randi() % builds.size()]})
+		sim.warp_group(team, ships, "line")
+		sim.announce.emit("SHIPYARD SQUAD LAUNCHES" if team == "blue" else "ENEMY SHIPYARD SENDS REINFORCEMENTS", Color("#1fd4c8") if team == "blue" else Color("#d8323c"))
 
 func _ev_pirates() -> void:
 	var side := 1.0 if randf() < 0.5 else -1.0
@@ -100,6 +162,20 @@ func _ev_pirates() -> void:
 		_spawn_pirate("scrapmother", c + Vector2(side * 30.0, 0.0), 1.0)
 	sim.callout(c, DB.TEAMS.pirate.e)
 	sim.announce.emit("SCAVENGERS WARP IN: THEY ATTACK EVERYONE", DB.TEAMS.pirate.t)
+
+## A raid that travelled here on the starmap: it drops out of warp at one edge of the lane.
+func spawn_pirate_fleet(ships: Array) -> void:
+	var side := 1.0 if randf() < 0.5 else -1.0
+	var c := Vector2(DB.CX + side * DB.W * 0.42, randf_range(DB.H * 0.35, DB.H * 0.6))
+	for i in ships.size():
+		var sid: String = ships[i].id
+		if not DB.U.has(sid):
+			continue
+		var u: Ent.Unit = _spawn_pirate(sid, c + Vector2(-side * (i % 2) * 34.0, (i - ships.size() / 2.0) * 38.0), 1.0)
+		if u != null:
+			u.hp = maxf(u.maxhp * 0.1, u.maxhp - float(ships[i].get("dmg", 0.0)))
+	sim.callout(c, DB.TEAMS.pirate.e)
+	sim.announce.emit("RUST CLAN RAIDERS IN THE SECTOR", DB.TEAMS.pirate.t)
 
 func _ev_derelict() -> void:
 	var p := Vector2(randf_range(90.0, DB.W - 90.0), sim.front + randf_range(-160.0, 160.0))

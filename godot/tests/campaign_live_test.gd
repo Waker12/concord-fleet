@@ -57,15 +57,15 @@ func _ready() -> void:
 	var lc := Campaign.new(5)
 	var ls: Sim = CampaignBridge.make_sim(lc, "normal")
 	var foe: Ent.Unit = ls.spawn("red", "vanguard", ls.captain.pos + Vector2(0, -60), PI)[0]
-	var s0: float = ls.credits
+	var s0: float = ls.salvage
 	foe.sh = 0.0
 	ls.damage(foe, 1e9, "kinetic", foe.pos, "m", ls.captain)
 	var dropped: int = ls.loot.size()
 	for i in 30 * 4:
 		ls.order_move(foe.pos)
 		ls.update(1.0 / 30.0)
-	print("loot check: %d crate(s) dropped, %d left, scrap +%.0f, tech %d" % [dropped, ls.loot.size(), ls.credits - s0, ls.tech])
-	if dropped < 1 or ls.credits <= s0:
+	print("loot check: %d crate(s) dropped, %d left, salvage +%.0f, tech %d" % [dropped, ls.loot.size(), ls.salvage - s0, ls.tech])
+	if dropped < 1 or ls.salvage <= s0:
 		fails += 1
 	# arrival: you warp in at the point you chose, captain first, then each wingman
 	var ac := Campaign.new(9)

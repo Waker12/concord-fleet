@@ -9,6 +9,7 @@ signal logged(text: String)
 
 const TEAM_ALLY := "ally"
 const TEAM_ENEMY := "enemy"
+const TEAM_PIRATE := "pirate"
 const DOCKS := ["lightdock", "heavydock", "capyard"]
 ## structure "hit points" and firepower in auto-resolve
 const S_HP := {"flagship": 3000, "capyard": 900, "heavydock": 600, "lightdock": 450, "defense": 700, "artillery": 650,
@@ -27,7 +28,8 @@ var fleets: Array = []           # {id, team, node, ships:[{id, dmg}], path:[], 
 var home := 0
 var capital := 0
 var turn := 1
-var credits := 300
+var credits := 300               # minerals: build structures, recruit and warp in ships
+var salvage := 0                 # salvage from wrecks: modules, ship upgrades, bribes
 var player := {"node": 0, "hp": CAPTAIN_HP, "wing": []}   # wing: [{id, dmg}]
 var log_lines: Array = []
 var over := ""                   # "" | "win" | "lose"
@@ -167,7 +169,7 @@ func _generate() -> void:
 	# opening fleets: a small allied patrol at home, an enemy raid group near the front
 	visited[home] = true
 	_reveal()
-	_add_fleet(TEAM_ALLY, home, ["lancer", "aegis"], true)
+	_add_fleet(TEAM_ALLY, home, ["lancer", "aegis", "vanguard"], true)
 	_add_fleet(TEAM_ENEMY, by_col[cols.size() - 2][0], ["wasp", "lancer", "aegis"], true)
 	_add_fleet(TEAM_ENEMY, capital, ["vanguard", "prism", "aegis"], true)
 
@@ -416,9 +418,12 @@ func end_turn() -> void:
 	if over != "":
 		return
 	_ai_orders()
+	_hunt()
+	_pirate_raids()
 	_reinforce_borders()
 	_move_fleets()
 	_battles()
+	_pirate_fights()
 	_production()
 	_economy()
 	_check_end()
@@ -471,6 +476,88 @@ func _ai_orders() -> void:
 			_log("Allied fleet (%d ships) sets out to besiege %s." % [go.ships.size(), nodes[target].name])
 		else:
 			_log("Enemy fleet (%d ships) moves on %s." % [go.ships.size(), nodes[target].name])
+
+## Hunting: idle fleets that spot a foe within two jumps go after it (the enemy also hunts your ship).
+func _hunt() -> void:
+	for f in fleets:
+		if f.ships.is_empty() or f.team == TEAM_PIRATE or f.has("rescue") or not f.path.is_empty():
+			continue
+		var here: Dictionary = nodes[f.node]
+		if f.garrison and here.owner == f.team and not side_structs(here, f.team).is_empty():
+			continue   # base garrisons stay home
+		var foe := TEAM_ALLY if f.team == TEAM_ENEMY else TEAM_ENEMY
+		var best := -1
+		var bd := 3
+		for n in nodes:
+			var seen: bool = not ships_at(foe, n.id).is_empty() or (f.team == TEAM_ENEMY and player.node == n.id)
+			if not seen or n.id == f.node:
+				continue
+			var d := _path(f.node, n.id).size()
+			if d > 0 and d < bd:
+				bd = d
+				best = n.id
+		if best >= 0:
+			_send(f, best)
+
+## Rust Clans: every few turns each hideout sends a raid that travels the map; raiders that found nothing
+## head back home.
+func _pirate_raids() -> void:
+	for n in nodes:
+		if not n.get("hideout", false) or (turn % 5) != 2:
+			continue
+		var cands: Array = []
+		for m in nodes:
+			var d := _path(n.id, m.id).size()
+			if d >= 1 and d <= 3 and m.id != capital and m.id != home:
+				cands.append(m.id)
+		if cands.is_empty():
+			continue
+		var ships: Array = ["gnat", "gnat", "jackal", ["magpie", "torch"][rng.randi() % 2]]
+		if rng.randf() < 0.3:
+			ships.append("scrapmother")
+		var f := _add_fleet(TEAM_PIRATE, n.id, ships)
+		var tgt: int = cands[rng.randi() % cands.size()]
+		_send(f, tgt)
+		_log("A Rust Clan raid (%d ships) leaves %s for %s." % [ships.size(), n.name, nodes[tgt].name])
+	for f in fleets:
+		if f.team != TEAM_PIRATE or not f.path.is_empty() or nodes[f.node].get("hideout", false):
+			continue
+		f["wait"] = int(f.get("wait", 0)) + 1
+		if f.wait >= 2:
+			var back := -1
+			var bl := 99
+			for n in nodes:
+				if n.get("hideout", false):
+					var d := _path(f.node, n.id).size()
+					if d > 0 and d < bl:
+						bl = d
+						back = n.id
+			if back >= 0:
+				_send(f, back)
+				f.wait = 0
+
+## Pirates fight whoever they find (both sides), a couple of exchanges per turn.
+func _pirate_fights() -> void:
+	for n in nodes:
+		if live and n.id == player.node:
+			continue
+		for side in [TEAM_ALLY, TEAM_ENEMY]:
+			var pf: Array = ships_at(TEAM_PIRATE, n.id)
+			if pf.is_empty():
+				break
+			var sf: Array = ships_at(side, n.id)
+			var st: Array = side_structs(n, side)
+			if sf.is_empty() and st.is_empty():
+				continue
+			for r in 2:
+				var a := _side_fire(pf, [])
+				var b := _side_fire(sf, st)
+				if a <= 0.0 or b <= 0.0:
+					break
+				_deal(b * rng.randf_range(0.85, 1.15), pf, [], false, [])
+				_deal(a * rng.randf_range(0.85, 1.15), sf, st, false, [])
+			n.structs = n.structs.filter(func(s): return s.hp > 0.0)
+			n.siege = 2
 
 ## Border reinforcement: each side finds its most threatened node (an enemy fleet headed there, or bordering
 ## enemy ground) and every other turn fortifies it with a defense platform and sends spare garrison ships.
@@ -593,9 +680,9 @@ func _fight(n: Dictionary, ally_f: Array, enemy_f: Array, you: bool) -> void:
 	else:
 		_log("Battle at %s%s." % [n.name, tag])
 	if you and killed_value > 0.0:
-		var salvage := int(killed_value * 0.25)
-		credits += salvage
-		_log("Salvage recovered: +%d credits." % salvage)
+		var got := int(killed_value * 0.25)
+		salvage += got
+		_log("Salvage recovered: +%d." % got)
 	for w in lost:
 		_log("Your %s was destroyed." % DB.ships[w].name)
 	# a node whose owner's structures are gone changes hands (a forward base of the other side takes over)

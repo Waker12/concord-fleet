@@ -103,6 +103,7 @@ class Unit extends Body:
 	var slow_t := 0.0          # harpooned: slowed while > 0
 	var fire_t := 0.0          # burning (plasma flamer): hull damage over time while > 0
 	var convoy := false        # escort-mission freighter (not part of any formation)
+	var wslot := -1            # wingman: its slot in your fleet formation (Sim.WING_SLOTS)
 
 class Station extends Body:
 	var sid := ""

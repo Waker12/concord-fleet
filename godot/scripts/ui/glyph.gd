@@ -81,6 +81,10 @@ func _draw() -> void:
 			draw_line(P.call(-0.36, -0.18), P.call(0, 0.02), Color(0, 0, 0, 0.4), w * 0.7)
 			draw_line(P.call(0.36, -0.18), P.call(0, 0.02), Color(0, 0, 0, 0.4), w * 0.7)
 			draw_line(P.call(0, 0.02), P.call(0, 0.42), Color(0, 0, 0, 0.4), w * 0.7)
+		"ore":
+			draw_colored_polygon(PackedVector2Array([P.call(0, -0.42), P.call(0.28, -0.1), P.call(0.18, 0.38), P.call(-0.2, 0.38), P.call(-0.3, -0.08)]), col)
+			draw_line(P.call(0, -0.42), P.call(0, 0.38), Color(1, 1, 1, 0.35), w * 0.6)
+			draw_line(P.call(-0.3, -0.08), P.call(0.28, -0.1), Color(0, 0, 0, 0.3), w * 0.6)
 		"tech":
 			draw_rect(Rect2(P.call(-0.24, -0.24), Vector2(0.48, 0.48) * s), col)
 			for i in 3:

@@ -10,6 +10,10 @@ signal game_over(winner: String)
 signal announce(text: String, col: Color)   # big banner from the battle director
 signal slowmo                               # a capital ship died on screen
 
+## Your fleet formation around your ship, in your ship's frame (x right, -y forward): 3 front, 2 flanks, 3 rear.
+const WING_SLOTS := [Vector2(-52, -62), Vector2(0, -80), Vector2(52, -62), Vector2(-74, 0), Vector2(74, 0),
+	Vector2(-52, 60), Vector2(0, 78), Vector2(52, 60)]
+const WING_MAX := 8
 const ACE_NAMES := ["Vex Marrow", "Ilsa Corvane", "The Gray Widow", "Halden Rook", "Sable Kiru", "Oren Vast",
 	"Dagny Thorne", "Mako Ves", "Juno Kade", "Riven Ash", "Teodor Vale", "Kesh Arno"]
 var director: Director = null      # campaign only: surprises, hazards, morale
@@ -21,6 +25,7 @@ var wrecks: Array = []             # hulks of destroyed ships (pirates salvage t
 var pirates_hired := false         # bribed: the clan fights on your side for this battle
 var maw_killed := false            # a clan hideout's boss went down
 var blackboxes := 0                # salvage-mission black boxes picked up this battle
+var salvage := 0                   # campaign: salvage from wrecks (modules, upgrades, bribes)
 var aces_down: Array = []          # names of aces destroyed this battle (bounty missions)
 var convoy_in := 0                 # escort mission: freighters that made it across / were lost
 var convoy_lost := 0
@@ -820,12 +825,18 @@ func spawn_group(team: String, ships: Array, y: float, wing := false, warp := fa
 			continue
 		var x: float = DB.CX + (i - (n - 1) / 2.0) * 38.0
 		var p := Vector2(clampf(x, 30.0, DB.W - 30.0), y + (i % 2) * 26.0 * fwd_of(team) * -1.0)
+		var ws := -1
+		if wing:
+			ws = int(ships[i].get("slot", -1))
+			if ws < 0:
+				ws = free_wing_slot()
 		if wing and captain != null:
-			p = captain.pos + Vector2((i - (n - 1) / 2.0) * 30.0, 50.0)
+			p = wing_pos(ws) if ws >= 0 else captain.pos + Vector2((i - (n - 1) / 2.0) * 30.0, 50.0)
 		var us: Array = spawn(team, sid, p, 0.0 if team == "blue" else PI)
 		for u in us:
 			u.hp = maxf(u.maxhp * 0.1, u.maxhp - float(ships[i].get("dmg", 0.0)))
 			u.wing = wing
+			u.wslot = ws
 			var an: String = str(ships[i].get("ace", ""))
 			if an != "":
 				make_ace(u, an)
@@ -848,6 +859,35 @@ func _place_in_formation(team: String, fresh: Array) -> void:
 		if u.has_slot:
 			u.pos = u.slot
 			u.vel = Vector2.ZERO
+
+## First fleet-formation slot not taken by a wingman (-1 when full).
+func free_wing_slot() -> int:
+	var used := {}
+	for x in units:
+		if x.alive and x.wing and x.wslot >= 0:
+			used[x.wslot] = true
+	for k in WING_MAX:
+		if not used.has(k):
+			return k
+	return -1
+
+## World position of a formation slot around your ship.
+func wing_pos(k: int) -> Vector2:
+	if captain == null:
+		return Vector2(DB.CX, DB.H * 0.7)
+	var off: Vector2 = WING_SLOTS[maxi(0, k) % WING_SLOTS.size()]
+	return captain.pos + off.rotated(captain.rot)
+
+## Recruit an allied ship already in the sector into your fleet.
+func recruit_unit(u: Ent.Unit) -> bool:
+	var k := free_wing_slot()
+	if k < 0 or u.wing or u.captain or u.convoy or u.team != "blue":
+		return false
+	u.wing = true
+	u.wslot = k
+	fx.ring(u.pos, u.rad, u.rad * 2.4, Color("#ffc861"), 0.5, 1.4)
+	fx.snd("refit", u.pos)
+	return true
 
 ## Mid-battle reinforcements drop out of hyperspace where the situation puts them: behind their own line
 ## when their side is losing, otherwise often in the midst of the fight, on a flank, or behind the enemy line
@@ -998,8 +1038,8 @@ func _update_loot(dt: float) -> void:
 			if d < g.rad + 12.0:
 				l.t = 999.0
 				if l.kind == "scrap":
-					credits += l.amt
-					fx.text(l.pos, "+%d scrap" % l.amt, Color("#c9d2dc"))
+					salvage += l.amt
+					fx.text(l.pos, "+%d salvage" % l.amt, Color("#c9d2dc"))
 				elif l.kind == "blackbox":
 					blackboxes += 1
 					fx.text(l.pos, "+ black box", Color("#ffe27a"))
@@ -1168,6 +1208,17 @@ func _siege_slot(u: Ent.Unit, i: int, n: int, Fm: Dictionary, fw: float) -> void
 		spot = Vector2(clampf(best.pos.x + spread * 0.5, 20.0, DB.W - 20.0), want_y)
 	u.slot = spot
 	u.has_slot = true
+
+## Guard line: just in front of this team's front-most structure (toward the enemy end).
+func _guard_y(team: String) -> float:
+	var fw := fwd_of(team)
+	var front_y := INF if team == "blue" else -INF
+	for st in stations:
+		if st.alive and st.team == team:
+			front_y = minf(front_y, st.pos.y) if team == "blue" else maxf(front_y, st.pos.y)
+	if flag[team].alive:
+		front_y = minf(front_y, flag[team].pos.y) if team == "blue" else maxf(front_y, flag[team].pos.y)
+	return front_y + fw * 150.0
 
 ## Lane position of the enemy structure (or flagship) closest to this team's side, INF if none.
 func _closest_struct_y(team: String) -> float:
@@ -1953,6 +2004,8 @@ func formation(team: String, dt: float) -> void:
 		u.slot = Vector2(clampf(DB.CX + side * (half_max + 46.0 + idx * 22.0), 16, DB.W - 16), Fm.ay - fw * (14.0 + idx * 24.0))
 		u.has_slot = true
 	var outgunned = power(team) < power(other(team)) * 0.65
+	if campaign and team == "red" and structures_left("red") == 0 and not flag.red.alive:
+		outgunned = false   # attackers hunt; they don't wait around
 	Fm.out = outgunned
 	var stn = stance if team == "blue" else "push"
 	var goal: float
@@ -1962,6 +2015,10 @@ func formation(team: String, dt: float) -> void:
 		goal = Lp.hold
 	else:
 		goal = Lp.home
+	# a side holding this sector guards its structures instead of marching down the lane
+	if campaign and stn == "push" and (structures_left(team) > 0 or flag[team].alive) and structures_left(other(team)) == 0 and not flag[other(team)].alive:
+		goal = _guard_y(team)
+		stn = "guard"
 	if stn == "push" and not outgunned:
 		var near_y := _closest_struct_y(team)
 		if near_y != INF:
@@ -2502,12 +2559,10 @@ func _update_unit(u: Ent.Unit, dt: float) -> void:
 	var th = 0.2 if def.get("cap", 0) else 0.3
 	if u.wing:
 		# wingmen hold stations around the captain and fight whatever comes in range
-		var mates: Array = units.filter(func(x): return x.wing and x.team == u.team)
-		var k: int = mates.find(u)
+		if u.wslot < 0:
+			u.wslot = free_wing_slot()
 		if captain != null and captain.alive:
-			var a: float = PI * 0.62 + (k % 6) * 0.55 * (1.0 if k % 2 == 0 else -1.0)
-			var r: float = captain.rad + u.rad + 26.0 + int(k / 6.0) * 30.0
-			u.slot = captain.pos + Vector2(cos(a + captain.rot - PI / 2.0), sin(a + captain.rot - PI / 2.0)) * r
+			u.slot = wing_pos(u.wslot)
 		else:
 			u.slot = u.pos
 		u.has_slot = true

@@ -197,14 +197,14 @@ func _live_reinforcements(dt: float) -> void:
 	reinf_t -= dt
 	if reinf_t > 0.0:
 		return
-	reinf_t = randf_range(32.0, 50.0)
+	reinf_t = randf_range(28.0, 42.0)
 	if randf() < 0.35:
 		var ships: Array = camp.pull_neighbor(Campaign.TEAM_ENEMY)
 		if not ships.is_empty():
 			var mode := sim.warp_group("red", ships)
 			hud.banner("ENEMY REINFORCEMENTS" + (" " + DROP_TXT[mode] if DROP_TXT[mode] != "" else "") + "!", Color("#d8323c"))
 			return
-	if randf() < 0.2:
+	if randf() < 0.4:
 		var aships: Array = camp.pull_neighbor(Campaign.TEAM_ALLY)
 		if not aships.is_empty():
 			var amode := sim.warp_group("blue", aships)
@@ -233,23 +233,23 @@ func _sector_event() -> void:
 			var m: Dictionary = Engineering.MODULES[mid]
 			var price: int = int(m.price * 0.7)
 			var buy := func():
-				if sim.credits < price or camp.eng.cargo.size() >= Engineering.cargo_cap(camp.eng):
-					hud.show_toast("Not enough scrap or no cargo room")
+				if sim.salvage < price or camp.eng.cargo.size() >= Engineering.cargo_cap(camp.eng):
+					hud.show_toast("Not enough salvage or no cargo room")
 					return
-				sim.credits -= price
-				camp.credits = int(sim.credits)
+				sim.salvage -= price
+				camp.salvage = sim.salvage
 				camp.eng.cargo.append(mid)
 				hud.show_toast("Bought " + str(m.name))
 			var trade := func():
-				if sim.credits < 100:
-					hud.show_toast("Not enough scrap")
+				if sim.salvage < 60:
+					hud.show_toast("Not enough salvage")
 					return
-				sim.credits -= 100
-				camp.credits = int(sim.credits)
+				sim.salvage -= 60
+				camp.salvage = sim.salvage
 				sim.tech += 1
 				camp.tech = sim.tech
-			hud.show_event("Free trader", "A trader offers salvage: %s for %d scrap, or tech for scrap." % [m.name, price],
-				[["Buy %s (%d)" % [m.name, price], buy], ["1 tech for 100 scrap", trade], ["Leave", func(): pass]])
+			hud.show_event("Free trader", "A trader offers a %s for %d salvage, or tech for salvage." % [m.name, price],
+				[["Buy %s (%d)" % [m.name, price], buy], ["1 tech for 60 salvage", trade], ["Leave", func(): pass]])
 		2:
 			var scan := func():
 				if randf() < 0.6:
@@ -458,6 +458,9 @@ func _unhandled_input(ev: InputEvent) -> void:
 	elif ev is InputEventKey and ev.physical_keycode == KEY_Q: hud.use_overdrive()
 	elif ev is InputEventKey and ev.physical_keycode == KEY_E and camp != null: _distress()
 	elif ev is InputEventKey and ev.physical_keycode == KEY_K and camp != null: hud.toggle_sheet("eng")
+	elif ev is InputEventKey and ev.physical_keycode == KEY_V and camp != null:
+		hud.pick_slot = -1
+		hud.toggle_sheet("fleet")
 	elif ev is InputEventKey and ev.physical_keycode == KEY_F9 and OS.is_debug_build() and sim.director != null:
 		sim.t = maxf(sim.t, 16.0)   # debug: the director acts now
 		sim.director._event()

@@ -36,6 +36,7 @@ static func make_sim(camp: Campaign, diff: String, arrive := Vector2.INF) -> Sim
 	cfg["convoy"] = Missions.convoy_for(camp, camp.player.node)
 	var sim := Sim.new(diff, true, cfg)
 	sim.credits = camp.credits
+	sim.salvage = camp.salvage
 	sim.tech = camp.tech
 	sim.ups.blue = camp.ups.duplicate()
 	if arrive != Vector2.INF:
@@ -50,6 +51,11 @@ static func make_sim(camp: Campaign, diff: String, arrive := Vector2.INF) -> Sim
 		foes.append_array(f.ships)
 	sim.spawn_group("blue", allies, DB.LINES.blue.start)
 	sim.spawn_group("red", foes, DB.LINES.red.start)
+	var raiders: Array = []
+	for f in camp.ships_at(Campaign.TEAM_PIRATE, camp.player.node):
+		raiders.append_array(f.ships)
+	if not raiders.is_empty() and sim.director != null:
+		sim.director.spawn_pirate_fleet(raiders)
 	sim.stance = "push"
 	return sim
 
@@ -59,6 +65,7 @@ static func _unit_dmg(u: Ent.Unit) -> float:
 static func write_back(camp: Campaign, sim: Sim) -> void:
 	var n: Dictionary = camp.nodes[camp.player.node]
 	camp.credits = int(sim.credits)
+	camp.salvage = sim.salvage
 	camp.tech = sim.tech
 	camp.ups = sim.ups.blue.duplicate()
 	for mid in sim.found:   # salvaged modules go to the cargo hold (sold for scrap when it is full)
@@ -66,8 +73,8 @@ static func write_back(camp: Campaign, sim: Sim) -> void:
 			camp.eng.cargo.append(mid)
 			camp._log("Salvaged a %s." % Engineering.MODULES[mid].name)
 		else:
-			sim.credits += int(Engineering.MODULES[mid].price / 2)
-			camp.credits = int(sim.credits)
+			sim.salvage += int(Engineering.MODULES[mid].price / 2)
+			camp.salvage = sim.salvage
 	sim.found = []
 	# routed ships regroup in a neighbouring sector (their own side's if possible)
 	for fe in sim.fled:
@@ -91,13 +98,18 @@ static func write_back(camp: Campaign, sim: Sim) -> void:
 	camp.player.wing = []
 	var ally: Array = []
 	var enemy: Array = []
+	var raid: Array = []
 	for u in sim.units:
-		if not u.alive or u.captain or u.team == "pirate" or u.convoy:
+		if not u.alive or u.captain or u.convoy or (u.team == "pirate" and DB.ships.get(u.ship, {}).get("tier", "") != "P"):
 			continue
 		var e := {"id": u.ship, "dmg": _unit_dmg(u)}
 		if u.ace != "" and u.ace != "Derelict":
 			e["ace"] = u.ace
 		if u.wing:
+			e["slot"] = u.wslot
+		if u.team == "pirate":
+			raid.append(e)
+		elif u.wing:
 			camp.player.wing.append(e)
 		elif u.team == "blue":
 			ally.append(e)
@@ -109,7 +121,7 @@ static func write_back(camp: Campaign, sim: Sim) -> void:
 		if f.node == n.id and not keep.has(f.team):
 			keep[f.team] = {"goal": f.goal, "path": f.path.duplicate(), "garrison": f.garrison}
 	camp.fleets = camp.fleets.filter(func(f): return f.node != n.id)
-	for pair in [[Campaign.TEAM_ALLY, ally], [Campaign.TEAM_ENEMY, enemy]]:
+	for pair in [[Campaign.TEAM_ALLY, ally], [Campaign.TEAM_ENEMY, enemy], [Campaign.TEAM_PIRATE, raid]]:
 		if pair[1].is_empty():
 			continue
 		var f := camp._add_fleet(pair[0], n.id, [])
@@ -179,6 +191,7 @@ static func _count(list: Array) -> Dictionary:
 static func sync(camp: Campaign, sim: Sim) -> void:
 	var n: Dictionary = camp.nodes[camp.player.node]
 	sim.credits = camp.credits
+	sim.salvage = camp.salvage
 	sim.tech = camp.tech
 	if sim.captain != null and sim.captain.alive:
 		sim.captain.hp = maxf(sim.captain.hp, sim.captain.maxhp * camp.player.hp / Campaign.CAPTAIN_HP)
@@ -216,6 +229,12 @@ static func sync(camp: Campaign, sim: Sim) -> void:
 				var u: Ent.Unit = by_id[k][i]
 				u.alive = false   # jumped away this turn
 				sim.fx.flash(u.pos, 8, DB.TEAMS[u.team].e, 0.3)
+	var have_p := sim.units.filter(func(u): return u.alive and u.team == "pirate").size()
+	var want_p: Array = []
+	for f in camp.ships_at(Campaign.TEAM_PIRATE, n.id):
+		want_p.append_array(f.ships)
+	if want_p.size() > have_p and sim.director != null:
+		sim.director.spawn_pirate_fleet(want_p.slice(have_p))
 	# structures the campaign added here (e.g. allied fortification)
 	var team := "blue" if n.owner == Campaign.TEAM_ALLY else "red"
 	var have_s := 0
