@@ -3,6 +3,12 @@ extends Node
 ## stalled game. Run: godot --headless --path . tests/sim_test.tscn
 func _ready() -> void:
 	var fails := 0
+	# Every game script must compile (the headless sims never load the UI scripts on their own).
+	for path in ["res://scripts/main.gd", "res://scripts/ui/hud.gd", "res://scripts/ui/menus.gd", "res://scripts/ui/minimap.gd", "res://scripts/ui/ui.gd", "res://scripts/game/world.gd", "res://scripts/game/fx.gd", "res://scripts/game/sim.gd", "res://scripts/art/painter.gd", "res://scripts/art/art.gd"]:
+		var sc = load(path)
+		if sc == null or not sc.can_instantiate():
+			printerr("script failed to compile: " + path)
+			fails += 1
 	# A parse error in an autoload doesn't stop the run, so check every autoload actually loaded.
 	for a in ["DB", "Settings", "Audio", "Art"]:
 		var n := get_node_or_null("/root/" + a)
@@ -156,5 +162,21 @@ func _ready() -> void:
 		print("siege type check: %s structure dmg %.0f, ship dmg %.0f" % [sid, sd, dd])
 		if sd < 150.0 or dd > 0.0:
 			fails += 1
+	# captain: follows a move order, Overdrive works, respawns after being destroyed
+	var cs := Sim.new("normal")
+	var c0: Ent.Unit = cs.captain
+	var start: Vector2 = c0.pos
+	cs.order_move(start + Vector2(-120, -260))
+	for i in 30 * 12:
+		cs.update(1.0 / 30.0)
+	var moved: float = c0.pos.distance_to(start + Vector2(-120, -260))
+	var od_ok: bool = cs.overdrive() and c0.od_t > 0.0 and not cs.overdrive()
+	c0.sh = 0.0
+	cs.damage(c0, 1e9, "kinetic", c0.pos)
+	cs.update(1.0 / 30.0)
+	var dead_ends: bool = cs.over == "red" and cs.lost_by == "captain"
+	print("captain check: %.0f px from its order after 12 s, overdrive=%s, death ends the run=%s" % [moved, od_ok, dead_ends])
+	if moved > 40.0 or not od_ok or not dead_ends:
+		fails += 1
 	print("RESULT ", "FAIL" if fails else "PASS")
 	get_tree().quit(1 if fails else 0)

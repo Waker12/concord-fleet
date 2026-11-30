@@ -22,6 +22,16 @@ var t = 0.0
 var wave = 0
 var wave_t = 8.0
 var plan_skip = -1
+var captain: Ent.Unit = null       # the player's ship (milestone A)
+var cap_goal := Vector2.INF        # where the player ordered it to go
+var cap_respawn := 0.0
+var use_captain := true            # false for the menu's background battle
+var lost_by := ""                  # why a side lost: "captain" when the player's ship died
+var od_cd := 0.0                   # Overdrive cooldown
+const OD_DUR := 6.0
+const OD_CD := 30.0
+var ally_r := 20.0                 # ally AI timers (it runs the player's docks and research)
+var ally_t := 25.0
 var relays: Array = []             # [{pos, prog -1..1 (red..blue), owner, contested}]
 const RELAY_R := 150.0
 const RELAY_SPOTS := [[165.0, 900.0], [110.0, 640.0], [410.0, 1160.0]]  # mid-lane, red-side flank, blue-side flank
@@ -56,7 +66,8 @@ var place: Dictionary = {}         # active placement ghost {id, ship, cost, pos
 var stats = {"kills": 0, "lost": 0, "built": 0}
 
 # ------------------------------------------------------------------ setup
-func _init(difficulty := "normal") -> void:
+func _init(difficulty := "normal", with_captain := true) -> void:
+	use_captain = with_captain
 	diff = DIFF.get(difficulty, DIFF.normal)
 	cap.red = diff.cap
 	for w in [[125.0, "wraith"]]:
@@ -90,6 +101,8 @@ func _init(difficulty := "normal") -> void:
 	for st in stations:
 		if st.sid == "lightdock" or st.sid == "heavydock":
 			st.prog = 1.0
+	if use_captain:
+		_spawn_captain()
 	for sp in RELAY_SPOTS:
 		relays.append({"pos": Vector2(sp[0], sp[1]), "prog": 0.0, "owner": "", "contested": false})
 	for team in ["blue", "red"]:
@@ -597,6 +610,134 @@ func _siege_target(u: Ent.Unit):
 		if d < rng + 30.0 and d >= minr:
 			best = ef
 	return best
+
+## ---- captain (player ship) ------------------------------------------------------------------
+func _captain_def() -> Dictionary:
+	var d: Dictionary = def_for("blue", "falchion").duplicate(true)
+	d.hp *= 3.5
+	d.sh *= 2.5
+	d.sp *= 1.4
+	d.acc *= 1.6
+	d.turn *= 1.5
+	d.rng *= 1.1
+	d.role = "front"
+	return d
+
+func _spawn_captain() -> void:
+	var home: Vector2 = flag.blue.pos if flag.blue.alive else Vector2.INF
+	if home == Vector2.INF:
+		for s in stations:
+			if s.team == "blue" and s.alive:
+				home = s.pos
+				break
+	if home == Vector2.INF:
+		return
+	var p: Vector2 = home + Vector2(0, -150)
+	var u: Ent.Unit = spawn("blue", "falchion", p, 0.0)[0]
+	u.captain = true
+	u.def = _captain_def()
+	u.hp = u.def.hp; u.maxhp = u.def.hp; u.sh = u.def.sh; u.maxsh = u.def.sh
+	u.s = u.def.sc * 1.15
+	set_def(u, hull_for("blue", "falchion"))
+	captain = u
+	cap_goal = p
+	if vis(p):
+		fx.ring(p, 8, 50, Color("#ffc861"), 0.6)
+
+## Player order: fly here (weapons keep firing at anything in range).
+func order_move(p: Vector2) -> void:
+	if captain != null and captain.alive:
+		cap_goal = Vector2(clampf(p.x, 16.0, DB.W - 16.0), clampf(p.y, 16.0, DB.H - 16.0))
+
+## Overdrive: faster fire and a shield surge for a few seconds.
+func overdrive() -> bool:
+	if captain == null or not captain.alive or od_cd > 0.0:
+		return false
+	captain.od_t = OD_DUR
+	captain.sh = minf(captain.maxsh, captain.sh + captain.maxsh * 0.5)
+	od_cd = OD_CD
+	fx.ring(captain.pos, captain.rad, captain.rad * 2.6, Color("#ffc861"), 0.5, 1.4)
+	fx.snd("refit", captain.pos)
+	return true
+
+func _update_captain(dt: float) -> void:
+	od_cd = maxf(0.0, od_cd - dt)
+	# permadeath: losing your ship ends the run
+	if captain == null or captain.alive or over != "":
+		return
+	over = "red"
+	lost_by = "captain"
+	toast.emit("Your ship is destroyed. The run is over.")
+	fx.at(2.6, func(): game_over.emit("red"))
+
+## ---- escorts: siege ships get warships formed up around them ---------------------------------
+func _assign_escorts(siege_u: Array, ships: Array, fw: float) -> Array:
+	var taken: Array = []
+	if siege_u.is_empty() or ships.size() < 2:
+		for u in ships:
+			u.escort_of = null
+		return taken
+	var budget: int = mini(int(ships.size() / 2.0), siege_u.size() * 2)
+	var per: int = 2 if ships.size() >= 4 else 1
+	for sg in siege_u:
+		var mine: Array = ships.filter(func(e): return e.escort_of == sg and not taken.has(e))
+		var pool: Array = ships.filter(func(e): return not taken.has(e) and (e.escort_of == null or not e.escort_of.alive or not siege_u.has(e.escort_of)))
+		pool.sort_custom(func(a, b): return (1 if a.role == "back" else 0) < (1 if b.role == "back" else 0) or ((a.role == "back") == (b.role == "back") and a.pos.distance_to(sg.pos) < b.pos.distance_to(sg.pos)))
+		while mine.size() < per and not pool.is_empty() and taken.size() + mine.size() < budget:
+			mine.append(pool.pop_front())
+		var offs := [Vector2(-1.0, 1.0), Vector2(1.0, 1.0), Vector2(0.0, 1.6)]
+		for k in mine.size():
+			var e: Ent.Unit = mine[k]
+			e.escort_of = sg
+			var o: Vector2 = offs[k % offs.size()]
+			var r: float = sg.rad + e.rad + 18.0
+			e.slot = sg.slot + Vector2(o.x * r, -fw * o.y * r * 0.8)
+			e.has_slot = true
+			taken.append(e)
+	for u in ships:
+		if not taken.has(u):
+			u.escort_of = null
+	return taken
+
+## ---- ally AI: runs the player's docks and research (free, like the enemy AI) -----------------
+func _ally_ai(dt: float) -> void:
+	ally_r -= dt
+	if ally_r <= 0:
+		ally_r = randf_range(32, 44)
+		var opts: Array = []
+		for up in DB.upgrades:
+			if not can_research("blue", up.id):
+				continue
+			if up.ship != null and not stations.any(func(s): return s.team == "blue" and s.ship == up.ship):
+				continue
+			opts.append(up.id)
+		if not opts.is_empty():
+			var pick: String = opts.pick_random()
+			start_research("blue", pick)
+			toast.emit("Ally command started research: " + DB.upg[pick].name)
+	ally_t -= dt
+	if ally_t <= 0:
+		ally_t = randf_range(32, 40)
+		var cnt = func(k: String) -> int: return units.filter(func(u): return u.team == "red" and u.ship == k).size()
+		var any_cap = units.any(func(u): return u.team == "red" and u.def.get("cap", 0))
+		var siege_docks: int = stations.filter(func(s): return s.team == "blue" and ["bombard", "breacher", "auger"].has(s.ship)).size()
+		var want := ""
+		if t > 140 and siege_docks < 2: want = ["bombard", "auger"][siege_docks]
+		elif cnt.call("wasp") >= 3: want = "aegis"
+		elif any_cap or cnt.call("aegis") >= 2: want = "lancer"
+		elif cnt.call("lancer") >= 3: want = "prism"
+		elif cnt.call("hornet") >= 2: want = "wasp"
+		if want == "" or stations.any(func(s): return s.team == "blue" and s.ship == want):
+			return
+		var dock_t = "heavydock" if ["prism", "bombard", "breacher", "auger"].has(want) else "lightdock"
+		for s in stations:
+			if s.team == "blue" and s.sid == dock_t and s.ship != want and not ["bombard", "breacher", "auger"].has(s.ship):
+				s.ship = want
+				s.prog = 0
+				if vis(s.pos):
+					fx.refit(s.pos, 26)
+				toast.emit("Ally command retooled a dock to " + DB.ships[want].name)
+				return
 
 ## Siege firing spot: in range of the nearest enemy structure, but never ahead of our own front line
 ## (melee breachers may close in once the front has reached the base). With nothing in reach they wait just
@@ -1272,7 +1413,7 @@ func pd_update(e, dt: float) -> void:
 			fx.bolt(muzzle(e, i), bp + bv * 0.25, {"col": DB.WC.pd, "sp": 420.0, "len": 4.0, "w": 1.0, "muzzle": false, "on_hit": func():
 				# photon torpedoes and bombers are armored: point defense needs many more hits
 				var tough: bool = tgt.get("tough", false) if tgt is Dictionary else tgt.bomber
-				if randf() < (0.05 if tough else 0.28):
+				if randf() < (0.025 if tough else 0.28):
 					if tgt is Dictionary:
 						tgt.dead = true
 					else:
@@ -1310,7 +1451,7 @@ func formation(team: String, dt: float) -> void:
 	var Fm: Dictionary = F[team]
 	var fw = fwd_of(team)
 	var Lp: Dictionary = DB.LINES[team]
-	var all = units.filter(func(u): return u.team == team)
+	var all = units.filter(func(u): return u.team == team and not u.captain)
 	for u in all:
 		if u.fall:
 			u.slot = Vector2(u.pos.x + (DB.CX - u.pos.x) * 0.2, Fm.ay - fw * (260.0 + u.length))
@@ -1321,6 +1462,8 @@ func formation(team: String, dt: float) -> void:
 	for i in siege_u.size():
 		_siege_slot(siege_u[i], i, siege_u.size(), Fm, fw)
 	var ships = mine.filter(func(u): return not u.def.get("fighter", 0))
+	var escorts := _assign_escorts(siege_u, ships, fw)
+	ships = ships.filter(func(u): return not escorts.has(u))
 	var fighters = mine.filter(func(u): return u.def.get("fighter", 0))
 	if ships.is_empty() and fighters.is_empty() and siege_u.is_empty():
 		Fm.ay += (Lp.start - Fm.ay) * minf(1.0, dt * 0.4)
@@ -1429,7 +1572,7 @@ func steer_ship(u: Ent.Unit, dt: float, has_target) -> void:
 			if e.pos.distance_to(u.pos) < def.rng + 130:
 				near = true
 				break
-	u.adv = clampf(u.adv + (14.0 if near else -18.0) * dt, 0, 40)
+	u.adv = 0.0 if u.captain else clampf(u.adv + (14.0 if near else -18.0) * dt, 0, 40)
 	var target = Vector2(slot.x + sin(t * 0.3 + u.jitter) * 3.0, slot.y + fw * u.adv + cos(t * 0.25 + u.jitter) * 2.5)
 	var dv = target - u.pos
 	var d = maxf(dv.length(), 0.001)
@@ -1485,7 +1628,7 @@ func relay_of(team: String) -> bool:
 func fleet_count(team: String) -> int:
 	var n = 0
 	for u in units:
-		if u.team == team and not u.def.get("cap", 0):
+		if u.team == team and not u.def.get("cap", 0) and not u.captain:
 			n += 1
 	return n
 
@@ -1683,7 +1826,7 @@ func finish_research(r: Dictionary) -> void:
 		cap[r.team] += 3
 		return
 	for u in units:
-		if u.team == r.team and u.ship == DB.upg[r.id].ship:
+		if u.team == r.team and u.ship == DB.upg[r.id].ship and not u.captain:
 			var old: Dictionary = u.def
 			var nd := def_for(u.team, u.ship)
 			u.def = nd
@@ -1735,6 +1878,8 @@ func update(dt: float) -> void:
 		for k in wcd[tm].keys():
 			wcd[tm][k] -= dt
 	_ai(dt)
+	_ally_ai(dt)
+	_update_captain(dt)
 	for r in research:
 		r.t += dt
 	for r in research.filter(func(x): return x.t >= x.dur):
@@ -1880,7 +2025,13 @@ func _update_unit(u: Ent.Unit, dt: float) -> void:
 	# damaged ships fall back to repair, then rejoin
 	var hf = u.hp / u.maxhp
 	var th = 0.2 if def.get("cap", 0) else 0.3
-	if not u.fall and hf < th and t - u.last_hit < 6:
+	if u.captain:
+		u.od_t = maxf(0.0, u.od_t - dt)
+		u.slot = cap_goal if cap_goal != Vector2.INF else u.pos
+		u.has_slot = true
+		u.adv = 0.0
+		u.fall = false
+	elif not u.fall and hf < th and t - u.last_hit < 6:
 		u.fall = true
 	if u.fall and hf > 0.6:
 		u.fall = false
@@ -1945,7 +2096,7 @@ func _update_unit(u: Ent.Unit, dt: float) -> void:
 	if not (u.stun_t > 0):
 		for i in def.w.size():
 			var w: Dictionary = def.w[i]
-			u.cds[i] -= dt * (1.25 if u.buff else 1.0)
+			u.cds[i] -= dt * (1.25 if u.buff else 1.0) * (1.7 if u.od_t > 0.0 else 1.0)
 			if u.cds[i] > 0:
 				continue
 			if w.t == "heal":
@@ -2050,11 +2201,17 @@ func _bomber(d: Ent.Drone, dt: float) -> void:
 		if tg == null or d.t > 14.0:
 			d.st = "back"
 			tg = null
-		elif d.pos.distance_to(tg.pos) < tg.rad + 12.0:
-			var hp: Vector2 = hit_pt(tg, d.pos)
-			damage(tg, d.dmg, "missile", d.pos, "l", d.owner)
-			fx.boom(hp, "m")
-			fx.snd("missile_hit", hp)
+		elif d.pos.distance_to(tg.pos) < tg.rad + 34.0:
+			# bomb release just outside the hull: the payload falls the last stretch on its own
+			var tgt = tg
+			var owner = d.owner
+			var dmg: float = d.dmg
+			var from: Vector2 = d.pos
+			fx.slug(from, hit_pt(tgt, from), {"col": DB.WC.missile, "sp": 140.0, "w": 2.6, "len": 7.0, "mr": 3.0, "on_hit": func():
+				if tgt.alive:
+					damage(tgt, dmg, "missile", from, "l", owner)
+					fx.boom(hit_pt(tgt, from), "m")})
+			fx.snd("launch", from)
 			d.st = "back"
 			tg = null
 	var goal: Vector2 = tg.pos if tg != null else d.owner.pos

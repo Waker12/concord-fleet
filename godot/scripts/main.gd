@@ -51,7 +51,7 @@ func _fit() -> void:
 
 ## A quiet AI-vs-AI battle runs behind the start menu.
 func _attract() -> void:
-	sim = Sim.new("normal")
+	sim = Sim.new("normal", false)
 	sim.stance = "push"
 	world.start(sim)
 	world.focus(Vector2(DB.CX, 900))
@@ -82,7 +82,7 @@ func _on_over(winner: String) -> void:
 	var mins := int(sim.t / 60.0)
 	var secs := int(fmod(sim.t, 60.0))
 	var info := "%s after %d min %d s, round %d.\nShips built %d · kills %d · losses %d" % [
-		"The enemy flagship and every enemy structure are destroyed" if win else "Your flagship and every structure are lost", mins, secs, sim.wave + 1, sim.stats.built, sim.stats.kills, sim.stats.lost]
+		"The enemy flagship and every enemy structure are destroyed" if win else ("Your ship was destroyed: the run is over" if sim.lost_by == "captain" else "Your flagship and every structure are lost"), mins, secs, sim.wave + 1, sim.stats.built, sim.stats.kills, sim.stats.lost]
 	playing = false
 	hud.close_sheet()
 	menus.show_over(win, info)
@@ -145,6 +145,10 @@ func _unhandled_input(ev: InputEvent) -> void:
 	elif ev.is_action("zoom_out"): world.zoom_step(0.8)
 	elif ev.is_action("toggle_mute"): hud._toggle_sound()
 	elif ev.is_action("confirm_place"): hud.confirm_place()
+	elif ev is InputEventKey and ev.physical_keycode == KEY_Q: hud.use_overdrive()
+	elif ev is InputEventKey and ev.physical_keycode == KEY_SPACE:
+		world.manual_t = 0.0
+		world.cam_goal = Vector2.INF
 	else:
 		return
 	get_viewport().set_input_as_handled()

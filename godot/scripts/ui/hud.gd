@@ -15,6 +15,8 @@ var credits_l: Label
 var income_l: Label
 var fleet_l: Label
 var relay_l: Label
+var ship_l: Label
+var od_b: Button
 var wave_l: Label
 var timer_l: Label
 var wave_bar: ProgressBar
@@ -113,6 +115,14 @@ func _build() -> void:
 	c2.add_child(h2)
 	c2.tooltip_text = "Ships in your fleet / fleet cap"
 	top.add_child(c2)
+	var c5 = _chip()
+	var h5 = UI.hbox(6)
+	h5.add_child(UI.label("Your ship", 11, UI.MUTED))
+	ship_l = UI.label("100%", 15, UI.FG, UI.mono)
+	h5.add_child(ship_l)
+	c5.add_child(h5)
+	c5.tooltip_text = "Your ship's hull. Click / tap empty space to move it; it fires on its own."
+	top.add_child(c5)
 	var c4 = _chip()
 	var h4 = UI.hbox(6)
 	h4.add_child(UI.label("Relays", 11, UI.MUTED))
@@ -213,6 +223,10 @@ func _build() -> void:
 	front_b.tooltip_text = "Jump the camera to the fighting (F)"
 	front_b.add_theme_color_override("font_color", UI.ACCENT)
 	bottom.add_child(front_b)
+	od_b = UI.button("Overdrive", func(): use_overdrive(), 44)
+	od_b.tooltip_text = "Your ship fires 70% faster and surges its shields for 6 s (Q)"
+	od_b.add_theme_color_override("font_color", Color("#ffc861"))
+	bottom.add_child(od_b)
 	warp_b = UI.button("Warp", func(): open_sheet("warp"), 44)
 	warp_b.tooltip_text = "Warp in reinforcements (G)"
 	warp_b.add_theme_color_override("font_color", Color("#8fb8ff"))
@@ -553,6 +567,12 @@ func _update_plan() -> void:
 	lines.append("Retool a dock, research or switch stance now.")
 	plan_body.text = "\n".join(lines)
 
+func use_overdrive() -> void:
+	if sim != null and sim.overdrive():
+		Audio.ui("build")
+	else:
+		Audio.ui("error")
+
 ## World tap: place (PC click), open research at a lab, or retool a dock.
 func on_tap(p: Vector2) -> void:
 	if sim == null or sim.over != "":
@@ -574,6 +594,7 @@ func on_tap(p: Vector2) -> void:
 			open_sheet("retool")
 			return
 	close_sheet()
+	sim.order_move(p)
 
 # ------------------------------------------------------------------ per-frame
 func _process(dt: float) -> void:
@@ -600,6 +621,15 @@ func _process(dt: float) -> void:
 	income_l.text = "+%d/s" % int(sim.income)
 	fleet_l.text = "%d/%d" % [sim.fleet_count("blue"), sim.cap_of("blue")]
 	relay_l.text = "%d/%d" % [sim.relays_held("blue"), sim.relays.size()]
+	var cp: Ent.Unit = sim.captain
+	if cp != null and cp.alive:
+		ship_l.text = "%d%%" % roundi(cp.hp / cp.maxhp * 100.0)
+		ship_l.add_theme_color_override("font_color", UI.FG if cp.hp > cp.maxhp * 0.35 else UI.RED)
+	else:
+		ship_l.text = "destroyed"
+		ship_l.add_theme_color_override("font_color", UI.RED)
+	od_b.disabled = sim.od_cd > 0.0 or cp == null or not cp.alive
+	od_b.text = ("Overdrive" if sim.od_cd <= 0.0 else "Overdrive %ds" % ceili(sim.od_cd)) + (" Q" if desktop else "")
 	wave_l.text = "Round %d" % (sim.wave + 1) + ("  ·  Overtime +%d%%" % roundi((sim.overtime() - 1.0) * 100) if sim.overtime() > 1.0 else "")
 	timer_l.text = "0:%02d" % ceili(sim.wave_t)
 	wave_bar.value = 1.0 - sim.wave_t / DB.WAVE

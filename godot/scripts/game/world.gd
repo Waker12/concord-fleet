@@ -17,6 +17,8 @@ var cam: Camera2D
 var zoom_k = 1.0                  # player zoom multiplier (DB.ZMIN..DB.ZMAX)
 var base_zoom = 1.0
 var cam_goal = Vector2.INF
+var follow_on := true          # camera follows the player's ship
+var manual_t := 0.0            # seconds left before following resumes after the player pans
 var cam_vel = Vector2.ZERO
 var layers: Array[Layer] = []
 var view = Rect2()
@@ -131,6 +133,11 @@ func _process(dt: float) -> void:
 	time += dt
 	if sim == null:
 		return
+	manual_t = maxf(0.0, manual_t - dt)
+	if follow_on and manual_t <= 0.0 and cam_goal == Vector2.INF and sim.captain != null and sim.captain.alive:
+		var lead: Vector2 = sim.captain.vel * 0.6 + Vector2(0, -60)
+		cam.position += (sim.captain.pos + lead - cam.position) * minf(1.0, dt * 2.2)
+		_clamp()
 	if cam_goal != Vector2.INF:
 		cam.position += (cam_goal - cam.position) * minf(1.0, dt * 3.5)
 		if cam.position.distance_to(cam_goal) < 1.0:
@@ -165,6 +172,7 @@ func _keyboard_and_edge_pan(dt: float) -> void:
 			elif m.y > vs.y - e: dir.y += 1
 	if dir != Vector2.ZERO:
 		cam_goal = Vector2.INF
+		manual_t = 3.5
 		cam.position += screen_delta_to_world(dir.normalized() * 900.0 * dt)
 
 # ------------------------------------------------------------------ input
@@ -234,6 +242,7 @@ func _move_drag(p: Vector2, velocity := Vector2.ZERO) -> void:
 	var d: Vector2 = p - _drag.start
 	if d.length() > 6:
 		_drag.moved = true
+		manual_t = 3.5
 	cam.position = _drag.cam - screen_delta_to_world(d)
 	_clamp()
 	if velocity != Vector2.ZERO:
@@ -285,6 +294,7 @@ func _mouse_button(ev: InputEventMouseButton) -> void:
 func _mouse_motion(ev: InputEventMouseMotion) -> void:
 	_hover = ev.position
 	if _mouse_pan:
+		manual_t = 3.5
 		cam.position -= screen_delta_to_world(ev.relative)
 		_clamp()
 		return
@@ -736,6 +746,17 @@ func _draw_over(g: CanvasItem) -> void:
 func _draw_top(g: CanvasItem) -> void:
 	if sim == null:
 		return
+	var cp: Ent.Unit = sim.captain
+	if cp != null and cp.alive:
+		var gold := Color("#ffc861")
+		var rr: float = cp.rad + 9.0
+		g.draw_arc(cp.pos, rr, time * 0.8, time * 0.8 + TAU * 0.8, 40, Color(gold, 0.75), 1.4, true)
+		if cp.od_t > 0.0:
+			g.draw_arc(cp.pos, rr + 4.0, 0, TAU, 40, Color(gold, 0.35 + 0.25 * sin(time * 12.0)), 2.0, true)
+		if sim.cap_goal != Vector2.INF and cp.pos.distance_to(sim.cap_goal) > 24.0:
+			g.draw_dashed_line(cp.pos, sim.cap_goal, Color(gold, 0.45), 1.0, 5.0)
+			g.draw_arc(sim.cap_goal, 7.0, 0, TAU, 20, Color(gold, 0.8), 1.2, true)
+			g.draw_circle(sim.cap_goal, 1.6, gold)
 	sim.fx.draw_top(g, _screen_rot())
 	for u in sim.units:
 		if not _vis(u.pos, u.length):

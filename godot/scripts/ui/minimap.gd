@@ -84,4 +84,5 @@ func _jump(q: Vector2) -> void:
 	world.cam_goal = Vector2.INF
 	world.cam_vel = Vector2.ZERO
 	world.cam.position = inv(q)
+	world.manual_t = 3.5
 	world._clamp()

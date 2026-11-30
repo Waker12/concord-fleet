@@ -258,3 +258,20 @@ the front, exposed. They are distinct from artillery (Leviathan, Artillery Platf
   ship. Idle-player match length: Easy 8:04, Normal 12:50, Hard 7:35.
 New attacks (2026-11-30): photon torpedoes (energy, PD can't stop them), beam lasers (`lasbeam`), Condor
 bombers (anti-capital, armored vs PD), 10 more research refits with `mods` / `wadd` in upgrades.
+
+## Milestone A: captain's ship (done 2026-11-30)
+- `Sim.captain`: the player's ship, a boosted Falchion hull (`_captain_def`: 3.5x hull, 2.5x shield, faster,
+  +10% range). Click / tap empty space = `order_move` (docks and labs still open their sheets); weapons auto-fire
+  at anything in range. Not in the formation, not counted against the fleet cap, keeps its own stats on research.
+- Overdrive (Q / HUD button): 6 s of 1.7x fire rate + 50% shield surge, 30 s cooldown.
+- **Permadeath** (user decision): if the captain dies the run ends in defeat (`Sim.lost_by = "captain"`).
+  The menu's background battle runs without a captain (`Sim.new(diff, false)`).
+- Camera follows the captain; any manual pan pauses it 3.5 s; Space recentres. Gold ring + dashed order line.
+- Ally AI (`_ally_ai`) runs the player's research and dock retooling for free, mirroring the enemy AI; the player
+  keeps Build and Warp. HUD chip "Your ship n%".
+- Escorts: each siege ship gets 1-2 sticky escorts (`_assign_escorts`) placed ahead-left / ahead-right toward
+  the enemy, at most half the fleet.
+- Bombers release their payload from a short stand-off (more reliable vs point defense).
+- Sim test now compile-checks every game script (a HUD parse error once slipped past the headless sims).
+Next: milestone B (starmap prototype). Open question for the user: which hull classes to unlock in the
+roguelite, and what perks/abilities.

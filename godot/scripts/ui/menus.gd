@@ -72,13 +72,14 @@ func show_start() -> void:
 	_title("SPACE TUG-OF-WAR", "Concord Fleet")
 	_text("Build stations that launch ships every round. Your fleet flies the lane on its own and fights the enemy's. To win, destroy the enemy flagship and every enemy structure; siege ships hit bases hardest.")
 	var tips = [
+		"You captain one ship: click or tap empty space to move it; it fires on its own at anything in range. If it is destroyed, the run is over. Ally command runs your base.",
 		"Build: place docks, labs, outposts and defenses anywhere inside your field of control.",
 		"Tap or click a dock to switch the ship it builds. Read the intel line to counter the enemy.",
 		"Push / Hold / Retreat sets the whole fleet's stance.",
 		"Research refits ships with new parts. Hold Derelict Relays in the lane for extra fleet cap and income.",
 	]
 	if Settings.is_desktop():
-		tips.append("PC: WASD or screen edges pan, wheel zooms, right-drag pans. 1/2/3 stance, B build, R research, G warp, F front, Esc pause.")
+		tips.append("PC: click to move your ship, Q Overdrive, Space recentres. WASD / edges / right-drag pan, wheel zooms. 1/2/3 stance, B build, R research, G warp, Esc pause.")
 	else:
 		tips.append("Drag to pan, pinch to zoom, tap the minimap to jump.")
 	for t in tips:
