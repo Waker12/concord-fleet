@@ -37,6 +37,7 @@ var FIELDS0: Array = []
 ## Ship classes (replace the old T1/T2/T3 tiers): light, medium, large, capital (the experimentals).
 const CLASS := {
 	"wasp": "light", "lancer": "light", "aegis": "light", "warden": "light", "wraith": "light",
+	"tempest": "medium", "cinder": "medium", "pike": "medium", "harrier": "medium",
 	"hornet": "medium", "prism": "medium", "mender": "medium", "falchion": "medium", "vanguard": "medium",
 	"herald": "medium", "auger": "medium", "bombard": "medium", "breacher": "medium",
 	"bastion": "large", "hive": "large", "leviathan": "large", "paladin": "large", "anvil": "large", "condor": "large",
@@ -50,6 +51,7 @@ const HULL := {
 	"wasp": ["frigate", 1], "lancer": ["frigate", 2], "aegis": ["frigate", 2], "warden": ["frigate", 2], "wraith": ["frigate", 2],
 	"vanguard": ["frigate", 3], "herald": ["frigate", 3],
 	"hornet": ["destroyer", 1], "prism": ["destroyer", 1], "falchion": ["destroyer", 2],
+	"tempest": ["destroyer", 2], "pike": ["destroyer", 3], "cinder": ["frigate", 3], "harrier": ["destroyer", 3],
 	"mender": ["support", 2],
 	"auger": ["siege", 1], "bombard": ["siege", 2], "breacher": ["siege", 3], "anvil": ["siege", 3],
 	"bastion": ["cruiser", 3], "paladin": ["battleship", 2], "leviathan": ["battleship", 3],
@@ -61,7 +63,7 @@ const HULL := {
 }
 const WEIGHT_NAME := ["", "Light", "", "Heavy"]
 ## Hulls that can fly in an allied task group (baked with green accents).
-const TASK_SHIPS := ["concordia", "aegis", "lancer", "vanguard", "wasp", "hornet", "falchion", "prism", "paladin", "bastion"]
+const TASK_SHIPS := ["concordia", "aegis", "lancer", "vanguard", "wasp", "hornet", "falchion", "prism", "paladin", "bastion", "bombard", "breacher", "tempest", "cinder", "pike", "harrier"]
 
 func hull_of(id: String) -> Array:
 	return HULL.get(id, ["frigate", 2])

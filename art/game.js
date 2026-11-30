@@ -40,15 +40,19 @@ const U={
   bombard:{hp:280,sh:80,sp:14,acc:12,turn:.8,rng:360,sc:.9,role:'back',siege:3,vsShip:.6,w:[{t:'megaplasma',tur:0,cd:8,dmg:110,ch:1.2}],pd:1,size:'m'},
   breacher:{hp:700,sh:220,sp:12,acc:10,turn:.6,rng:440,sc:1,role:'back',siege:3.5,vsShip:.5,w:[{t:'cannon',tur:0,cd:9,dmg:150,ch:1.2}],pd:1,size:'m'},
   anvil:{hp:2200,sh:600,sp:7,acc:4,turn:.2,rng:300,sc:1.15,role:'back',siege:3,vsShip:.5,w:[{t:'cannon',tur:0,cd:10,dmg:220,ch:1.4},{t:'lasbeam',tur:1,cd:6,dps:55,dur:2.6,ch:.5},{t:'lasbeam',tur:2,cd:6,dps:55,dur:2.6,ch:.5,off:2}],pd:1,size:'l',cap:1},
+  tempest:{hp:480,sh:200,sp:19,acc:17,turn:.9,rng:300,sc:1,role:'mid',w:[{t:'photon',at:[4.1,-31],cd:12,dmg:200,aoe:34,sz:1.3},{t:'photon',at:[-4.1,-31],cd:12.6,dmg:200,aoe:34,sz:1.3}],pd:1,size:'m'},
+  cinder:{hp:560,sh:220,sp:17,acc:15,turn:.8,rng:250,sc:1,role:'front',w:[{t:'megaplasma',tur:0,cd:8.5,dmg:170,ch:1.3,bw:8.5,aoe:22}],pd:1,size:'m'},
+  pike:{hp:420,sh:160,sp:22,acc:19,turn:.95,rng:340,sc:1,role:'back',w:[{t:'cannon',tur:0,cd:7.5,dmg:150,ch:.9,pierce:1}],pd:1,size:'m'},
+  harrier:{hp:460,sh:180,sp:19,acc:17,turn:.9,rng:320,sc:1,role:'mid',w:[{t:'missiles',cd:10,dmg:24,n:6}],pd:1,size:'m'},
   falchion:{hp:520,sh:180,sp:20,acc:18,turn:.9,rng:290,sc:1,role:'front',w:[{t:'gun',tur:0,cd:5.6,dmg:42,ch:.5},{t:'photon',at:[0,-29],cd:11,dmg:150}],pd:1,size:'m'},
   condor:{hp:1600,sh:500,sp:11,acc:7,turn:.35,rng:380,sc:1.15,role:'back',w:[{t:'bombers',cd:13,n:4,dmg:95},{t:'flak',tur:4,cd:3.6,dmg:16}],pd:1,size:'l',cap:1},
   halo:{exp:1,hp:3000,sh:1500,sp:8,acc:5,turn:.3,rng:230,sc:1.1,role:'mid',dome:70,w:[{t:'nova',cd:18,dmg:130,ch:2.2},{t:'lasbeam',tur:0,cd:4,dps:25,dur:1.6,ch:.4},{t:'lasbeam',tur:1,cd:4,dps:25,dur:1.6,ch:.4,off:1.5}],pd:1,size:'l',cap:1},
 };
-const STHP={rift:[3000,0],citadel:[1500,500],artillery:[1100,350],lightdock:[700,250],heavydock:[900,300],miningdock:[600,200],lab:[600,200],defense:[1100,350],relay:[700,250],capyard:[1600,500],gantry:[1800,600],outpost:[500,200]};
+const STHP={torpedo:[1000,400],plasmabat:[1200,350],silo:[900,300],raytower:[1000,450],rift:[3000,0],citadel:[1500,500],artillery:[1100,350],lightdock:[700,250],heavydock:[900,300],miningdock:[600,200],lab:[600,200],defense:[1100,350],relay:[700,250],capyard:[1600,500],gantry:[1800,600],outpost:[500,200]};
 const WARP=[{id:'wraith',n:2,cost:400,cd:40,txt:'Two cloaked raiders with plasma torpedoes.'}];
 const MULT={plasma:[1,1.3],wave:[1.2,1.2],ap:[.5,1.5],laser:[1.5,.5],kinetic:[.5,1.2],missile:[.75,1.5],flak:[1,1],beam:[1.6,.6]};
-const COST={kraken:3000,concordia:1200,citadel:0,gnat:60,jackal:110,magpie:200,torch:220,scrapmother:550,maw:2000,auger:230,artillery:300,bombard:240,breacher:380,anvil:800,falchion:260,condor:620,warden:210,vanguard:300,herald:280,leviathan:650,paladin:600,tyrant:1800,halo:1800,outpost:250,heimdall:1800,wraith:200,minotaur:2000,dominion:3000,relay:300,wasp:100,lancer:125,aegis:125,hornet:225,prism:225,mender:200,bastion:500,hive:550,miningdock:150,defense:175,gantry:400,lab:250};
-const STS={rift:1.4,citadel:1.2,artillery:1.1,outpost:1,gantry:.72,relay:1.1,lightdock:1.25,heavydock:.9,miningdock:1,lab:1,defense:1.3,capyard:1.3,gantry:1.05};
+const COST={tempest:300,cinder:320,pike:290,harrier:300,torpedo:320,plasmabat:340,silo:450,raytower:520,kraken:3000,concordia:1200,citadel:0,gnat:60,jackal:110,magpie:200,torch:220,scrapmother:550,maw:2000,auger:230,artillery:300,bombard:240,breacher:380,anvil:800,falchion:260,condor:620,warden:210,vanguard:300,herald:280,leviathan:650,paladin:600,tyrant:1800,halo:1800,outpost:250,heimdall:1800,wraith:200,minotaur:2000,dominion:3000,relay:300,wasp:100,lancer:125,aegis:125,hornet:225,prism:225,mender:200,bastion:500,hive:550,miningdock:150,defense:175,gantry:400,lab:250};
+const STS={torpedo:1.1,plasmabat:1.1,silo:1.1,raytower:1.1,rift:1.4,citadel:1.2,artillery:1.1,outpost:1,gantry:.72,relay:1.1,lightdock:1.25,heavydock:.9,miningdock:1,lab:1,defense:1.3,capyard:1.3,gantry:1.05};
 const SLOTS=[[66,1500],[146,1528],[66,1585],[146,1613],[100,1690],[454,1500],[374,1528],[454,1585],[374,1613],[420,1690],[CX,1562],[CX,1428]];
 const PAD=10,XPAD=11;
 const SITES=[[96,1215],[424,1215],[52,930],[468,930],[52,870],[468,870],[96,585],[424,585]];

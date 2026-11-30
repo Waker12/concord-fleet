@@ -33,6 +33,12 @@ func _ready() -> void:
 	await _frames(10)
 	await _save(prefix + "_warpin")
 	main.hud.close_sheet()
+	Engineering.fit(main.camp.eng, 0)
+	main.sim.tech = 6
+	main.hud.open_sheet("eng")
+	await _frames(10)
+	await _save(prefix + "_eng")
+	main.hud.close_sheet()
 	main.show_starmap(true)
 	await _frames(15)
 	await _save(prefix + "_map")

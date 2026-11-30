@@ -124,7 +124,7 @@ func _event() -> void:
 ## A mixed squadron for this phase of the war: small ships, plus heavy ones later on.
 func mixed(team: String, n: int) -> Array:
 	var small: Array = ["wasp", "lancer", "hornet", "falchion", "aegis"] if team != "blue" else ["lancer", "aegis", "vanguard", "hornet", "falchion"]
-	var mid := ["vanguard", "prism", "warden", "falchion"]
+	var mid := ["vanguard", "prism", "warden", "falchion", "tempest", "cinder", "pike", "harrier"]
 	var big := ["paladin", "bastion", "leviathan", "condor"]
 	var caps := ["minotaur", "dominion", "tyrant", "halo", "heimdall"]
 	var out: Array = []

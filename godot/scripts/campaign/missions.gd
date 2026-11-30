@@ -20,7 +20,7 @@ const KINDS := {
 	"rift": {"name": "Close the terror rift", "glyph": "distress"},
 	"construct": {"name": "Guard construction", "glyph": "build"},
 }
-const BUILD_OPTS := ["heavydock", "defense", "lab", "miningdock", "artillery"]
+const BUILD_OPTS := ["heavydock", "defense", "lab", "miningdock", "artillery", "torpedo", "plasmabat", "silo", "raytower"]
 
 ## Offers posted at an allied base (regenerated every 6 turns).
 static func offers_at(camp, node_id: int) -> Array:

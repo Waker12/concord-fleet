@@ -650,3 +650,18 @@ Next: node variety (siege / defend / assist / intercept framing, missions like B
 - E opens Warp-in support: free distress call + paid squads (light / strike / heavy) that warp in as a green task
   group (`warp_group(..., tag)`), 45 s cooldown. Requested and support fleets keep green accents (fleet_tag).
 - Aegis scale .92 -> 1.22.
+
+### Arsenal: tiered weapons, weapon upgrades, new medium hulls and weapon stations (2026-11-30)
+- Weapon families (Engineering modules; heavier ones need a bigger hull Mk): photon torpedo / medium (Mk2) / heavy
+  (Mk3); plasma cannon / heavy (Mk3) / mega (Mk4); rail slug launcher / heavy piercing (Mk3); missile pod / heavy
+  rack (Mk2) / warhead nuke (Mk4, area blast, PD can shoot it down); death ray (Mk5, thick magenta beam).
+- Every fitted weapon takes 5 upgrade tracks (tech): multishot (+1 shot, max 2), reload (-12%/lv), range (+10%/lv,
+  ship-wide max), hull damage (+20%/lv), shield damage (+20%/lv). `Engineering.UPG`, stored in `eng.up[id]`.
+  Sim: `damage_w(w, ...)` applies a weapon's hk/sk; every damage call in `fire_weapon` goes through it; `w.ms` echoes
+  the shot. Weapon params: photon `aoe/sz/sp`, megaplasma `bw/aoe`, cannon `pierce`, new types `nuke`, `deathray`.
+- Medium hulls (Heavy Dock): Tempest (2x medium photon), Cinder (heavy plasma), Pike (piercing heavy rail),
+  Harrier (6-cell missile racks). In director pools and allied task groups.
+- Weapon stations (station Defenses tab, construction missions, `Sim.STATION_W`): Torpedo Bastion, Plasma Battery,
+  Warhead Silo (max 1), Lance Spire death ray (max 1).
+- `tests/arsenal_test.tscn` checks every new weapon type fires (`sim.shots_by`) and refit gating/upgrades apply.
+- Scratchpad gotcha: never name an edit script `types.py` (it shadows Python's stdlib `types` via `import re`).

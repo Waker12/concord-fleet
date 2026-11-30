@@ -642,7 +642,7 @@ func open_sheet(kind: String) -> void:
 # ------------------------------------------------------------------ engineering (icons first, text in tooltips)
 const DT_ICON := {"kinetic": "tur:battery:top:blue", "laser": "tur:laser:top:blue", "photon": "tur:ion:top:blue",
 	"flak": "tur:flak:top:blue", "missile": "tur:pod:top:blue", "beam": "tur:prism:top:blue"}
-const DT_COL := {"kinetic": Color("#ff7a2e"), "laser": Color("#6ee7ff"), "photon": Color("#ff6a3d"), "flak": Color("#b9c0ca"),
+const DT_COL := {"plasma": Color("#b38cff"), "kinetic": Color("#ff7a2e"), "laser": Color("#6ee7ff"), "photon": Color("#ff6a3d"), "flak": Color("#b9c0ca"),
 	"missile": Color("#ff9a3c"), "beam": Color("#ff5ad1")}
 
 ## Research at an allied Citadel: spend research points (mission rewards) on refits for you and your allies.
@@ -1399,6 +1399,7 @@ func _build_eng() -> void:
 			var do_unfit := func():
 				_eng_changed(Engineering.unfit(camp.eng, kd, kk))
 			f.add_child(_tile(null, "", "%s: %s (click to unfit)" % [m.name, m.desc], do_unfit, DT_COL.get(m.get("dt", ""), UI.HEAL), false, "", _mod_tur(id)))
+	_build_weapon_upgrades(e)
 	_head("CARGO  %d/%d" % [e.cargo.size(), Engineering.cargo_cap(e)])
 	var cf := _flow()
 	for i in e.cargo.size():
@@ -1422,6 +1423,37 @@ func _build_eng() -> void:
 		pair.add_child(sell)
 		cf.add_child(pair)
 	_head("Buy modules at an allied station" if not camp.shop_here() else "")
+
+## Per-weapon upgrades (tech): multishot, reload, range, hull damage, shield damage. Every fitted weapon takes them.
+func _build_weapon_upgrades(e: Dictionary) -> void:
+	var seen := {}
+	for id in e.get("w", []):
+		if id == "" or seen.has(id):
+			continue
+		seen[id] = true
+		var m: Dictionary = Engineering.MODULES[id]
+		_head("UPGRADE · %s" % str(m.name).to_upper())
+		var f := _flow()
+		for tr in Engineering.UPG.keys():
+			var ug: Dictionary = Engineering.UPG[tr]
+			var lv: int = Engineering.up_level(e, id, tr)
+			var c: int = Engineering.up_cost(e, id, tr)
+			var wid: String = id
+			var trk: String = tr
+			var buy := func():
+				var cc: int = Engineering.up_cost(camp.eng, wid, trk)
+				if cc < 0:
+					return
+				if sim.tech < cc:
+					_eng_changed("Need %d tech" % cc)
+					return
+				sim.tech -= cc
+				camp.tech = sim.tech
+				Engineering.upgrade_weapon(camp.eng, wid, trk)
+				_eng_changed()
+			var cap: String = ("%d/%d" % [lv, int(ug.max)]) if c < 0 else ("%d/%d · %dt" % [lv, int(ug.max), c])
+			var tip: String = "%s (%s): %s. Level %d of %d%s" % [ug.name, m.name, ug.desc, lv, int(ug.max), "" if c < 0 else ", next costs %d tech" % c]
+			f.add_child(_tile(null, cap, tip, buy, UI.HEAL if lv > 0 else UI.FG, c < 0 or sim.tech < c, str(ug.glyph)))
 
 ## Station hub (click an allied Citadel or your HQ): missions, the module shop and research, as tabs.
 var hub_tab := "missions"
@@ -1535,7 +1567,7 @@ func _build_defenses() -> void:
 			anchor = st.pos
 	if anchor == Vector2.INF and sim.flag.blue.alive:
 		anchor = sim.flag.blue.pos
-	for sid in ["defense", "artillery"]:
+	for sid in ["defense", "artillery", "torpedo", "plasmabat", "silo", "raytower"]:
 		var d: Dictionary = DB.stations[sid]
 		var cost: int = int(DB.COST.get(sid, 200))
 		var ssid: String = sid

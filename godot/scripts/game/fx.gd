@@ -154,7 +154,7 @@ func puff(p: Vector2) -> void:
 
 func missile(f: Vector2, vel: Vector2, goal: Callable, o := {}) -> void:
 	missiles.append({"team": o.get("team", ""), "p": f, "v": vel, "goal": goal, "sp": o.get("sp", 110.0), "turn": o.get("turn", 2.4),
-		"life": o.get("life", 4.0), "trail": 0.0, "pts": [], "col": o.get("col", DB.WC.missile), "photon": o.get("photon", false), "tough": o.get("tough", false), "on_hit": o.get("on_hit"), "hit_r": o.get("hit_r", 12.0), "dead": false})
+		"life": o.get("life", 4.0), "trail": 0.0, "pts": [], "col": o.get("col", DB.WC.missile), "photon": o.get("photon", false), "tough": o.get("tough", false), "sz": o.get("sz", 1.0), "on_hit": o.get("on_hit"), "hit_r": o.get("hit_r", 12.0), "dead": false})
 	flash(f, 5, DB.WC.missile, 0.08)
 	snd("launch", f)
 
@@ -702,8 +702,8 @@ func draw_over(g: CanvasItem) -> void:
 			for j in range(maxi(1, pp.size() - 6), pp.size()):
 				var kk = float(j - pp.size() + 7) / 7.0
 				g.draw_line(pp[j - 1], pp[j], Color(DB.WC.photon, kk * 0.4), 1.2 + kk * 1.6, true)
-			_dot(g, m.p, 6.5 + sin(t * 22.0) * 0.8, Color(DB.WC.photon, 0.55))
-			_dot(g, m.p, 3.2, Color(1, 0.86, 0.7, 0.95))
+			_dot(g, m.p, (6.5 + sin(t * 22.0) * 0.8) * m.sz, Color(DB.WC.photon, 0.55))
+			_dot(g, m.p, 3.2 * m.sz, Color(1, 0.86, 0.7, 0.95))
 			continue
 		var c = Color(1, 0.59, 0.27)
 		var pts: Array = m.pts
@@ -713,7 +713,9 @@ func draw_over(g: CanvasItem) -> void:
 			g.draw_line(pts[j - 1], pts[j], Color(c, k * 0.32), 0.5 + k * 0.6, true)
 		if n > 0:
 			g.draw_line(pts[n - 1], m.p, Color(c, 0.45), 1.0, true)
-		_dot(g, m.p - m.v.normalized() * 4.8, 2.6, Color(DB.WC.missile, 0.55))
+		_dot(g, m.p - m.v.normalized() * 4.8, 2.6 * m.sz, Color(DB.WC.missile, 0.55))
+		if m.sz > 1.5:  # warhead: a hot, pulsing nose cone
+			_dot(g, m.p, 3.4 + sin(t * 14.0) * 0.6, Color("#ffd9a0", 0.85))
 	for b in bolts:
 		var sp: float = maxf(b.v.length(), 0.001)
 		var dir: Vector2 = b.v / sp
@@ -919,7 +921,7 @@ func draw_top(g: CanvasItem, text_rot := 0.0) -> void:
 	for m in missiles:
 		if m.photon:
 			continue
-		g.draw_set_transform(m.p, m.v.angle())
+		g.draw_set_transform(m.p, m.v.angle(), Vector2(m.sz, m.sz))
 		g.draw_rect(Rect2(-4, -0.9, 6, 1.8), Color("#c9d2dc"))
 		g.draw_rect(Rect2(1.6, -0.9, 1.4, 1.8), DB.WC.missile)
 	g.draw_set_transform(Vector2.ZERO)

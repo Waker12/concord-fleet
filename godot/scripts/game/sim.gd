@@ -43,7 +43,7 @@ const SLOTS := [[66, 1500], [146, 1528], [66, 1585], [146, 1613], [100, 1690], [
 const XPAD := 11
 const CTRL_FLAG := 360.0
 const CTRL_OUTPOST := 190.0
-const LIMIT := {"gantry": 1, "capyard": 2, "artillery": 2}
+const LIMIT := {"gantry": 1, "capyard": 2, "artillery": 2, "silo": 1, "raytower": 1}
 const DIFF := {"easy": {"cap": 6, "warp": 1.5, "res": 1.5, "dmg": 0.85}, "normal": {"cap": 8, "warp": 1.0, "res": 1.0, "dmg": 1.0}, "hard": {"cap": 10, "warp": 0.75, "res": 0.75, "dmg": 1.15}}
 const SIZE_ORDER := {"l": 0, "m": 1, "s": 2}
 
@@ -526,7 +526,7 @@ func damage(tg, amt: float, type: String, from: Vector2, cal: String = "m", by =
 			fx.shield_break(func(): return ell(tg))
 		return
 	if tg.sh > 0:
-		tg.sh -= amt * m[0]
+		tg.sh -= amt * m[0] * _wmod.x
 		if show:
 			fx.shield_hit(func(): return ell(tg), ang, cal)
 		if tg.sh <= 0:
@@ -535,7 +535,7 @@ func damage(tg, amt: float, type: String, from: Vector2, cal: String = "m", by =
 				fx.shield_break(func(): return ell(tg))
 	else:
 		var ar: float = tg.ar * (0.0 if type == "ap" else (0.25 if type == "kinetic" else 1.0))
-		var raw: float = amt * m[1]
+		var raw: float = amt * m[1] * _wmod.y
 		tg.hp -= maxf(raw * 0.2, raw - ar)
 		heat += raw
 		if tg.kind == Ent.UNIT and tg.size == "l" and tg.hp > 0.0:
@@ -1492,7 +1492,32 @@ func fire_battery(e, i: int, tg, dmg: float, laser: String = "", splash := 0.0, 
 					if vis(f):
 						fx.kick(0.5)))
 
-func fire_weapon(u: Ent.Unit, w: Dictionary, tg) -> float:
+## Weapon damage with that weapon's upgrade bonuses (hk: vs hull, sk: vs shields).
+var _wmod := Vector2.ONE
+func damage_w(w: Dictionary, tg, amt: float, type: String, from: Vector2, cal: String = "m", by = null) -> void:
+	_wmod = Vector2(float(w.get("sk", 1.0)), float(w.get("hk", 1.0)))
+	damage(tg, amt, type, from, cal, by)
+	_wmod = Vector2.ONE
+
+## Weapons that fire on their own from weapon stations.
+const STATION_W := {
+	"torpedo": {"t": "photon", "tur": 0, "cd": 9.0, "dmg": 260, "aoe": 42.0, "sz": 1.6, "sp": 85.0, "rng": 380.0},
+	"plasmabat": {"t": "megaplasma", "tur": 0, "cd": 7.5, "dmg": 190, "ch": 1.2, "bw": 9.0, "aoe": 24.0, "rng": 300.0},
+	"silo": {"t": "nuke", "tur": 0, "cd": 32.0, "dmg": 420, "aoe": 95.0, "rng": 540.0},
+	"raytower": {"t": "deathray", "tur": 0, "cd": 12.0, "dps": 70, "dur": 2.2, "ch": 1.6, "bw": 5.0, "rng": 320.0},
+}
+
+var shots_by := {}   # weapon type -> rounds fired (tests and balance)
+func fire_weapon(u, w: Dictionary, tg) -> float:   # u: a ship, or a weapon station
+	shots_by[w.t] = int(shots_by.get(w.t, 0)) + 1
+	# multishot: the same weapon fires extra rounds right after the first
+	if int(w.get("ms", 0)) > 0 and not w.get("_echo", false):
+		var echo: Dictionary = w.duplicate()
+		echo["_echo"] = true
+		for i in int(w.ms):
+			fx.at(0.3 * (i + 1), func():
+				if u.alive and tg != null and tg.alive:
+					fire_weapon(u, echo, tg))
 	var tt: Dictionary = u.d.turrets[w.tur] if w.has("tur") and int(w.tur) < u.d.turrets.size() else {}
 	var up: Dictionary = ups[u.team]
 	match w.t:
@@ -1519,7 +1544,7 @@ func fire_weapon(u: Ent.Unit, w: Dictionary, tg) -> float:
 							fx.missile(muzzle(u, tur), Vector2(randf_range(-40, 40), randf_range(-40, 40)), goal, {"team": u.team, "sp": 100.0, "turn": 2.4, "hit_r": 9.0,
 								"on_hit": func(qp: Vector2):
 									fx.boom(qp, "s")
-									damage(tg, 24, "missile", qp, "m", u)}))
+									damage_w(w, tg, 24, "missile", qp, "m", u)}))
 					return w.cd
 				"battery":
 					var wt: String = tt.get("wt", "")
@@ -1533,7 +1558,7 @@ func fire_weapon(u: Ent.Unit, w: Dictionary, tg) -> float:
 			fx.zap(f, to, DB.WC.laser, 1.3)
 			fx.at(0.02, func():
 				if tg.alive:
-					damage(tg, w.dmg, "laser", f, "m", u)
+					damage_w(w, tg, w.dmg, "laser", f, "m", u)
 					fx.flash(to, 3, DB.WC.laser, 0.08))
 			fx.snd("laser", f)
 			return w.cd
@@ -1541,7 +1566,7 @@ func fire_weapon(u: Ent.Unit, w: Dictionary, tg) -> float:
 			var tur: int = w.tur
 			var capd: bool = u.ship == "lancer" and up.has("lancer_cap")
 			u.shots += 1
-			var sabot: bool = capd and u.shots % 3 == 0
+			var sabot: bool = (capd and u.shots % 3 == 0) or w.get("pierce", false)
 			fx.snd("battery_charge", tpos(u, tur))
 			fx.charge(u, tur, w.ch, func():
 				if not tg.alive:
@@ -1557,9 +1582,9 @@ func fire_weapon(u: Ent.Unit, w: Dictionary, tg) -> float:
 						var al = vv.dot(dir)
 						var pp = absf(vv.cross(dir))
 						if al > 0 and al < 480 and pp < 14:
-							damage(e, w.dmg, "ap", f, "l", u)
+							damage_w(w, e, w.dmg, "ap", f, "l", u)
 				else:
-					fx.slug(f, to, {"col": DB.WC.kinetic, "sp": 240.0, "w": 2.8, "len": 14.0, "mr": 6.0, "on_hit": func(): damage(tg, w.dmg, "ap", f, "l", u)})
+					fx.slug(f, to, {"col": DB.WC.kinetic, "sp": 240.0, "w": 2.8, "len": 14.0, "mr": 6.0, "on_hit": func(): damage_w(w, tg, w.dmg, "ap", f, "l", u)})
 					fx.snd("battery_fire_heavy", f)
 					if vis(f):
 						fx.kick(0.3))
@@ -1570,7 +1595,7 @@ func fire_weapon(u: Ent.Unit, w: Dictionary, tg) -> float:
 			fx.flak(muzzle(u, tur), tg.pos, func(p: Vector2):
 				for e in enemies_of(u.team):
 					if e.pos.distance_to(p) < 24:
-						damage(e, w.dmg * 3.0 if e.ship == "wasp" else w.dmg, "flak", p, "", u)
+						damage_w(w, e, w.dmg * 3.0 if e.ship == "wasp" else w.dmg, "flak", p, "", u)
 				for d in drones:
 					if d.team != u.team and d.pos.distance_to(p) < 24:
 						d.alive = false)
@@ -1597,7 +1622,7 @@ func fire_weapon(u: Ent.Unit, w: Dictionary, tg) -> float:
 					fx.missile(f, vel, goal, {"team": u.team, "sp": 90.0, "turn": 2.0, "hit_r": 55.0 if cl else 9.0, "on_hit": func(qp: Vector2):
 						if not cl:
 							fx.boom(qp, "s")
-							damage(tg, w.dmg, "missile", qp, "m", u)
+							damage_w(w, tg, w.dmg, "missile", qp, "m", u)
 							return
 						fx.flash(qp, 5, DB.WC.missile, 0.15)
 						fx.snd("pop", qp)
@@ -1606,7 +1631,7 @@ func fire_weapon(u: Ent.Unit, w: Dictionary, tg) -> float:
 							var a = (gq - qp).angle() + (j - 1) * 0.7
 							fx.missile(qp, Vector2(cos(a), sin(a)) * 80.0, goal, {"team": u.team, "sp": 120.0, "turn": 3.5, "hit_r": 8.0, "on_hit": func(z: Vector2):
 								fx.boom(z, "s")
-								damage(tg, w.dmg * 0.5, "missile", z, "", u)})}))
+								damage_w(w, tg, w.dmg * 0.5, "missile", z, "", u)})}))
 			return w.cd
 		"beam":
 			var tur: int = w.tur
@@ -1619,7 +1644,7 @@ func fire_weapon(u: Ent.Unit, w: Dictionary, tg) -> float:
 				fx.beam(f, func(): return hit_pt(tg, f.call()) if tg.alive else f.call(), w.dur, {"col": DB.WC.beam, "on_tick": func():
 					if u.alive and tg.alive:
 						tick[0] += 1
-						damage(tg, w.dps * 0.06, "beam", f.call(), "" if tick[0] % 4 else "s", u)})
+						damage_w(w, tg, w.dps * 0.06, "beam", f.call(), "" if tick[0] % 4 else "s", u)})
 				if ref:
 					var t2 = null
 					var bd = 1e9
@@ -1632,7 +1657,7 @@ func fire_weapon(u: Ent.Unit, w: Dictionary, tg) -> float:
 						var src = func(): return l2w(u, -16.2 if (t2.pos.x < u.pos.x) == (u.team == "blue") else 16.2, 2.6)
 						fx.beam(src, func(): return hit_pt(t2, src.call()) if t2.alive else src.call(), w.dur * 0.85, {"col": DB.WC.beam, "w": 1.8, "on_tick": func():
 							if u.alive and t2.alive:
-								damage(t2, w.dps * 0.5 * 0.06, "beam", src.call(), "", u)}))
+								damage_w(w, t2, w.dps * 0.5 * 0.06, "beam", src.call(), "", u)}))
 			return w.cd
 		"orb":
 			return 1.0
@@ -1640,7 +1665,7 @@ func fire_weapon(u: Ent.Unit, w: Dictionary, tg) -> float:
 			if u.pos.distance_to(tg.pos) > u.rad + tg.rad + 14.0:
 				return 0.2
 			var hp2: Vector2 = hit_pt(tg, u.pos)
-			damage(tg, w.dps * w.cd, "kinetic", u.pos, "" if randf() < 0.6 else "m", u)
+			damage_w(w, tg, w.dps * w.cd, "kinetic", u.pos, "" if randf() < 0.6 else "m", u)
 			if vis(hp2):
 				fx.spark(hp2, 4, Color("#ffd28a"), 120, 0.3)
 				fx.flash(hp2, 5, Color("#ffb04a"), 0.12)
@@ -1655,10 +1680,17 @@ func fire_weapon(u: Ent.Unit, w: Dictionary, tg) -> float:
 					return
 				var f = muzzle(u, tur)
 				var to = hit_pt(tg, f)
-				fx.slug(f, to, {"col": DB.WC.plasma, "sp": 130.0, "w": 7.0, "len": 18.0, "mr": 10.0, "on_hit": func():
-					damage(tg, w.dmg, "plasma", f, "l", u)
+				var bw: float = float(w.get("bw", 7.0))
+				fx.slug(f, to, {"col": DB.WC.plasma, "sp": 130.0 - bw * 2.0, "w": bw, "len": 12.0 + bw, "mr": bw * 1.4, "on_hit": func():
+					damage_w(w, tg, w.dmg, "plasma", f, "l", u)
 					fx.boom(to, "l")
-					fx.flash(to, 18, DB.WC.plasma, 0.3)})
+					fx.flash(to, 10.0 + bw * 1.6, DB.WC.plasma, 0.3)
+					var pa: float = float(w.get("aoe", 0.0))
+					if pa > 0.0:
+						fx.ring(to, 6.0, pa, DB.WC.plasma, 0.35, 2.0)
+						for e in enemies_of(u.team):
+							if e != tg and e.pos.distance_to(to) < pa + e.rad:
+								damage_w(w, e, w.dmg * 0.4, "plasma", to, "m", u)})
 				fx.snd("plasma", f))
 			return w.cd
 		"leech":  # pirate clamp: drains the target's shields and patches the Gnat
@@ -1692,10 +1724,10 @@ func fire_weapon(u: Ent.Unit, w: Dictionary, tg) -> float:
 					fx.plasma(f0, tg.pos + Vector2(randf_range(-14, 14), randf_range(-14, 14)), {"col": DB.WC.plasma, "w": 2.2, "sp": 260.0})
 			for e in foes(u.team):
 				if e.pos.distance_to(tg.pos) < 26.0 + e.rad:
-					damage(e, float(w.dmg), "plasma", f0, "s", u)
+					damage_w(w, e, float(w.dmg), "plasma", f0, "s", u)
 					e.fire_t = 3.0
 			if tg is Ent.Station or tg is Ent.Flag:
-				damage(tg, float(w.dmg), "plasma", f0, "s", u)
+				damage_w(w, tg, float(w.dmg), "plasma", f0, "s", u)
 			return w.cd
 		"lash":  # Old One tentacle: a heavy close-range strike, double against structures
 			if tg == null or u.pos.distance_to(tg.pos) > u.def.rng + 30.0:
@@ -1703,7 +1735,7 @@ func fire_weapon(u: Ent.Unit, w: Dictionary, tg) -> float:
 			var mult: float = 2.0 if (tg is Ent.Station or tg is Ent.Flag) else 1.0
 			fx.zap(u.pos, tg.pos, Color("#c060ff"), 3.4)
 			fx.zap(u.pos + Vector2(randf_range(-20, 20), 10), tg.pos, Color("#e6b3ff"), 1.4)
-			damage(tg, float(w.dmg) * mult, "beam", u.pos, "l", u)
+			damage_w(w, tg, float(w.dmg) * mult, "beam", u.pos, "l", u)
 			fx.snd("hit_l", tg.pos)
 			return w.cd
 		"corrupt":  # corruption pulse: shields gone and damage to everything nearby, structures worst
@@ -1715,9 +1747,9 @@ func fire_weapon(u: Ent.Unit, w: Dictionary, tg) -> float:
 			fx.snd("wave_fire", u.pos)
 			for e in hit:
 				e.sh = 0.0
-				damage(e, float(w.dmg), "wave", u.pos, "m", u)
+				damage_w(w, e, float(w.dmg), "wave", u.pos, "m", u)
 			for s in sts:
-				damage(s, float(w.dmg) * 2.0, "wave", u.pos, "m", u)
+				damage_w(w, s, float(w.dmg) * 2.0, "wave", u.pos, "m", u)
 			return w.cd
 		"magnet":  # the Maw's core: a pulse that strips every shield around it
 			var near: Array = foes(u.team).filter(func(e): return e.pos.distance_to(u.pos) < float(w.rad))
@@ -1740,25 +1772,69 @@ func fire_weapon(u: Ent.Unit, w: Dictionary, tg) -> float:
 				fx.beam(f, func(): return hit_pt(tg, f.call()) if tg.alive else f.call(), w.dur, {"col": DB.WC.laser, "w": 2.0, "on_tick": func():
 					if u.alive and tg.alive:
 						tick[0] += 1
-						damage(tg, w.dps * 0.06, "laser", f.call(), "" if tick[0] % 4 else "s", u)})
+						damage_w(w, tg, w.dps * 0.06, "laser", f.call(), "" if tick[0] % 4 else "s", u)})
 				fx.snd("laser", f.call()))
 			return w.cd
+		"nuke":  # warhead missile: slow and shootable by point defense; the blast wrecks everything nearby
+			var nf: Vector2 = l2w(u, w.at[0], w.at[1]) if w.has("at") else muzzle(u, int(w.get("tur", 0)))
+			var nlast = [tg.pos]
+			var ngoal = func():
+				if tg.alive:
+					nlast[0] = tg.pos
+				return nlast[0]
+			fx.snd("launch_ship", nf)
+			fx.missile(nf, Vector2(sin(u.rot), -cos(u.rot)) * 30.0, ngoal, {"team": u.team, "sp": 70.0, "turn": 1.2, "hit_r": 14.0, "life": 14.0, "sz": 2.2,
+				"on_hit": func(qp: Vector2):
+					var rr: float = float(w.get("aoe", 90.0))
+					fx.boom(qp, "l")
+					fx.flash(qp, rr * 0.8, Color("#ffd9a0"), 0.6)
+					fx.ring(qp, 10.0, rr, Color("#ffb04a"), 0.8, 3.0)
+					fx.ring(qp, 4.0, rr * 0.6, Color("#fff2d0"), 0.5, 2.0)
+					fx.kick(4.0)
+					fx.snd("warp_boom", qp)
+					for e in enemies_of(u.team):
+						var dd: float = e.pos.distance_to(qp)
+						if dd < rr + e.rad:
+							damage_w(w, e, w.dmg * (1.0 - 0.6 * clampf(dd / rr, 0.0, 1.0)), "missile", qp, "l", u)
+					for s2 in stations:
+						if s2.alive and hostile(u.team, s2.team) and s2.pos.distance_to(qp) < rr + 20.0:
+							damage_w(w, s2, w.dmg * 0.7, "missile", qp, "l", u)})
+			return w.cd
+		"deathray":  # charged magenta death ray: a thick beam held on the target, burning shields and hull
+			var tur: int = w.tur
+			fx.snd("hammer_charge", tpos(u, tur))
+			fx.charge(u, tur, w.get("ch", 1.5), func():
+				if not tg.alive:
+					return
+				var f = func(): return muzzle(u, tur)
+				var tick = [0]
+				fx.beam(f, func(): return hit_pt(tg, f.call()) if tg.alive else f.call(), w.dur, {"col": DB.WC.beam, "w": float(w.get("bw", 5.0)), "on_tick": func():
+					if u.alive and tg.alive:
+						tick[0] += 1
+						damage_w(w, tg, w.dps * 0.06, "beam", f.call(), "" if tick[0] % 3 else "m", u)})
+				fx.kick(1.5)
+				fx.snd("beam_long", f.call()))
+			return w.cd
 		"photon":  # homing energy torpedo from a hull tube; point defense can shoot it down
-			var at: Array = w.at
-			var f = l2w(u, at[0], at[1])
+			var f = l2w(u, w.at[0], w.at[1]) if w.has("at") else muzzle(u, int(w.get("tur", 0)))
+			var pz: float = float(w.get("sz", 1.0))
+			var paoe: float = float(w.get("aoe", 26.0))
 			var last = [tg.pos]
 			var goal = func():
 				if tg.alive:
 					last[0] = tg.pos
 				return last[0]
-			fx.missile(f, Vector2(sin(u.rot), -cos(u.rot)) * 40.0, goal, {"team": u.team, "sp": 95.0, "turn": 1.4, "hit_r": 10.0, "life": 7.0, "photon": true, "tough": true, "col": DB.WC.photon,
+			fx.missile(f, Vector2(sin(u.rot), -cos(u.rot)) * 40.0, goal, {"team": u.team, "sp": float(w.get("sp", 95.0)), "turn": 1.4, "hit_r": 10.0 * pz, "life": 9.0, "photon": true, "tough": true, "col": DB.WC.photon, "sz": pz,
 				"on_hit": func(qp: Vector2):
-					fx.boom(qp, "m")
-					fx.flash(qp, 12, DB.WC.photon, 0.3)
-					damage(tg, w.dmg, "plasma", qp, "l", u)
+					fx.boom(qp, "l" if pz > 1.2 else "m")
+					fx.flash(qp, 12.0 * pz, DB.WC.photon, 0.3)
+					if pz > 1.2:
+						fx.ring(qp, 6.0, paoe, DB.WC.photon, 0.4, 2.0)
+						fx.kick(1.2 * pz)
+					damage_w(w, tg, w.dmg, "plasma", qp, "l", u)
 					for e in enemies_of(u.team):
-						if e != tg and e.pos.distance_to(qp) < 26:
-							damage(e, w.dmg * 0.35, "plasma", qp, "m", u)})
+						if e != tg and e.pos.distance_to(qp) < paoe + e.rad * 0.5:
+							damage_w(w, e, w.dmg * 0.35, "plasma", qp, "m", u)})
 			fx.snd("plasma", f)
 			return w.cd
 		"bombers":  # a wing of bombers that hunt big ships
@@ -1795,7 +1871,7 @@ func fire_weapon(u: Ent.Unit, w: Dictionary, tg) -> float:
 						var f = l2w(u, sd * 2, -18)
 						var to = hit_pt(tg, f)
 						fx.slug(f, to, {"col": DB.WC.plasma, "sp": 150.0, "w": 3.2, "len": 10.0, "mr": 6.0, "on_hit": func():
-							damage(tg, w.dmg, "plasma", f, "l", u)
+							damage_w(w, tg, w.dmg, "plasma", f, "l", u)
 							fx.flash(to, 10, DB.WC.plasma, 0.25)})
 						fx.snd("plasma", f)))
 			return w.cd
@@ -1816,7 +1892,7 @@ func fire_weapon(u: Ent.Unit, w: Dictionary, tg) -> float:
 					return
 				var to = hit_pt(t2, f)
 				fx.hammer_shot(f, to, func():
-					damage(t2, w.dmg, "ap", f, "l", u)
+					damage_w(w, t2, w.dmg, "ap", f, "l", u)
 					fx.boom(to, "m")
 					fx.ring(to, 6, 50, Color(1, 0.75, 0.43), 0.6, 2)
 					fx.kick(3))
@@ -1858,7 +1934,7 @@ func fire_weapon(u: Ent.Unit, w: Dictionary, tg) -> float:
 						var pp = absf(vv.cross(dir))
 						var r: float = e.rad
 						if al > -r and al < ln + r and pp < r + 6:
-							damage(e, w.dmg * 0.06 / dur * (0.6 if e.kind == Ent.FLAG or e.kind == Ent.STATION else 1.0), "beam", f, "" if n[0] % 5 else "m", u)})
+							damage_w(w, e, w.dmg * 0.06 / dur * (0.6 if e.kind == Ent.FLAG or e.kind == Ent.STATION else 1.0), "beam", f, "" if n[0] % 5 else "m", u)})
 				fx.at(dur, func(): u.aim_tgt = null))
 			return w.cd
 		"driver", "storm":
@@ -1881,7 +1957,7 @@ func fire_weapon(u: Ent.Unit, w: Dictionary, tg) -> float:
 						for e in enemies_of(u.team):
 							if not hit.has(e) and e.pos.distance_to(p.p) < e.rad + 8:
 								hit[e] = true
-								damage(e, w.dmg, "ap", p.p - p.v * 0.05, "l", u))
+								damage_w(w, e, w.dmg, "ap", p.p - p.v * 0.05, "l", u))
 				else:
 					fx.storm(f, a, func(p: Dictionary, dt2: float):
 						p.zap -= dt2
@@ -1891,7 +1967,7 @@ func fire_weapon(u: Ent.Unit, w: Dictionary, tg) -> float:
 						var near = enemies_of(u.team).filter(func(e): return e.pos.distance_to(p.p) < 90).slice(0, 3)
 						for e in near:
 							fx.lightning([p.p, e.pos], DB.WC.ion, 0.25)
-							damage(e, w.dmg, "laser", p.p, "m", u)
+							damage_w(w, e, w.dmg, "laser", p.p, "m", u)
 							if e.alive:
 								e.stun_t = maxf(e.stun_t, 1.6)
 						for d in drones:
@@ -1904,7 +1980,7 @@ func fire_weapon(u: Ent.Unit, w: Dictionary, tg) -> float:
 								for e in enemies_of(u.team):
 									if not nv.hit.has(e) and e.pos.distance_to(nv.p) < nv.r + e.rad * 0.5:
 										nv.hit[e] = true
-										damage(e, 90, "laser", nv.p, "m", u)
+										damage_w(w, e, 90, "laser", nv.p, "m", u)
 										if e.alive:
 											e.stun_t = 3.0)))
 			return w.cd
@@ -1923,7 +1999,7 @@ func fire_weapon(u: Ent.Unit, w: Dictionary, tg) -> float:
 						if e.pos.distance_to(nv.p) < nv.r + e.rad * 0.5:
 							nv.hit[e] = true
 							if e.team != u.team:
-								damage(e, w.dmg, "beam", nv.p, "m", u)
+								damage_w(w, e, w.dmg, "beam", nv.p, "m", u)
 							elif e != u:
 								e.sh = minf(e.maxsh, e.sh + 150.0)))
 			return w.cd
@@ -1935,7 +2011,7 @@ func fire_weapon(u: Ent.Unit, w: Dictionary, tg) -> float:
 					if not u.alive or not tg.alive:
 						return
 					var f = l2w(u, 2.5 if k % 2 else -2.5, -5)
-					fx.bolt(f, hit_pt(tg, f), {"col": DB.WC.pulse, "sp": 280.0, "len": 8.0, "w": 1.6, "on_hit": func(): damage(tg, w.dmg, "laser", f, "s", u)})
+					fx.bolt(f, hit_pt(tg, f), {"col": DB.WC.pulse, "sp": 280.0, "len": 8.0, "w": 1.6, "on_hit": func(): damage_w(w, tg, w.dmg, "laser", f, "s", u)})
 					fx.snd("pew", f))
 			return w.cd
 		"chain":
@@ -1965,7 +2041,7 @@ func fire_weapon(u: Ent.Unit, w: Dictionary, tg) -> float:
 				for j in hit.size():
 					var e = hit[j]
 					if e.alive:
-						damage(e, w.dmg * (0.7 if j else 1.0), "laser", hit[j - 1].pos if j else src.call(), "m", u)
+						damage_w(w, e, w.dmg * (0.7 if j else 1.0), "laser", hit[j - 1].pos if j else src.call(), "m", u)
 				for d in drones:
 					if d.team != u.team and d.alive:
 						for p in chain:
@@ -2010,12 +2086,12 @@ func fire_weapon(u: Ent.Unit, w: Dictionary, tg) -> float:
 					for e in enemies_of(u.team):
 						var dd = e.pos.distance_to(p)
 						if dd < 34 + e.rad * 0.5:
-							damage(e, w.dmg if dd < 14 + e.rad * 0.5 else w.dmg * 0.55, "kinetic", p, "l", u)
+							damage_w(w, e, w.dmg if dd < 14 + e.rad * 0.5 else w.dmg * 0.55, "kinetic", p, "l", u)
 					for st in stations.duplicate():
 						if st.team != u.team and st.pos.distance_to(p) < 40:
-							damage(st, w.dmg * (1.0 if st == tg else 0.6), "kinetic", p, "m", u)
+							damage_w(w, st, w.dmg * (1.0 if st == tg else 0.6), "kinetic", p, "m", u)
 					if tg.kind == Ent.FLAG and tg.alive and tg.pos.distance_to(p) < 60:
-						damage(tg, w.dmg, "kinetic", p, "l", u))
+						damage_w(w, tg, w.dmg, "kinetic", p, "l", u))
 				fx.snd("battery_fire_huge", f))
 			return w.cd
 		"broadside":
@@ -2034,7 +2110,7 @@ func fire_weapon(u: Ent.Unit, w: Dictionary, tg) -> float:
 						u.ts[ti].r = 1.0
 						fx.stream(func(): return muzzle(u, ti, 1.0 if j % 2 else -1.0), func(): return hit_pt(tg, tpos(u, ti)) if tg.alive else tg.pos, 5, DB.WC.tracer, func(_p: Vector2):
 							if tg.alive:
-								damage(tg, w.dmg / 5.0 * 1.2, "kinetic", tpos(u, ti), "s", u))
+								damage_w(w, tg, w.dmg / 5.0 * 1.2, "kinetic", tpos(u, ti), "s", u))
 						fx.snd("pd", tpos(u, ti), 6.0))
 			return w.cd if n > 0 else 0.5
 		"helix", "tempest":
@@ -2055,7 +2131,7 @@ func fire_weapon(u: Ent.Unit, w: Dictionary, tg) -> float:
 					for e in enemies_of(u.team):
 						if not hit.has(e) and e.pos.distance_to(wv.p) < e.rad + P.w:
 							hit[e] = true
-							damage(e, w.dmg, "laser" if w.t == "tempest" else "wave", wv.p - wv.v * 0.05, "l", u)
+							damage_w(w, e, w.dmg, "laser" if w.t == "tempest" else "wave", wv.p - wv.v * 0.05, "l", u)
 							if w.t == "tempest" and e.alive:
 								e.stun_t = 3.0}))
 			return w.cd
@@ -2721,6 +2797,15 @@ func update(dt: float) -> void:
 			if atg != null and st.cd <= 0 and aimed(st, 0, atg) and not st.ts[0].busy:
 				st.cd = 7.5
 				_platform_shell(st, atg)
+			continue
+		if STATION_W.has(st.sid):
+			var sw: Dictionary = STATION_W[st.sid]
+			var stg = nearest(st, foes(st.team), sw.rng)
+			pd_update(st, dt)
+			aim_turrets(st, stg, dt)
+			st.cd -= dt
+			if stg != null and st.cd <= 0 and not st.ts[0].busy:
+				st.cd = fire_weapon(st, sw, stg)
 			continue
 		if st.sid != "defense" and st.sid != "citadel":
 			if st.sid == "outpost":

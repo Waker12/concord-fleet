@@ -27,15 +27,16 @@ const NEMESIS_NAMES := ["Admiral Kessa Vorn", "Warlord Dren Hollis", "High Marsh
 const DOCKS := ["lightdock", "heavydock", "capyard"]
 ## Campaign docks: a Dock builds light and medium ships, a Large Dock builds large ships.
 const DOCK_BUILDS := {
-	"heavydock": ["wasp", "lancer", "aegis", "warden", "hornet", "prism", "mender", "falchion", "vanguard"],
+	"heavydock": ["wasp", "lancer", "aegis", "warden", "hornet", "prism", "mender", "falchion", "vanguard", "tempest", "cinder", "pike", "harrier"],
 	"lightdock": ["wasp", "lancer", "aegis", "warden", "hornet", "prism", "mender", "falchion", "vanguard"],
 	"capyard": ["paladin", "bastion", "leviathan", "hive", "condor"],
 }
-const CAMP_NAMES := {"heavydock": "Dock", "lightdock": "Dock", "capyard": "Large Dock", "lab": "Research Lab", "citadel": "Citadel"}
+const CAMP_NAMES := {"torpedo": "Torpedo Bastion", "plasmabat": "Plasma Battery", "silo": "Warhead Silo", "raytower": "Lance Spire", "heavydock": "Dock", "lightdock": "Dock", "capyard": "Large Dock", "lab": "Research Lab", "citadel": "Citadel"}
 ## structure "hit points" and firepower in auto-resolve
 const S_HP := {"flagship": 3000, "capyard": 900, "heavydock": 600, "lightdock": 450, "defense": 700, "artillery": 650,
+	"torpedo": 1000, "plasmabat": 1200, "silo": 900, "raytower": 1000,
 	"miningdock": 350, "lab": 350, "relay": 400, "outpost": 300, "citadel": 1500}
-const S_FIRE := {"citadel": 150, "flagship": 220, "defense": 120, "artillery": 150, "outpost": 30}
+const S_FIRE := {"torpedo": 140, "plasmabat": 150, "silo": 180, "raytower": 170, "citadel": 150, "flagship": 220, "defense": 120, "artillery": 150, "outpost": 30}
 const CAPTAIN_HP := 2400.0
 const CAPTAIN_FIRE := 240.0
 const ARMADA_EVERY := 7          # turns between enemy armadas (the pressure clock)

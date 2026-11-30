@@ -51,7 +51,7 @@ func _draw() -> void:
 	if ids[0] == "@stations":
 		var sx := 60.0
 		var sy := 130.0
-		for sid in ["lightdock", "heavydock", "capyard", "gantry", "miningdock", "defense", "lab", "relay", "outpost", "artillery"]:
+		for sid in (ids.slice(1) if ids.size() > 1 else ["lightdock", "heavydock", "capyard", "gantry", "miningdock", "defense", "lab", "relay", "outpost", "artillery"]):
 			var d: Dictionary = DB.stations[sid]
 			var s: float = DB.STS.get(sid, 1.0) * 1.7
 			var hw: float = maxf(d.bounds.hw, (d.bounds.bot - d.bounds.top) / 2.0) * s
