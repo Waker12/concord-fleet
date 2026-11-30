@@ -7,11 +7,13 @@ extends Control
 signal pause_pressed
 signal starmap_pressed
 signal cancel_jump
+signal distress_pressed
 
 var sim: Sim
 var camp: Campaign = null
 var starmap_b: Button
 var recruit_b: Button
+var distress_b: Button
 var tech_chip: PanelContainer
 var tech_l: Label
 var banner_p: PanelContainer
@@ -267,6 +269,10 @@ func _build() -> void:
 	warp_b.tooltip_text = "Warp in reinforcements (G)"
 	warp_b.add_theme_color_override("font_color", Color("#8fb8ff"))
 	bottom.add_child(warp_b)
+	distress_b = UI.button("Distress", func(): distress_pressed.emit(), 44)
+	distress_b.tooltip_text = "Call allied fleets from neighbouring sectors (E). Nearby enemies may hear it too. Once per turn."
+	distress_b.add_theme_color_override("font_color", Color("#ff8a5c"))
+	bottom.add_child(distress_b)
 	recruit_b = UI.button("Recruit", func(): open_sheet("recruit"), 44)
 	recruit_b.tooltip_text = "Recruit wingmen at this node's allied shipyards (built over turns)"
 	recruit_b.add_theme_color_override("font_color", Color("#ffc861"))
@@ -426,11 +432,6 @@ func open_sheet(kind: String) -> void:
 		c.queue_free()
 	match kind:
 		"build":
-			if camp != null and camp.nodes[camp.player.node].owner == "enemy":
-				sheet_title.text = "Build station"
-				sheet_note.text = "You can't build at an enemy-held node. Destroy its structures first."
-				sheet.visible = true
-				return
 			sheet_title.text = "Build station"
 			sheet_note.text = "Place it anywhere inside your field of control. Outposts are built by a Constructor ship and grow your field."
 			for id in DB.stations.keys():
@@ -608,7 +609,7 @@ func begin_place(id: String, ship: String, cost: int) -> void:
 	close_sheet()
 	var c = world.cam.position
 	var f: Ent.Flag = sim.flag.blue
-	var start = c if sim.in_field("blue", c, 40) else (f.pos + Vector2(0, -150) if f.alive else Vector2(DB.CX, 1450.0))
+	var start = c if sim.in_field("blue", c, 40) else (f.pos + Vector2(0, -150) if f.alive else Vector2(DB.CX, DB.by(1450.0)))
 	var p = sim.find_spot("blue", id, start)
 	sim.place = {"id": id, "ship": ship, "cost": cost, "pos": p, "msg": sim.can_place("blue", id, p)}
 	world.focus(p)
@@ -733,6 +734,10 @@ func _process(dt: float) -> void:
 		wave_l.text = "Round %d" % (sim.wave + 1) + ("  ·  Overtime +%d%%" % roundi((sim.overtime() - 1.0) * 100) if sim.overtime() > 1.0 else "")
 	starmap_b.visible = camp != null
 	recruit_b.visible = camp != null
+	distress_b.visible = camp != null
+	if camp != null:
+		distress_b.disabled = camp.distress_turn == camp.turn
+		distress_b.text = ("Distress" if not distress_b.disabled else "Signal sent") + (" E" if desktop else "")
 	timer_l.visible = camp == null
 	wave_bar.visible = camp == null
 	timer_l.text = "0:%02d" % ceili(sim.wave_t)

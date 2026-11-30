@@ -77,6 +77,7 @@ func _init(difficulty := "normal", with_captain := true, config := {}) -> void:
 	use_captain = with_captain
 	cfg = config
 	campaign = not config.is_empty()
+	DB.set_lane(float(config.get("lane", DB.H0)))
 	diff = DIFF.get(difficulty, DIFF.normal)
 	cap.red = diff.cap
 	for w in [[125.0, "wraith"]]:
@@ -93,7 +94,7 @@ func _init(difficulty := "normal", with_captain := true, config := {}) -> void:
 		var fl = Ent.Flag.new()
 		fl.kind = Ent.FLAG
 		fl.team = team
-		fl.pos = Vector2(DB.CX, 1712.0 if team == "blue" else DB.H - 1712.0)
+		fl.pos = Vector2(DB.CX, DB.by(1712.0) if team == "blue" else DB.H - DB.by(1712.0))
 		fl.rot = 0.0 if team == "blue" else PI
 		fl.d = DB.ships.concordia
 		fl.key = "ship:concordia:" + team
@@ -154,7 +155,7 @@ func fwd_of(t2: String) -> float:
 
 func slot_pos(team: String, i: int) -> Vector2:
 	var s: Array = SLOTS[i]
-	return Vector2(s[0], s[1] if team == "blue" else DB.H - s[1])
+	return Vector2(s[0], DB.by(s[1]) if team == "blue" else DB.H - DB.by(s[1]))
 
 func add_station(team: String, slot_id: String, id: String, ship: String, built: float, p: Vector2) -> Ent.Station:
 	var st = Ent.Station.new()
@@ -649,7 +650,7 @@ func _captain_def() -> Dictionary:
 	return d
 
 func _spawn_captain(at := Vector2.INF) -> void:
-	var home: Vector2 = flag.blue.pos if flag.blue.alive else (Vector2(DB.CX, 1600.0) if campaign else Vector2.INF)
+	var home: Vector2 = flag.blue.pos if flag.blue.alive else (Vector2(DB.CX, DB.by(1600.0)) if campaign else Vector2.INF)
 	if home == Vector2.INF:
 		for s in stations:
 			if s.team == "blue" and s.alive:
@@ -659,7 +660,7 @@ func _spawn_captain(at := Vector2.INF) -> void:
 		return
 	var p: Vector2 = home + Vector2(0, -150)
 	if campaign:
-		p = Vector2(DB.CX, 1460.0) if at == Vector2.INF else at
+		p = Vector2(DB.CX, DB.by(1460.0)) if at == Vector2.INF else at
 	var u: Ent.Unit = spawn("blue", "falchion", p, 0.0)[0]
 	u.captain = true
 	u.def = _captain_def()
@@ -729,7 +730,17 @@ func spawn_group(team: String, ships: Array, y: float, wing := false, warp := fa
 				if vis(u.pos):
 					fx.flash(u.pos, 10, DB.TEAMS[team].e, 0.3)
 			out.append(u)
+	if not wing and not out.is_empty():
+		_place_in_formation(team, out)
 	return out
+
+## New arrivals take their formation slot directly (no time lost re-forming after a warp-in).
+func _place_in_formation(team: String, fresh: Array) -> void:
+	formation(team, 0.0)
+	for u in fresh:
+		if u.has_slot:
+			u.pos = u.slot
+			u.vel = Vector2.ZERO
 
 ## Wrecks leave salvage: a scrap crate (credits) and sometimes a tech crate (tech points).
 func _drop_loot(u: Ent.Unit) -> void:

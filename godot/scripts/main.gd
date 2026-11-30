@@ -45,6 +45,7 @@ func _ready() -> void:
 	starmap.closed.connect(func(): show_starmap(false))
 	hud.starmap_pressed.connect(func(): show_starmap(true))
 	hud.cancel_jump.connect(_cancel_jump)
+	hud.distress_pressed.connect(_distress)
 	transit = TransitView.new()
 	transit.visible = false
 	ui.add_child(transit)
@@ -136,7 +137,7 @@ func _warp_to(to: int, at := Vector2.INF) -> void:
 	if not camp.can_jump(to):
 		return
 	jump_to = to
-	jump_at = at if at != Vector2.INF else Vector2(DB.CX, 1460.0)
+	jump_at = at if at != Vector2.INF else Vector2(DB.CX, camp.lane(to) * 0.81)
 	show_starmap(false)
 	if in_combat():
 		jump_t = JUMP_CHARGE
@@ -144,6 +145,30 @@ func _warp_to(to: int, at := Vector2.INF) -> void:
 	else:
 		jump_t = 0.0   # out of combat the jump is instant
 		_do_jump()
+
+## Distress signal: allies from neighbouring sectors warp straight into formation; enemies may follow.
+func _distress() -> void:
+	if camp == null or not playing or sim == null or sim.over != "":
+		return
+	var res := camp.distress()
+	if res.is_empty():
+		hud.banner("DISTRESS ALREADY SENT THIS TURN", Color("#8a94a3"))
+		return
+	for ships in res.ally:
+		sim.spawn_group("blue", ships, DB.LINES.blue.start, false, true)
+	for ships in res.enemy:
+		sim.spawn_group("red", ships, DB.LINES.red.start, false, true)
+	if not res.enemy.is_empty():
+		had_hostiles = true
+		cleared_shown = false
+	Audio.ui("tap")
+	var na: int = res.ally.size()
+	var ne: int = res.enemy.size()
+	if na == 0 and ne == 0:
+		hud.banner("DISTRESS SENT: NO FLEETS IN RANGE", Color("#8a94a3"))
+	else:
+		hud.banner("DISTRESS: %d ALLIED FLEET%s INBOUND%s" % [na, "" if na == 1 else "S", " · %d ENEMY!" % ne if ne > 0 else ""],
+			Color("#d8323c") if ne > 0 else Color("#1fd4c8"))
 
 ## In combat = enemy ships in the sector, or your ship took fire in the last few seconds.
 func in_combat() -> bool:
@@ -315,6 +340,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 	elif ev.is_action("toggle_mute"): hud._toggle_sound()
 	elif ev.is_action("confirm_place"): hud.confirm_place()
 	elif ev is InputEventKey and ev.physical_keycode == KEY_Q: hud.use_overdrive()
+	elif ev is InputEventKey and ev.physical_keycode == KEY_E and camp != null: _distress()
 	elif ev is InputEventKey and ev.physical_keycode == KEY_TAB: show_starmap(true)
 	elif ev is InputEventKey and ev.physical_keycode == KEY_SPACE:
 		world.manual_t = 0.0

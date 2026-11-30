@@ -3,7 +3,8 @@ extends Node
 ## tools/export_data.js. Also holds the shared palettes and turret constants.
 
 const W := 520.0          # world width (lane)
-const H := 1800.0         # world height
+const H0 := 1800.0        # full lane length (skirmish)
+var H := 1800.0           # this battle's lane length (campaign: siege sectors 1440, fleet-only arenas 1050)
 const WAVE := 20.0        # seconds per round: every dock launches together at the start of a round
 const OT_ROUND := 8        # overtime: from this round on, structures and flagships take more damage
 const OT_STEP := 0.2       # +20% per round past OT_ROUND
@@ -27,6 +28,27 @@ var STS: Dictionary = {}
 var LAYOUT: Dictionary = {}
 var LINES: Dictionary = {}
 var FIELDS: Array = []
+var LINES0: Dictionary = {}
+var FIELDS0: Array = []
+
+## Set this battle's lane length: fleet lines and asteroid fields scale with it; bases keep their distance
+## from their own end (use `by()` for positions measured from the blue end).
+func set_lane(h: float) -> void:
+	H = h
+	var k := h / H0
+	LINES = LINES0.duplicate(true)
+	for team in LINES.keys():
+		for key in LINES[team].keys():
+			LINES[team][key] = float(LINES0[team][key]) * k
+	FIELDS = FIELDS0.duplicate(true)
+	for f in FIELDS:
+		f.y = float(f.y) * k
+		for r in f.rocks:
+			r.y = float(r.y) * k
+
+## A y measured on the full lane from the blue end, moved onto this lane.
+func by(y: float) -> float:
+	return y + (H - H0)
 var SITES: Array = []
 var MULT: Dictionary = {}
 
@@ -60,6 +82,8 @@ func _ready() -> void:
 	var g: Dictionary = _load("res://data/game.json")
 	U = g.U; COST = g.COST; WARP = g.WARP; STHP = g.STHP; STS = g.STS; LAYOUT = g.LAYOUT
 	LINES = g.LINES; FIELDS = g.FIELDS; SITES = g.SITES; MULT = g.MULT
+	LINES0 = LINES.duplicate(true)
+	FIELDS0 = FIELDS.duplicate(true)
 	for u in upgrades:
 		upg[u.id] = u
 		if u.ship != null:

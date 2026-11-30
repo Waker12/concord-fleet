@@ -383,3 +383,20 @@ Next: node variety (siege / defend / assist / intercept framing, missions like B
 - Map: 20 sectors in columns [1,3,4,4,4,3,1]. One or two bases per border column, middle columns mostly neutral
   (16% cluster, 16% outpost), and a middle base linked to another base becomes neutral, so there is open space
   between bases. campaign_test: 11 W / 17 L / 2 unfinished, avg 40 turns.
+
+## Sector sizes, build anywhere, patrols, distress, formation warp-ins (done 2026-11-30)
+- Lane length is per battle: `DB.H` is now a var set by `DB.set_lane(h)` (called from `Sim._init` with
+  `cfg.lane`; skirmish stays 1800). Fleet lines (`DB.LINES`) and asteroid fields scale with it; base slots and
+  flagships keep their distance from their own end via `DB.by(y)` (y measured from the blue end of the full lane).
+  `Campaign.lane(id)`: sectors with structures are siege lanes (1440, -20%), open space is an arena (1050).
+- Build anywhere: the "can't build at an enemy-held node" gate is gone. Mixed sectors keep a forward base:
+  struct entries can carry `team`; use `Campaign.side_structs(n, team)` (fights, docks, mining, sync). If the
+  owner's structures fall and the other side's remain, the sector flips to them.
+- Red nodes are not always bases: enemy patrols (2-3 ships, garrison) sit in some open sectors (more toward the
+  capital), plus a few allied pickets near home. Starmap shows them red with a PATROL tag (`Campaign.hostile_at`).
+- Distress call (E / HUD button, once per turn, `Campaign.distress()` + `Main._distress()`): allied fleets in
+  neighbouring sectors jump in (allied base garrisons leave one ship); each enemy fleet next door may hear it
+  (35% garrison, 60% roaming) and jump in too.
+- Every non-wing arrival (`Sim.spawn_group`) is placed straight onto its formation slot (`_place_in_formation`).
+- Starmap arrival point is stored as a fraction of the target lane (`StarmapView.arrive_world()`).
+- Tests: campaign_live_test adds lane and distress checks. campaign_test 12 W / 17 L / 1 unfinished, avg 40.5 turns.

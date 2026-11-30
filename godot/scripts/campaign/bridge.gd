@@ -12,6 +12,7 @@ static func make_cfg(camp: Campaign) -> Dictionary:
 	var red_flag := false
 	var red_flag_hp := 1.0
 	for s in n.structs:
+		var side: String = s.get("team", n.owner)
 		var frac: float = s.hp / float(Campaign.S_HP.get(s.id, 400))
 		if s.id == "flagship":
 			red_flag = n.owner == Campaign.TEAM_ENEMY
@@ -19,12 +20,12 @@ static func make_cfg(camp: Campaign) -> Dictionary:
 			continue
 		if not DB.stations.has(s.id):
 			continue
-		if n.owner == Campaign.TEAM_ENEMY:
+		if side == Campaign.TEAM_ENEMY:
 			red.append({"id": s.id, "frac": frac})
 		else:
 			blue.append({"id": s.id, "frac": frac})
 	return {"blue": blue, "red": red, "blue_flag": n.kind == "home" and n.owner == Campaign.TEAM_ALLY, "red_flag": red_flag,
-		"red_flag_hp": red_flag_hp, "cap_hp": camp.player.hp / Campaign.CAPTAIN_HP, "node": n.id}
+		"red_flag_hp": red_flag_hp, "cap_hp": camp.player.hp / Campaign.CAPTAIN_HP, "node": n.id, "lane": camp.lane(n.id)}
 
 static func make_sim(camp: Campaign, diff: String, arrive := Vector2.INF) -> Sim:
 	camp.live = true
@@ -39,10 +40,14 @@ static func make_sim(camp: Campaign, diff: String, arrive := Vector2.INF) -> Sim
 		sim.warp_fleet_in(arrive, camp.player.wing)   # you jumped in: drop out of hyperspace at the chosen point
 	else:
 		sim.spawn_group("blue", camp.player.wing, 0.0, true, true)
+	var allies: Array = []
 	for f in camp.ships_at(Campaign.TEAM_ALLY, camp.player.node):
-		sim.spawn_group("blue", f.ships, 1290.0)
+		allies.append_array(f.ships)
+	var foes: Array = []
 	for f in camp.ships_at(Campaign.TEAM_ENEMY, camp.player.node):
-		sim.spawn_group("red", f.ships, 520.0)
+		foes.append_array(f.ships)
+	sim.spawn_group("blue", allies, DB.LINES.blue.start)
+	sim.spawn_group("red", foes, DB.LINES.red.start)
 	sim.stance = "push"
 	return sim
 
@@ -97,9 +102,14 @@ static func write_back(camp: Campaign, sim: Sim) -> void:
 			red_s.append(e2)
 	if sim.flag.red.alive:
 		red_s.push_front({"id": "flagship", "hp": float(Campaign.S_HP.flagship) * sim.flag.red.hp / sim.flag.red.maxhp})
+	for e3 in red_s:
+		e3["team"] = Campaign.TEAM_ENEMY
+	for e3 in blue_s:
+		e3["team"] = Campaign.TEAM_ALLY
 	if not red_s.is_empty():
+		# the enemy still holds it; structures you built here stand as a forward base
 		n.owner = Campaign.TEAM_ENEMY
-		n.structs = red_s
+		n.structs = red_s + blue_s
 	elif not blue_s.is_empty() or sim.flag.blue.alive:
 		n.owner = Campaign.TEAM_ALLY
 		n.structs = blue_s
@@ -132,7 +142,7 @@ static func sync(camp: Campaign, sim: Sim) -> void:
 	for f in camp.ships_at(Campaign.TEAM_ENEMY, n.id):
 		for k in _count(f.ships).keys():
 			want_enemy[k] = want_enemy.get(k, 0) + _count(f.ships)[k]
-	for spec in [[want_wing, "blue", true, 0.0], [want_ally, "blue", false, 1290.0], [want_enemy, "red", false, 520.0]]:
+	for spec in [[want_wing, "blue", true, 0.0], [want_ally, "blue", false, DB.LINES.blue.start], [want_enemy, "red", false, DB.LINES.red.start]]:
 		var want: Dictionary = spec[0]
 		var have := {}
 		var by_id := {}
@@ -160,7 +170,7 @@ static func sync(camp: Campaign, sim: Sim) -> void:
 	for st in sim.stations:
 		if st.team == team and st.alive:
 			have_s += 1
-	var want_s: Array = n.structs.filter(func(s): return s.id != "flagship" and DB.stations.has(s.id))
+	var want_s: Array = camp.side_structs(n, n.owner).filter(func(s): return s.id != "flagship" and DB.stations.has(s.id))
 	for i in range(have_s, mini(want_s.size(), Sim.CAMP_SLOTS.size())):
 		sim.add_station(team, "c%d" % i, want_s[i].id, sim._default_ship(want_s[i].id), 0.0, sim.slot_pos(team, Sim.CAMP_SLOTS[i]))
 	sim.units = sim.units.filter(func(u): return u.alive)

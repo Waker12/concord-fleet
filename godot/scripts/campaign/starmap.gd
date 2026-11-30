@@ -26,15 +26,20 @@ var warp_b: Button
 var wait_b: Button
 var legend_l: Label
 var picker: SectorPick
-var arrive := Vector2(DB.CX, 1460.0)   # chosen drop-out point in the target sector (world coords)
+var arrive := Vector2(DB.CX, 0.81)   # chosen drop-out point: x in world units, y as a fraction of the sector's lane
+
+func arrive_world() -> Vector2:
+	return Vector2(arrive.x, arrive.y * camp.lane(sel))
 
 ## Sector minimap: what is known about the selected sector, and where you will drop out of hyperspace.
 class SectorPick extends Control:
 	var view
 	func m(p: Vector2) -> Vector2:
-		return Vector2((1.0 - p.y / DB.H) * size.x, p.x / DB.W * size.y)
+		return Vector2((1.0 - p.y / L()) * size.x, p.x / DB.W * size.y)
+	func L() -> float:
+		return view.camp.lane(view.sel) if view.camp != null else DB.H0
 	func inv(q: Vector2) -> Vector2:
-		return Vector2(q.y / size.y * DB.W, (1.0 - q.x / size.x) * DB.H)
+		return Vector2(q.y / size.y * DB.W, (1.0 - q.x / size.x) * L())
 	func _gui_input(ev: InputEvent) -> void:
 		var q := Vector2.INF
 		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
@@ -44,7 +49,7 @@ class SectorPick extends Control:
 		if q == Vector2.INF or view.camp == null or not view.camp.can_jump(view.sel):
 			return
 		var w := inv(q)
-		view.arrive = Vector2(clampf(w.x, 40.0, DB.W - 40.0), clampf(w.y, 200.0, 1660.0))
+		view.arrive = Vector2(clampf(w.x, 40.0, DB.W - 40.0), clampf(w.y, 160.0, L() - 140.0) / L())
 		Audio.ui("tap")
 		accept_event()
 		view.refresh()
@@ -65,26 +70,26 @@ class SectorPick extends Control:
 			return
 		var n: Dictionary = c.nodes[view.sel]
 		if c.is_known(view.sel):
-			var team: String = "red" if n.owner == "enemy" else "blue"
-			var col := Color("#ff4d5a") if team == "red" else Color("#4fb3ff")
-			var k := 0
+			var ks := {"blue": 0, "red": 0}
 			for st in n.structs:
+				var side: String = "red" if st.get("team", n.owner) == "enemy" else "blue"
 				var wp: Vector2
 				if st.id == "flagship":
 					wp = Vector2(DB.CX, 88.0)
 				else:
-					var sl: Array = Sim.SLOTS[Sim.CAMP_SLOTS[k % Sim.CAMP_SLOTS.size()]]
-					wp = Vector2(sl[0], sl[1] if team == "blue" else DB.H - sl[1])
-					k += 1
-				draw_rect(Rect2(m(wp) - Vector2(3, 3), Vector2(6, 6)), Color("#ffe27a") if st.id == "flagship" else col)
+					var sl: Array = Sim.SLOTS[Sim.CAMP_SLOTS[ks[side] % Sim.CAMP_SLOTS.size()]]
+					var yb: float = L() - (DB.H0 - float(sl[1]))
+					wp = Vector2(sl[0], yb if side == "blue" else L() - yb)
+					ks[side] += 1
+				draw_rect(Rect2(m(wp) - Vector2(3, 3), Vector2(6, 6)), Color("#ffe27a") if st.id == "flagship" else (Color("#ff4d5a") if side == "red" else Color("#4fb3ff")))
 			if n.kind == "home":
-				draw_rect(Rect2(m(Vector2(DB.CX, 1712.0)) - Vector2(5, 4), Vector2(10, 8)), Color("#4fb3ff"))
+				draw_rect(Rect2(m(Vector2(DB.CX, L() - 88.0)) - Vector2(5, 4), Vector2(10, 8)), Color("#4fb3ff"))
 			for team2 in ["ally", "enemy"]:
 				var cnt := 0
 				for f in c.ships_at(team2, view.sel):
 					cnt += f.ships.size()
 				for j in mini(cnt, 8):
-					var wp2 := Vector2(DB.CX + (j - mini(cnt, 8) / 2.0) * 30.0, 1290.0 if team2 == "ally" else 520.0)
+					var wp2 := Vector2(DB.CX + (j - mini(cnt, 8) / 2.0) * 30.0, L() * (0.72 if team2 == "ally" else 0.29))
 					var q := m(wp2)
 					var fc := Color("#4fb3ff") if team2 == "ally" else Color("#ff4d5a")
 					var d := 1.0 if team2 == "ally" else -1.0
@@ -92,7 +97,7 @@ class SectorPick extends Control:
 		else:
 			draw_string(font, Vector2(0, size.y * 0.5), "unexplored", HORIZONTAL_ALIGNMENT_CENTER, size.x, 11, Color(0.6, 0.7, 0.72))
 		if c.can_jump(view.sel):
-			var a := m(view.arrive)
+			var a := m(view.arrive_world())
 			draw_arc(a, 9.0, 0, TAU, 20, Color("#ffe27a"), 1.4, true)
 			draw_colored_polygon(PackedVector2Array([a + Vector2(0, -5), a + Vector2(4, 0), a + Vector2(0, 5), a + Vector2(-4, 0)]), Color("#ffe27a"))
 			draw_string(font, a + Vector2(-30, -12), "ARRIVAL", HORIZONTAL_ALIGNMENT_CENTER, 60, 9, Color("#ffe27a"))
@@ -130,7 +135,7 @@ func _ready() -> void:
 	picker.custom_minimum_size = Vector2(296, 104)
 	picker.mouse_filter = Control.MOUSE_FILTER_STOP
 	v.add_child(picker)
-	warp_b = UI.accent_button("Warp here (1 turn)", func(): warp.emit(sel, arrive))
+	warp_b = UI.accent_button("Warp here (1 turn)", func(): warp.emit(sel, arrive_world()))
 	v.add_child(warp_b)
 	wait_b = UI.button("Wait (1 turn)", func(): wait_turn.emit(), 40)
 	v.add_child(wait_b)
@@ -208,10 +213,10 @@ func _gui_input(ev: InputEvent) -> void:
 	for n in camp.nodes:
 		if P(n.id).distance_to(p) < 26.0:
 			if sel == n.id and camp.can_jump(n.id) and ev is InputEventMouseButton and ev.double_click:
-				warp.emit(n.id, arrive)
+				warp.emit(n.id, arrive_world())
 				return
 			if sel != n.id:
-				arrive = Vector2(DB.CX, 1460.0)
+				arrive = Vector2(DB.CX, 0.81)
 			sel = n.id
 			Audio.ui("tap")
 			refresh()
@@ -227,11 +232,11 @@ func _unhandled_key_input(ev: InputEvent) -> void:
 		opts.sort()
 		var i := opts.find(sel)
 		sel = opts[(i + 1) % opts.size()]
-		arrive = Vector2(DB.CX, 1460.0)
+		arrive = Vector2(DB.CX, 0.81)
 		refresh()
 		get_viewport().set_input_as_handled()
 	elif ev is InputEventKey and (ev.physical_keycode == KEY_ENTER or ev.physical_keycode == KEY_KP_ENTER) and camp.can_jump(sel):
-		warp.emit(sel, arrive)
+		warp.emit(sel, arrive_world())
 		get_viewport().set_input_as_handled()
 
 func _process(dt: float) -> void:
@@ -321,7 +326,8 @@ func _draw() -> void:
 			if n.id == sel:
 				draw_arc(p, 24.0, 0, TAU, 36, Color(1, 1, 1, 0.9), 1.4, true)
 			continue
-		var col: Color = ALLY if n.owner == "ally" else (ENEMY if n.owner == "enemy" else NEUTRAL)
+		var patrol: bool = n.owner == "neutral" and camp.hostile_at(n.id) > 0
+		var col: Color = ALLY if n.owner == "ally" else (ENEMY if n.owner == "enemy" or patrol else NEUTRAL)
 		var big: bool = n.kind == "capital" or n.kind == "home"
 		var r := 20.0 if big else 14.0
 		# pad (ellipse under the orb)
@@ -344,7 +350,10 @@ func _draw() -> void:
 		for k in n.structs.size():
 			var sid: String = n.structs[k].id
 			var q := p + Vector2((k - (n.structs.size() - 1) / 2.0) * 8.0, r + 14.0)
-			draw_rect(Rect2(q - Vector2(3, 3), Vector2(6, 6)), GOLD if sid == "flagship" else col.lightened(0.3))
+			var scol: Color = (ENEMY if n.structs[k].get("team", n.owner) == "enemy" else ALLY) if n.owner != "neutral" else col
+			draw_rect(Rect2(q - Vector2(3, 3), Vector2(6, 6)), GOLD if sid == "flagship" else scol.lightened(0.3))
+		if patrol:
+			draw_string(font, p + Vector2(-40, r + 22), "PATROL", HORIZONTAL_ALIGNMENT_CENTER, 80, 9, Color(ENEMY, 0.9))
 		if not n.queue.is_empty():
 			var qq: Dictionary = n.queue[0]
 			draw_arc(p, r - 4.0, -PI / 2, -PI / 2 + TAU * (1.0 - qq.left / float(Campaign.build_turns(qq.ship))), 24, Color(1, 1, 1, 0.7), 2.0, true)

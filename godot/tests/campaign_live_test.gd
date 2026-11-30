@@ -80,5 +80,40 @@ func _ready() -> void:
 	print("arrival check: captain absent before drop-out=%s, %.0f px from the chosen point after 4 s, wingmen in %d/2" % [none_yet, near, wing_in])
 	if not none_yet or near > 120.0 or wing_in != 2:
 		fails += 1
+	# sector size: base sectors are siege lanes, open space is a small arena
+	var zc := Campaign.new(3)
+	var arena := -1
+	for n in zc.nodes:
+		if n.structs.is_empty():
+			arena = n.id
+			break
+	var lanes_ok: bool = zc.lane(zc.home) == Campaign.LANE_SIEGE and arena >= 0 and zc.lane(arena) == Campaign.LANE_ARENA
+	var patrols := 0
+	for n in zc.nodes:
+		if n.owner == "neutral" and zc.hostile_at(n.id) > 0:
+			patrols += 1
+	print("lane check: home %.0f, open sector %.0f, enemy patrols in open space %d" % [zc.lane(zc.home), zc.lane(arena), patrols])
+	if not lanes_ok:
+		fails += 1
+	# distress: an allied fleet next door warps straight into formation; one call per turn
+	var dc := Campaign.new(4)
+	var nb: int = dc.nodes[dc.home].links[0]
+	dc._add_fleet(Campaign.TEAM_ALLY, nb, ["vanguard", "lancer", "aegis"])
+	var ds: Sim = CampaignBridge.make_sim(dc, "normal")
+	var old: Array = ds.units.filter(func(u): return u.team == "blue" and not u.captain and not u.wing)
+	var before: int = old.size()
+	var res: Dictionary = dc.distress()
+	for ships in res.ally:
+		ds.spawn_group("blue", ships, DB.LINES.blue.start, false, true)
+	var fresh: Array = ds.units.filter(func(u): return u.team == "blue" and not u.captain and not u.wing)
+	var off := 0.0
+	for u in fresh:
+		if old.has(u):
+			continue
+		off = maxf(off, u.pos.distance_to(u.slot))
+	var again: bool = dc.distress().is_empty()
+	print("distress check: allied ships %d -> %d, worst offset from formation slot %.0f px, second call blocked=%s" % [before, fresh.size(), off, again])
+	if fresh.size() < before + 3 or off > 1.0 or not again:
+		fails += 1
 	print("RESULT ", "FAIL" if fails else "PASS")
 	get_tree().quit(1 if fails else 0)

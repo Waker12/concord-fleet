@@ -37,6 +37,7 @@ var live := false                # the player's node is played as a real battle 
 var ups := {"t3": true}
 var tech := 0                    # tech points (from salvage crates); spent in Engineering later
 var visited := {}
+var distress_turn := -1         # one distress call per turn
 var known := {}                  # fog of war: visited sectors and their neighbours          # the player's finished research (carries across nodes)
 
 # ------------------------------------------------------------------ setup
@@ -130,6 +131,20 @@ func _generate() -> void:
 				if m.owner != "neutral" and l != home and l != capital:
 					_setup(id, ["resource", "empty", "nebula", "derelict"][rng.randi() % 4], "neutral", [])
 					break
+	# enemy patrols hold some open sectors (more of them toward the capital); a few allied pickets too
+	var patrol_pool := ["wasp", "lancer", "aegis", "falchion", "hornet", "vanguard"]
+	for c in range(2, cols.size() - 1):
+		for id in by_col[c]:
+			if nodes[id].owner != "neutral":
+				continue
+			var roll := rng.randf()
+			if c >= 3 and roll < 0.05 * c:
+				var ps: Array = []
+				for i in 2 + rng.randi() % 2:
+					ps.append(patrol_pool[rng.randi() % patrol_pool.size()])
+				_add_fleet(TEAM_ENEMY, id, ps, true)
+			elif c <= 3 and roll > 0.8:
+				_add_fleet(TEAM_ALLY, id, ["lancer", "aegis"], true)
 	# opening fleets: a small allied patrol at home, an enemy raid group near the front
 	visited[home] = true
 	_reveal()
@@ -182,6 +197,61 @@ func fleet_power(f: Dictionary) -> float:
 		p += ship_fire(s.id)
 	return p
 
+## Battle size: sectors with structures are full siege lanes; open space with only fleets is a small arena.
+const LANE_SIEGE := 1440.0
+const LANE_ARENA := 1050.0
+func lane(id: int) -> float:
+	return LANE_SIEGE if not nodes[id].structs.is_empty() else LANE_ARENA
+
+## Structures at a node that belong to `team` (a node can hold a forward base of the other side).
+func side_structs(n: Dictionary, team: String) -> Array:
+	return n.structs.filter(func(s): return s.get("team", n.owner) == team)
+
+## Enemy ships known at a node (a red node can be a patrol in open space, not only a base).
+func hostile_at(id: int) -> int:
+	var c := 0
+	for f in ships_at(TEAM_ENEMY, id):
+		c += f.ships.size()
+	return c
+
+## Distress call from your sector: allied fleets in neighbouring sectors jump in to help (garrisons
+## leave one ship behind), but enemy fleets next door may pick up the signal and come too.
+## Returns {"ally": [ship lists], "enemy": [ship lists]}, or {} if already used this turn.
+func distress() -> Dictionary:
+	if distress_turn == turn:
+		return {}
+	distress_turn = turn
+	var here: int = player.node
+	var out := {"ally": [], "enemy": []}
+	for l in nodes[here].links:
+		for f in fleets.duplicate():
+			if f.node != l or f.ships.is_empty():
+				continue
+			var come: Array = []
+			if f.team == TEAM_ALLY:
+				if f.garrison and nodes[l].owner == TEAM_ALLY and not side_structs(nodes[l], TEAM_ALLY).is_empty():
+					if f.ships.size() < 2:
+						continue
+					come = f.ships.slice(1)
+					f.ships = f.ships.slice(0, 1)
+				else:
+					come = f.ships
+					f.ships = []
+			elif rng.randf() < (0.35 if f.garrison else 0.6):
+				come = f.ships
+				f.ships = []
+			if come.is_empty():
+				continue
+			var g := _add_fleet(f.team, here, [])
+			g.ships = come
+			out["ally" if f.team == TEAM_ALLY else "enemy"].append(come)
+	fleets = fleets.filter(func(f): return not f.ships.is_empty())
+	var na: int = out.ally.size()
+	var ne: int = out.enemy.size()
+	_log("Distress call from %s: %d allied fleet%s answer%s." % [nodes[here].name, na, "" if na == 1 else "s", "s" if na == 1 else ""]
+		+ (" %d enemy fleet%s picked it up!" % [ne, "" if ne == 1 else "s"] if ne > 0 else ""))
+	return out
+
 func node_name(id: int) -> String:
 	return nodes[id].name
 
@@ -190,7 +260,7 @@ func ships_at(team: String, node: int) -> Array:
 
 func dock_builds(n: Dictionary) -> Array:
 	var out: Array = []
-	for st in n.structs:
+	for st in side_structs(n, n.owner):
 		if DOCKS.has(st.id):
 			for b in DB.stations[st.id].get("builds", []):
 				if DB.U.has(b) and not out.has(b) and not DB.U[b].get("exp", 0):
@@ -429,20 +499,18 @@ func _battles() -> void:
 		var ally_f: Array = ships_at(TEAM_ALLY, n.id)
 		var enemy_f: Array = ships_at(TEAM_ENEMY, n.id)
 		var you: bool = player.node == n.id
-		var ally_here: bool = not ally_f.is_empty() or you or (n.owner == TEAM_ALLY and not n.structs.is_empty())
-		var enemy_here: bool = not enemy_f.is_empty() or (n.owner == TEAM_ENEMY and not n.structs.is_empty())
+		var ally_here: bool = not ally_f.is_empty() or you or not side_structs(n, TEAM_ALLY).is_empty()
+		var enemy_here: bool = not enemy_f.is_empty() or not side_structs(n, TEAM_ENEMY).is_empty()
 		if not (ally_here and enemy_here):
 			continue
-		if ally_f.is_empty() and not you and n.owner == TEAM_ENEMY:
-			continue
-		if enemy_f.is_empty() and n.owner == TEAM_ALLY:
-			continue
+		if ally_f.is_empty() and not you and enemy_f.is_empty():
+			continue   # structures alone don't fight structures
 		_fight(n, ally_f, enemy_f, you)
 
 ## Three exchange rounds per turn: a strong base can hold out for several turns (a siege).
 func _fight(n: Dictionary, ally_f: Array, enemy_f: Array, you: bool) -> void:
-	var a_st: Array = n.structs if n.owner == TEAM_ALLY else []
-	var e_st: Array = n.structs if n.owner == TEAM_ENEMY else []
+	var a_st: Array = side_structs(n, TEAM_ALLY)
+	var e_st: Array = side_structs(n, TEAM_ENEMY)
 	var killed_value := 0.0
 	var lost: Array = []
 	for round_i in 3:
@@ -454,6 +522,7 @@ func _fight(n: Dictionary, ally_f: Array, enemy_f: Array, you: bool) -> void:
 		_deal(a_fire * rng.randf_range(0.85, 1.15), ally_f, a_st, you, lost)
 		if over != "":
 			return
+	n.structs = n.structs.filter(func(s): return s.hp > 0.0)
 	n.siege = 2
 	var tag := " (you fought here)" if you else ""
 	if not a_st.is_empty() or not e_st.is_empty():
@@ -466,8 +535,15 @@ func _fight(n: Dictionary, ally_f: Array, enemy_f: Array, you: bool) -> void:
 		_log("Salvage recovered: +%d credits." % salvage)
 	for w in lost:
 		_log("Your %s was destroyed." % DB.ships[w].name)
-	# a node whose structures are gone changes hands
-	if n.structs.is_empty() and n.owner != "neutral":
+	# a node whose owner's structures are gone changes hands (a forward base of the other side takes over)
+	var rest: Array = side_structs(n, TEAM_ENEMY if n.owner == TEAM_ALLY else TEAM_ALLY)
+	if n.owner != "neutral" and side_structs(n, n.owner).is_empty() and not rest.is_empty():
+		n.owner = TEAM_ENEMY if n.owner == TEAM_ALLY else TEAM_ALLY
+		n.queue = []
+		for s in n.structs:
+			s.erase("team")
+		_log("%s falls to the %s." % [n.name, "enemy" if n.owner == TEAM_ENEMY else "alliance"])
+	elif n.structs.is_empty() and n.owner != "neutral":
 		var winner := TEAM_ENEMY if n.owner == TEAM_ALLY else TEAM_ALLY
 		var has_winner: bool = (not ships_at(winner, n.id).is_empty()) or (winner == TEAM_ALLY and you)
 		if has_winner:
@@ -580,7 +656,7 @@ func _economy() -> void:
 		n.ready = []
 	var income := 40
 	for m in nodes:
-		if m.owner == TEAM_ALLY and m.structs.any(func(s): return s.id == "miningdock"):
+		if side_structs(m, TEAM_ALLY).any(func(s): return s.id == "miningdock"):
 			income += 30
 		if m.owner == TEAM_ALLY and m.kind == "resource":
 			income += 30
