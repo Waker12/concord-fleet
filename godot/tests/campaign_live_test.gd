@@ -115,5 +115,28 @@ func _ready() -> void:
 	print("distress check: allied ships %d -> %d, worst offset from formation slot %.0f px, second call blocked=%s" % [before, fresh.size(), off, again])
 	if fresh.size() < before + 3 or off > 1.0 or not again:
 		fails += 1
+	# engineering: fitting modules adds turrets and weapons; a hull tier raises hull; salvage reaches the hold
+	var ec := Campaign.new(6)
+	var es: Sim = CampaignBridge.make_sim(ec, "normal")
+	var w0: int = es.captain.def.w.size()
+	var t0: int = es.captain.d.turrets.size()
+	var hp0: float = es.captain.maxhp
+	ec.eng.cargo.append_array(["beam", "shield", "missile"])
+	Engineering.fit(ec.eng, 0)   # kinetic
+	Engineering.fit(ec.eng, 0)   # beam
+	Engineering.fit(ec.eng, 0)   # shield
+	var full: String = Engineering.fit(ec.eng, 0)   # missile: no third weapon slot at T1
+	Engineering.upgrade(ec.eng)
+	Engineering.upgrade(ec.eng)
+	var third: String = Engineering.fit(ec.eng, 0)   # T3 opens a third weapon slot
+	es.refit_captain(ec.eng)
+	var cpt: Ent.Unit = es.captain
+	es.found.append("pd")
+	CampaignBridge.write_back(ec, es)
+	for i in 30 * 3:
+		es.update(1.0 / 30.0)
+	print("engineering check: weapons %d -> %d, turrets %d -> %d, hull %.0f -> %.0f, T1 third weapon refused='%s', T3 fit='%s', cds %d, salvage in hold=%s" % [w0, cpt.def.w.size(), t0, cpt.d.turrets.size(), hp0, cpt.maxhp, full, third, cpt.cds.size(), ec.eng.cargo.has("pd")])
+	if cpt.def.w.size() != w0 + 3 or cpt.d.turrets.size() < t0 + 4 or cpt.maxhp <= hp0 or full == "" or third != "" or cpt.cds.size() != cpt.def.w.size() or not ec.eng.cargo.has("pd"):
+		fails += 1
 	print("RESULT ", "FAIL" if fails else "PASS")
 	get_tree().quit(1 if fails else 0)

@@ -25,7 +25,7 @@ static func make_cfg(camp: Campaign) -> Dictionary:
 		else:
 			blue.append({"id": s.id, "frac": frac})
 	return {"blue": blue, "red": red, "blue_flag": n.kind == "home" and n.owner == Campaign.TEAM_ALLY, "red_flag": red_flag,
-		"red_flag_hp": red_flag_hp, "cap_hp": camp.player.hp / Campaign.CAPTAIN_HP, "node": n.id, "lane": camp.lane(n.id)}
+		"red_flag_hp": red_flag_hp, "cap_hp": camp.player.hp / Campaign.CAPTAIN_HP, "node": n.id, "lane": camp.lane(n.id), "eng": camp.eng}
 
 static func make_sim(camp: Campaign, diff: String, arrive := Vector2.INF) -> Sim:
 	camp.live = true
@@ -59,6 +59,14 @@ static func write_back(camp: Campaign, sim: Sim) -> void:
 	camp.credits = int(sim.credits)
 	camp.tech = sim.tech
 	camp.ups = sim.ups.blue.duplicate()
+	for mid in sim.found:   # salvaged modules go to the cargo hold (sold for scrap when it is full)
+		if camp.eng.cargo.size() < Engineering.cargo_cap(camp.eng):
+			camp.eng.cargo.append(mid)
+			camp._log("Salvaged a %s." % Engineering.MODULES[mid].name)
+		else:
+			sim.credits += int(Engineering.MODULES[mid].price / 2)
+			camp.credits = int(sim.credits)
+	sim.found = []
 	if sim.captain != null and sim.captain.alive:
 		camp.player.hp = Campaign.CAPTAIN_HP * sim.captain.hp / maxf(1.0, sim.captain.maxhp)
 	camp.player.wing = []

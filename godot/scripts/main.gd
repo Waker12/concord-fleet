@@ -140,7 +140,7 @@ func _warp_to(to: int, at := Vector2.INF) -> void:
 	jump_at = at if at != Vector2.INF else Vector2(DB.CX, camp.lane(to) * 0.81)
 	show_starmap(false)
 	if in_combat():
-		jump_t = JUMP_CHARGE
+		jump_t = 4.5 if Engineering.has(camp.eng, "jump") else JUMP_CHARGE
 		hud.banner("JUMP DRIVE CHARGING: %s" % camp.nodes[to].name.to_upper(), Color("#1fd4c8"))
 	else:
 		jump_t = 0.0   # out of combat the jump is instant
@@ -341,6 +341,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 	elif ev.is_action("confirm_place"): hud.confirm_place()
 	elif ev is InputEventKey and ev.physical_keycode == KEY_Q: hud.use_overdrive()
 	elif ev is InputEventKey and ev.physical_keycode == KEY_E and camp != null: _distress()
+	elif ev is InputEventKey and ev.physical_keycode == KEY_K and camp != null: hud.toggle_sheet("eng")
 	elif ev is InputEventKey and ev.physical_keycode == KEY_TAB: show_starmap(true)
 	elif ev is InputEventKey and ev.physical_keycode == KEY_SPACE:
 		world.manual_t = 0.0

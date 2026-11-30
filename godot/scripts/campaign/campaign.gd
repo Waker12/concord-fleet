@@ -37,6 +37,7 @@ var live := false                # the player's node is played as a real battle 
 var ups := {"t3": true}
 var tech := 0                    # tech points (from salvage crates); spent in Engineering later
 var visited := {}
+var eng := Engineering.fresh()   # your ship's refit: hull tier, fitted modules, cargo hold
 var distress_turn := -1         # one distress call per turn
 var known := {}                  # fog of war: visited sectors and their neighbours          # the player's finished research (carries across nodes)
 
@@ -251,6 +252,10 @@ func distress() -> Dictionary:
 	_log("Distress call from %s: %d allied fleet%s answer%s." % [nodes[here].name, na, "" if na == 1 else "s", "s" if na == 1 else ""]
 		+ (" %d enemy fleet%s picked it up!" % [ne, "" if ne == 1 else "s"] if ne > 0 else ""))
 	return out
+
+## Allied bases sell modules.
+func shop_here() -> bool:
+	return not side_structs(nodes[player.node], TEAM_ALLY).is_empty()
 
 func node_name(id: int) -> String:
 	return nodes[id].name

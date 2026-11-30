@@ -400,3 +400,19 @@ Next: node variety (siege / defend / assist / intercept framing, missions like B
 - Every non-wing arrival (`Sim.spawn_group`) is placed straight onto its formation slot (`_place_in_formation`).
 - Starmap arrival point is stored as a fraction of the target lane (`StarmapView.arrive_world()`).
 - Tests: campaign_live_test adds lane and distress checks. campaign_test 12 W / 17 L / 1 unfinished, avg 40.5 turns.
+
+## Engineering: refit your ship (done 2026-11-30)
+- `scripts/campaign/engineering.gd` (class `Engineering`): 10 modules (weapons: kinetic battery, beam laser,
+  photon launcher, flak, missile pod; utility: shield booster, armor plating, repair drones, point defense, jump
+  capacitor), hardpoints `W_POINTS`/`U_POINTS` on the captain hull, hull tiers 1-5 paid in tech (2/4/6/9;
+  +12% hull and shield each, +1 weapon slot at T3, +1 utility at T5, slightly bigger frame), cargo hold 3+tier.
+  State lives in `Campaign.eng` ({tier, w, u, cargo}); start: empty slots, a kinetic battery in the hold.
+- `Engineering.apply(def, hull, eng)` adds real turrets/launch tubes, so fitted weapons show on the sprite.
+  `Sim._apply_captain` / `Sim.refit_captain(eng)` rebuild the captain in place (keeps hull/shield fraction).
+- Modules come from salvage (3% small, 10% medium, 35% capital wrecks; `Sim.found` -> hold on write-back, sold
+  for half if the hold is full) and the shop at any sector with allied structures (`Campaign.shop_here`).
+- HUD "Refit" (K): icon-first sheet. Stat chips (hull, shield, armor, range, DPS per damage type with turret
+  icons), hull tier tile + upgrade tile, slot tiles (click to unfit), cargo tiles (click to fit, $ to sell),
+  shop tiles with prices. Names, descriptions and the fit preview are in tooltips. Refit is locked in combat.
+- The captain now spawns at the first clear spot just behind the allied formation (`Sim._clear_spot`).
+- campaign_live_test: engineering check. The auto-resolve still uses a flat CAPTAIN_FIRE (refit not counted).

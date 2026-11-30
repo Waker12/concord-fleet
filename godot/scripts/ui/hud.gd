@@ -14,6 +14,7 @@ var camp: Campaign = null
 var starmap_b: Button
 var recruit_b: Button
 var distress_b: Button
+var eng_b: Button
 var tech_chip: PanelContainer
 var tech_l: Label
 var banner_p: PanelContainer
@@ -269,6 +270,10 @@ func _build() -> void:
 	warp_b.tooltip_text = "Warp in reinforcements (G)"
 	warp_b.add_theme_color_override("font_color", Color("#8fb8ff"))
 	bottom.add_child(warp_b)
+	eng_b = UI.button("Refit", func(): toggle_sheet("eng"), 44)
+	eng_b.tooltip_text = "Engineering: hull tier, hardpoints, cargo, shop (K)"
+	eng_b.add_theme_color_override("font_color", UI.HEAL)
+	bottom.add_child(eng_b)
 	distress_b = UI.button("Distress", func(): distress_pressed.emit(), 44)
 	distress_b.tooltip_text = "Call allied fleets from neighbouring sectors (E). Nearby enemies may hear it too. Once per turn."
 	distress_b.add_theme_color_override("font_color", Color("#ff8a5c"))
@@ -506,6 +511,8 @@ func open_sheet(kind: String) -> void:
 						open_sheet("recruit"))
 				b.disabled = not q.is_empty() or sim.credits < cost
 				_row("ship:%s:blue" % sid, DB.ships[sid].name + "  ·  " + DB.ships[sid].get("cls", ""), DB.ships[sid].get("role", ""), [b])
+		"eng":
+			_build_eng()
 		"retool":
 			sheet_title.text = "Retool " + retool_dock.d.name
 			sheet_note.text = "Switch what this dock builds for 60 credits. The ship in the bay is scrapped and a new one starts."
@@ -521,6 +528,198 @@ func open_sheet(kind: String) -> void:
 				_row("ship:%s:blue" % sim.hull_for("blue", sid).id, DB.ships[sid].name + "  ·  " + DB.ships[sid].get("cls", ""), DB.ships[sid].get("role", ""), [b])
 	sheet.visible = true
 	_refresh_sheet()
+
+# ------------------------------------------------------------------ engineering (icons first, text in tooltips)
+const DT_ICON := {"kinetic": "tur:battery:top:blue", "laser": "tur:laser:top:blue", "photon": "tur:ion:top:blue",
+	"flak": "tur:flak:top:blue", "missile": "tur:pod:top:blue", "beam": "tur:prism:top:blue"}
+const DT_COL := {"kinetic": Color("#ff7a2e"), "laser": Color("#6ee7ff"), "photon": Color("#ff6a3d"), "flak": Color("#b9c0ca"),
+	"missile": Color("#ff9a3c"), "beam": Color("#ff5ad1")}
+
+func _in_combat() -> bool:
+	if sim.units.any(func(u): return u.alive and u.team == "red"):
+		return true
+	return sim.captain != null and sim.captain.alive and sim.t - sim.captain.last_hit < 6.0
+
+## A turret drawn large (barrels up) for UI tiles and chips.
+class TurIcon extends Control:
+	var type := ""
+	var sc := 9.0
+	func _draw() -> void:
+		draw_set_transform(size / 2.0 + Vector2(0, sc * 1.0), -PI / 2.0)
+		Art.draw(self, "tur:%s:barrels:blue" % type, sc)
+		Art.draw(self, "tur:%s:top:blue" % type, sc)
+		draw_set_transform(Vector2.ZERO)
+
+static func _tur_icon(type: String, sc: float) -> Control:
+	var t := TurIcon.new()
+	t.type = type
+	t.sc = sc
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	t.set_anchors_preset(Control.PRESET_FULL_RECT)
+	return t
+
+static func _mod_tur(id: String) -> String:
+	var m: Dictionary = Engineering.MODULES[id]
+	return m.tur if m.tur != "" else str(m.get("icon", "tur:pod")).split(":")[1]
+
+## A square icon button with a tiny caption under it. With no texture, `glyph` is shown on the button.
+func _tile(tex: Texture2D, caption: String, tip: String, cb: Callable, col := UI.FG, dim := false, glyph := "", tur := "") -> Control:
+	var v := UI.vbox(2)
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(58, 58)
+	b.icon = tex
+	b.expand_icon = true
+	b.text = glyph
+	b.tooltip_text = tip
+	b.add_theme_color_override("font_color", col)
+	b.add_theme_font_size_override("font_size", 20)
+	b.add_theme_stylebox_override("normal", UI.box(Color(0.06, 0.09, 0.13, 0.95), Color(col, 0.55 if not dim else 0.2), 8))
+	b.add_theme_stylebox_override("hover", UI.box(Color(0.1, 0.14, 0.2, 0.95), Color(col, 0.9), 8))
+	b.modulate = Color(1, 1, 1, 0.45 if dim else 1.0)
+	b.pressed.connect(cb)
+	if tur != "":
+		b.add_child(_tur_icon(tur, 9.0))
+	v.add_child(b)
+	if caption != "":
+		var l := UI.label(caption, 11, col, UI.mono)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(l)
+	return v
+
+func _stat(tex, txt: String, col: Color, tip: String) -> Control:
+	var h := UI.hbox(3)
+	h.tooltip_text = tip
+	h.mouse_filter = Control.MOUSE_FILTER_PASS
+	if tex is String:
+		var ic := _tur_icon(tex, 4.2)
+		ic.set_anchors_preset(Control.PRESET_TOP_LEFT)
+		ic.custom_minimum_size = Vector2(22, 22)
+		h.add_child(ic)
+	else:
+		var sw := ColorRect.new()
+		sw.color = col
+		sw.custom_minimum_size = Vector2(8, 8)
+		sw.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		sw.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		h.add_child(sw)
+	var l := UI.label(txt, 13, col, UI.mono)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(l)
+	return h
+
+func _head(txt: String) -> void:
+	sheet_rows.add_child(UI.label(txt, 11, UI.MUTED, UI.mono))
+
+func _flow() -> HFlowContainer:
+	var f := HFlowContainer.new()
+	f.add_theme_constant_override("h_separation", 8)
+	f.add_theme_constant_override("v_separation", 8)
+	sheet_rows.add_child(f)
+	return f
+
+func _eng_changed(msg := "") -> void:
+	if msg != "":
+		show_toast(msg)
+		Audio.ui("error")
+		return
+	sim.refit_captain(camp.eng)
+	Audio.ui("build")
+	open_sheet("eng")
+
+func _build_eng() -> void:
+	var e: Dictionary = camp.eng
+	var locked := _in_combat()
+	sheet_title.text = "Engineering"
+	sheet_note.text = "In combat: refit locked" if locked else ""
+	var cp = sim.captain
+	var d: Dictionary = cp.def if cp != null else sim._captain_def()
+	var st := _flow()
+	st.add_child(_stat(null, "%d" % roundi(d.hp), UI.HEAL, "Hull"))
+	st.add_child(_stat(null, "%d" % roundi(d.sh), UI.SHIELD, "Shield"))
+	st.add_child(_stat(null, "%d" % (int(DB.ships.falchion.get("ar", 0)) + int(d.get("ar_add", 0))), UI.MUTED, "Armor per hit"))
+	st.add_child(_stat(null, "%d" % roundi(d.rng), UI.ACCENT, "Range"))
+	var dp := Engineering.dps(d)
+	for k in dp.keys():
+		st.add_child(_stat(str(DT_ICON.get(k, "tur:battery:top:blue")).split(":")[1], "%.1f" % dp[k], DT_COL.get(k, UI.FG), "%s damage per second" % str(k).capitalize()))
+	_head("HULL  T%d/%d" % [e.tier, Engineering.MAX_TIER])
+	var tf := _flow()
+	var cost := Engineering.next_cost(e)
+	tf.add_child(_tile(Art.icon("ship:falchion:blue"), "T%d" % e.tier, "Hull tier %d" % e.tier, func(): pass, UI.BLUE_L))
+	if cost >= 0:
+		var do_up := func():
+			if sim.tech < cost:
+				_eng_changed("Need %d tech" % cost)
+				return
+			sim.tech -= cost
+			camp.tech = sim.tech
+			Engineering.upgrade(camp.eng)
+			_eng_changed()
+		var extra := ""
+		if e.tier + 1 == 3:
+			extra = ", +1 weapon slot"
+		elif e.tier + 1 == 5:
+			extra = ", +1 utility slot"
+		tf.add_child(_tile(null, "%d tech" % cost, "Upgrade to T%d: +12%% hull and shield, bigger frame%s" % [e.tier + 1, extra], do_up, UI.HEAL, sim.tech < cost, "▲"))
+	for kind in ["w", "u"]:
+		_head("WEAPONS" if kind == "w" else "UTILITY")
+		var f := _flow()
+		var list: Array = e[kind]
+		for k in list.size():
+			var id: String = list[k]
+			if id == "":
+				f.add_child(_tile(null, "", "Empty slot", func(): pass, UI.MUTED, true, "+"))
+				continue
+			var m: Dictionary = Engineering.MODULES[id]
+			var kk: int = k
+			var kd: String = kind
+			var do_unfit := func():
+				if _in_combat():
+					_eng_changed("Refit locked in combat")
+					return
+				_eng_changed(Engineering.unfit(camp.eng, kd, kk))
+			f.add_child(_tile(null, "", "%s: %s (click to unfit)" % [m.name, m.desc], do_unfit, DT_COL.get(m.get("dt", ""), UI.HEAL), false, "", _mod_tur(id)))
+	_head("CARGO  %d/%d" % [e.cargo.size(), Engineering.cargo_cap(e)])
+	var cf := _flow()
+	for i in e.cargo.size():
+		var id: String = e.cargo[i]
+		var m: Dictionary = Engineering.MODULES[id]
+		var ii: int = i
+		var half: int = int(m.price / 2)
+		var do_fit := func():
+			if _in_combat():
+				_eng_changed("Refit locked in combat")
+				return
+			_eng_changed(Engineering.fit(camp.eng, ii))
+		var do_sell := func():
+			camp.eng.cargo.remove_at(ii)
+			sim.credits += half
+			camp.credits = int(sim.credits)
+			_eng_changed()
+		var pair := UI.hbox(2)
+		pair.add_child(_tile(null, "", "%s: %s (click to fit)" % [m.name, Engineering.preview(id)], do_fit, DT_COL.get(m.get("dt", ""), UI.HEAL), locked, "", _mod_tur(id)))
+		var sell := _tile(null, "%d" % half, "Sell %s for %d scrap" % [m.name, half], do_sell, UI.ORE, false, "$")
+		sell.get_child(0).custom_minimum_size = Vector2(30, 58)
+		pair.add_child(sell)
+		cf.add_child(pair)
+	if camp.shop_here():
+		_head("SHOP")
+		var sf := _flow()
+		for id in Engineering.MODULES.keys():
+			var m: Dictionary = Engineering.MODULES[id]
+			var price: int = m.price
+			var mid: String = id
+			var do_buy := func():
+				if sim.credits < price:
+					_eng_changed("Not enough scrap")
+					return
+				if camp.eng.cargo.size() >= Engineering.cargo_cap(camp.eng):
+					_eng_changed("Cargo hold full")
+					return
+				sim.credits -= price
+				camp.credits = int(sim.credits)
+				camp.eng.cargo.append(mid)
+				_eng_changed()
+			sf.add_child(_tile(null, "%d" % price, "%s: %s" % [m.name, Engineering.preview(id)], do_buy, UI.ORE, sim.credits < price, "", _mod_tur(id)))
 
 func vs_w() -> float:
 	return get_viewport_rect().size.x
@@ -735,6 +934,8 @@ func _process(dt: float) -> void:
 	starmap_b.visible = camp != null
 	recruit_b.visible = camp != null
 	distress_b.visible = camp != null
+	eng_b.visible = camp != null
+	eng_b.text = "Refit" + (" K" if desktop else "")
 	if camp != null:
 		distress_b.disabled = camp.distress_turn == camp.turn
 		distress_b.text = ("Distress" if not distress_b.disabled else "Signal sent") + (" E" if desktop else "")

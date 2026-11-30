@@ -31,6 +31,8 @@ var cfg := {}
 const CAMP_SLOTS := [10, 0, 5, 1, 6, 2, 7, 3, 8, 4, 9, 11]            # false for the menu's background battle
 var lost_by := ""
 var loot: Array = []               # campaign salvage floating in space: {pos, vel, kind, amt, t}
+var eng := {}                      # the captain's refit (Engineering state from the campaign)
+var found: Array = []              # module ids salvaged this battle (moved to the cargo hold on write-back)
 var tech := 0                  # why a side lost: "captain" when the player's ship died
 var od_cd := 0.0                   # Overdrive cooldown
 const OD_DUR := 6.0
@@ -77,6 +79,7 @@ func _init(difficulty := "normal", with_captain := true, config := {}) -> void:
 	use_captain = with_captain
 	cfg = config
 	campaign = not config.is_empty()
+	eng = config.get("eng", {})
 	DB.set_lane(float(config.get("lane", DB.H0)))
 	diff = DIFF.get(difficulty, DIFF.normal)
 	cap.red = diff.cap
@@ -660,13 +663,12 @@ func _spawn_captain(at := Vector2.INF) -> void:
 		return
 	var p: Vector2 = home + Vector2(0, -150)
 	if campaign:
-		p = Vector2(DB.CX, DB.by(1460.0)) if at == Vector2.INF else at
+		p = _clear_spot(Vector2(DB.CX, minf(DB.H - 120.0, DB.LINES.blue.start + 110.0))) if at == Vector2.INF else at
 	var u: Ent.Unit = spawn("blue", "falchion", p, 0.0)[0]
 	u.captain = true
-	u.def = _captain_def()
-	u.hp = u.def.hp; u.maxhp = u.def.hp; u.sh = u.def.sh; u.maxsh = u.def.sh
-	u.s = u.def.sc * 1.15
-	set_def(u, hull_for("blue", "falchion"))
+	_apply_captain(u)
+	u.hp = u.maxhp
+	u.sh = u.maxsh
 	if campaign:
 		u.hp = u.maxhp * clampf(float(cfg.get("cap_hp", 1.0)), 0.05, 1.0)
 		u.arrive = 1.0
@@ -675,6 +677,47 @@ func _spawn_captain(at := Vector2.INF) -> void:
 	cap_goal = p
 	if vis(p):
 		fx.ring(p, 8, 50, Color("#ffc861"), 0.6)
+
+## The first spot near `p` (behind our formation) clear of structures and the flagship.
+func _clear_spot(p: Vector2) -> Vector2:
+	for off in [Vector2.ZERO, Vector2(-120, 0), Vector2(120, 0), Vector2(0, 70), Vector2(-120, 70), Vector2(120, 70), Vector2(0, -60)]:
+		var q: Vector2 = p + off
+		var ok: bool = not (flag.blue.alive and flag.blue.pos.distance_to(q) < 110.0)
+		for st in stations:
+			if st.alive and st.pos.distance_to(q) < footprint(st.sid) + 34.0:
+				ok = false
+				break
+		if ok:
+			return q
+	return p
+
+## Rebuild the captain from its base stats and the Engineering refit (keeps its hull and shield fraction).
+func _apply_captain(u: Ent.Unit) -> void:
+	var hf: float = u.hp / maxf(1.0, u.maxhp)
+	var sf: float = u.sh / maxf(1.0, u.maxsh)
+	var d := _captain_def()
+	var hull: Dictionary = hull_for("blue", "falchion").duplicate(true)
+	Engineering.apply(d, hull, eng)
+	u.def = d
+	u.maxhp = d.hp
+	u.maxsh = d.sh
+	u.hp = d.hp * hf
+	u.sh = d.sh * sf
+	u.ar = DB.ships.falchion.get("ar", 0) + int(d.get("ar_add", 0))
+	u.s = d.sc * 1.15 * (1.0 + 0.04 * (int(d.get("tier", 1)) - 1))
+	set_def(u, hull)
+	while u.cds.size() < d.w.size():
+		u.cds.append(1.0)
+	u.cds.resize(d.w.size())
+
+## Engineering changed mid-sector: refit the captain in place.
+func refit_captain(e: Dictionary) -> void:
+	eng = e
+	_defc.clear()
+	if captain != null and captain.alive:
+		_apply_captain(captain)
+		fx.ring(captain.pos, captain.rad, captain.rad * 2.2, Color("#6dff9e"), 0.45, 1.2)
+		fx.snd("refit", captain.pos)
 
 func _default_ship(sid: String) -> String:
 	var b: Array = DB.stations.get(sid, {}).get("builds", [])
@@ -749,6 +792,9 @@ func _drop_loot(u: Ent.Unit) -> void:
 	var chance: float = {"s": 0.12, "m": 0.35, "l": 1.0}[u.size]
 	if randf() < chance:
 		loot.append({"pos": u.pos + Vector2(randf_range(-10, 10), randf_range(-10, 10)), "vel": u.vel * 0.3, "kind": "tech", "amt": 2 if u.size == "l" else 1, "t": 0.0})
+	if campaign and randf() < {"s": 0.03, "m": 0.1, "l": 0.35}[u.size]:
+		var ids: Array = Engineering.MODULES.keys()
+		loot.append({"pos": u.pos + Vector2(randf_range(-12, 12), randf_range(-12, 12)), "vel": u.vel * 0.3, "kind": "module", "amt": 0, "mod": ids[randi() % ids.size()], "t": 0.0})
 
 ## Your captain and wingmen pick up salvage by flying near it (it drifts toward them when close).
 func _update_loot(dt: float) -> void:
@@ -765,6 +811,9 @@ func _update_loot(dt: float) -> void:
 				if l.kind == "scrap":
 					credits += l.amt
 					fx.text(l.pos, "+%d scrap" % l.amt, Color("#c9d2dc"))
+				elif l.kind == "module":
+					found.append(l.mod)
+					fx.text(l.pos, "+ " + str(Engineering.MODULES[l.mod].name), Color("#ffe27a"))
 				else:
 					tech += l.amt
 					fx.text(l.pos, "+%d tech" % l.amt, Color("#6dff9e"))
@@ -791,6 +840,9 @@ func overdrive() -> bool:
 
 func _update_captain(dt: float) -> void:
 	od_cd = maxf(0.0, od_cd - dt)
+	# repair drones patch the hull once you're out of fire
+	if captain != null and captain.alive and captain.def.get("rep", 0.0) > 0.0 and t - captain.last_hit > 4.0:
+		captain.hp = minf(captain.maxhp, captain.hp + captain.maxhp * float(captain.def.rep) * dt)
 	# permadeath: losing your ship ends the run
 	if captain == null or captain.alive or over != "":
 		return
