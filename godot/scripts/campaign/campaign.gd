@@ -728,7 +728,7 @@ func intent_text(f: Dictionary) -> String:
 
 ## 0 early, 1 mid, 2 late: the director and the waves scale with it.
 func phase() -> int:
-	return 0 if turn < 8 else (1 if turn < 18 else 2)
+	return 0 if turn < 6 else (1 if turn < 14 else 2)
 
 ## Mid game: an enemy commander on a capital ship starts hunting you, sector by sector.
 func _nemesis() -> void:

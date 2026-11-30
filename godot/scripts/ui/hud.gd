@@ -8,6 +8,7 @@ signal pause_pressed
 signal starmap_pressed
 signal cancel_jump
 signal distress_pressed
+signal menu_pressed
 
 var sim: Sim
 var camp: Campaign = null
@@ -284,12 +285,17 @@ func _build() -> void:
 	# side buttons
 	side = UI.vbox(4)
 	add_child(side)
-	for spec in [["+", func(): world.zoom_step(1.3), "Zoom in (+ / wheel)"], ["−", func(): world.zoom_step(1 / 1.3), "Zoom out (− / wheel)"], ["II", func(): pause_pressed.emit(), "Pause (Esc / P)"]]:
+	for spec in [["+", func(): world.zoom_step(1.3), "Zoom in (+ / wheel)"], ["−", func(): world.zoom_step(1 / 1.3), "Zoom out (− / wheel)"], ["II", func(): pause_pressed.emit(), "Pause the battle (Space): tap ships for details. Menu: Esc"]]:
 		var b = UI.button(spec[0], spec[1], 36)
 		b.custom_minimum_size.x = 44
 		b.tooltip_text = spec[2]
 		b.add_theme_font_size_override("font_size", 18)
 		side.add_child(b)
+	var menu_b := UI.button("MENU", func(): menu_pressed.emit(), 36)
+	menu_b.custom_minimum_size.x = 44
+	menu_b.add_theme_font_size_override("font_size", 10)
+	menu_b.tooltip_text = "Game menu: settings, save, quit (Esc)"
+	side.add_child(menu_b)
 	map_b = UI.button("MAP", toggle_minimap, 36)
 	map_b.custom_minimum_size.x = 44
 	map_b.add_theme_font_size_override("font_size", 11)

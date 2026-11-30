@@ -20,6 +20,68 @@ var sim: Sim
 var fps: Label
 var playing := false
 var paused := false
+var tac_pause := false   # tactical pause: the battle freezes, the camera and taps still work (tap ships for details)
+var _last_pan := 0
+var relief_t := 15.0
+
+func time_since_pan() -> float:
+	return (Time.get_ticks_msec() - _last_pan) / 1000.0
+
+func toggle_tac_pause() -> void:
+	if not playing or sim == null or sim.over != "":
+		return
+	tac_pause = not tac_pause
+	Audio.ui("tap")
+	if tac_pause:
+		Audio.stop_all()
+		hud.banner("PAUSED · TAP A SHIP FOR DETAILS", Color("#4fb3ff"), 99999.0)
+	else:
+		hud.banner_p.visible = false
+		hud.close_sheet()
+
+## A side that won't retreat called for help: nearby fleets answer, or nobody does.
+func _assist(team: String) -> void:
+	if camp == null or sim == null or sim.over != "":
+		return
+	var ships: Array = camp.pull_neighbor(Campaign.TEAM_ALLY if team == "blue" else Campaign.TEAM_ENEMY)
+	if ships.is_empty():
+		if team == "blue":
+			hud.comms_box.say("assist_none", "command", "")
+		return
+	var mode := sim.warp_group(team, ships)
+	hud.comms_box.say("assist_come_ally" if team == "blue" else "assist_come_enemy", "blue" if team == "blue" else "red", ships[0].id, {"pilot": true} if team == "blue" else {})
+	hud.banner(("ALLIES ANSWER THE CALL" if team == "blue" else "ENEMY REINFORCEMENTS ANSWER THEIR CALL") + (" " + DROP_TXT[mode] if DROP_TXT[mode] != "" else ""),
+		Color("#1fd4c8") if team == "blue" else Color("#d8323c"))
+
+## When it's quiet here and an allied station nearby is under siege, the local allied squadron jumps out to help.
+func _relief(dt: float) -> void:
+	relief_t -= dt
+	if relief_t > 0.0:
+		return
+	relief_t = 15.0
+	if in_combat():
+		return
+	var here: int = camp.player.node
+	for n in camp.nodes:
+		if n.owner != Campaign.TEAM_ALLY or n.siege <= 0 or n.id == here or n.get("relief_turn", -1) == camp.turn:
+			continue
+		var d: int = camp._path(here, n.id).size()
+		if d < 1 or d > 2:
+			continue
+		var local: Array = sim.units.filter(func(u): return u.alive and u.team == "blue" and not u.wing and not u.captain and u.fleet_tag < 0 and u.leave_t < 0.0 and DB.ship_class(u.ship) != "capital")
+		if local.size() < 2:
+			return
+		n["relief_turn"] = camp.turn
+		var go: Array = local.slice(0, maxi(2, int(ceil(local.size() * 0.6))))
+		var ids: Array = []
+		for u in go:
+			ids.append(u.ship)
+			sim.warp_out(u)
+		camp._add_fleet(Campaign.TEAM_ALLY, n.id, ids)
+		camp._log("%d allied ships jumped from %s to relieve the siege at %s." % [ids.size(), camp.nodes[here].name, n.name])
+		hud.comms_box.say("reinforce_out", "command", ids[0], {"node": n.name})
+		hud.banner("ALLIES JUMP OUT TO RELIEVE %s" % str(n.name).to_upper(), Color("#1fd4c8"))
+		return
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -36,7 +98,8 @@ func _ready() -> void:
 	fps = UI.label("", 11, UI.MUTED, UI.mono)
 	fps.position = Vector2(10, 84)
 	ui.add_child(fps)
-	hud.pause_pressed.connect(func(): set_paused(true))
+	hud.pause_pressed.connect(toggle_tac_pause)
+	hud.menu_pressed.connect(func(): set_paused(true))
 	menus.start_game.connect(_on_start)
 	menus.start_campaign.connect(_start_campaign)
 	starmap = StarmapView.new()
@@ -54,8 +117,16 @@ func _ready() -> void:
 	menus.resume.connect(func(): set_paused(false))
 	menus.restart.connect(_restart)
 	menus.to_menu.connect(_to_menu)
-	world.tapped.connect(func(p): if playing and not paused: hud.on_tap(p))
-	world.long_pressed.connect(func(p): if playing and not paused: hud.on_long(p))
+	world.tapped.connect(func(p):
+		if playing and not paused:
+			if tac_pause:
+				hud.on_long(p)   # paused: tap a ship to see its details
+			else:
+				hud.on_tap(p))
+	hud.comms_box.speaker_pos.connect(func(p):
+		if playing and not tac_pause and time_since_pan() > 12.0:
+			_last_pan = Time.get_ticks_msec()
+			world.cine(p, 1.6))
 	get_window().size_changed.connect(_fit)
 	Settings.changed.connect(_fit)
 	_fit()
@@ -107,6 +178,7 @@ func _enter_node(arrive := Vector2.INF) -> void:
 	sim.announce.connect(func(t, c): hud.banner(t, c))
 	sim.slowmo.connect(_slowmo)
 	sim.comms.connect(func(k, sd, sh, d): hud.comms_box.say(k, sd, sh, d))
+	sim.assist.connect(_assist)
 	sim.cinematic.connect(func(p): world.cine(p))
 	world.set_backdrop(camp.nodes[camp.player.node].name)
 	world.start(sim)
@@ -137,7 +209,11 @@ func _enter_node(arrive := Vector2.INF) -> void:
 		var hz: String = Director.HAZARD_NAMES[n.hazard]
 		sim.fx.at(3.0, func(): hud.banner("HAZARD: " + hz.to_upper(), Color("#ff9a3c")))
 	# arriving in a quiet sector: sometimes an ambush, sometimes something to decide
-	if arrive != Vector2.INF and reds == 0 and sim.director != null:
+	# sometimes you drop into somebody else's war: contested and besieged sectors
+	if arrive != Vector2.INF and sim.director != null and (n.siege > 0 or (n.owner == Campaign.TEAM_ENEMY and randf() < 0.2) or randf() < 0.12):
+		var s0w := sim
+		sim.fx.at(1.5, func(): if sim == s0w and sim.over == "": sim.director._ev_warzone())
+	elif arrive != Vector2.INF and reds == 0 and sim.director != null:
 		var roll := randf()
 		if roll < 0.15:
 			sim.director.schedule_ambush(4.5)
@@ -407,9 +483,11 @@ func _notification(what: int) -> void:
 func _physics_process(dt: float) -> void:
 	if sim == null or not Art.is_ready:
 		return
-	if paused:
+	if paused or tac_pause:
 		return
 	sim.update(dt)
+	if camp != null and playing and sim.over == "":
+		_relief(dt)
 	if camp != null and playing:
 		if jump_to >= 0:
 			jump_t -= dt
@@ -511,6 +589,8 @@ func _unhandled_input(ev: InputEvent) -> void:
 	elif ev is InputEventKey and ev.physical_keycode == KEY_F9 and OS.is_debug_build() and sim.director != null:
 		sim.t = maxf(sim.t, 16.0)   # debug: the director acts now
 		sim.director._event()
+	elif ev is InputEventKey and ev.pressed and not ev.echo and ev.physical_keycode == KEY_SPACE and playing:
+		toggle_tac_pause()
 	elif ev is InputEventKey and ev.pressed and not ev.echo and ev.physical_keycode == KEY_N and playing:
 		hud.toggle_minimap()
 	elif ev is InputEventKey and ev.pressed and ev.physical_keycode == KEY_F7 and OS.is_debug_build() and sim.director != null:

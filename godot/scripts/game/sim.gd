@@ -10,7 +10,8 @@ signal game_over(winner: String)
 signal announce(text: String, col: Color)   # big banner from the battle director
 signal slowmo                               # a capital ship died on screen
 signal cinematic(pos: Vector2)              # a big moment the camera should look at
-signal comms(kind: String, side: String, ship: String, data: Dictionary)   # someone talks to you (dialogue box)
+signal comms(kind: String, side: String, ship: String, data: Dictionary)
+signal assist(team: String)                   # a side that won't retreat calls nearby fleets for help   # someone talks to you (dialogue box)
 
 ## Your fleet formation around your ship, in your ship's frame (x right, -y forward): 3 front, 2 flanks, 3 rear.
 const WING_SLOTS := [Vector2(-52, -62), Vector2(0, -80), Vector2(52, -62), Vector2(-74, 0), Vector2(74, 0),
@@ -567,7 +568,9 @@ func damage(tg, amt: float, type: String, from: Vector2, cal: String = "m", by =
 				fx.death_small(tg.key, tg.d, tg.pos, 1.1, tg.rot)
 			_: kill(tg, by)
 
+var deaths: Array = []   # recent losses for the director's war chatter: {team, ship, size, ace, wing, tag, pos, t}
 func kill(u: Ent.Unit, by) -> void:
+	deaths.append({"team": u.team, "ship": u.ship, "size": u.size, "ace": u.ace, "wing": u.wing, "tag": u.fleet_tag, "pos": u.pos, "t": t, "cap": u.captain})
 	u.alive = false
 	u.tgt = null
 	u.aim_tgt = null
@@ -1076,15 +1079,15 @@ var lines := {}
 var _line_n := 0
 
 ## Create a battle line for `team` at its own map edge. `depth` = how many px of rows it will need behind its front.
-func new_line(team: String, hold: float, depth: float) -> int:
+func new_line(team: String, hold: float, depth: float, at_y := INF) -> int:
 	var fw := fwd_of(team)
 	var edge: float = DB.H - 90.0 if fw < 0.0 else 90.0
 	_line_n += 1
-	lines[_line_n] = {"team": team, "y": edge + fw * depth, "hold": hold, "units": [], "pending": 0, "rows": 0.0}
+	lines[_line_n] = {"team": team, "y": edge + fw * depth if at_y == INF else at_y, "hold": hold, "units": [], "pending": 0, "rows": 0.0}
 	return _line_n
 
 ## Warp `ships` into line `id` as new rows behind the ones already there.
-func warp_line(id: int, ships: Array) -> void:
+func warp_line(id: int, ships: Array, instant := false) -> void:
 	if not lines.has(id):
 		return
 	var L: Dictionary = lines[id]
@@ -1118,9 +1121,17 @@ func warp_line(id: int, ships: Array) -> void:
 			var rot: float = 0.0 if team == "blue" else PI
 			var dur: float = WARP_T[cl] + k * 0.12
 			var ln: float = (DB.ships[sid].bounds.bot - DB.ships[sid].bounds.top) * float(DB.U[sid].sc)
-			fx.warp_in(p, rot, ln, col, dur)
-			pending_warps.append({"team": team, "ship": row[i], "pos": p, "rot": rot, "t": dur, "cls": cl, "tag": -1, "line": id, "lo": Vector2(x, dy)})
-			L.pending += 1
+			if instant:
+				for u in spawn_group(team, [row[i]], p.y, false, false):
+					u.pos = p
+					u.rot = rot
+					u.line = id
+					u.line_off = Vector2(x, dy)
+					L.units.append(u)
+			else:
+				fx.warp_in(p, rot, ln, col, dur)
+				pending_warps.append({"team": team, "ship": row[i], "pos": p, "rot": rot, "t": dur, "cls": cl, "tag": -1, "line": id, "lo": Vector2(x, dy)})
+				L.pending += 1
 			big = maxi(big, {"light": 0, "medium": 1, "large": 2, "capital": 3}[cl])
 			k += 1
 		L.rows = float(L.rows) + float(r[1])
@@ -1191,6 +1202,9 @@ func _update_warps(dt: float) -> void:
 		for u in us:
 			u.pos = w.pos
 			u.vel = Vector2(0, -60) if w.team == "blue" else Vector2(0, 60)
+			if (w.cls == "large" or w.cls == "capital") and w.team != "civ" and w.team != "old" and randf() < 0.75:
+				comms.emit("big_arrive_ally" if w.team == "blue" else "big_arrive_enemy", "blue" if w.team == "blue" else w.team, u.ship,
+					{"ship": DB.ships[u.ship].name, "name": u.ace if u.ace != "" else DB.ships[u.ship].name, "pos": u.pos})
 			if w.has("line") and lines.has(int(w.line)):
 				u.line = int(w.line)
 				u.line_off = w.lo
@@ -2508,6 +2522,12 @@ func steer_ship(u: Ent.Unit, dt: float, has_target) -> void:
 	var fw = fwd_of(u.team)
 	var fwd_h = 0.0 if u.team == "blue" else PI
 	var slot: Vector2 = u.slot if u.has_slot else u.pos
+	for s in stations:
+		if s.alive:
+			var fr: float = footprint(s.sid) + u.rad * 0.7
+			var off: Vector2 = slot - s.pos
+			if off.length() < fr:
+				slot = s.pos + (off.normalized() if off.length() > 0.5 else Vector2(0, -fwd_of(u.team))) * fr
 	var near = false
 	if has_target == null:
 		for e in enemies_of(u.team):
@@ -2556,6 +2576,12 @@ func steer_ship(u: Ent.Unit, dt: float, has_target) -> void:
 		u.vel *= pow(0.02, dt)  # station-keeping: hold position firmly instead of drifting around the slot
 	u.pos.x = clampf(u.pos.x + u.vel.x * dt, 14, DB.W - 14)
 	u.pos.y += u.vel.y * dt
+	for s in stations:
+		if s.alive:
+			var fr2: float = footprint(s.sid) * 0.85 + u.rad * 0.5
+			var off2: Vector2 = u.pos - s.pos
+			if off2.length() < fr2 and off2.length() > 0.01:
+				u.pos = s.pos + off2.normalized() * fr2   # hulls slide around structures, never sit on them
 	u.th += ((0.25 + 0.75 * maxf(0.0, af) / def.acc) - u.th) * minf(1.0, dt * 3.0)
 
 # ------------------------------------------------------------------ warp reinforcements

@@ -979,10 +979,17 @@ func _draw_top(g: CanvasItem) -> void:
 			var a0: float = time * 1.5 + k * PI / 2.0
 			g.draw_arc(sim.cap_focus.pos, fr, a0, a0 + 0.9, 8, Color("#ff5d4d"), 1.6, true)
 	if hover.has("pos"):
-		g.draw_arc(hover.pos, hover.r, 0, TAU, 40, Color(hover.col, 0.85), 1.4, true)
-		g.draw_set_transform(hover.pos + Vector2(0, -hover.r - 10).rotated(cam.rotation), _screen_rot())
-		g.draw_string(UI.mono, Vector2(-40, 0), hover.txt, HORIZONTAL_ALIGNMENT_CENTER, 80, 11, hover.col)
-		g.draw_set_transform(Vector2.ZERO)
+		if hover.txt == "Attack":
+			# a quiet target bracket: four corners that tighten on the ship, no label
+			var hr: float = hover.r * (1.0 + 0.06 * sin(time * 6.0))
+			for k in 4:
+				var a0: float = PI / 4.0 + k * PI / 2.0
+				g.draw_arc(hover.pos, hr, a0 - 0.22, a0 + 0.22, 6, Color(hover.col, 0.75), 1.3, true)
+		else:
+			g.draw_arc(hover.pos, hover.r, 0, TAU, 40, Color(hover.col, 0.6), 1.0, true)
+			g.draw_set_transform(hover.pos + Vector2(0, -hover.r - 10).rotated(cam.rotation), _screen_rot())
+			g.draw_string(UI.mono, Vector2(-40, 0), hover.txt, HORIZONTAL_ALIGNMENT_CENTER, 80, 11, Color(hover.col, 0.85))
+			g.draw_set_transform(Vector2.ZERO)
 	sim.fx.draw_top(g, _screen_rot())
 	for u in sim.units:
 		if not _vis(u.pos, u.length):

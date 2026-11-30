@@ -46,6 +46,11 @@ func _init(s, hz := "") -> void:
 	if hazard == "nebula":
 		sim.range_k = 0.82
 
+var talk_t := 0.0          # war-chatter cooldown
+var taunt_t := 25.0        # next enemy taunt at an allied officer
+var assist_t := {"blue": 40.0, "red": 30.0}
+var hurt_said := false
+var war_t := 0.0           # a war zone: distant battle flashes beyond the lane
 var big_t := -999.0   # last siege fleet / clash (they need room to breathe)
 const COMMANDER_RANKS := ["Commodore", "Admiral", "Fleet Marshal", "Vice Admiral"]
 
@@ -56,6 +61,9 @@ func _mark() -> void:
 	last_event = sim.t
 
 func update(dt: float) -> void:
+	_war_chatter(dt)
+	_assist(dt)
+	_war_ambience(dt)
 	_hazards(dt)
 	_morale()
 	_pirates(dt)
@@ -115,6 +123,7 @@ func _event() -> void:
 	if sim.t - big_t > 150.0:
 		opts.append(["siege_fleet", 0.25 + 0.25 * phase + (0.4 if ratio > 1.2 else 0.0)])
 		opts.append(["clash", 0.3 + 0.2 * phase + (0.3 if reds.size() <= 2 else 0.0)])
+		opts.append(["warzone", 0.25 + 0.1 * phase])
 	var tot := 0.0
 	for o in opts:
 		tot += o[1]
@@ -136,11 +145,11 @@ func mixed(team: String, n: int) -> Array:
 	var caps := ["minotaur", "dominion", "tyrant", "halo", "heimdall"]
 	var out: Array = []
 	for i in n:
-		var pool: Array = mid if (phase >= 1 and randf() < 0.4) else small
+		var pool: Array = mid if randf() < [0.35, 0.5, 0.6][phase] else small
 		out.append({"id": pool[randi() % pool.size()]})
-	if phase >= 1 and randf() < 0.55:
+	if randf() < [0.3, 0.6, 0.75][phase]:
 		out.append({"id": big[randi() % big.size()]})
-	if phase >= 2 and randf() < 0.35:
+	if phase >= 1 and randf() < [0.0, 0.2, 0.4][phase]:
 		out.append({"id": caps[randi() % caps.size()]})
 	return out
 
@@ -411,6 +420,137 @@ func _ev_clash() -> void:
 			return
 		Audio.play("klaxon")
 		sim.announce.emit("CLASH! THE LINES ADVANCE: JOIN THE FIGHT AND TIP THE SCALES", Color("#ffc861")))
+
+## You drop into a war already raging: two battle lines locked together mid-sector, distant fighting beyond the
+## lane, and Fleet Command glad to see you. You're one more ship in someone else's battle.
+func _ev_warzone() -> void:
+	big_t = sim.t
+	war_t = 120.0
+	var mid: float = DB.H * 0.5
+	var n: int = 6 + phase * 2
+	var ba: Array = mixed("blue", n)
+	ba.append({"id": ["paladin", "bastion", "leviathan"][randi() % 3], "ace": Sim.ally_name(2)})
+	var ra: Array = mixed("red", n + 1)
+	ra.append({"id": ["paladin", "bastion", "leviathan"][randi() % 3], "ace": "%s %s" % [COMMANDER_RANKS[randi() % COMMANDER_RANKS.size()], Sim.ACE_NAMES[randi() % Sim.ACE_NAMES.size()]]})
+	sim.warp_line(sim.new_line("blue", 0.0, 0.0, mid + 150.0), ba, true)
+	sim.warp_line(sim.new_line("red", 0.0, 0.0, mid - 150.0), ra, true)
+	# both sides are already bloodied
+	for u in sim.units:
+		if u.line >= 0 and u.alive:
+			u.hp *= randf_range(0.55, 0.95)
+			u.sh *= randf_range(0.0, 0.6)
+	sim.cinematic.emit(Vector2(DB.CX, mid))
+	Audio.play("klaxon")
+	sim.announce.emit("YOU'VE DROPPED INTO A WAR ZONE", Color("#ffc861"))
+	sim.comms.emit("warzone", "command", "", {"pos": Vector2(DB.CX, mid + 150.0)})
+
+## Distant fighting beyond the lane while a war zone burns: flashes, tracers and dying ships out in the dark.
+func _war_ambience(dt: float) -> void:
+	if war_t <= 0.0:
+		return
+	war_t -= dt
+	if randf() > dt * 3.0:
+		return
+	var side := -1.0 if randf() < 0.5 else 1.0
+	var x: float = DB.CX + side * (DB.W * 0.5 + randf_range(60.0, 260.0))
+	var y: float = randf_range(DB.H * 0.15, DB.H * 0.85)
+	var p := Vector2(x, y)
+	match randi() % 3:
+		0:
+			sim.fx.boom(p, ["s", "m", "l"][randi() % 3])
+		1:
+			var q: Vector2 = p + Vector2(randf_range(-40.0, 40.0), randf_range(-160.0, 160.0))
+			sim.fx.slug(p, q, {"col": DB.WC.kinetic if randf() < 0.6 else DB.WC.laser, "sp": 260.0, "w": 1.6, "len": 10.0, "mr": 3.0, "on_hit": func(): sim.fx.flash(q, 5, DB.WC.kinetic, 0.1)})
+		_:
+			sim.fx.flash(p, randf_range(10.0, 30.0), Color("#ffd9a0"), 0.25)
+
+## War chatter from what actually happens: losses, kills, aces, squadrons wiped out, your ship in trouble,
+## and enemy commanders taunting your officers by name.
+func _war_chatter(dt: float) -> void:
+	talk_t -= dt
+	taunt_t -= dt
+	var ds: Array = sim.deaths
+	sim.deaths = []
+	var now: float = sim.t
+	_recent = _recent.filter(func(d): return now - d.t < 8.0)
+	for d in ds:
+		_recent.append(d)
+		if talk_t > 0.0 or d.cap:
+			continue
+		var nm: String = DB.ships[d.ship].name if DB.ships.has(d.ship) else d.ship
+		if d.team == "blue":
+			var burst: int = _recent.filter(func(x): return x.team == "blue").size()
+			if d.ace != "":
+				_say("loss_ace", "command", d.ship, {"name": d.ace, "pos": d.pos})
+			elif d.wing:
+				_say("loss_wing", "command", d.ship, {"ship": nm, "pos": d.pos})
+			elif burst >= 3:
+				_say("loss_squad", "command", d.ship, {})
+				_recent = _recent.filter(func(x): return x.team != "blue")
+			elif d.size == "l":
+				_say("loss_big", "command", d.ship, {"ship": nm, "pos": d.pos})
+			elif randf() < 0.3:
+				_say("loss_ship", "blue", d.ship, {"ship": nm, "pilot": true})
+		elif d.team == "red":
+			var rburst: int = _recent.filter(func(x): return x.team == "red").size()
+			if d.ace != "":
+				_say("kill_ace", "blue", d.ship, {"name": d.ace, "pilot": true, "pos": d.pos})
+			elif rburst >= 3:
+				_say("kill_squad", "command", d.ship, {})
+				_recent = _recent.filter(func(x): return x.team != "red")
+			elif d.size == "l":
+				_say("kill_big", "blue", d.ship, {"ship": nm, "pilot": true, "pos": d.pos})
+	var cap = sim.captain
+	if cap != null and cap.alive and not hurt_said and cap.hp < cap.maxhp * 0.35 and talk_t <= 0.0:
+		hurt_said = true
+		_say("captain_hurt", "command", "", {})
+	if cap != null and cap.alive and cap.hp > cap.maxhp * 0.7:
+		hurt_said = false
+	# enemy commanders taunt your officers, and sometimes get an answer
+	if taunt_t <= 0.0 and talk_t <= 0.0:
+		taunt_t = randf_range(28.0, 45.0)
+		var officers: Array = sim.units.filter(func(u): return u.alive and u.team == "blue" and u.ace != "" and not u.captain)
+		var reds: Array = sim.units.filter(func(u): return u.alive and u.team == "red")
+		if not officers.is_empty() and not reds.is_empty():
+			var o = officers[randi() % officers.size()]
+			var r = reds.filter(func(x): return x.ace != "")
+			var speaker = r[0] if not r.is_empty() else reds[randi() % reds.size()]
+			_say("taunt_ally", "red", speaker.ship, {"name": o.ace, "ace": speaker.ace} if speaker.ace != "" else {"name": o.ace})
+			if randf() < 0.6:
+				var oo = o
+				sim.fx.at(3.0, func():
+					if oo.alive:
+						sim.comms.emit("retort_ally", "blue", oo.ship, {"ace": oo.ace, "pos": oo.pos}))
+
+var _recent: Array = []
+
+func _say(kind: String, side: String, ship: String, data: Dictionary) -> void:
+	talk_t = 4.0
+	sim.comms.emit(kind, side, ship, data)
+
+## A side that's losing but won't retreat calls nearby fleets for help (the campaign answers, or nobody does).
+func _assist(dt: float) -> void:
+	for team in ["blue", "red"]:
+		assist_t[team] -= dt
+		if assist_t[team] > 0.0:
+			continue
+		assist_t[team] = 8.0
+		var mine: float = sim.power(team)
+		var theirs: float = sim.power("red" if team == "blue" else "blue")
+		var n_ships: int = sim.units.filter(func(u): return u.alive and u.team == team and not u.captain).size()
+		if n_ships < 2 or theirs < 1.0 or mine / theirs > 0.6:
+			continue
+		if team == "blue" and sim.stance == "retreat":
+			continue
+		assist_t[team] = 75.0
+		var lead = sim.units.filter(func(u): return u.alive and u.team == team and u.ace != "")
+		var nm: String = lead[0].ace if not lead.is_empty() else ("Fleet Command" if team == "blue" else "Enemy command")
+		_say("assist_call_ally" if team == "blue" else "assist_call_enemy", "command" if team == "blue" else "red",
+			lead[0].ship if not lead.is_empty() else "", {"name": nm, "node": "this sector"})
+		var tm: String = team
+		sim.fx.at(6.0, func():
+			if sim.over == "":
+				sim.assist.emit(tm))
 
 func _ev_dogfight() -> void:
 	sim.warp_group("blue", [{"id": "wasp"}, {"id": "wasp"}, {"id": "wasp"}], "midst")

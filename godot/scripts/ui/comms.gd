@@ -37,11 +37,48 @@ const LINES := {
 	"old_one": ["... unknown signal ... something vast is moving in the dark ...", "Sensors are screaming. Whatever that is, it's alive.",
 		"It's tearing the structures apart. Friend, foe, it doesn't care."],
 	"rift": ["Captain, a terror rift has opened at {node}. Something is coming through."],
+	# --- dynamic war chatter (the director picks these from what actually happens) ---
+	"loss_ship": ["We lost the {ship}! Close up the line!", "{ship} is gone. No beacons.", "Lost contact with the {ship}.",
+		"The {ship} just went up. Keep firing!"],
+	"loss_big": ["The {ship} is down! All ships, cover the gap she left!", "We just lost a {ship}. Gods, that's a lot of crew.",
+		"{ship} breaking apart! Lifeboats away, hold the line!"],
+	"loss_ace": ["{name} is gone. Somebody make them pay for that.", "We lost {name}. Fleet, you have your orders: avenge her.",
+		"{name}'s ship just vanished off my board..."],
+	"loss_wing": ["Captain, your {ship} is down. We couldn't get to them in time.", "Your wingman's gone, captain. The {ship} is lost."],
+	"loss_squad": ["Squadron's gone. All of them. Fleet Command, we need more ships here!", "That whole squadron just got wiped. Regroup on the captain!",
+		"We're bleeding ships out here! Three down in seconds!"],
+	"kill_big": ["Enemy {ship} destroyed! Did you see that burn?", "Their {ship} is breaking up! Push, push!", "Scratch one {ship}!"],
+	"kill_ace": ["{name} is down! Their ace is dead!", "That was {name}. Not anymore.", "Splash {name}! Their pilots will feel that one."],
+	"kill_squad": ["Enemy squadron broken! Press the attack!", "Their line is collapsing! Everyone forward!", "They're running out of ships. Keep it up!"],
+	"captain_hurt": ["Captain, your hull is buckling. Pull back behind the line!", "Your ship's on fire, captain! Disengage if you can!",
+		"Captain, shields gone and hull critical. Get out of there!"],
+	"taunt_ally": ["{name}, your fleet is scrap. I'll hang your hull over my bridge.", "Is that all Concord has? {name}? I expected better.",
+		"Run, {name}. It'll only take longer.", "{name}! I remember you. This time there's nobody to save you."],
+	"retort_ally": ["Talk is cheap. Come and get it.", "Keep talking. My gunners need the range.", "I've buried better than you."],
+	"big_arrive_ally": ["{name} on station. Relax, captain, the grown-ups are here.", "This is the {ship}. Point me at their best ship and stand back.",
+		"{ship} arriving. I've been looking forward to this.", "The {ship} has arrived. Anything that moves over there is already dead."],
+	"big_arrive_enemy": ["You hear that hum? That's the {ship}. Your little fleet ends here.", "{name} commanding the {ship}. Kneel, or burn.",
+		"I brought the {ship}. I was told you'd be a challenge.", "The {ship} is here. This was never a fair fight."],
+	"assist_call_ally": ["All Concord units near {node}, this is {name}. We need help, now!", "Mayday, mayday! Any ships in range, we're being overrun!",
+		"Fleet Command, requesting immediate reinforcement. We're not retreating."],
+	"assist_call_enemy": ["All units, converge on my position! Crush them!", "This is {name}. I want every ship in the sector here, now!",
+		"Requesting support! They won't break, so we bring more guns."],
+	"assist_none": ["Nobody's answering. We're on our own.", "No ships in range. Hold what you can."],
+	"assist_come_ally": ["Hang on, we're jumping in!", "Reinforcements inbound. Hold on!"],
+	"assist_come_enemy": ["Enemy reinforcements answering the call!", "More of them, warping in!"],
+	"reinforce_out": ["{node} is under siege. We're jumping out to hold it. Good hunting, captain.",
+		"Station at {node} is calling for help. Our squadron is going. Stay safe."],
+	"warzone": ["Captain! Glad you could make it. We've been holding this line for hours.", "Welcome to the war, captain. Pick a target, any target.",
+		"About time! The whole sector's on fire. Get in there!"],
 }
+const PILOT_NAMES := ["Rhee", "Okonkwo", "Varga", "Lindqvist", "Ito", "Sandoval", "Mbeki", "Petrov", "Achterberg", "Nakamura",
+	"Quinlan", "Haddad", "Ferreira", "Kowalski", "Osei", "Brandt", "Castillo", "Duarte", "Yilmaz", "Novak"]
 const SPEAKER := {"red": "Enemy commander", "blue": "Concord command", "pirate": "Rust Clan", "home": "Earth Command", "old": "Unknown signal",
+	"command": "Fleet Command · Adm. Okafor",
 	"ally_pilot": "Allied pilot", "enemy_pilot": "Enemy pilot"}
-const COL := {"red": Color("#ff5d4d"), "blue": Color("#4fb3ff"), "pirate": Color("#c6d84a"), "home": Color("#1fd4c8"), "old": Color("#d070ff")}
+const COL := {"command": Color("#1fd4c8"), "red": Color("#ff5d4d"), "blue": Color("#4fb3ff"), "pirate": Color("#c6d84a"), "home": Color("#1fd4c8"), "old": Color("#d070ff")}
 
+signal speaker_pos(p: Vector2)
 var portrait: TextureRect
 var name_l: Label
 var text_l: Label
@@ -58,6 +95,7 @@ func _ready() -> void:
 	portrait.custom_minimum_size = Vector2(56, 56)
 	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	portrait.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	h.add_child(portrait)
 	var v := UI.vbox(2)
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -82,11 +120,12 @@ func say(kind: String, side: String, ship: String, data := {}) -> void:
 	for k in data.keys():
 		line = line.replace("{%s}" % k, str(data[k]))
 	var who: String = str(data.get("ace", "")) if data.has("ace") else SPEAKER.get(side, "Comms")
-	if kind.begins_with("chatter"):
-		who = SPEAKER.ally_pilot if side == "blue" else SPEAKER.enemy_pilot
+	if kind.begins_with("chatter") or (data.has("pilot") and not data.has("ace")):
+		# named pilots: a fresh voice each time
+		who = "%s %s" % [["Lt.", "Ens.", "Sgt."][randi() % 3], PILOT_NAMES[randi() % PILOT_NAMES.size()]]
 	if kind == "ally_capital" and data.has("ship"):
 		who = "%s, %s" % [str(data.ship), SPEAKER.blue]
-	queue.append({"who": who, "line": line, "side": side, "ship": ship, "kind": kind})
+	queue.append({"who": who, "line": line, "side": side, "ship": ship, "kind": kind, "pos": data.get("pos", Vector2.INF)})
 	if queue.size() > 3:
 		queue.pop_front()
 	if not visible:
@@ -99,7 +138,9 @@ func _next() -> void:
 	var m: Dictionary = queue.pop_front()
 	var col: Color = COL.get(m.side, UI.FG)
 	var team: String = "blue" if m.side == "home" else m.side
-	portrait.texture = Art.icon("ship:%s:%s" % [m.ship, team]) if m.ship != "" else Art.icon("st:citadel:blue")
+	portrait.texture = Portrait.face(str(m.who), m.side)
+	if m.pos != Vector2.INF:
+		speaker_pos.emit(m.pos)   # the camera glances at whoever is talking
 	name_l.text = str(m.who).to_upper()
 	name_l.add_theme_color_override("font_color", col)
 	full = m.line

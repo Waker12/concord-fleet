@@ -347,7 +347,7 @@ func _ready() -> void:
 	var rifts: Array = oc.nodes.filter(func(n): return n.get("rift", false))
 	var olds: Array = oc.fleets.filter(func(f): return f.team == Campaign.TEAM_OLD)
 	print("escalation check: turn %d phase %d, nemesis '%s' fleet=%s, rifts %d, old ones %d, rift mission=%s" % [oc.turn, oc.phase(), oc.nemesis, nf != null, rifts.size(), olds.size(), oc.missions.any(func(x): return x.kind == "rift")])
-	if oc.over == "" and (oc.phase() != 1 or oc.nemesis == "" or rifts.size() != 1):
+	if oc.over == "" and (oc.phase() < 1 or oc.nemesis == "" or rifts.size() != 1):
 		fails += 1
 	var kc := Campaign.new(22)
 	kc.nodes[kc.player.node]["rift"] = true
@@ -397,6 +397,53 @@ func _ready() -> void:
 	var named_ally: bool = cs2.units.any(func(u): return u.team == "blue" and u.ace != "" and not u.captain)
 	print("set pieces: siege waves %s (commander %s, from the edge %s), clash formed up blue %d / red %d held=%s spans lane=%s, advanced %d, in formation %d, named ally %s" % [counts, commander.map(func(u): return u.ace), edge_ok, hb, hr, held_still, spans, advanced, kept, named_ally])
 	if not (counts[0] >= 3 and counts[2] > counts[0] and not commander.is_empty() and edge_ok and hb >= 5 and hr > hb and held_still and spans and advanced >= 4 and named_ally):
+		fails += 1
+	# a living war: dropping into a war zone, chatter that follows losses, calls for help, hulls kept off structures
+	var wc := Campaign.new(12)
+	var ws: Sim = CampaignBridge.make_sim(wc, "normal")
+	var said: Array = []
+	ws.comms.connect(func(k, sd, sh, d): said.append(k))
+	var asked: Array = []
+	ws.assist.connect(func(tm): asked.append(tm))
+	ws.director._ev_warzone()
+	var wl: Array = ws.lines.values()
+	var war_ok: bool = wl.size() == 2 and wl.all(func(L): return L.units.size() >= 6) and ws.director.war_t > 0.0
+	var big_blue = null
+	for u in ws.units:
+		if u.alive and u.team == "blue" and u.size == "l" and u.ace == "" and not u.captain:
+			big_blue = u
+	if big_blue == null:
+		big_blue = ws.spawn("blue", "paladin", Vector2(DB.CX, DB.H * 0.8), 0.0)[0]
+	ws.director.talk_t = 0.0
+	ws.kill(big_blue, null)
+	for i in 30 * 2:
+		ws.update(1.0 / 30.0)
+	var loss_said: bool = said.has("loss_big") or said.has("loss_squad")
+	# the enemy loses badly but won't run: it calls for help
+	for u in ws.units:
+		if u.team == "red" and u.alive and u.ace == "":
+			u.hp = 1.0
+			u.sh = 0.0
+	ws.director.assist_t = {"blue": 99.0, "red": 0.0}
+	for e in ws.units.filter(func(u): return u.team == "red" and u.alive).slice(2):
+		ws.kill(e, null)
+	for i in 30 * 9:
+		ws.update(1.0 / 30.0)
+	var st0 = null
+	for s2 in ws.stations:
+		if s2.alive:
+			st0 = s2
+	var off_ok := true
+	if st0 != null:
+		var lone: Ent.Unit = ws.spawn("blue", "vanguard", st0.pos, 0.0)[0]
+		lone.slot = st0.pos
+		lone.has_slot = true
+		for i in 30 * 3:
+			ws.update(1.0 / 30.0)
+		off_ok = not lone.alive or lone.pos.distance_to(st0.pos) >= ws.footprint(st0.sid) * 0.8
+	var face_ok: bool = Portrait.face("Commodore Mira Solenne", "blue") != null and Portrait.face("Lt. Rhee", "red") != null and Portrait.face("x", "old") != null
+	print("living war: war zone=%s, loss chatter=%s, enemy asked for help=%s, kept off structures=%s, faces=%s, lines said %s" % [war_ok, loss_said, asked.has("red"), off_ok, face_ok, said.slice(0, 8)])
+	if not (war_ok and loss_said and asked.has("red") and off_ok and face_ok):
 		fails += 1
 	print("RESULT ", "FAIL" if fails else "PASS")
 	get_tree().quit(1 if fails else 0)

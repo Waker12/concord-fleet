@@ -684,3 +684,22 @@ Next: node variety (siege / defend / assist / intercept framing, missions like B
   tags, "ally_ace" comms; hails use their name).
 - HUD: the fleet-cap chip is hidden; the minimap toggles with the MAP side button or N (`Settings.minimap_on`, saved).
 - Test gotcha: a parse error in a test script makes headless Godot sit idle instead of failing; check the log.
+
+### A living war: war zones, war chatter, faces, assistance, relief, tactical pause (2026-11-30)
+- War zone (`Director._ev_warzone`): you drop into a battle already raging, two bloodied battle lines locked
+  mid-sector (`warp_line(..., instant)`), distant fighting beyond the lane (`_war_ambience`). On arrival in besieged
+  sectors, often in enemy sectors (20%), sometimes anywhere (12%); also in the set-piece pool.
+- War chatter (`Director._war_chatter`, fed by `Sim.deaths`): ship / large ship / ace / wingman / squadron losses
+  (Fleet Command), big kills and enemy aces (named pilots), your hull critical, enemy commanders taunting your
+  officers by name (with retorts). Large/capital arrivals boast (allies confident, enemies arrogant).
+- Calls for help (`Director._assist` -> `Sim.assist` -> `main._assist`): a side at < 0.6 power that isn't retreating
+  calls nearby campaign fleets (`pull_neighbor`); they warp in, or nobody comes.
+- Relief (`main._relief`): when your sector is quiet and an allied sector within 2 jumps is under siege, most of the
+  local allied squadron warps out and joins the defence there (campaign fleet at that node).
+- Comms faces (`scripts/ui/portrait.gd`): pixel faces generated from the speaker's name (officers, helmeted pilots,
+  enemy commanders, pirates, an eye for Old Ones); `user://portraits/<name>.png` overrides. The camera glances at
+  speakers with a position (12 s cooldown, respects camera-pan setting).
+- Tactical pause: II / Space freezes the battle; tap a ship for its details. Long-press details removed. MENU button
+  (or Esc) opens the game menu. The attack hover is now a quiet corner bracket with no label.
+- Bigger ships sooner: campaign phases at turns 6 / 14; director squads mix in medium/large ships from the start.
+- Hulls never sit on structures (slots move to the footprint edge, ships are pushed out).
