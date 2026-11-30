@@ -34,7 +34,10 @@ var over := ""                   # "" | "win" | "lose"
 var lost_by := ""
 var next_fleet := 1
 var live := false                # the player's node is played as a real battle (not auto-resolved)
-var ups := {"t3": true}          # the player's finished research (carries across nodes)
+var ups := {"t3": true}
+var tech := 0                    # tech points (from salvage crates); spent in Engineering later
+var visited := {}
+var known := {}                  # fog of war: visited sectors and their neighbours          # the player's finished research (carries across nodes)
 
 # ------------------------------------------------------------------ setup
 func _init(seed_value := 0) -> void:
@@ -44,9 +47,16 @@ func _init(seed_value := 0) -> void:
 
 func _generate() -> void:
 	var cols := [1, 2, 3, 3, 3, 2, 1]
-	var names := ["Aster", "Brann", "Cova", "Delos", "Erin", "Faro", "Gael", "Hollis", "Ivar", "Juno", "Kepler", "Lorne",
-		"Mira", "Nadir", "Orin", "Pell", "Quill", "Rho", "Sable", "Tarn"]
-	names.shuffle()
+	# real solar-system bodies, ordered outward from Earth (home) to the far edge (enemy capital)
+	var pools := [["Earth"], ["Luna", "Mars", "Phobos", "Deimos"], ["Ceres", "Vesta", "Pallas", "Hygiea", "Psyche"],
+		["Jupiter", "Io", "Europa", "Ganymede", "Callisto"], ["Saturn", "Titan", "Enceladus", "Rhea", "Iapetus", "Mimas"],
+		["Uranus", "Titania", "Oberon", "Miranda", "Neptune", "Triton"], ["Pluto", "Eris", "Sedna", "Makemake"]]
+	for pool in pools:
+		for i in range(pool.size() - 1, 0, -1):
+			var j := rng.randi() % (i + 1)
+			var tmp = pool[i]
+			pool[i] = pool[j]
+			pool[j] = tmp
 	var by_col: Array = []
 	for c in cols.size():
 		var ids: Array = []
@@ -55,7 +65,7 @@ func _generate() -> void:
 			var y: float = 330.0 + (k - (cols[c] - 1) / 2.0) * 170.0 + rng.randf_range(-35, 35)
 			if cols[c] > 1:
 				x += rng.randf_range(-40, 40)
-			var n := {"id": nodes.size(), "name": names[nodes.size() % names.size()], "pos": Vector2(x, y), "kind": "empty",
+			var n := {"id": nodes.size(), "name": pools[c][k % pools[c].size()], "pos": Vector2(x, y), "kind": "empty",
 				"owner": "neutral", "structs": [], "links": [], "queue": [], "ready": [], "siege": 0, "col": c}
 			nodes.append(n)
 			ids.append(n.id)
@@ -107,6 +117,8 @@ func _generate() -> void:
 			else:
 				_setup(id, "empty", "neutral", [])
 	# opening fleets: a small allied patrol at home, an enemy raid group near the front
+	visited[home] = true
+	_reveal()
 	_add_fleet(TEAM_ALLY, home, ["lancer", "aegis"], true)
 	_add_fleet(TEAM_ENEMY, by_col[cols.size() - 2][0], ["wasp", "lancer", "aegis"], true)
 	_add_fleet(TEAM_ENEMY, capital, ["vanguard", "prism", "aegis"], true)
@@ -199,6 +211,16 @@ func _path(from: int, to: int) -> Array:
 	return path
 
 # ------------------------------------------------------------------ player actions
+func _reveal() -> void:
+	for id in visited.keys():
+		known[id] = true
+		for l in nodes[id].links:
+			known[l] = true
+
+## Fog of war: you see sectors you have visited, their neighbours, and anything your allies hold.
+func is_known(id: int) -> bool:
+	return known.has(id) or nodes[id].owner == TEAM_ALLY
+
 func can_jump(to: int) -> bool:
 	return over == "" and nodes[player.node].links.has(to)
 
@@ -206,6 +228,8 @@ func jump(to: int) -> void:
 	if not can_jump(to):
 		return
 	player.node = to
+	visited[to] = true
+	_reveal()
 	_log("You jump to %s." % nodes[to].name)
 	end_turn()
 

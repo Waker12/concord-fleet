@@ -5,6 +5,12 @@ extends Node
 var world: World
 var camp: Campaign = null          # set while a campaign run is active
 var starmap: StarmapView
+var transit: TransitView
+var jump_to := -1                  # sector the jump drive is charging for (-1 = none)
+var jump_t := 0.0
+const JUMP_CHARGE := 8.0           # seconds of charge, fighting on, before the jump
+var had_hostiles := false
+var cleared_shown := false
 var hud: Hud
 var menus: Menus
 var sim: Sim
@@ -37,6 +43,10 @@ func _ready() -> void:
 	starmap.wait_turn.connect(_wait_turn)
 	starmap.closed.connect(func(): show_starmap(false))
 	hud.starmap_pressed.connect(func(): show_starmap(true))
+	hud.cancel_jump.connect(_cancel_jump)
+	transit = TransitView.new()
+	transit.visible = false
+	ui.add_child(transit)
 	menus.resume.connect(func(): set_paused(false))
 	menus.restart.connect(_restart)
 	menus.to_menu.connect(_to_menu)
@@ -77,6 +87,7 @@ func _restart() -> void:
 
 # ------------------------------------------------------------------ campaign
 func _start_campaign() -> void:
+	jump_to = -1
 	camp = Campaign.new()
 	_enter_node()
 	show_starmap(false)
@@ -95,7 +106,15 @@ func _enter_node() -> void:
 	playing = true
 	set_paused(false)
 	var n: Dictionary = camp.nodes[camp.player.node]
-	hud.show_toast("Turn %d · %s (%s)" % [camp.turn, n.name, Campaign.KIND_NAMES.get(n.kind, n.kind)])
+	var reds: int = sim.units.filter(func(u): return u.team == "red").size()
+	had_hostiles = reds > 0 or sim.structures_left("red") > 0 or sim.flag.red.alive
+	cleared_shown = false
+	if reds > 0:
+		hud.banner("HOSTILE FLEET PRESENT!", Color("#d8323c"))
+	elif had_hostiles:
+		hud.banner("ENEMY STRUCTURES IN SECTOR", Color("#d8323c"))
+	else:
+		hud.banner("ARRIVED: %s" % n.name.to_upper(), Color("#1fd4c8"))
 
 func show_starmap(on: bool) -> void:
 	if camp == null or (on and not playing):
@@ -107,12 +126,33 @@ func show_starmap(on: bool) -> void:
 	paused = on
 	get_tree().paused = on
 
+## Warp chosen on the starmap: the jump drive charges while the battle goes on, then you jump.
 func _warp_to(to: int) -> void:
+	if not camp.can_jump(to):
+		return
+	jump_to = to
+	jump_t = JUMP_CHARGE
+	show_starmap(false)
+	hud.banner("JUMP DRIVE CHARGING: %s" % camp.nodes[to].name.to_upper(), Color("#1fd4c8"))
+
+func _cancel_jump() -> void:
+	if jump_to >= 0:
+		jump_to = -1
+		hud.banner("JUMP CANCELLED", Color("#8a94a3"))
+
+func _do_jump() -> void:
+	var to := jump_to
+	jump_to = -1
 	CampaignBridge.write_back(camp, sim)
 	camp.jump(to)
-	starmap.visible = false
 	if _campaign_over():
 		return
+	# hyperspace transit, then drop into the new sector
+	transit.start(camp.nodes[to].name)
+	paused = true
+	get_tree().paused = true
+	await get_tree().create_timer(1.8, true).timeout
+	transit.visible = false
 	_enter_node()
 
 func _wait_turn() -> void:
@@ -195,6 +235,19 @@ func _physics_process(dt: float) -> void:
 	if paused:
 		return
 	sim.update(dt)
+	if camp != null and playing:
+		if jump_to >= 0:
+			jump_t -= dt
+			hud.set_jump(jump_t, camp.nodes[jump_to].name)
+			if jump_t <= 0.0:
+				hud.set_jump(-1.0, "")
+				_do_jump()
+				return
+		else:
+			hud.set_jump(-1.0, "")
+		if had_hostiles and not cleared_shown and sim.units.filter(func(u): return u.team == "red" and u.alive).is_empty() and sim.structures_left("red") == 0 and not sim.flag.red.alive:
+			cleared_shown = true
+			hud.banner("SECTOR CLEARED!", Color("#2fa86a"))
 	# campaign: levelling the enemy capital live wins the run
 	if camp != null and camp.player.node == camp.capital and sim.over == "" and not sim.flag.red.alive and sim.structures_left("red") == 0:
 		CampaignBridge.write_back(camp, sim)

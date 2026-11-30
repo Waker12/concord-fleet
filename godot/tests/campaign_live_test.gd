@@ -46,5 +46,26 @@ func _ready() -> void:
 		print("seed %d: recruit '%s' -> wing %d after wait; visited %s; turn %d, hull %.0f, wing %d, over '%s'" % [seed_i, msg, wing, visited, c.turn, c.player.hp, c.player.wing.size(), c.over])
 		if msg != "" or wing < 1:
 			fails += 1
+	# fog of war: at the start you know home, its neighbours and allied ground, not the far side
+	var fc := Campaign.new(5)
+	var hidden: int = fc.nodes.filter(func(n): return not fc.is_known(n.id)).size()
+	var capital_hidden: bool = not fc.is_known(fc.capital)
+	print("fog check: %d of %d sectors hidden at start, capital hidden=%s" % [hidden, fc.nodes.size(), capital_hidden])
+	if hidden < 3 or not capital_hidden:
+		fails += 1
+	# loot: a destroyed enemy drops salvage; the captain collects it by flying over
+	var lc := Campaign.new(5)
+	var ls: Sim = CampaignBridge.make_sim(lc, "normal")
+	var foe: Ent.Unit = ls.spawn("red", "vanguard", ls.captain.pos + Vector2(0, -60), PI)[0]
+	var s0: float = ls.credits
+	foe.sh = 0.0
+	ls.damage(foe, 1e9, "kinetic", foe.pos, "m", ls.captain)
+	var dropped: int = ls.loot.size()
+	for i in 30 * 4:
+		ls.order_move(foe.pos)
+		ls.update(1.0 / 30.0)
+	print("loot check: %d crate(s) dropped, %d left, scrap +%.0f, tech %d" % [dropped, ls.loot.size(), ls.credits - s0, ls.tech])
+	if dropped < 1 or ls.credits <= s0:
+		fails += 1
 	print("RESULT ", "FAIL" if fails else "PASS")
 	get_tree().quit(1 if fails else 0)

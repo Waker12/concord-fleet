@@ -345,3 +345,18 @@ Next: node variety (siege / defend / assist / intercept framing, missions like B
 - Starmap: fog of war (only explored and adjacent sectors visible, dark elsewhere), node colours (red hostile,
   gold neutral/resources, green missions, blue allied, grey empty/visited), hostile fleets with red arrows,
   a sector minimap, Jump / Legend / Missions / Close. Missions: deliver item, escort, eliminate, for rewards.
+
+## Sol names, jump drive, fog of war, salvage (done 2026-11-30)
+- Sector names are real solar-system bodies by distance: Earth (home); Luna/Mars/Phobos/Deimos; the asteroid
+  belt (Ceres, Vesta, Pallas, Hygiea, Psyche); Jupiter and moons; Saturn and moons; Uranus/Neptune and moons;
+  the enemy capital is one of Pluto, Eris, Sedna, Makemake.
+- Jump drive: choosing a sector on the starmap charges the drive for `Main.JUMP_CHARGE` = 8 s while the battle
+  continues (banner + cancellable countdown button), then a hyperspace transit (`TransitView`, 1.8 s), then
+  you drop in. Banners: HOSTILE FLEET PRESENT!, ENEMY STRUCTURES IN SECTOR, ARRIVED: X, SECTOR CLEARED!.
+- Fog of war: `Campaign.is_known` = visited sectors, their neighbours, and allied-held sectors. Unknown
+  sectors draw as dark "?" markers with no fleets or details; the enemy capital's position is marked.
+  Starmap keys: N cycles jumpable sectors, Enter charges the jump.
+- Salvage: in campaign battles destroyed enemies drop a scrap crate (25% of their cost) and sometimes a tech
+  crate (small 12%, medium 35%, capital 100%; 1-2 tech). Your captain and wingmen collect them by flying close
+  (crates drift toward you within 90 px; they vanish after 45 s). Two currencies: scrap (credits) and tech
+  (HUD chip; carried by the campaign). Tech has no use yet: Engineering is next.

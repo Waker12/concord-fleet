@@ -746,6 +746,19 @@ func _draw_over(g: CanvasItem) -> void:
 func _draw_top(g: CanvasItem) -> void:
 	if sim == null:
 		return
+	for l in sim.loot:
+		if not _vis(l.pos):
+			continue
+		var fade: float = clampf((45.0 - l.t) / 6.0, 0.0, 1.0)
+		g.draw_set_transform(l.pos, time * 0.8 + l.amt)
+		if l.kind == "scrap":
+			g.draw_rect(Rect2(-3.6, -3.6, 7.2, 7.2), Color(0.55, 0.6, 0.66, fade))
+			g.draw_rect(Rect2(-3.6, -0.9, 7.2, 1.8), Color(1.0, 0.6, 0.25, fade))
+			g.draw_rect(Rect2(-3.6, -3.6, 7.2, 7.2), Color(0.05, 0.06, 0.08, fade), false, 0.8)
+		else:
+			g.draw_circle(Vector2.ZERO, 7.0, Color(0.43, 1.0, 0.62, 0.15 * fade))
+			g.draw_colored_polygon(PackedVector2Array([Vector2(0, -5), Vector2(4, 0), Vector2(0, 5), Vector2(-4, 0)]), Color(0.43, 1.0, 0.62, fade))
+		g.draw_set_transform(Vector2.ZERO)
 	var cp: Ent.Unit = sim.captain
 	if cp != null and cp.alive:
 		var gold := Color("#ffc861")

@@ -29,7 +29,9 @@ var use_captain := true
 var campaign := false              # node battle inside a campaign run (no waves, no base AI, no relays)
 var cfg := {}
 const CAMP_SLOTS := [10, 0, 5, 1, 6, 2, 7, 3, 8, 4, 9, 11]            # false for the menu's background battle
-var lost_by := ""                  # why a side lost: "captain" when the player's ship died
+var lost_by := ""
+var loot: Array = []               # campaign salvage floating in space: {pos, vel, kind, amt, t}
+var tech := 0                  # why a side lost: "captain" when the player's ship died
 var od_cd := 0.0                   # Overdrive cooldown
 const OD_DUR := 6.0
 const OD_CD := 30.0
@@ -483,7 +485,9 @@ func kill(u: Ent.Unit, by) -> void:
 		fx.death_medium(u.key, u.d, u.pos, u.s, u.rot, u.vel)
 	else:
 		fx.break_ship(u.key, u.d, u.pos, u.s, u.rot)
-	if u.team == "red":
+	if u.team == "red" and campaign:
+		_drop_loot(u)
+	elif u.team == "red":
 		credits += round(DB.COST.get(u.ship, 100) / float(u.def.get("n", 1)) * 0.12)
 		stats.kills += 1
 	else:
@@ -698,6 +702,37 @@ func spawn_group(team: String, ships: Array, y: float, wing := false, warp := fa
 					fx.flash(u.pos, 10, DB.TEAMS[team].e, 0.3)
 			out.append(u)
 	return out
+
+## Wrecks leave salvage: a scrap crate (credits) and sometimes a tech crate (tech points).
+func _drop_loot(u: Ent.Unit) -> void:
+	var scrap: int = maxi(10, roundi(DB.COST.get(u.ship, 100) / float(u.def.get("n", 1)) * 0.25))
+	loot.append({"pos": u.pos, "vel": u.vel * 0.3 + Vector2(randf_range(-8, 8), randf_range(-8, 8)), "kind": "scrap", "amt": scrap, "t": 0.0})
+	var chance: float = {"s": 0.12, "m": 0.35, "l": 1.0}[u.size]
+	if randf() < chance:
+		loot.append({"pos": u.pos + Vector2(randf_range(-10, 10), randf_range(-10, 10)), "vel": u.vel * 0.3, "kind": "tech", "amt": 2 if u.size == "l" else 1, "t": 0.0})
+
+## Your captain and wingmen pick up salvage by flying near it (it drifts toward them when close).
+func _update_loot(dt: float) -> void:
+	var grabbers: Array = units.filter(func(x): return x.alive and (x.captain or x.wing))
+	for l in loot:
+		l.t += dt
+		l.vel *= pow(0.4, dt)
+		for g in grabbers:
+			var d: float = g.pos.distance_to(l.pos)
+			if d < 90.0:
+				l.vel += (g.pos - l.pos).normalized() * 140.0 * dt
+			if d < g.rad + 12.0:
+				l.t = 999.0
+				if l.kind == "scrap":
+					credits += l.amt
+					fx.text(l.pos, "+%d scrap" % l.amt, Color("#c9d2dc"))
+				else:
+					tech += l.amt
+					fx.text(l.pos, "+%d tech" % l.amt, Color("#6dff9e"))
+				fx.snd("pop", l.pos)
+				break
+		l.pos += l.vel * dt
+	loot = loot.filter(func(l): return l.t < 45.0)
 
 ## Player order: fly here (weapons keep firing at anything in range).
 func order_move(p: Vector2) -> void:
@@ -2035,6 +2070,8 @@ func update(dt: float) -> void:
 			st.cd = 8.4
 			fire_battery(st, 0, tg, 60, "", 14)
 	update_builders(dt)
+	if campaign:
+		_update_loot(dt)
 	_update_mines(dt)
 	_update_relays(dt)
 	income = 8.0 + 3.0 * relays_held("blue")

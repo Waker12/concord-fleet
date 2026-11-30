@@ -63,7 +63,7 @@ func _ready() -> void:
 	cl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(cl)
 	v.add_child(row)
-	legend_l = UI.label("Blue: allied · Red: enemy · Gold: unclaimed\nSquares: structures (gold = flagship)\nArrows: where a fleet moves next\nPulsing ring: under siege\nWhite ring: you are here; teal rings: one jump away\nEach jump or wait is one turn: shipyards build, fleets move, other battles resolve.", 11, UI.FG)
+	legend_l = UI.label("Blue: allied · Red: enemy · Gold: unclaimed · Dark ?: unexplored\nSquares: structures (gold = flagship)\nArrows: where a fleet moves next\nPulsing ring: under siege\nWhite ring: you are here; teal rings: one jump away\nEach jump or wait is one turn: shipyards build, fleets move, other battles resolve.", 11, UI.FG)
 	legend_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	legend_l.visible = false
 	v.add_child(legend_l)
@@ -85,6 +85,13 @@ func refresh() -> void:
 		return
 	var n: Dictionary = camp.nodes[sel]
 	title_l.text = n.name + ("  (you are here)" if sel == camp.player.node else "")
+	if not camp.is_known(sel):
+		info_l.text = "Unexplored sector.\nJump closer, or take ground nearby, to scout it." + ("\nIntelligence marks the enemy capital here." if sel == camp.capital else "")
+		warp_b.disabled = true
+		warp_b.text = "Out of jump range"
+		log_l.text = "\n".join(camp.log_lines.slice(maxi(0, camp.log_lines.size() - 8)))
+		queue_redraw()
+		return
 	var lines: Array = ["%s · %s" % [Campaign.KIND_NAMES.get(n.kind, n.kind), {"ally": "Allied", "enemy": "Hostile", "neutral": "Unclaimed"}[n.owner]]]
 	if not n.structs.is_empty():
 		var st: Array = []
@@ -102,10 +109,10 @@ func refresh() -> void:
 		lines.append("Shipyard: %s, %d turn%s left%s" % [DB.ships[q.ship].name, q.left, "" if q.left == 1 else "s", " (for you)" if q.for == "player" else ""])
 	if n.siege > 0:
 		lines.append("UNDER SIEGE")
-	lines.append("\nTurn %d · Credits %d · Wingmen %d" % [camp.turn, camp.credits, camp.player.wing.size()])
+	lines.append("\nTurn %d · Scrap %d · Tech %d · Wingmen %d" % [camp.turn, camp.credits, camp.tech, camp.player.wing.size()])
 	info_l.text = "\n".join(lines)
 	warp_b.disabled = not camp.can_jump(sel)
-	warp_b.text = "Warp to %s (1 turn)" % n.name if camp.can_jump(sel) else "Select a teal-ringed node"
+	warp_b.text = "Charge jump to %s (1 turn)" % n.name if camp.can_jump(sel) else "Select a teal-ringed node"
 	wait_b.disabled = camp.over != ""
 	log_l.text = "\n".join(camp.log_lines.slice(maxi(0, camp.log_lines.size() - 8)))
 	queue_redraw()
@@ -128,6 +135,21 @@ func _gui_input(ev: InputEvent) -> void:
 			refresh()
 			accept_event()
 			return
+
+## N cycles through the sectors you can jump to; Enter charges the jump.
+func _unhandled_key_input(ev: InputEvent) -> void:
+	if not visible or camp == null or not ev.is_pressed():
+		return
+	if ev is InputEventKey and ev.physical_keycode == KEY_N:
+		var opts: Array = camp.nodes[camp.player.node].links.duplicate()
+		opts.sort()
+		var i := opts.find(sel)
+		sel = opts[(i + 1) % opts.size()]
+		refresh()
+		get_viewport().set_input_as_handled()
+	elif ev is InputEventKey and (ev.physical_keycode == KEY_ENTER or ev.physical_keycode == KEY_KP_ENTER) and camp.can_jump(sel):
+		warp.emit(sel)
+		get_viewport().set_input_as_handled()
 
 func _process(dt: float) -> void:
 	t += dt
@@ -170,12 +192,24 @@ func _draw() -> void:
 	# lanes
 	for n in camp.nodes:
 		for l in n.links:
-			if l > n.id:
-				_dotted(P(n.id), P(l), Color(0.6, 0.75, 0.78, 0.45))
+			if l > n.id and (camp.is_known(n.id) or camp.is_known(l)):
+				var both: bool = camp.is_known(n.id) and camp.is_known(l)
+				_dotted(P(n.id), P(l), Color(0.6, 0.75, 0.78, 0.45 if both else 0.15))
 	var font: Font = UI.mono
 	# nodes
 	for n in camp.nodes:
 		var p := P(n.id)
+		if not camp.is_known(n.id):
+			# fog of war: a dark marker, nothing else (the capital's position is known from intelligence)
+			var cap: bool = n.id == camp.capital
+			draw_circle(p, 20.0 if cap else 11.0, Color(0.12, 0.16, 0.18, 0.9))
+			draw_arc(p, 20.0 if cap else 11.0, 0, TAU, 24, Color(ENEMY, 0.6) if cap else Color(0.4, 0.5, 0.52, 0.5), 1.4, true)
+			draw_string(font, p + Vector2(-40, 5), "?", HORIZONTAL_ALIGNMENT_CENTER, 80, 13, Color(0.6, 0.7, 0.72))
+			if cap:
+				draw_string(font, p + Vector2(-70, -30), "ENEMY CAPITAL", HORIZONTAL_ALIGNMENT_CENTER, 140, 11, Color(ENEMY, 0.8))
+			if n.id == sel:
+				draw_arc(p, 24.0, 0, TAU, 36, Color(1, 1, 1, 0.9), 1.4, true)
+			continue
 		var col: Color = ALLY if n.owner == "ally" else (ENEMY if n.owner == "enemy" else NEUTRAL)
 		var big: bool = n.kind == "capital" or n.kind == "home"
 		var r := 20.0 if big else 14.0
@@ -210,6 +244,8 @@ func _draw() -> void:
 			draw_arc(p, r + 13.0, 0, TAU, 36, Color(1, 1, 1, 0.9), 1.4, true)
 	# fleets and their next move
 	for f in camp.fleets:
+		if not camp.is_known(f.node):
+			continue
 		var col: Color = ALLY if f.team == "ally" else ENEMY
 		var p0 := P(f.node) + (Vector2(-28, -14) if f.team == "ally" else Vector2(26, -16))
 		var tri := PackedVector2Array([p0 + Vector2(0, -8), p0 + Vector2(6, 4), p0 + Vector2(-6, 4)])

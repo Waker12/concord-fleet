@@ -6,11 +6,18 @@ extends Control
 
 signal pause_pressed
 signal starmap_pressed
+signal cancel_jump
 
 var sim: Sim
 var camp: Campaign = null
 var starmap_b: Button
 var recruit_b: Button
+var tech_chip: PanelContainer
+var tech_l: Label
+var banner_p: PanelContainer
+var banner_l: Label
+var _banner_t := 0.0
+var jump_b: Button
 var world: World
 var desktop = true
 
@@ -111,6 +118,19 @@ func _build() -> void:
 	h1.add_child(income_l)
 	c1.add_child(h1)
 	top.add_child(c1)
+	tech_chip = _chip()
+	var ht = UI.hbox(6)
+	var tdot = ColorRect.new()
+	tdot.color = Color("#6dff9e")
+	tdot.custom_minimum_size = Vector2(9, 9)
+	tdot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	ht.add_child(tdot)
+	tech_l = UI.label("0", 17, UI.FG, UI.mono)
+	ht.add_child(tech_l)
+	ht.add_child(UI.label("tech", 11, UI.MUTED))
+	tech_chip.add_child(ht)
+	tech_chip.tooltip_text = "Tech points from salvage crates (for Engineering upgrades)"
+	top.add_child(tech_chip)
 	var c2 = _chip()
 	var h2 = UI.hbox(6)
 	h2.add_child(UI.label("Fleet", 11, UI.MUTED))
@@ -168,6 +188,18 @@ func _build() -> void:
 	v3.add_child(lab_bar)
 	c3.add_child(v3)
 	top.add_child(c3)
+	# big status banner (Battlevoid style): HOSTILE FLEET PRESENT!, SECTOR CLEARED!, jump drive
+	banner_p = PanelContainer.new()
+	banner_l = UI.label("", 20, Color.WHITE, UI.display_bold)
+	banner_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	banner_p.add_child(banner_l)
+	banner_p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	banner_p.visible = false
+	add_child(banner_p)
+	jump_b = UI.button("", func(): cancel_jump.emit(), 40)
+	jump_b.add_theme_color_override("font_color", Color("#1fd4c8"))
+	jump_b.visible = false
+	add_child(jump_b)
 	# planning card: shown during the slow-mo beat before each round launches
 	plan_card = PanelContainer.new()
 	plan_card.add_theme_stylebox_override("panel", UI.box(Color(0.03, 0.045, 0.07, 0.92), UI.ACCENT, 12))
@@ -321,6 +353,11 @@ func _layout() -> void:
 	plan_card.custom_minimum_size = Vector2(minf(470.0, vs.x - 40.0), 0)
 	plan_card.size = Vector2(minf(470.0, vs.x - 40.0), 0)
 	plan_card.position = Vector2((vs.x - plan_card.size.x) / 2.0, 96)
+	banner_p.position = Vector2(vs.x * 0.5 - 230, 68)
+	banner_p.size = Vector2(460, 0)
+	banner_p.custom_minimum_size = Vector2(460, 0)
+	jump_b.position = Vector2(vs.x * 0.5 - 170, vs.y - 112)
+	jump_b.size = Vector2(340, 40)
 	toast_l.position = Vector2(vs.x * 0.15, vs.y * 0.42)
 	toast_l.size = Vector2(vs.x * 0.7, 0)
 	var w = minf(440.0, vs.x * 0.42)
@@ -352,6 +389,18 @@ func _toggle_sound() -> void:
 	if not Audio.enabled:
 		Audio.stop_all()
 	sound_b.modulate = Color.WHITE if Audio.enabled else Color(1, 1, 1, 0.4)
+
+func banner(text: String, col: Color, dur := 2.8) -> void:
+	banner_l.text = text
+	banner_p.add_theme_stylebox_override("panel", UI.box(Color(col, 0.85), col.lightened(0.2), 4))
+	banner_p.visible = true
+	_banner_t = dur
+
+## Jump drive countdown (t < 0 hides it). Click to cancel.
+func set_jump(t: float, dest: String) -> void:
+	jump_b.visible = t >= 0.0
+	if t >= 0.0:
+		jump_b.text = "Jump to %s in %.1f s · cancel" % [dest, maxf(0.0, t)]
 
 func show_toast(msg: String) -> void:
 	toast_l.text = msg
@@ -662,6 +711,11 @@ func _process(dt: float) -> void:
 	fleet_l.text = "%d/%d" % [sim.fleet_count("blue"), sim.cap_of("blue")]
 	relay_l.text = "%d/%d" % [sim.relays_held("blue"), sim.relays.size()]
 	relay_l.get_parent().get_parent().visible = camp == null
+	tech_chip.visible = camp != null
+	tech_l.text = str(sim.tech)
+	_banner_t -= dt
+	if _banner_t <= 0.0:
+		banner_p.visible = false
 	income_l.visible = camp == null
 	var cp: Ent.Unit = sim.captain
 	if cp != null and cp.alive:

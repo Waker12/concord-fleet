@@ -30,6 +30,7 @@ static func make_sim(camp: Campaign, diff: String) -> Sim:
 	camp.live = true
 	var sim := Sim.new(diff, true, make_cfg(camp))
 	sim.credits = camp.credits
+	sim.tech = camp.tech
 	sim.ups.blue = camp.ups.duplicate()
 	sim.spawn_group("blue", camp.player.wing, 0.0, true, true)
 	for f in camp.ships_at(Campaign.TEAM_ALLY, camp.player.node):
@@ -45,6 +46,7 @@ static func _unit_dmg(u: Ent.Unit) -> float:
 static func write_back(camp: Campaign, sim: Sim) -> void:
 	var n: Dictionary = camp.nodes[camp.player.node]
 	camp.credits = int(sim.credits)
+	camp.tech = sim.tech
 	camp.ups = sim.ups.blue.duplicate()
 	if sim.captain != null and sim.captain.alive:
 		camp.player.hp = Campaign.CAPTAIN_HP * sim.captain.hp / maxf(1.0, sim.captain.maxhp)
