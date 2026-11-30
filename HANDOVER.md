@@ -350,7 +350,8 @@ Next: node variety (siege / defend / assist / intercept framing, missions like B
 - Sector names are real solar-system bodies by distance: Earth (home); Luna/Mars/Phobos/Deimos; the asteroid
   belt (Ceres, Vesta, Pallas, Hygiea, Psyche); Jupiter and moons; Saturn and moons; Uranus/Neptune and moons;
   the enemy capital is one of Pluto, Eris, Sedna, Makemake.
-- Jump drive: choosing a sector on the starmap charges the drive for `Main.JUMP_CHARGE` = 8 s while the battle
+- Jump drive: out of combat (no enemy ships, captain not hit for 6 s; `Main.in_combat`) the jump is instant;
+  in combat choosing a sector charges the drive for `Main.JUMP_CHARGE` = 8 s while the battle
   continues (banner + cancellable countdown button), then a hyperspace transit (`TransitView`, 1.8 s), then
   you drop in. Banners: HOSTILE FLEET PRESENT!, ENEMY STRUCTURES IN SECTOR, ARRIVED: X, SECTOR CLEARED!.
 - Fog of war: `Campaign.is_known` = visited sectors, their neighbours, and allied-held sectors. Unknown

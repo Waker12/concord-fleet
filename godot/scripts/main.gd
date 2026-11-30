@@ -136,9 +136,19 @@ func _warp_to(to: int, at := Vector2.INF) -> void:
 		return
 	jump_to = to
 	jump_at = at if at != Vector2.INF else Vector2(DB.CX, 1460.0)
-	jump_t = JUMP_CHARGE
 	show_starmap(false)
-	hud.banner("JUMP DRIVE CHARGING: %s" % camp.nodes[to].name.to_upper(), Color("#1fd4c8"))
+	if in_combat():
+		jump_t = JUMP_CHARGE
+		hud.banner("JUMP DRIVE CHARGING: %s" % camp.nodes[to].name.to_upper(), Color("#1fd4c8"))
+	else:
+		jump_t = 0.0   # out of combat the jump is instant
+		_do_jump()
+
+## In combat = enemy ships in the sector, or your ship took fire in the last few seconds.
+func in_combat() -> bool:
+	if sim.units.any(func(u): return u.alive and u.team == "red"):
+		return true
+	return sim.captain != null and sim.captain.alive and sim.t - sim.captain.last_hit < 6.0
 
 func _cancel_jump() -> void:
 	if jump_to >= 0:
