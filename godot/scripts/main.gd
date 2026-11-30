@@ -105,6 +105,7 @@ func _enter_node(arrive := Vector2.INF) -> void:
 	sim.game_over.connect(_on_over)
 	sim.announce.connect(func(t, c): hud.banner(t, c))
 	sim.slowmo.connect(_slowmo)
+	sim.comms.connect(func(k, sd, sh, d): hud.comms_box.say(k, sd, sh, d))
 	world.set_backdrop(camp.nodes[camp.player.node].name)
 	world.start(sim)
 	hud.camp = camp
@@ -122,10 +123,14 @@ func _enter_node(arrive := Vector2.INF) -> void:
 	cleared_shown = false
 	if reds > 0:
 		hud.banner("HOSTILE FLEET PRESENT!", Color("#d8323c"))
+		var red_u: Array = sim.units.filter(func(u): return u.team == "red")
+		if randf() < 0.6:
+			hud.comms_box.say("enemy_taunt", "red", red_u[0].ship)
 	elif had_hostiles:
 		hud.banner("ENEMY STRUCTURES IN SECTOR", Color("#d8323c"))
 	else:
 		hud.banner("ARRIVED: %s" % n.name.to_upper(), Color("#1fd4c8"))
+	_ally_calls()
 	if n.get("hazard", "") != "":
 		var hz: String = Director.HAZARD_NAMES[n.hazard]
 		sim.fx.at(3.0, func(): hud.banner("HAZARD: " + hz.to_upper(), Color("#ff9a3c")))
@@ -172,6 +177,8 @@ func _distress() -> void:
 		return
 	for ships in res.ally:
 		sim.warp_group("blue", ships)
+	if not res.ally.is_empty():
+		hud.comms_box.say("ally_warp", "blue", res.ally[0][0].id)
 	for ships in res.enemy:
 		sim.warp_group("red", ships)
 	if not res.enemy.is_empty():
@@ -202,13 +209,22 @@ func _live_reinforcements(dt: float) -> void:
 		var ships: Array = camp.pull_neighbor(Campaign.TEAM_ENEMY)
 		if not ships.is_empty():
 			var mode := sim.warp_group("red", ships)
+			hud.comms_box.say("ambush" if mode == "behind" else "enemy_reinforce", "red", ships[0].id)
 			hud.banner("ENEMY REINFORCEMENTS" + (" " + DROP_TXT[mode] if DROP_TXT[mode] != "" else "") + "!", Color("#d8323c"))
 			return
 	if randf() < 0.4:
 		var aships: Array = camp.pull_neighbor(Campaign.TEAM_ALLY)
 		if not aships.is_empty():
 			var amode := sim.warp_group("blue", aships)
+			hud.comms_box.say("ally_warp", "blue", aships[0].id)
 			hud.banner("ALLIES ARRIVE" + (" " + DROP_TXT[amode] if DROP_TXT[amode] != "" else ""), Color("#1fd4c8"))
+
+## Allied sectors under siege call you for help (one call per arrival or turn).
+func _ally_calls() -> void:
+	for n in camp.nodes:
+		if n.owner == Campaign.TEAM_ALLY and n.siege > 0 and n.id != camp.player.node:
+			hud.comms_box.say("ally_help", "home", "", {"node": n.name})
+			return
 
 ## A capital ship died on screen: a short slow-motion beat.
 func _slowmo() -> void:
@@ -309,6 +325,7 @@ func _wait_turn() -> void:
 	camp.wait()
 	CampaignBridge.sync(camp, sim)
 	starmap.refresh()
+	_ally_calls()
 	_campaign_over()
 
 func _campaign_over() -> bool:
@@ -403,6 +420,8 @@ func _physics_process(dt: float) -> void:
 		while not camp.news.is_empty():
 			var nw: Array = camp.news.pop_front()
 			hud.banner(nw[0], nw[1])
+			if str(nw[0]).begins_with("NEW CONCORDIA"):
+				hud.comms_box.say("mcv", "home", "concordia")
 		if had_hostiles and not cleared_shown and sim.units.filter(func(u): return u.team == "red" and u.alive).is_empty() and sim.structures_left("red") == 0 and not sim.flag.red.alive:
 			cleared_shown = true
 			hud.banner("SECTOR CLEARED!", Color("#2fa86a"))

@@ -13,8 +13,8 @@ const TEAM_PIRATE := "pirate"
 const DOCKS := ["lightdock", "heavydock", "capyard"]
 ## structure "hit points" and firepower in auto-resolve
 const S_HP := {"flagship": 3000, "capyard": 900, "heavydock": 600, "lightdock": 450, "defense": 700, "artillery": 650,
-	"miningdock": 350, "lab": 350, "relay": 400, "outpost": 300}
-const S_FIRE := {"flagship": 220, "defense": 120, "artillery": 150, "outpost": 30}
+	"miningdock": 350, "lab": 350, "relay": 400, "outpost": 300, "citadel": 1500}
+const S_FIRE := {"citadel": 150, "flagship": 220, "defense": 120, "artillery": 150, "outpost": 30}
 const CAPTAIN_HP := 2400.0
 const CAPTAIN_FIRE := 240.0
 const ARMADA_EVERY := 7          # turns between enemy armadas (the pressure clock)
@@ -112,15 +112,15 @@ func _generate() -> void:
 			var team := TEAM_ENEMY if rng.randf() < enemy_bias else TEAM_ALLY
 			var first: bool = id == by_col[c][0]
 			if c == 1 and (first or r < 0.35):
-				_setup(id, "cluster", TEAM_ALLY, ["lightdock", "defense"] if r < 0.5 else ["heavydock", "miningdock"])
+				_setup(id, "cluster", TEAM_ALLY, ["citadel", "lightdock", "defense"] if r < 0.5 else ["citadel", "heavydock", "miningdock"])
 			elif c == cols.size() - 2 and (first or r < 0.35):
-				_setup(id, "cluster", TEAM_ENEMY, ["lightdock", "defense", "artillery"] if r < 0.5 else ["heavydock", "defense"])
+				_setup(id, "cluster", TEAM_ENEMY, ["citadel", "lightdock", "defense", "artillery"] if r < 0.5 else ["citadel", "heavydock", "defense"])
 			elif c == 1 or c == cols.size() - 2:
 				_setup(id, ["resource", "empty", "derelict"][rng.randi() % 3], "neutral", [])
 			elif r < 0.16:
-				_setup(id, "cluster", team, ["lightdock", "defense"] if rng.randf() < 0.6 else ["heavydock", "defense"])
+				_setup(id, "cluster", team, ["citadel", "lightdock", "defense"] if rng.randf() < 0.6 else ["citadel", "heavydock", "defense"])
 			elif r < 0.32:
-				_setup(id, "outpost", team, ["outpost", "defense"])
+				_setup(id, "outpost", team, ["citadel", "outpost"])
 			elif r < 0.7:
 				_setup(id, "resource", "neutral", [])
 			elif r < 0.88:
@@ -166,6 +166,10 @@ func _generate() -> void:
 				_add_fleet(TEAM_ENEMY, id, ps, true)
 			elif c <= 3 and roll > 0.8:
 				_add_fleet(TEAM_ALLY, id, ["lancer", "aegis"], true)
+	player.wing = [{"id": "concordia", "dmg": 0.0, "slot": 6}]
+	var first_m := Missions.make(self, "deploy", home)
+	if not first_m.is_empty():
+		missions.append(first_m)
 	# opening fleets: a small allied patrol at home, an enemy raid group near the front
 	visited[home] = true
 	_reveal()
@@ -420,6 +424,8 @@ func end_turn() -> void:
 	_ai_orders()
 	_hunt()
 	_pirate_raids()
+	_mcvs()
+	_grow_bases()
 	_reinforce_borders()
 	_move_fleets()
 	_battles()
@@ -476,6 +482,80 @@ func _ai_orders() -> void:
 			_log("Allied fleet (%d ships) sets out to besiege %s." % [go.ships.size(), nodes[target].name])
 		else:
 			_log("Enemy fleet (%d ships) moves on %s." % [go.ships.size(), nodes[target].name])
+
+## Concordia MCVs: how sectors are conquered. Each side's core turns one out every 8 turns; the enemy sends
+## its own to the nearest open sector with an escort, the alliance's waits at home for you to escort it
+## (or, after three idle turns, sets out on its own). An MCV that reaches an open sector unopposed deploys.
+func _mcvs() -> void:
+	if turn % 8 == 1 and turn > 1 and nodes[home].owner == TEAM_ALLY:
+		var a := _add_fleet(TEAM_ALLY, home, ["concordia", "aegis"], true)
+		a["mcv"] = true
+		_log("A new Concordia is ready at %s. Escort it to an open sector and deploy it." % nodes[home].name)
+		news.append(["NEW CONCORDIA READY AT %s" % nodes[home].name.to_upper(), Color("#1fd4c8")])
+	if turn % 8 == 5 and nodes[capital].owner == TEAM_ENEMY:
+		var t := _open_sector(capital)
+		if t >= 0:
+			var e := _add_fleet(TEAM_ENEMY, capital, ["concordia", "vanguard", "lancer"])
+			e["mcv"] = true
+			_send(e, t)
+			_log("An enemy construction ship sets out to claim %s." % nodes[t].name)
+	for f in fleets:
+		if not f.get("mcv", false) or f.ships.is_empty():
+			continue
+		if f.team == TEAM_ALLY and f.path.is_empty() and f.node == home:
+			f["idle"] = int(f.get("idle", 0)) + 1
+			if f.idle >= 3:
+				var t2 := _open_sector(home)
+				if t2 >= 0:
+					_send(f, t2)
+					_log("The waiting Concordia sets out for %s on its own." % nodes[t2].name)
+		if not f.path.is_empty() or (live and f.node == player.node):
+			continue
+		var n: Dictionary = nodes[f.node]
+		var foe := TEAM_ALLY if f.team == TEAM_ENEMY else TEAM_ENEMY
+		if n.owner == "neutral" and not n.get("hideout", false) and ships_at(foe, n.id).is_empty() and ships_at(TEAM_PIRATE, n.id).is_empty():
+			_deploy(f, n)
+
+func _open_sector(from: int) -> int:
+	var best := -1
+	var bl := 99
+	for n in nodes:
+		if n.owner != "neutral" or n.get("hideout", false):
+			continue
+		var d := _path(from, n.id).size()
+		if d > 0 and d < bl:
+			bl = d
+			best = n.id
+	return best
+
+func _deploy(f: Dictionary, n: Dictionary) -> void:
+	for s in f.ships:
+		if s.id == "concordia":
+			f.ships.erase(s)
+			break
+	f.erase("mcv")
+	f.garrison = true
+	n.owner = f.team
+	n.structs = [{"id": "citadel", "hp": float(S_HP.citadel)}]
+	if n.kind == "empty" or n.kind == "derelict":
+		n.kind = "outpost"
+	_log("%s Citadel deployed at %s." % ["An allied" if f.team == TEAM_ALLY else "An enemy", n.name])
+
+## Both sides build up their claimed sectors over time (a structure every 3 turns while there's room).
+func _grow_bases() -> void:
+	if turn % 3 != 0:
+		return
+	for n in nodes:
+		if n.owner == "neutral" or (live and n.id == player.node) or n.siege > 0:
+			continue
+		var own: Array = side_structs(n, n.owner)
+		if own.size() >= 5 or not own.any(func(s): return s.id == "citadel" or s.id == "flagship") and n.kind != "home":
+			continue
+		var opts: Array = ["defense", "lightdock", "heavydock"] if n.owner == TEAM_ALLY else ["defense", "lightdock", "heavydock", "artillery"]
+		if not own.any(func(s): return DOCKS.has(s.id)):
+			opts = ["lightdock"]
+		var sid: String = opts[rng.randi() % opts.size()]
+		n.structs.append({"id": sid, "hp": float(S_HP.get(sid, 400))})
 
 ## Hunting: idle fleets that spot a foe within two jumps go after it (the enemy also hunts your ship).
 func _hunt() -> void:
@@ -629,14 +709,14 @@ func _move_fleets() -> void:
 		f.node = f.path.pop_front()
 	# fleets that reached their goal and took it become its garrison
 	for f in fleets:
-		if not f.garrison and f.path.is_empty() and nodes[f.node].owner == f.team:
+		if not f.garrison and f.path.is_empty() and nodes[f.node].owner == f.team and not f.get("mcv", false):
 			f.garrison = true
 	# merge garrisons of the same team on the same node
 	for f in fleets:
-		if f.ships.is_empty() or not f.garrison:
+		if f.ships.is_empty() or not f.garrison or f.get("mcv", false):
 			continue
 		for g in fleets:
-			if g != f and g.garrison and g.team == f.team and g.node == f.node and not g.ships.is_empty():
+			if g != f and g.garrison and not g.get("mcv", false) and g.team == f.team and g.node == f.node and not g.ships.is_empty():
 				f.ships.append_array(g.ships)
 				g.ships = []
 	fleets = fleets.filter(func(f): return not f.ships.is_empty())

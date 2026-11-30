@@ -1,5 +1,32 @@
 {
  "U": {
+  "concordia": {
+   "hp": 2400,
+   "sh": 800,
+   "sp": 9,
+   "acc": 5,
+   "turn": 0.3,
+   "rng": 300,
+   "sc": 0.8,
+   "role": "back",
+   "w": [
+    {
+     "t": "gun",
+     "tur": 0,
+     "cd": 6,
+     "dmg": 60
+    },
+    {
+     "t": "gun",
+     "tur": 1,
+     "cd": 6,
+     "dmg": 60,
+     "off": 3
+    }
+   ],
+   "pd": 1,
+   "size": "l"
+  },
   "gnat": {
    "hp": 110,
    "sh": 40,
@@ -1083,6 +1110,8 @@
   }
  },
  "COST": {
+  "concordia": 1200,
+  "citadel": 0,
   "gnat": 60,
   "jackal": 110,
   "magpie": 200,
@@ -1132,6 +1161,10 @@
   }
  ],
  "STHP": {
+  "citadel": [
+   1500,
+   500
+  ],
   "artillery": [
    1100,
    350
@@ -1174,6 +1207,7 @@
   ]
  },
  "STS": {
+  "citadel": 1.2,
   "artillery": 1.1,
   "outpost": 1,
   "gantry": 1.05,

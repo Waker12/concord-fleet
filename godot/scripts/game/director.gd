@@ -109,6 +109,7 @@ func _ev_enemy_wave() -> void:
 		ships.append({"id": pool[randi() % pool.size()]})
 	var mode: String = ["behind", "behind", "midst", "flank"][randi() % 4]
 	sim.warp_group("red", ships, mode)
+	sim.comms.emit("ambush" if mode == "behind" else "enemy_reinforce", "red", ships[0].id, {})
 	sim.announce.emit({"behind": "ENEMIES WARP INTO YOUR BACK LINE!", "midst": "ENEMIES WARP STRAIGHT INTO THE FIGHT!", "flank": "ENEMIES ON THE FLANK!"}[mode], Color("#d8323c"))
 
 ## Friendly reinforcements: a squad, or a large or capital ship dropping in to turn the tide.
@@ -119,12 +120,14 @@ func _ev_ally_squad() -> void:
 		ships.append({"id": pool[randi() % pool.size()]})
 	var mode: String = ["midst", "line", "flank"][randi() % 3]
 	sim.warp_group("blue", ships, mode)
+	sim.comms.emit("ally_warp", "blue", ships[0].id, {})
 	sim.announce.emit("ALLIED SQUADRON WARPS IN", Color("#1fd4c8"))
 
 func _ev_ally_capital() -> void:
 	var big: String = ["paladin", "bastion", "leviathan", "hive"][randi() % 4] if randf() < 0.8 else ["minotaur", "halo", "dominion"][randi() % 3]
 	sim.warp_group("blue", [{"id": big}, {"id": "aegis"}], ["midst", "line"][randi() % 2])
 	sim.announce.emit("ALLIED %s WARPS IN TO HELP!" % DB.ships[big].name.to_upper(), Color("#1fd4c8"))
+	sim.comms.emit("ally_capital", "blue", big, {"ship": DB.ships[big].name})
 
 ## A side's shipyards in this sector send a squad every so often while there's fighting (defenders' reserves).
 func _dock_squads(dt: float) -> void:
@@ -148,6 +151,7 @@ func _dock_squads(dt: float) -> void:
 		for i in 2:
 			ships.append({"id": builds[randi() % builds.size()]})
 		sim.warp_group(team, ships, "line")
+		sim.comms.emit("ally_warp" if team == "blue" else "enemy_reinforce", team, ships[0].id, {})
 		sim.announce.emit("SHIPYARD SQUAD LAUNCHES" if team == "blue" else "ENEMY SHIPYARD SENDS REINFORCEMENTS", Color("#1fd4c8") if team == "blue" else Color("#d8323c"))
 
 func _ev_pirates() -> void:
@@ -176,6 +180,7 @@ func spawn_pirate_fleet(ships: Array) -> void:
 			u.hp = maxf(u.maxhp * 0.1, u.maxhp - float(ships[i].get("dmg", 0.0)))
 	sim.callout(c, DB.TEAMS.pirate.e)
 	sim.announce.emit("RUST CLAN RAIDERS IN THE SECTOR", DB.TEAMS.pirate.t)
+	sim.comms.emit("pirate", "pirate", str(ships[0].id) if not ships.is_empty() else "gnat", {})
 
 func _ev_derelict() -> void:
 	var p := Vector2(randf_range(90.0, DB.W - 90.0), sim.front + randf_range(-160.0, 160.0))
@@ -193,16 +198,20 @@ func _ev_defector() -> void:
 		return
 	var u: Ent.Unit = cands[randi() % cands.size()]
 	sim.defect(u)
+	sim.comms.emit("defector", "blue", u.ship, {})
 	sim.announce.emit("ENEMY %s DEFECTS TO YOUR FLEET!" % DB.ships[u.ship].name.to_upper(), Color("#1fd4c8"))
 
 func _ev_capital() -> void:
-	var mode: String = sim.warp_group("red", [{"id": ["leviathan", "paladin", "bastion"][randi() % 3]}, {"id": "aegis"}], "flank")
+	var cap_id: String = ["leviathan", "paladin", "bastion"][randi() % 3]
+	var mode: String = sim.warp_group("red", [{"id": cap_id}, {"id": "aegis"}], "flank")
+	sim.comms.emit("enemy_capital", "red", cap_id, {})
 	sim.announce.emit("ENEMY CAPITAL SHIP INBOUND%s!" % (" ON THE FLANK" if mode == "flank" else ""), Color("#d8323c"))
 
 func _ev_dogfight() -> void:
 	sim.warp_group("blue", [{"id": "wasp"}, {"id": "wasp"}, {"id": "wasp"}], "midst")
 	sim.warp_group("red", [{"id": "wasp"}, {"id": "wasp"}, {"id": "wasp"}], "midst")
 	sim.announce.emit("FIGHTER SQUADRONS ENGAGE", Color("#ffc861"))
+	sim.comms.emit("ally_warp", "blue", "wasp", {})
 
 ## Arrival ambush: shortly after you drop in, an enemy group warps in behind you.
 func schedule_ambush(delay := 4.0) -> void:
@@ -213,6 +222,7 @@ func _ambush() -> void:
 	for i in 3:
 		ships.append({"id": ["wasp", "lancer", "vanguard", "hornet", "falchion"][randi() % 5]})
 	sim.warp_group("red", ships, "behind")
+	sim.comms.emit("ambush", "red", ships[0].id, {})
 	sim.announce.emit("AMBUSH! ENEMIES WARP IN BEHIND YOU", Color("#d8323c"))
 	_mark()
 
@@ -233,6 +243,7 @@ func setup_hideout() -> void:
 	var maw: Ent.Unit = _spawn_pirate("maw", c, 1.0, PI)
 	if maw != null:
 		maw.ace = "The Maw"
+	sim.comms.emit("maw", "pirate", "maw", {})
 	for i in 4:
 		_spawn_pirate(["torch", "gnat", "jackal", "gnat"][i], c + Vector2((i - 1.5) * 70.0, 130.0), 1.0, PI)
 
@@ -249,6 +260,7 @@ func setup_convoy() -> void:
 		convoy.append(u)
 	schedule_ambush(9.0)
 	sim.announce.emit("CONVOY RUNNING: GET THEM ACROSS", Color("#1fd4c8"))
+	sim.comms.emit("convoy", "blue", "mender", {})
 
 func _convoy() -> void:
 	for u in convoy:
@@ -347,6 +359,8 @@ func _morale() -> void:
 			if flee.is_empty():
 				continue
 			routed[team] = true
+			if team == "red":
+				sim.comms.emit("routed", "red", flee[0].ship, {})
 			for u in flee:
 				sim.flee(u)
 			sim.announce.emit("ENEMY FLEET ROUTED: WARPING OUT" if team == "red" else "ALLIED SHIPS FALL BACK", Color("#2fa86a") if team == "red" else Color("#8a94a3"))

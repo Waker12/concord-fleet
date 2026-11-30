@@ -165,6 +165,10 @@ static func write_back(camp: Campaign, sim: Sim) -> void:
 ## Live battle -> campaign, safe to call every second: hideout boss, black boxes, aces, convoy, missions.
 static func live_update(camp: Campaign, sim: Sim) -> void:
 	var n: Dictionary = camp.nodes[camp.player.node]
+	if sim.stations.any(func(s): return s.alive and s.team == "blue" and s.sid == "citadel") and not camp.side_structs(n, Campaign.TEAM_ALLY).any(func(s): return s.id == "citadel"):
+		n.owner = Campaign.TEAM_ALLY
+		n.structs.append({"id": "citadel", "hp": float(Campaign.S_HP.citadel), "team": Campaign.TEAM_ALLY})
+		camp._log("Citadel deployed at %s: the sector is ours." % n.name)
 	if sim.maw_killed and n.get("hideout", false):
 		n.hideout = false
 		camp._log("The clan hideout at %s is broken." % n.name)

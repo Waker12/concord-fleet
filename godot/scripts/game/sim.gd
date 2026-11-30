@@ -9,6 +9,7 @@ signal toast(text: String)
 signal game_over(winner: String)
 signal announce(text: String, col: Color)   # big banner from the battle director
 signal slowmo                               # a capital ship died on screen
+signal comms(kind: String, side: String, ship: String, data: Dictionary)   # someone talks to you (dialogue box)
 
 ## Your fleet formation around your ship, in your ship's frame (x right, -y forward): 3 front, 2 flanks, 3 rear.
 const WING_SLOTS := [Vector2(-52, -62), Vector2(0, -80), Vector2(52, -62), Vector2(-74, 0), Vector2(74, 0),
@@ -128,12 +129,12 @@ func _init(difficulty := "normal", with_captain := true, config := {}) -> void:
 		fl.team = team
 		fl.pos = Vector2(DB.CX, DB.by(1712.0) if team == "blue" else DB.H - DB.by(1712.0))
 		fl.rot = 0.0 if team == "blue" else PI
-		fl.d = DB.ships.concordia
-		fl.key = "ship:concordia:" + team
-		fl.s = 0.8
+		fl.d = DB.stations.citadel
+		fl.key = "st:citadel:" + team
+		fl.s = 1.5
 		fl.hp = 6000.0; fl.maxhp = 6000.0; fl.sh = 2000.0; fl.maxsh = 2000.0; fl.ar = 10.0
-		fl.rad = 40.0
-		fl.length = 100.0
+		fl.rad = 52.0
+		fl.length = 110.0
 		fl.setup_turrets(-PI / 2 if team == "blue" else PI / 2)
 		flag[team] = fl
 		if campaign:
@@ -878,6 +879,36 @@ func wing_pos(k: int) -> Vector2:
 	var off: Vector2 = WING_SLOTS[maxi(0, k) % WING_SLOTS.size()]
 	return captain.pos + off.rotated(captain.rot)
 
+## A side may build in this sector only around its HQ or a deployed Citadel.
+func claimed(team: String) -> bool:
+	if flag[team].alive:
+		return true
+	return stations.any(func(s): return s.alive and s.team == team and s.sid == "citadel")
+
+## Whether your Concordia can deploy here: no enemy structures and no enemy warships in the sector.
+func can_deploy() -> String:
+	if structures_left("red") > 0 or flag.red.alive:
+		return "Enemy structures here: take the sector first"
+	if units.any(func(x): return x.alive and x.team == "red"):
+		return "Clear the enemy fleet first"
+	if claimed("blue"):
+		return "This sector is already claimed"
+	return ""
+
+## The Concordia unfolds into a Citadel battlestation where it stands: the sector is yours to build in.
+func deploy_mcv(u: Ent.Unit) -> bool:
+	if can_deploy() != "":
+		return false
+	var p := Vector2(clampf(u.pos.x, 70.0, DB.W - 70.0), clampf(u.pos.y, DB.H * 0.5, DB.H - 90.0))
+	u.alive = false
+	_cache.clear()
+	add_station("blue", "cit", "citadel", "", 0.0, p)
+	fx.warp_in(p, 0.0, 90.0, DB.TEAMS.blue.e, 1.2)
+	fx.snd("build", p)
+	announce.emit("CONCORDIA DEPLOYS: SECTOR CLAIMED", Color("#1fd4c8"))
+	comms.emit("deploy", "home", "concordia", {})
+	return true
+
 ## Recruit an allied ship already in the sector into your fleet.
 func recruit_unit(u: Ent.Unit) -> bool:
 	var k := free_wing_slot()
@@ -937,6 +968,8 @@ func warp_group(team: String, ships: Array, mode := "") -> String:
 ## A named enemy ace: tougher, veteran rank, gold name tag; it drops a bounty when destroyed.
 func make_ace(u: Ent.Unit, nm: String) -> void:
 	u.ace = nm
+	if u.team == "red":
+		comms.emit("ace", "red", u.ship, {"ace": nm})
 	var f: float = u.hp / maxf(1.0, u.maxhp)
 	u.maxhp *= 1.6
 	u.hp = u.maxhp * f
@@ -2210,6 +2243,8 @@ func can_place(team: String, id: String, p: Vector2) -> String:
 	var fp = footprint(id)
 	if p.x < fp or p.x > DB.W - fp or p.y < fp or p.y > DB.H - fp:
 		return "Too close to the edge of the map"
+	if campaign and team == "blue" and not claimed("blue"):
+		return "No Citadel here: deploy a Concordia to claim this sector"
 	if not in_field(team, p, minf(fp * 0.5, 30.0)):
 		return "Outside your field of control"
 	if LIMIT.has(id):
@@ -2479,7 +2514,7 @@ func update(dt: float) -> void:
 				st.cd = 7.5
 				_platform_shell(st, atg)
 			continue
-		if st.sid != "defense":
+		if st.sid != "defense" and st.sid != "citadel":
 			if st.sid == "outpost":
 				pd_update(st, dt)
 			continue

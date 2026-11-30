@@ -16,6 +16,7 @@ var recruit_b: Button
 var distress_b: Button
 var eng_b: Button
 var fleet_b: Button
+var comms_box: Comms
 var pick_slot := -1                # fleet panel: the empty slot you're buying a ship for
 var front_b: Button
 var tech_chip: PanelContainer
@@ -314,6 +315,8 @@ func _build() -> void:
 	bottom.add_child(research_b)
 	build_b = _icon_btn("build", UI.BLUE_L, "Build a station (B)", func(): open_sheet("build"))
 	add_child(build_b)
+	comms_box = Comms.new()
+	add_child(comms_box)
 	# placement bar
 	placebar = UI.hbox(8)
 	var cancel := UI.button("Cancel", cancel_place, 44)
@@ -377,6 +380,7 @@ func _layout() -> void:
 	bottom.position = Vector2(m, vs.y - 44 - m)
 	bottom.size = Vector2(vs.x - m * 2, 44)
 	build_b.position = Vector2(m, vs.y - 44 - m - 50)
+	comms_box.position = Vector2(m, vs.y - 44 - m - 50 - 96)
 	placebar.position = Vector2(m, vs.y - 52 - m)
 	placebar.size = Vector2(vs.x - m * 2, 52)
 	placebar.custom_minimum_size = placebar.size
@@ -489,6 +493,10 @@ func open_sheet(kind: String) -> void:
 		"build":
 			sheet_title.text = "Build"
 			sheet_note.text = ""
+			if camp != null and not sim.claimed("blue"):
+				sheet_note.text = "No Citadel in this sector. Escort a Concordia here and deploy it to claim it."
+				sheet.visible = true
+				return
 			var bf := _flow()
 			for id in DB.stations.keys():
 				var d: Dictionary = DB.stations[id]
@@ -613,7 +621,7 @@ const DT_COL := {"kinetic": Color("#ff7a2e"), "laser": Color("#6ee7ff"), "photon
 
 ## Recruiting: an allied ship already in this sector joins your fleet at once, for half its price in minerals.
 func recruit_cost(sid: String) -> int:
-	return int(DB.COST.get(sid, 150) * 0.5)
+	return 0 if sid == "concordia" else int(DB.COST.get(sid, 150) * 0.5)
 
 func _recruit(u: Ent.Unit) -> void:
 	var cost := recruit_cost(u.ship)
@@ -635,7 +643,7 @@ func _slot_ships(k: int) -> Array:
 	var out: Array = []
 	for sid in DB.CLASS.keys():
 		var cl: String = DB.CLASS[sid]
-		if cl == "capital" or DB.ships.get(sid, {}).get("tier", "") == "P" or not DB.U.has(sid) or not DB.COST.has(sid):
+		if cl == "capital" or sid == "concordia" or DB.ships.get(sid, {}).get("tier", "") == "P" or not DB.U.has(sid) or not DB.COST.has(sid):
 			continue
 		var r: String = DB.U[sid].role
 		if r == role or (role == "mid" and cl == "light"):
@@ -718,6 +726,7 @@ func _bribe_card(u: Ent.Unit) -> void:
 		camp.salvage = sim.salvage
 		sim.pirates_hired = true
 		sim._cache.clear()
+		comms_box.say("pirate_paid", "pirate", u.ship)
 		banner("THE CLAN FIGHTS FOR YOU", DB.TEAMS.pirate.t)
 	var hit := func(): sim.order_attack(u)
 	show_event("Rust Clan", "Scavengers hail you. Pay %d salvage and they turn on the enemy for the rest of this battle." % price,
@@ -1132,6 +1141,14 @@ func on_tap(p: Vector2) -> void:
 			_bribe_card(it.ent)
 		elif it.act == "recruit":
 			_recruit(it.ent)
+		elif it.act == "deploy":
+			var why: String = sim.can_deploy()
+			if why != "":
+				show_toast(why)
+				Audio.ui("error")
+			else:
+				sim.deploy_mcv(it.ent)
+				CampaignBridge.live_update(camp, sim)
 		elif it.act == "fleet":
 			pick_slot = -1
 			open_sheet("fleet")
@@ -1169,6 +1186,9 @@ func interact_at(p: Vector2) -> Dictionary:
 	if camp != null and fb.alive and fb.pos.distance_to(p) < 60.0:
 		return {"act": "eng", "ent": fb, "pos": fb.pos, "r": 70.0, "txt": "Shop", "col": UI.ORE}
 	if camp != null:
+		for u in sim.units:
+			if u.alive and u.wing and u.ship == "concordia" and u.pos.distance_to(p) < u.rad + 8.0:
+				return {"act": "deploy", "ent": u, "pos": u.pos, "r": u.rad + 12.0, "txt": "Deploy", "col": Color("#1fd4c8")}
 		for u in sim.units:
 			if u.alive and u.team == "blue" and not u.wing and not u.captain and not u.convoy and u.pos.distance_to(p) < maxf(16.0, u.rad + 6.0):
 				return {"act": "recruit", "ent": u, "pos": u.pos, "r": u.rad + 10.0, "txt": "Recruit %d" % recruit_cost(u.ship), "col": Color("#ffc861")}

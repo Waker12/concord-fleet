@@ -15,6 +15,7 @@ const KINDS := {
 	"recon": {"name": "Recon", "glyph": "starmap"},
 	"clanwar": {"name": "Clan war", "glyph": "pirate"},
 	"salvage": {"name": "Salvage op", "glyph": "scrap"},
+	"deploy": {"name": "Escort the Concordia", "glyph": "build"},
 }
 
 ## Offers posted at an allied base (regenerated every 6 turns).
@@ -26,7 +27,7 @@ static func offers_at(camp, node_id: int) -> Array:
 	if camp.turn - stamp >= 6 or not camp.offers.has(node_id):
 		camp.offer_turn[node_id] = camp.turn
 		var list: Array = []
-		var kinds: Array = KINDS.keys()
+		var kinds: Array = KINDS.keys().filter(func(k): return k != "deploy")
 		kinds.shuffle()
 		for k in kinds:
 			if list.size() >= 2:
@@ -95,6 +96,13 @@ static func make(camp, kind: String, base: int) -> Dictionary:
 			m.turns = 10
 			m.reward.tech = 3
 			m.reward.module = _rand_module(camp)
+		"deploy":
+			m.target = camp._open_sector(base)
+			m.turns = 10
+			m.need = 1
+			m.base_count = camp.nodes.filter(func(n): return n.id != camp.home and camp.side_structs(n, Campaign.TEAM_ALLY).any(func(s): return s.id == "citadel")).size()
+			m.reward.scrap = 120
+			m.reward.tech = 2
 		"salvage":
 			m.target = pick.call(_within(camp, base, 1, 3, func(n): return n.owner == "neutral"))
 			m.need = 3
@@ -197,6 +205,8 @@ static func check(camp, sim = null) -> void:
 				done = not camp.nodes[m.target].get("hideout", false)
 			"salvage":
 				done = m.got >= m.need
+			"deploy":
+				done = camp.nodes.filter(func(n): return n.id != camp.home and camp.side_structs(n, Campaign.TEAM_ALLY).any(func(s): return s.id == "citadel")).size() > int(m.get("base_count", 0))
 		if done:
 			_reward(camp, m, sim)
 			camp.missions.erase(m)

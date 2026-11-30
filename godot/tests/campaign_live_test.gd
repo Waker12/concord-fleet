@@ -254,14 +254,14 @@ func _ready() -> void:
 	var acc := Missions.accept(qc, qc.home, 0)
 	qc.aces_killed.append(bm.ace)
 	Missions.check(qc)
-	var bounty_ok: bool = acc == "" and qc.missions.is_empty() and qc.player.wing.any(func(w): return w.id == "vanguard")
+	var bounty_ok: bool = acc == "" and not qc.missions.any(func(x): return x.kind == "bounty") and qc.player.wing.any(func(w): return w.id == "vanguard")
 	var sm := Missions.make(qc, "salvage", qc.home)
 	qc.offers[qc.home] = [sm]
 	Missions.accept(qc, qc.home, 0)
 	var boxes: int = Missions.boxes_for(qc, sm.target)
 	Missions.add_boxes(qc, sm.target, 3)
 	Missions.check(qc)
-	var salvage_ok: bool = boxes == 3 and qc.missions.is_empty()
+	var salvage_ok: bool = boxes == 3 and not qc.missions.any(func(x): return x.kind == "salvage")
 	var em := Missions.make(qc, "escort", qc.home)
 	qc.offers[qc.home] = [em]
 	Missions.accept(qc, qc.home, 0)
@@ -271,6 +271,24 @@ func _ready() -> void:
 	var hide: Array = qc.nodes.filter(func(n): return n.get("hideout", false))
 	print("mission check: bounty done=%s, salvage boxes %d done=%s, escort convoy ships %d, hideouts %d" % [bounty_ok, boxes, salvage_ok, convoy_n, hide.size()])
 	if not (bounty_ok and salvage_ok and convoy_n == 3 and hide.size() == 2):
+		fails += 1
+	# Concordia: the run starts with one in your fleet; deploying it claims the sector and allows building
+	var mc3 := Campaign.new(17)
+	var first_ok: bool = mc3.player.wing.any(func(w): return w.id == "concordia") and mc3.missions.any(func(x): return x.kind == "deploy")
+	mc3.player.node = mc3.missions[0].target
+	var ds3: Sim = CampaignBridge.make_sim(mc3, "normal")
+	for i in 30 * 3:
+		ds3.update(1.0 / 30.0)
+	var before_build: String = ds3.can_place("blue", "defense", Vector2(DB.CX, DB.H * 0.75))
+	var mcv: Array = ds3.units.filter(func(u): return u.ship == "concordia")
+	var why: String = ds3.can_deploy()
+	if not mcv.is_empty() and why == "":
+		ds3.deploy_mcv(mcv[0])
+	CampaignBridge.live_update(mc3, ds3)
+	var claimed: bool = mc3.nodes[mc3.player.node].owner == Campaign.TEAM_ALLY
+	var deploy_done: bool = not mc3.missions.any(func(x): return x.kind == "deploy")
+	print("concordia check: starts with MCV+mission=%s, build before='%s', deploy blocker='%s', claimed=%s, mission done=%s" % [first_ok, before_build, why, claimed, deploy_done])
+	if not (first_ok and before_build != "" and claimed and deploy_done):
 		fails += 1
 	print("RESULT ", "FAIL" if fails else "PASS")
 	get_tree().quit(1 if fails else 0)

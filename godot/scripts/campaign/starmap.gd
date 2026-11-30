@@ -203,7 +203,7 @@ func _info_icons(n: Dictionary) -> void:
 	for st in n.structs:
 		var side: String = "red" if st.get("team", n.owner) == "enemy" else "blue"
 		if st.id == "flagship":
-			flow.add_child(_ic("ship:concordia:%s" % side, 34, "Flagship"))
+			flow.add_child(_ic("st:citadel:%s" % side, 34, "Command station"))
 		elif DB.stations.has(st.id):
 			flow.add_child(_ic("st:%s:%s" % [st.id, side], 30, DB.stations[st.id].name))
 	if flow.get_child_count() > 0:

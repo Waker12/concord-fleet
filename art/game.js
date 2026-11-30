@@ -10,6 +10,7 @@ const SH=Object.fromEntries(SHIPS.map(s=>[s.id,s])),ST=Object.fromEntries(STATIO
 const {drawShip,drawRock,drawAssembly,bakeNebula,bounds,TEAMS,WC,rnd,TL,DPR,tickTurrets}=window.R2;
 const W=520,H=1800,VW=360,VH=722,WAVE=18,CX=W/2,CAP_BUILD=54,ZMIN=.7,ZMAX=2.4;
 const U={
+  concordia:{hp:2400,sh:800,sp:9,acc:5,turn:.3,rng:300,sc:.8,role:'back',w:[{t:'gun',tur:0,cd:6,dmg:60},{t:'gun',tur:1,cd:6,dmg:60,off:3}],pd:1,size:'l'},
   gnat:{hp:110,sh:40,sp:34,acc:36,turn:2,rng:200,sc:1.3,role:'front',w:[{t:'gun',tur:0,cd:2.2,dmg:9},{t:'leech',cd:7,dur:3,dps:14}],size:'s'},
   jackal:{hp:240,sh:60,sp:30,acc:30,turn:1.6,rng:230,sc:1,role:'front',w:[{t:'gun',tur:0,cd:2.8,dmg:16},{t:'harpoon',cd:12,dur:5}],size:'s'},
   magpie:{hp:420,sh:140,sp:22,acc:20,turn:1.1,rng:220,sc:.95,role:'mid',w:[{t:'lasbeam',tur:0,cd:3.2,dps:13,dur:1.4,ch:.3}],scavenge:1,size:'m'},
@@ -42,11 +43,11 @@ const U={
   condor:{hp:1600,sh:500,sp:11,acc:7,turn:.35,rng:380,sc:1.15,role:'back',w:[{t:'bombers',cd:13,n:4,dmg:95},{t:'flak',tur:4,cd:3.6,dmg:16}],pd:1,size:'l',cap:1},
   halo:{exp:1,hp:3000,sh:1500,sp:8,acc:5,turn:.3,rng:230,sc:1.1,role:'mid',dome:70,w:[{t:'nova',cd:18,dmg:130,ch:2.2},{t:'lasbeam',tur:0,cd:4,dps:25,dur:1.6,ch:.4},{t:'lasbeam',tur:1,cd:4,dps:25,dur:1.6,ch:.4,off:1.5}],pd:1,size:'l',cap:1},
 };
-const STHP={artillery:[1100,350],lightdock:[700,250],heavydock:[900,300],miningdock:[600,200],lab:[600,200],defense:[1100,350],relay:[700,250],capyard:[1600,500],gantry:[1800,600],outpost:[500,200]};
+const STHP={citadel:[1500,500],artillery:[1100,350],lightdock:[700,250],heavydock:[900,300],miningdock:[600,200],lab:[600,200],defense:[1100,350],relay:[700,250],capyard:[1600,500],gantry:[1800,600],outpost:[500,200]};
 const WARP=[{id:'wraith',n:2,cost:400,cd:40,txt:'Two cloaked raiders with plasma torpedoes.'}];
 const MULT={plasma:[1,1.3],wave:[1.2,1.2],ap:[.5,1.5],laser:[1.5,.5],kinetic:[.5,1.2],missile:[.75,1.5],flak:[1,1],beam:[1.6,.6]};
-const COST={gnat:60,jackal:110,magpie:200,torch:220,scrapmother:550,maw:2000,auger:230,artillery:300,bombard:240,breacher:380,anvil:800,falchion:260,condor:620,warden:210,vanguard:300,herald:280,leviathan:650,paladin:600,tyrant:1800,halo:1800,outpost:250,heimdall:1800,wraith:200,minotaur:2000,dominion:3000,relay:300,wasp:100,lancer:125,aegis:125,hornet:225,prism:225,mender:200,bastion:500,hive:550,miningdock:150,defense:175,gantry:400,lab:250};
-const STS={artillery:1.1,outpost:1,gantry:.72,relay:1.1,lightdock:1.25,heavydock:.9,miningdock:1,lab:1,defense:1.3,capyard:1.3,gantry:1.05};
+const COST={concordia:1200,citadel:0,gnat:60,jackal:110,magpie:200,torch:220,scrapmother:550,maw:2000,auger:230,artillery:300,bombard:240,breacher:380,anvil:800,falchion:260,condor:620,warden:210,vanguard:300,herald:280,leviathan:650,paladin:600,tyrant:1800,halo:1800,outpost:250,heimdall:1800,wraith:200,minotaur:2000,dominion:3000,relay:300,wasp:100,lancer:125,aegis:125,hornet:225,prism:225,mender:200,bastion:500,hive:550,miningdock:150,defense:175,gantry:400,lab:250};
+const STS={citadel:1.2,artillery:1.1,outpost:1,gantry:.72,relay:1.1,lightdock:1.25,heavydock:.9,miningdock:1,lab:1,defense:1.3,capyard:1.3,gantry:1.05};
 const SLOTS=[[66,1500],[146,1528],[66,1585],[146,1613],[100,1690],[454,1500],[374,1528],[454,1585],[374,1613],[420,1690],[CX,1562],[CX,1428]];
 const PAD=10,XPAD=11;
 const SITES=[[96,1215],[424,1215],[52,930],[468,930],[52,870],[468,870],[96,585],[424,585]];

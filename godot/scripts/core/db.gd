@@ -40,6 +40,7 @@ const CLASS := {
 	"herald": "medium", "auger": "medium", "bombard": "medium", "breacher": "medium",
 	"bastion": "large", "hive": "large", "leviathan": "large", "paladin": "large", "anvil": "large", "condor": "large",
 	"gnat": "light", "jackal": "light", "magpie": "medium", "torch": "medium", "scrapmother": "large", "maw": "capital",
+	"concordia": "large",
 	"heimdall": "capital", "minotaur": "capital", "dominion": "capital", "tyrant": "capital", "halo": "capital",
 }
 const CLASS_NAME := {"light": "Light", "medium": "Medium", "large": "Large", "capital": "Capital"}
