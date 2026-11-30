@@ -70,7 +70,7 @@ func say(kind: String, side: String, ship: String, data := {}) -> void:
 	var who: String = str(data.get("ace", "")) if data.has("ace") else SPEAKER.get(side, "Comms")
 	if kind == "ally_capital" and data.has("ship"):
 		who = "%s, %s" % [str(data.ship), SPEAKER.blue]
-	queue.append({"who": who, "line": line, "side": side, "ship": ship})
+	queue.append({"who": who, "line": line, "side": side, "ship": ship, "kind": kind})
 	if queue.size() > 3:
 		queue.pop_front()
 	if not visible:
@@ -93,7 +93,7 @@ func _next() -> void:
 	add_theme_stylebox_override("panel", UI.box(Color(0.03, 0.045, 0.07, 0.94), Color(col, 0.7), 10))
 	modulate.a = 1.0
 	visible = true
-	Audio.ui("tap")
+	Audio.play("alert" if m.get("kind", "") == "ally_help" else "comms")
 
 func _process(dt: float) -> void:
 	if not visible:

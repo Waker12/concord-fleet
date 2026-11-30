@@ -597,6 +597,8 @@ func open_sheet(kind: String) -> void:
 			_build_missions()
 		"fleet":
 			_build_fleet()
+		"tech":
+			_build_tech()
 		"retool":
 			sheet_title.text = "Retool " + retool_dock.d.name
 			sheet_note.text = "Switch what this dock builds for 60 credits. The ship in the bay is scrapped and a new one starts."
@@ -618,6 +620,34 @@ const DT_ICON := {"kinetic": "tur:battery:top:blue", "laser": "tur:laser:top:blu
 	"flak": "tur:flak:top:blue", "missile": "tur:pod:top:blue", "beam": "tur:prism:top:blue"}
 const DT_COL := {"kinetic": Color("#ff7a2e"), "laser": Color("#6ee7ff"), "photon": Color("#ff6a3d"), "flak": Color("#b9c0ca"),
 	"missile": Color("#ff9a3c"), "beam": Color("#ff5ad1")}
+
+## Research at an allied Citadel: spend research points (mission rewards) on refits for you and your allies.
+func _build_tech() -> void:
+	sheet_title.text = "Research"
+	var known: int = camp.enemy_ups.size() - 1
+	sheet_note.text = "%d research points · enemy has %d upgrades, next in ~%d turns" % [camp.rp, known, maxi(1, camp.enemy_tech_t)]
+	var f := _flow()
+	for u in DB.upgrades.filter(func(x): return x.id != "t3"):
+		var key = "st:capyard:blue"
+		if u.ship != null:
+			key = "ship:%s+%s:blue" % [u.ship, u.id]
+		elif u.id == "logistics":
+			key = "st:miningdock:blue"
+		var have: bool = camp.ups.has(u.id)
+		var cost := Campaign.rp_cost(u.id)
+		var uid: String = u.id
+		var buy := func():
+			var msg: String = camp.research(uid)
+			if msg != "":
+				show_toast(msg)
+				Audio.ui("error")
+				return
+			sim.finish_research({"team": "blue", "id": uid})
+			Audio.play("mission_ok")
+			open_sheet("tech")
+		var enemy_has: bool = camp.enemy_ups.has(u.id)
+		var tip: String = "%s%s: %s%s" % [u.name, (" · " + DB.ships[u.ship].name) if u.ship != null else "", u.desc, " (the enemy has this)" if enemy_has else ""]
+		f.add_child(_tile(Art.icon(key), "done" if have else "%d RP" % cost, tip, buy, UI.HEAL if have else (UI.RED if enemy_has else UI.SHIELD), have or camp.rp < cost))
 
 ## Recruiting: an allied ship already in this sector joins your fleet at once, for half its price in minerals.
 func recruit_cost(sid: String) -> int:
@@ -1174,7 +1204,9 @@ func interact_at(p: Vector2) -> Dictionary:
 		var r: float = sim.footprint(s.sid)
 		if s.pos.distance_to(p) > r:
 			continue
-		if s.sid == "lab":
+		if s.sid == "citadel" and camp != null:
+			return {"act": "tech", "ent": s, "pos": s.pos, "r": r + 6.0, "txt": "Research", "col": UI.SHIELD}
+		if s.sid == "lab" and camp == null:
 			return {"act": "research", "ent": s, "pos": s.pos, "r": r + 6.0, "txt": "Research", "col": UI.SHIELD}
 		if ["lightdock", "heavydock", "capyard"].has(s.sid):
 			if camp != null:
@@ -1184,7 +1216,7 @@ func interact_at(p: Vector2) -> Dictionary:
 			return {"act": "missions", "ent": s, "pos": s.pos, "r": r + 6.0, "txt": "Missions", "col": Color("#ffe27a")}
 	var fb: Ent.Flag = sim.flag.blue
 	if camp != null and fb.alive and fb.pos.distance_to(p) < 60.0:
-		return {"act": "eng", "ent": fb, "pos": fb.pos, "r": 70.0, "txt": "Shop", "col": UI.ORE}
+		return {"act": "tech", "ent": fb, "pos": fb.pos, "r": 70.0, "txt": "Research", "col": UI.SHIELD}
 	if camp != null:
 		for u in sim.units:
 			if u.alive and u.wing and u.ship == "concordia" and u.pos.distance_to(p) < u.rad + 8.0:
@@ -1214,7 +1246,7 @@ func _process(dt: float) -> void:
 	var placing = not sim.place.is_empty()
 	placebar.visible = placing
 	bottom.visible = not placing
-	build_b.visible = not placing
+	build_b.visible = not placing and camp == null
 	if placing:
 		var msg: String = sim.place.msg
 		place_l.text = (("Click to build · right-click to cancel" if desktop else "Ready to build") if msg == "" else msg)
@@ -1276,6 +1308,7 @@ func _process(dt: float) -> void:
 	wave_bar.value = 1.0 - sim.wave_t / DB.WAVE
 	tier_l.text = ""
 	tier_l.visible = false
+	lab_l.get_parent().get_parent().get_parent().visible = camp == null
 	var mine = sim.researching("blue")
 	if mine.size() > 0:
 		var r: Dictionary = mine[0]
@@ -1295,4 +1328,5 @@ func _process(dt: float) -> void:
 	_cap(warp_b, ("%d ready" % ready_w) if ready_w > 0 else ("G" if hints else ""))
 	_cap(research_b, ("%d/%d" % [mine.size(), sim.labs("blue")]) if mine.size() > 0 else ("R" if hints else ""))
 	_cap(build_b, "B" if hints else "")
+	build_b.visible = camp == null and sim.place.is_empty()
 	_refresh_sheet()

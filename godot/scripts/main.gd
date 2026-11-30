@@ -210,6 +210,7 @@ func _live_reinforcements(dt: float) -> void:
 		if not ships.is_empty():
 			var mode := sim.warp_group("red", ships)
 			hud.comms_box.say("ambush" if mode == "behind" else "enemy_reinforce", "red", ships[0].id)
+			Audio.play("klaxon")
 			hud.banner("ENEMY REINFORCEMENTS" + (" " + DROP_TXT[mode] if DROP_TXT[mode] != "" else "") + "!", Color("#d8323c"))
 			return
 	if randf() < 0.4:
@@ -420,6 +421,10 @@ func _physics_process(dt: float) -> void:
 		while not camp.news.is_empty():
 			var nw: Array = camp.news.pop_front()
 			hud.banner(nw[0], nw[1])
+			if str(nw[0]).begins_with("MISSION COMPLETE"):
+				Audio.play("mission_ok")
+			elif str(nw[0]).begins_with("MISSION FAILED"):
+				Audio.play("mission_fail")
 			if str(nw[0]).begins_with("NEW CONCORDIA"):
 				hud.comms_box.say("mcv", "home", "concordia")
 		if had_hostiles and not cleared_shown and sim.units.filter(func(u): return u.team == "red" and u.alive).is_empty() and sim.structures_left("red") == 0 and not sim.flag.red.alive:

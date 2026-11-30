@@ -109,8 +109,9 @@ func _ev_enemy_wave() -> void:
 		ships.append({"id": pool[randi() % pool.size()]})
 	var mode: String = ["behind", "behind", "midst", "flank"][randi() % 4]
 	sim.warp_group("red", ships, mode)
+	Audio.play("klaxon")
 	sim.comms.emit("ambush" if mode == "behind" else "enemy_reinforce", "red", ships[0].id, {})
-	sim.announce.emit({"behind": "ENEMIES WARP INTO YOUR BACK LINE!", "midst": "ENEMIES WARP STRAIGHT INTO THE FIGHT!", "flank": "ENEMIES ON THE FLANK!"}[mode], Color("#d8323c"))
+	sim.announce.emit({"behind": "WARP SIGNATURES: ENEMIES DROPPING INTO YOUR BACK LINE!", "midst": "WARP SIGNATURES: ENEMIES DROPPING INTO THE FIGHT!", "flank": "WARP SIGNATURES ON THE FLANK!"}[mode], Color("#d8323c"))
 
 ## Friendly reinforcements: a squad, or a large or capital ship dropping in to turn the tide.
 func _ev_ally_squad() -> void:
@@ -121,13 +122,14 @@ func _ev_ally_squad() -> void:
 	var mode: String = ["midst", "line", "flank"][randi() % 3]
 	sim.warp_group("blue", ships, mode)
 	sim.comms.emit("ally_warp", "blue", ships[0].id, {})
-	sim.announce.emit("ALLIED SQUADRON WARPS IN", Color("#1fd4c8"))
+	sim.announce.emit("FRIENDLY WARP SIGNATURES: SQUADRON INBOUND", Color("#1fd4c8"))
 
 func _ev_ally_capital() -> void:
 	var big: String = ["paladin", "bastion", "leviathan", "hive"][randi() % 4] if randf() < 0.8 else ["minotaur", "halo", "dominion"][randi() % 3]
 	sim.warp_group("blue", [{"id": big}, {"id": "aegis"}], ["midst", "line"][randi() % 2])
-	sim.announce.emit("ALLIED %s WARPS IN TO HELP!" % DB.ships[big].name.to_upper(), Color("#1fd4c8"))
+	sim.announce.emit("FRIENDLY CAPITAL SIGNATURE: %s INBOUND" % DB.ships[big].name.to_upper(), Color("#1fd4c8"))
 	sim.comms.emit("ally_capital", "blue", big, {"ship": DB.ships[big].name})
+	Audio.play("warp_heavy")
 
 ## A side's shipyards in this sector send a squad every so often while there's fighting (defenders' reserves).
 func _dock_squads(dt: float) -> void:
@@ -139,8 +141,8 @@ func _dock_squads(dt: float) -> void:
 		var builds: Array = []
 		for st in sim.stations:
 			if st.alive and st.team == team and st.build >= 1.0 and ["lightdock", "heavydock", "capyard"].has(st.sid):
-				for b in DB.stations[st.sid].get("builds", []):
-					if DB.U.has(b) and not DB.U[b].get("exp", 0):
+				for b in Campaign.DOCK_BUILDS.get(st.sid, []):
+					if DB.U.has(b):
 						builds.append(b)
 		var foe: String = "red" if team == "blue" else "blue"
 		var under_attack: bool = sim.units.any(func(u): return u.alive and u.team == foe)
@@ -181,6 +183,7 @@ func spawn_pirate_fleet(ships: Array) -> void:
 	sim.callout(c, DB.TEAMS.pirate.e)
 	sim.announce.emit("RUST CLAN RAIDERS IN THE SECTOR", DB.TEAMS.pirate.t)
 	sim.comms.emit("pirate", "pirate", str(ships[0].id) if not ships.is_empty() else "gnat", {})
+	Audio.play("raid_horn")
 
 func _ev_derelict() -> void:
 	var p := Vector2(randf_range(90.0, DB.W - 90.0), sim.front + randf_range(-160.0, 160.0))
@@ -205,7 +208,9 @@ func _ev_capital() -> void:
 	var cap_id: String = ["leviathan", "paladin", "bastion"][randi() % 3]
 	var mode: String = sim.warp_group("red", [{"id": cap_id}, {"id": "aegis"}], "flank")
 	sim.comms.emit("enemy_capital", "red", cap_id, {})
-	sim.announce.emit("ENEMY CAPITAL SHIP INBOUND%s!" % (" ON THE FLANK" if mode == "flank" else ""), Color("#d8323c"))
+	Audio.play("klaxon")
+	Audio.play("warp_heavy")
+	sim.announce.emit("LARGE ENEMY WARP SIGNATURE%s!" % (" ON THE FLANK" if mode == "flank" else ""), Color("#d8323c"))
 
 func _ev_dogfight() -> void:
 	sim.warp_group("blue", [{"id": "wasp"}, {"id": "wasp"}, {"id": "wasp"}], "midst")
@@ -222,8 +227,9 @@ func _ambush() -> void:
 	for i in 3:
 		ships.append({"id": ["wasp", "lancer", "vanguard", "hornet", "falchion"][randi() % 5]})
 	sim.warp_group("red", ships, "behind")
+	Audio.play("klaxon")
 	sim.comms.emit("ambush", "red", ships[0].id, {})
-	sim.announce.emit("AMBUSH! ENEMIES WARP IN BEHIND YOU", Color("#d8323c"))
+	sim.announce.emit("AMBUSH! WARP SIGNATURES BEHIND YOU", Color("#d8323c"))
 	_mark()
 
 func _spawn_pirate(sid: String, p: Vector2, hpk: float, rot := INF) -> Ent.Unit:
@@ -244,6 +250,7 @@ func setup_hideout() -> void:
 	if maw != null:
 		maw.ace = "The Maw"
 	sim.comms.emit("maw", "pirate", "maw", {})
+	Audio.play("raid_horn")
 	for i in 4:
 		_spawn_pirate(["torch", "gnat", "jackal", "gnat"][i], c + Vector2((i - 1.5) * 70.0, 130.0), 1.0, PI)
 
@@ -305,6 +312,7 @@ func _pirates(dt: float) -> void:
 				for i in 3:
 					_spawn_pirate(["gnat", "gnat", "jackal"][i], u.pos + Vector2((i - 1) * 50.0, 110.0), 1.0, u.rot)
 				sim.announce.emit("CLAN HORN: MORE RAIDERS", DB.TEAMS.pirate.t)
+				Audio.play("raid_horn")
 		if u.sp_k <= 0.0:
 			u.slot = u.pos
 			continue

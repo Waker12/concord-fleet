@@ -205,7 +205,7 @@ func _info_icons(n: Dictionary) -> void:
 		if st.id == "flagship":
 			flow.add_child(_ic("st:citadel:%s" % side, 34, "Command station"))
 		elif DB.stations.has(st.id):
-			flow.add_child(_ic("st:%s:%s" % [st.id, side], 30, DB.stations[st.id].name))
+			flow.add_child(_ic("st:%s:%s" % [st.id, side], 30, Campaign.CAMP_NAMES.get(st.id, DB.stations[st.id].name)))
 	if flow.get_child_count() > 0:
 		info_box.add_child(flow)
 	for team in ["ally", "enemy"]:

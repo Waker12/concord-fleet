@@ -11,6 +11,13 @@ const TEAM_ALLY := "ally"
 const TEAM_ENEMY := "enemy"
 const TEAM_PIRATE := "pirate"
 const DOCKS := ["lightdock", "heavydock", "capyard"]
+## Campaign docks: a Dock builds light and medium ships, a Large Dock builds large ships.
+const DOCK_BUILDS := {
+	"heavydock": ["wasp", "lancer", "aegis", "warden", "hornet", "prism", "mender", "falchion", "vanguard"],
+	"lightdock": ["wasp", "lancer", "aegis", "warden", "hornet", "prism", "mender", "falchion", "vanguard"],
+	"capyard": ["paladin", "bastion", "leviathan", "hive", "condor"],
+}
+const CAMP_NAMES := {"heavydock": "Dock", "lightdock": "Dock", "capyard": "Large Dock", "lab": "Research Lab", "citadel": "Citadel"}
 ## structure "hit points" and firepower in auto-resolve
 const S_HP := {"flagship": 3000, "capyard": 900, "heavydock": 600, "lightdock": 450, "defense": 700, "artillery": 650,
 	"miningdock": 350, "lab": 350, "relay": 400, "outpost": 300, "citadel": 1500}
@@ -47,6 +54,9 @@ var offer_turn := {}             # base node id -> turn the offers were posted
 var aces_killed: Array = []      # names of aces destroyed (bounties)
 var armada_skip := 0             # sabotage: armadas that won't sail
 var news: Array = []             # [text, colour] banners for the HUD (missions)
+var rp := 0                      # research points (mission rewards), spent at an allied Citadel
+var enemy_ups := {"t3": true}    # the enemy's finished research
+var enemy_tech_t := 6            # turns until the enemy finishes its next project (labs speed it up)
 var known := {}                  # fog of war: visited sectors and their neighbours          # the player's finished research (carries across nodes)
 
 # ------------------------------------------------------------------ setup
@@ -102,8 +112,8 @@ func _generate() -> void:
 	capital = by_col[cols.size() - 1][0]
 	player.node = home
 	# kinds, owners, structures (bases start small)
-	_setup(home, "home", TEAM_ALLY, ["lightdock", "miningdock", "defense"])
-	_setup(capital, "capital", TEAM_ENEMY, ["flagship", "capyard", "heavydock", "defense", "defense", "artillery"])
+	_setup(home, "home", TEAM_ALLY, ["heavydock", "miningdock", "defense"])
+	_setup(capital, "capital", TEAM_ENEMY, ["flagship", "capyard", "heavydock", "lab", "defense", "artillery"])
 	for c in range(1, cols.size() - 1):
 		for id in by_col[c]:
 			var r := rng.randf()
@@ -112,13 +122,13 @@ func _generate() -> void:
 			var team := TEAM_ENEMY if rng.randf() < enemy_bias else TEAM_ALLY
 			var first: bool = id == by_col[c][0]
 			if c == 1 and (first or r < 0.35):
-				_setup(id, "cluster", TEAM_ALLY, ["citadel", "lightdock", "defense"] if r < 0.5 else ["citadel", "heavydock", "miningdock"])
+				_setup(id, "cluster", TEAM_ALLY, ["citadel", "heavydock", "defense"] if r < 0.5 else ["citadel", "heavydock", "miningdock"])
 			elif c == cols.size() - 2 and (first or r < 0.35):
-				_setup(id, "cluster", TEAM_ENEMY, ["citadel", "lightdock", "defense", "artillery"] if r < 0.5 else ["citadel", "heavydock", "defense"])
+				_setup(id, "cluster", TEAM_ENEMY, ["citadel", "heavydock", "lab", "artillery"] if r < 0.5 else ["citadel", "heavydock", "defense"])
 			elif c == 1 or c == cols.size() - 2:
 				_setup(id, ["resource", "empty", "derelict"][rng.randi() % 3], "neutral", [])
 			elif r < 0.16:
-				_setup(id, "cluster", team, ["citadel", "lightdock", "defense"] if rng.randf() < 0.6 else ["citadel", "heavydock", "defense"])
+				_setup(id, "cluster", team, ["citadel", "heavydock", "defense"] if rng.randf() < 0.6 else ["citadel", "heavydock", "defense"])
 			elif r < 0.32:
 				_setup(id, "outpost", team, ["citadel", "outpost"])
 			elif r < 0.7:
@@ -166,7 +176,7 @@ func _generate() -> void:
 				_add_fleet(TEAM_ENEMY, id, ps, true)
 			elif c <= 3 and roll > 0.8:
 				_add_fleet(TEAM_ALLY, id, ["lancer", "aegis"], true)
-	player.wing = [{"id": "concordia", "dmg": 0.0, "slot": 6}]
+	player.wing = [{"id": "concordia", "dmg": 0.0, "slot": 6}, {"id": "aegis", "dmg": 0.0, "slot": 3}, {"id": "lancer", "dmg": 0.0, "slot": 4}]
 	var first_m := Missions.make(self, "deploy", home)
 	if not first_m.is_empty():
 		missions.append(first_m)
@@ -327,7 +337,7 @@ func dock_builds(n: Dictionary) -> Array:
 	var out: Array = []
 	for st in side_structs(n, n.owner):
 		if DOCKS.has(st.id):
-			for b in DB.stations[st.id].get("builds", []):
+			for b in DOCK_BUILDS.get(st.id, []):
 				if DB.U.has(b) and not out.has(b) and not DB.U[b].get("exp", 0):
 					out.append(b)
 	return out
@@ -426,6 +436,7 @@ func end_turn() -> void:
 	_pirate_raids()
 	_mcvs()
 	_grow_bases()
+	_enemy_research()
 	_reinforce_borders()
 	_move_fleets()
 	_battles()
@@ -488,7 +499,7 @@ func _ai_orders() -> void:
 ## (or, after three idle turns, sets out on its own). An MCV that reaches an open sector unopposed deploys.
 func _mcvs() -> void:
 	if turn % 8 == 1 and turn > 1 and nodes[home].owner == TEAM_ALLY:
-		var a := _add_fleet(TEAM_ALLY, home, ["concordia", "aegis"], true)
+		var a := _add_fleet(TEAM_ALLY, home, ["concordia", "aegis", "lancer"], true)
 		a["mcv"] = true
 		_log("A new Concordia is ready at %s. Escort it to an open sector and deploy it." % nodes[home].name)
 		news.append(["NEW CONCORDIA READY AT %s" % nodes[home].name.to_upper(), Color("#1fd4c8")])
@@ -541,6 +552,40 @@ func _deploy(f: Dictionary, n: Dictionary) -> void:
 		n.kind = "outpost"
 	_log("%s Citadel deployed at %s." % ["An allied" if f.team == TEAM_ALLY else "An enemy", n.name])
 
+## The enemy researches on its own; each lab it holds speeds that up. Sabotage missions set it back.
+func _enemy_research() -> void:
+	var labs := 0
+	for n in nodes:
+		labs += side_structs(n, TEAM_ENEMY).filter(func(s): return s.id == "lab").size()
+	enemy_tech_t -= 1 + mini(2, int(labs / 2.0))
+	if enemy_tech_t > 0:
+		return
+	enemy_tech_t = 7
+	var opts: Array = DB.upgrades.filter(func(u): return u.id != "t3" and not enemy_ups.has(u.id))
+	if opts.is_empty():
+		return
+	var up: Dictionary = opts[rng.randi() % opts.size()]
+	enemy_ups[up.id] = true
+	_log("Enemy research complete: %s." % up.name)
+	news.append(["ENEMY RESEARCH: %s" % str(up.name).to_upper(), Color("#d8323c")])
+
+## Research you buy at an allied Citadel with research points (from missions). Applies to you and your allies.
+static func rp_cost(id: String) -> int:
+	var u: Dictionary = DB.upg.get(id, {})
+	var c: int = int(u.get("cost", 200))
+	return 1 if c < 200 else (2 if c < 300 else 3)
+
+func research(id: String) -> String:
+	if ups.has(id):
+		return "Already researched"
+	var cost := rp_cost(id)
+	if rp < cost:
+		return "Need %d research points" % cost
+	rp -= cost
+	ups[id] = true
+	_log("Research complete: %s." % DB.upg[id].name)
+	return ""
+
 ## Both sides build up their claimed sectors over time (a structure every 3 turns while there's room).
 func _grow_bases() -> void:
 	if turn % 3 != 0:
@@ -551,9 +596,9 @@ func _grow_bases() -> void:
 		var own: Array = side_structs(n, n.owner)
 		if own.size() >= 5 or not own.any(func(s): return s.id == "citadel" or s.id == "flagship") and n.kind != "home":
 			continue
-		var opts: Array = ["defense", "lightdock", "heavydock"] if n.owner == TEAM_ALLY else ["defense", "lightdock", "heavydock", "artillery"]
+		var opts: Array = ["defense", "heavydock", "capyard"] if n.owner == TEAM_ALLY else ["defense", "heavydock", "capyard", "artillery", "lab"]
 		if not own.any(func(s): return DOCKS.has(s.id)):
-			opts = ["lightdock"]
+			opts = ["heavydock"]
 		var sid: String = opts[rng.randi() % opts.size()]
 		n.structs.append({"id": sid, "hp": float(S_HP.get(sid, 400))})
 

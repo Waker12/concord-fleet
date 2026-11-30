@@ -39,6 +39,7 @@ static func make_sim(camp: Campaign, diff: String, arrive := Vector2.INF) -> Sim
 	sim.salvage = camp.salvage
 	sim.tech = camp.tech
 	sim.ups.blue = camp.ups.duplicate()
+	sim.ups.red = camp.enemy_ups.duplicate()
 	if arrive != Vector2.INF:
 		sim.warp_fleet_in(arrive, camp.player.wing)   # you jumped in: drop out of hyperspace at the chosen point
 	else:
@@ -115,6 +116,12 @@ static func write_back(camp: Campaign, sim: Sim) -> void:
 			ally.append(e)
 		else:
 			enemy.append(e)
+	for w in sim.pending_warps:
+		var we := {"id": w.ship.id, "dmg": float(w.ship.get("dmg", 0.0))}
+		if w.team == "blue":
+			ally.append(we)
+		elif w.team == "red":
+			enemy.append(we)
 	# replace the node's fleets with what is actually there now, keeping where they were headed
 	var keep := {}
 	for f in camp.fleets:

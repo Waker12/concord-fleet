@@ -48,6 +48,9 @@ func _fit() -> void:
 func _clear() -> void:
 	for c in box.get_children():
 		c.queue_free()
+	if has_node("Dim"):
+		$Dim.color = Color(0.016, 0.024, 0.043, 0.78)
+	panel.add_theme_stylebox_override("panel", UI.box(Color(0.03, 0.045, 0.07, 0.94), UI.LINE, 18))
 	visible = true
 	_fit()
 
@@ -70,49 +73,56 @@ func show_loading() -> void:
 func show_start() -> void:
 	_screen = "start"
 	_clear()
-	_title("SPACE TUG-OF-WAR", "Concord Fleet")
-	_text("Build stations that launch ships every round. Your fleet flies the lane on its own and fights the enemy's. To win, destroy the enemy flagship and every enemy structure; siege ships hit bases hardest.")
-	var tips = [
-		"You captain one ship: click or tap empty space to move it; it fires on its own at anything in range. If it is destroyed, the run is over. Ally command runs your base.",
-		"Build: place docks, labs, outposts and defenses anywhere inside your field of control.",
-		"Tap or click a dock to switch the ship it builds. Read the intel line to counter the enemy.",
-		"Push / Hold / Retreat sets the whole fleet's stance.",
-		"Research refits ships with new parts. Hold Derelict Relays in the lane for extra fleet cap and income.",
-	]
-	if Settings.is_desktop():
-		tips.append("Click space to fly, click an enemy to attack it, click your ship to refit, click a dock to recruit. Q Overdrive, E distress, Tab starmap, B build.")
-	else:
-		tips.append("Drag to pan, pinch to zoom, tap the minimap to jump.")
-	for t in tips:
-		_text("•  " + t, 13, UI.FG)
-	box.add_child(UI.label("DIFFICULTY", 11, UI.MUTED, UI.mono))
-	var row = UI.hbox(6)
+	$Dim.color = Color(0.016, 0.024, 0.043, 0.45)
+	panel.add_theme_stylebox_override("panel", UI.box(Color(0.02, 0.03, 0.05, 0.72), Color(UI.ACCENT, 0.35), 18))
+	box.add_child(UI.label("A SOLAR CAMPAIGN", 11, UI.ACCENT, UI.mono))
+	box.add_child(UI.label("Concord Fleet", 44, UI.FG, UI.display_bold))
+	_text("Captain one ship. Lead your fleet from Earth to the edge of the solar system.", 14, UI.MUTED)
+	# how it plays, at a glance
+	var tips := UI.vbox(6)
+	for t in [["ship", Color("#ffc861"), "Click to fly; click enemies to attack, allies to recruit"],
+			["build", UI.BLUE_L, "Escort Concordias to claim sectors as Citadels"],
+			["fleet", Color("#ffe27a"), "Warp ships into your formation; take missions for rewards"]]:
+		var h := UI.hbox(10)
+		h.add_child(Glyph.make(t[0], t[1], 22))
+		h.add_child(UI.label(t[2], 13, UI.FG))
+		tips.add_child(h)
+	box.add_child(tips)
+	var sp := Control.new()
+	sp.custom_minimum_size = Vector2(0, 4)
+	box.add_child(sp)
+	# difficulty: a compact segmented picker
+	var row = UI.hbox(0)
 	var group = ButtonGroup.new()
-	for d in [["easy", "Easy", "Smaller enemy fleet"], ["normal", "Normal", "Even fight"], ["hard", "Hard", "Bigger, faster AI"]]:
-		var b = UI.button("%s\n%s" % [d[1], d[2]], func(): Settings.difficulty = d[0]; Settings.save(), 56)
+	for d in [["easy", "Easy"], ["normal", "Normal"], ["hard", "Hard"]]:
+		var b = UI.button(d[1], func(): Settings.difficulty = d[0]; Settings.save(), 38)
 		b.toggle_mode = true
 		b.button_group = group
 		b.add_theme_font_size_override("font_size", 13)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.add_theme_stylebox_override("pressed", UI.box(Color(UI.ACCENT, 0.14), UI.ACCENT, 10))
+		b.add_theme_stylebox_override("normal", UI.box(Color(1, 1, 1, 0.03), UI.LINE, 6))
+		b.add_theme_stylebox_override("pressed", UI.box(Color(UI.ACCENT, 0.18), UI.ACCENT, 6))
 		b.add_theme_color_override("font_pressed_color", UI.FG)
 		b.button_pressed = Settings.difficulty == d[0]
 		row.add_child(b)
 	box.add_child(row)
-	var camp_b = UI.accent_button("Campaign", func(): start_campaign.emit())
+	var camp_b = UI.accent_button("New campaign", func(): start_campaign.emit())
+	camp_b.custom_minimum_size.y = 56
+	camp_b.add_theme_font_size_override("font_size", 20)
 	box.add_child(camp_b)
-	var go = UI.button("Skirmish battle", func(): start_game.emit(Settings.difficulty))
-	box.add_child(go)
 	var row2 = UI.hbox(8)
-	var s = UI.button("Settings", func(): show_settings("start"))
-	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row2.add_child(s)
+	var go = UI.button("Skirmish", func(): start_game.emit(Settings.difficulty))
+	go.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row2.add_child(go)
+	var s2 = UI.button("Settings", func(): show_settings("start"))
+	s2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row2.add_child(s2)
 	if Settings.is_desktop() and not OS.has_feature("web"):
 		var q = UI.button("Quit", func(): get_tree().quit())
 		q.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row2.add_child(q)
 	box.add_child(row2)
-	go.grab_focus.call_deferred()
+	camp_b.grab_focus.call_deferred()
 
 func show_pause(info: String) -> void:
 	_screen = "pause"

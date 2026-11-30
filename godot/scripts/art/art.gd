@@ -40,7 +40,7 @@ func bake_all() -> void:
 	for team in ["blue", "red", "pirate"]:
 		for id in DB.ships.keys():
 			var pir: bool = ["gnat", "jackal", "magpie", "torch", "scrapmother", "maw"].has(id)
-			if (team == "pirate") != pir and not (team == "pirate" and ["paladin", "bastion"].has(id)):
+			if (team == "pirate") != pir and not (team == "pirate" and ["paladin", "bastion", "fighter", "bombercraft"].has(id)):
 				continue
 			jobs.append(_hull_job("ship:" + id + ":" + team, DB.ships[id], team))
 		for id in DB.stations.keys():

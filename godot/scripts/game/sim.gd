@@ -21,6 +21,9 @@ var director: Director = null      # campaign only: surprises, hazards, morale
 var heat := 0.0                    # recent damage dealt (how hot the fight is)
 var range_k := 1.0                 # weapon range factor (nebula, ion storm)
 var callouts: Array = []           # off-screen arrivals to point at: {pos, col, t}
+var pending_warps: Array = []      # ships still in the warp tunnel: {team, ship, pos, rot, t, cls}
+## how long a warp-in takes by class: bigger ships take longer and arrive harder
+const WARP_T := {"light": 1.2, "medium": 1.8, "large": 3.0, "capital": 4.5}
 var fled: Array = []               # ships that warped out this battle: {team, id, dmg, ace}
 var wrecks: Array = []             # hulks of destroyed ships (pirates salvage them): {pos, key, s, rot, t, size}
 var pirates_hired := false         # bribed: the clan fights on your side for this battle
@@ -907,6 +910,7 @@ func deploy_mcv(u: Ent.Unit) -> bool:
 	fx.snd("build", p)
 	announce.emit("CONCORDIA DEPLOYS: SECTOR CLAIMED", Color("#1fd4c8"))
 	comms.emit("deploy", "home", "concordia", {})
+	Audio.play("deploy")
 	return true
 
 ## Recruit an allied ship already in the sector into your fleet.
@@ -950,20 +954,80 @@ func warp_group(team: String, ships: Array, mode := "") -> String:
 		_:
 			c = Vector2(DB.CX + randf_range(-60.0, 60.0), mine.ay - fw * 70.0)
 	c.y = clampf(c.y, 70.0, DB.H - 70.0)
-	var out := spawn_group(team, ships, c.y, false, true)
 	var col: Color = DB.TEAMS[team].e
-	for i in out.size():
-		var u: Ent.Unit = out[i]
-		var row: int = int(i / 3.0)
-		var p := c + Vector2((i % 3 - 1) * 40.0, -fw * row * 42.0)
-		u.pos = Vector2(clampf(p.x, 24.0, DB.W - 24.0), clampf(p.y, 40.0, DB.H - 40.0))
-		u.vel = Vector2.ZERO
-		fx.warp_in(u.pos, u.rot, u.length, col, 1.0)
-	if not out.is_empty():
+	var big := 0
+	var k := 0
+	for i in ships.size():
+		var sid: String = ships[i].id
+		if not DB.U.has(sid):
+			continue
+		var cl: String = DB.ship_class(sid)
+		var row: int = int(k / 3.0)
+		var spread: float = 40.0 if cl == "light" or cl == "medium" else 80.0
+		var p := c + Vector2((k % 3 - 1) * spread, -fw * row * 50.0)
+		p = Vector2(clampf(p.x, 30.0, DB.W - 30.0), clampf(p.y, 50.0, DB.H - 50.0))
+		var rot: float = 0.0 if team == "blue" else PI
+		var dur: float = WARP_T[cl] + k * 0.25
+		var ln: float = (DB.ships[sid].bounds.bot - DB.ships[sid].bounds.top) * float(DB.U[sid].sc)
+		fx.warp_in(p, rot, ln, col, dur)
+		pending_warps.append({"team": team, "ship": ships[i], "pos": p, "rot": rot, "t": dur, "cls": cl})
+		big = maxi(big, {"light": 0, "medium": 1, "large": 2, "capital": 3}[cl])
+		k += 1
+	if k > 0:
+		# detection: everyone hears it coming
 		fx.snd("horn_ally" if team == "blue" else "horn_foe", c)
-		if mode != "line":
-			callout(c, col)
+		if team != "blue":
+			Audio.play("klaxon")
+		else:
+			Audio.play("alert")
+		if big >= 2:
+			Audio.play("warp_in")
+		callout(c, col)
 	return mode
+
+## Ships finishing their warp-in: arrival effects grow with the class.
+func _update_warps(dt: float) -> void:
+	if pending_warps.is_empty():
+		return
+	var ready: Array = []
+	for w in pending_warps:
+		w.t -= dt
+		if w.t <= 0.0:
+			ready.append(w)
+	if ready.is_empty():
+		return
+	pending_warps = pending_warps.filter(func(w): return w.t > 0.0)
+	for w in ready:
+		var us: Array = spawn_group(w.team, [w.ship], w.pos.y, false, true)
+		var col: Color = DB.TEAMS[w.team].e
+		for u in us:
+			u.pos = w.pos
+			u.vel = Vector2(0, -60) if w.team == "blue" else Vector2(0, 60)
+			match w.cls:
+				"light":
+					fx.flash(u.pos, 8, col, 0.2)
+				"medium":
+					fx.flash(u.pos, 12, col, 0.3)
+					fx.ring(u.pos, u.rad, u.rad * 3.0, col, 0.4, 1.4)
+				"large":
+					fx.flash(u.pos, 22, col, 0.4)
+					fx.ring(u.pos, u.rad, u.rad * 4.5, col, 0.6, 2.4)
+					fx.snd("warp_boom", u.pos)
+					Audio.play("warp_heavy")
+					if vis(u.pos):
+						fx.kick(6)
+					announce.emit("%s %s HAS ARRIVED" % ["ALLIED" if w.team == "blue" else "ENEMY", DB.ships[u.ship].name.to_upper()],
+						Color("#1fd4c8") if w.team == "blue" else Color("#d8323c"))
+				"capital":
+					fx.flash(u.pos, 40, Color.WHITE, 0.5)
+					fx.ring(u.pos, u.rad, u.rad * 7.0, col, 0.9, 3.0)
+					fx.ring(u.pos, u.rad, u.rad * 4.0, Color.WHITE, 0.6, 2.0)
+					fx.snd("warp_boom", u.pos)
+					Audio.play("warp_heavy")
+					fx.kick(12)
+					slowmo.emit()
+					announce.emit("%s CAPITAL SHIP %s HAS ARRIVED" % ["ALLIED" if w.team == "blue" else "ENEMY", DB.ships[u.ship].name.to_upper()],
+						Color("#1fd4c8") if w.team == "blue" else Color("#d8323c"))
 
 ## A named enemy ace: tougher, veteran rank, gold name tag; it drops a bounty when destroyed.
 func make_ace(u: Ent.Unit, nm: String) -> void:
@@ -2437,6 +2501,7 @@ func update(dt: float) -> void:
 	callouts = callouts.filter(func(c): return c.t > 0.0)
 	if director != null:
 		director.update(dt)
+	_update_warps(dt)
 	for r in research:
 		r.t += dt
 	for r in research.filter(func(x): return x.t >= x.dur):

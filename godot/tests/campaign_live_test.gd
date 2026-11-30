@@ -149,7 +149,12 @@ func _ready() -> void:
 	for m in ["flank", "behind", "midst"]:
 		var before_n: int = rs.units.size()
 		modes[m] = rs.warp_group("red", [{"id": "wasp"}], m)
-		var nu: Ent.Unit = rs.units[before_n]
+		var arrived_early: bool = rs.units.size() > before_n
+		for i in 30 * 2:
+			rs.update(1.0 / 30.0)
+		var nu: Ent.Unit = rs.units[rs.units.size() - 1]
+		if arrived_early:
+			far_ok = false   # it must sit in the warp tunnel first
 		if m == "behind" and nu.pos.y < rs.F.blue.ay:
 			far_ok = false   # red "behind" = behind the blue line (larger y)
 	var mc := Campaign.new(8)

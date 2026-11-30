@@ -203,6 +203,40 @@ def presence():
     n = int(8 * SR); t = np.arange(n) / SR; x = filt(voice(t), 'lowpass', 180, 180, 8); T.add(x * .35, 0, .5)
 
 # name -> (fn, takes, length seconds, loop)
+def klaxon():
+    # ambush alarm: two-tone pulses, harsh but short
+    for i in range(4):
+        f = 620 if i % 2 == 0 else 470
+        osc('square', f, f * .98, .18, .07, t0=i * .2, lp=2600, wet=.3, att=.01)
+        osc('sawtooth', f / 2, f / 2, .18, .04, t0=i * .2, lp=1200, wet=.3, att=.01)
+def raid_horn():
+    # pirate raid: warbling saw horn with a metallic rattle
+    b = vary(98, .03)
+    for i, m in enumerate([1, 1.5, 2.02]):
+        osc('sawtooth', b * m, b * m * .94, 1.4, [.12, .07, .05][i], lp=700, lp2=1800, q=2, att=.08, wet=.5, vib=[6, 9])
+    for i in range(7): nz(.05, .08, t0=.15 + i * .11, type='bandpass', f0=vary(3200, .2), f1=1800, q=6, wet=.3)
+def warp_heavy():
+    # a capital ship drops out of warp: deep boom, rumble, and a sub swell
+    osc('sine', 160, 28, 1.6, .5, wet=.5, att=.02); nz(1.5, .35, type='lowpass', f0=1100, f1=50, wet=.7)
+    nz(.15, .4, type='highpass', f0=4000, f1=900, wet=.3); osc('sawtooth', 45, 30, 1.6, .12, lp=200, wet=.4)
+def comms():
+    # radio chirp: squelch burst then two quick beeps
+    nz(.07, .12, type='bandpass', f0=2400, f1=1600, q=3, wet=.1)
+    osc('sine', 1320, 1320, .05, .07, t0=.08, wet=.1); osc('sine', 1760, 1760, .06, .07, t0=.15, wet=.1)
+def deploy():
+    # a Concordia unfolding into a Citadel: clanks over a rising hum
+    osc('sawtooth', 70, 210, 1.8, .1, lp=500, lp2=1400, att=.5, wet=.5)
+    for i in range(6): clunk_at(.15 + i * .26)
+    osc('sine', 440, 880, .4, .05, t0=1.5, wet=.5)
+def clunk_at(t0):
+    osc('square', vary(190), 80, .08, .09, t0=t0, lp=700); nz(.08, .12, t0=t0, type='lowpass', f0=1300, f1=300)
+def mission_ok():
+    for i, f in enumerate([523, 659, 784, 1046]): osc('triangle', f, f, .16, .09, t0=i * .1, wet=.4)
+def mission_fail():
+    for i, f in enumerate([392, 311, 233]): osc('triangle', f, f * .98, .22, .09, t0=i * .16, wet=.4)
+def alert():
+    for i in range(3): osc('sine', 980, 980, .08, .08, t0=i * .14, wet=.2)
+
 SOUNDS = {
     'pew': (pew, 6, .4), 'laser': (laser, 6, .5), 'battery_charge': (lambda: battery_charge(.55), 3, 1),
     'battery_charge_laser': (lambda: battery_charge(.45, True), 3, 1),
@@ -216,7 +250,7 @@ SOUNDS = {
     'refit': (refit, 2, 1.2), 'tap': (tap, 3, .2), 'error': (error, 1, .4), 'warp_in': (warp_in, 2, 3.2), 'warp_boom': (warp_boom, 3, 1.6),
     'wave_charge': (wave_charge, 2, 3.0), 'wave_fire': (wave_fire, 3, 1.2), 'plasma': (plasma, 4, .7), 'ion': (ion, 4, .5),
     'hammer_charge': (hammer_charge, 2, 3.0), 'hammer_fire': (hammer_fire, 2, 2.4), 'cloak': (cloak, 2, .9), 'decloak': (decloak, 2, .8),
-    'horn_foe': (lambda: horn(True), 2, 2.6), 'horn_ally': (lambda: horn(False), 2, 2.6), 'dome': (dome, 2, 1.0), 'presence': (presence, 1, 8),
+    'horn_foe': (lambda: horn(True), 2, 2.6), 'klaxon': (klaxon, 2, 1.0), 'raid_horn': (raid_horn, 2, 1.7), 'warp_heavy': (warp_heavy, 2, 2.0), 'comms': (comms, 3, .4), 'deploy': (deploy, 1, 2.2), 'mission_ok': (mission_ok, 1, .9), 'mission_fail': (mission_fail, 1, 1.0), 'alert': (alert, 1, .6), 'horn_ally': (lambda: horn(False), 2, 2.6), 'dome': (dome, 2, 1.0), 'presence': (presence, 1, 8),
 }
 
 def make_ir():

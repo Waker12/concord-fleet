@@ -499,3 +499,40 @@ Next: node variety (siege / defend / assist / intercept framing, missions like B
   `Missions.tick` each turn, `Missions.check` after battles and once a second live (`CampaignBridge.live_update`);
   banners via `camp.news`. Starmap: gold diamonds on targets, active list in the side panel.
 - Tests: campaign_live_test pirate + mission checks. campaign_test 7 W / 19 L / 4 unfinished (bot ignores missions).
+
+## Big gameplay pass (done 2026-11-30)
+- Recruiting: click an allied ship in the sector -> it joins your fleet at once (half its cost in minerals;
+  Concordia free). Fleet panel (V / fleet button / click a dock): 8 formation slots around your ship
+  (`Sim.WING_SLOTS`, `Unit.wslot`, saved as `slot` on wing entries); tap an empty slot, pick a ship (front slots
+  take front-line hulls, flanks mid, rear back-line) and it warps in for minerals.
+- Currencies: minerals (`credits`, mining) for recruits and warp-ins; salvage (`salvage`, wreck crates) for
+  modules, bribes, traders, mission cash; tech for hull Mk; research points (`camp.rp`) from missions.
+- Concordia = MCV. You start with one (escorted by an Aegis and a Lancer) and the "Escort the Concordia"
+  mission. Click it -> Deploy (`Sim.deploy_mcv`, blocked while enemies or enemy structures are in the sector)
+  -> a Citadel battlestation (new station `citadel`; HQs are drawn as Citadels too) claims the sector.
+  Allied home makes a new escorted Concordia every 8 turns (sets out alone after 3 idle turns); the enemy
+  capital sends escorted MCVs to open sectors (`Campaign._mcvs/_deploy/_open_sector`). Bases grow a
+  structure every 3 turns (`_grow_bases`). You cannot build or research in the campaign (Build and lab hidden).
+- Docks in the campaign: Dock (`heavydock`, light/medium) and Large Dock (`capyard`, large); `DOCK_BUILDS`,
+  `CAMP_NAMES`. Missions reward docks (escort: Dock; hold the line: Large Dock) and research points.
+- Research: click an allied Citadel/HQ -> spend RP on upgrades for you and allies (`Campaign.research`,
+  `rp_cost`). The enemy researches every ~7 turns, faster with labs (`_enemy_research`, `enemy_ups`, sent to
+  battles as `ups.red`); "Raid research lab" missions destroy a lab and push it back 5 turns.
+- AI: idle fleets hunt foes within 2 jumps (`_hunt`); attackers in live battles don't hold back; defenders
+  guard their structures (`Sim._guard_y`); docks warp in squads during fights (`Director._dock_squads`).
+- Pirates travel: hideouts launch raids every 5 turns that move on the starmap (`TEAM_PIRATE` fleets,
+  `_pirate_raids`, `_pirate_fights`) and enter battles from a lane edge; no more random pirate warp-ins.
+- Director pacing beats: losing -> allied squad or a friendly large/capital ship (or nothing: time to fall
+  back); winning big -> enemy capital or a wave; quiet -> an enemy wave or a derelict. Enemy waves drop into
+  your back line or straight into the fight.
+- Warp-ins by class (`Sim.warp_group` -> `pending_warps` -> `_update_warps`): warning banner + sound first,
+  tunnel 1.2/1.8/3.0/4.5 s (light/medium/large/capital), arrival flash/ring/shake/boom scaled by class, large
+  and capital arrivals announced. Ships still in the tunnel are written back to the campaign.
+- Comms dialogue box (`scripts/ui/comms.gd`): portrait, speaker, typed line, queued; taunts, aces, ambushes,
+  allied arrivals, sieges calling for help, pirates, the Maw, deploys, MCVs.
+- New SFX (tools/gen_sfx.py): klaxon, raid_horn, warp_heavy, comms, deploy, mission_ok, mission_fail, alert.
+- Art: pirates redesigned as converted civilian/industrial hulls (racing skiff, cargo shuttle, salvage tug,
+  mining cutter, container freighter-carrier, ore hauler); fighters and bombers have real hulls
+  (`fighter`, `bombercraft`); every ship shows scorch below 66% hull and breaches/fires below 33%.
+- No orange ring around your ship; refit any time; new start menu.
+- Tests: all three pass. campaign_test 8 W / 20 L / 2 unfinished (bot ignores missions, MCVs and research).

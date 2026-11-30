@@ -16,6 +16,7 @@ const KINDS := {
 	"clanwar": {"name": "Clan war", "glyph": "pirate"},
 	"salvage": {"name": "Salvage op", "glyph": "scrap"},
 	"deploy": {"name": "Escort the Concordia", "glyph": "build"},
+	"lab": {"name": "Raid research lab", "glyph": "research"},
 }
 
 ## Offers posted at an allied base (regenerated every 6 turns).
@@ -50,20 +51,21 @@ static func _within(camp, from: int, lo: int, hi: int, filt: Callable) -> Array:
 
 static func make(camp, kind: String, base: int) -> Dictionary:
 	var m := {"id": camp.rng.randi(), "kind": kind, "title": KINDS[kind].name, "target": -1, "turns": 5, "need": 1, "got": 0,
-		"reward": {"scrap": 0, "tech": 0, "module": "", "ship": "", "special": ""}, "base": base}
+		"reward": {"scrap": 0, "tech": 0, "module": "", "ship": "", "special": "", "rp": 0}, "base": base}
 	var pick := func(arr: Array) -> int: return -1 if arr.is_empty() else arr[camp.rng.randi() % arr.size()]
 	match kind:
 		"escort":
 			m.target = pick.call(_within(camp, base, 1, 2, func(n): return n.owner != Campaign.TEAM_ENEMY))
 			m.need = 2
 			m.turns = 4
-			m.reward.scrap = 220
+			m.reward.scrap = 160
+			m.reward.special = "dock"
 			m.reward.module = _rand_module(camp)
 		"hold":
 			m.target = pick.call(_within(camp, base, 0, 2, func(n): return n.owner == Campaign.TEAM_ALLY and n.kind != "home"))
 			m.turns = 3
-			m.reward.scrap = 150
-			m.reward.special = "shipyard"
+			m.reward.rp = 1
+			m.reward.special = "largedock"
 		"bounty":
 			m.target = pick.call(_within(camp, base, 2, 4, func(n): return n.id != camp.capital))
 			m.ace = Sim.ACE_NAMES[camp.rng.randi() % Sim.ACE_NAMES.size()]
@@ -74,7 +76,7 @@ static func make(camp, kind: String, base: int) -> Dictionary:
 		"sabotage":
 			m.target = pick.call(_within(camp, base, 1, 5, func(n): return n.owner == Campaign.TEAM_ENEMY and n.id != camp.capital and n.structs.any(func(s): return Campaign.DOCKS.has(s.id))))
 			m.turns = 6
-			m.reward.scrap = 200
+			m.reward.scrap = 120
 			m.reward.special = "delay"
 		"rescue":
 			m.target = pick.call(_within(camp, base, 1, 3, func(n): return n.owner == "neutral"))
@@ -89,13 +91,19 @@ static func make(camp, kind: String, base: int) -> Dictionary:
 			m.target = m.nodes[0]
 			m.need = 3
 			m.turns = 9
-			m.reward.tech = 2
+			m.reward.rp = 2
 			m.reward.special = "reveal"
 		"clanwar":
 			m.target = pick.call(camp.nodes.filter(func(n): return n.get("hideout", false)).map(func(n): return n.id))
 			m.turns = 10
-			m.reward.tech = 3
+			m.reward.tech = 2
+			m.reward.rp = 2
 			m.reward.module = _rand_module(camp)
+		"lab":
+			m.target = pick.call(_within(camp, base, 1, 6, func(n): return n.owner == Campaign.TEAM_ENEMY and camp.side_structs(n, Campaign.TEAM_ENEMY).any(func(s): return s.id == "lab")))
+			m.turns = 7
+			m.reward.rp = 1
+			m.reward.special = "tech_delay"
 		"deploy":
 			m.target = camp._open_sector(base)
 			m.turns = 10
@@ -107,7 +115,7 @@ static func make(camp, kind: String, base: int) -> Dictionary:
 			m.target = pick.call(_within(camp, base, 1, 3, func(n): return n.owner == "neutral"))
 			m.need = 3
 			m.turns = 5
-			m.reward.tech = 2
+			m.reward.rp = 1
 			m.reward.scrap = 80
 	if m.target < 0:
 		return {}
@@ -205,6 +213,9 @@ static func check(camp, sim = null) -> void:
 				done = not camp.nodes[m.target].get("hideout", false)
 			"salvage":
 				done = m.got >= m.need
+			"lab":
+				var ln: Dictionary = camp.nodes[m.target]
+				done = not camp.side_structs(ln, Campaign.TEAM_ENEMY).any(func(s): return s.id == "lab")
 			"deploy":
 				done = camp.nodes.filter(func(n): return n.id != camp.home and camp.side_structs(n, Campaign.TEAM_ALLY).any(func(s): return s.id == "citadel")).size() > int(m.get("base_count", 0))
 		if done:
@@ -248,9 +259,18 @@ static func _reward(camp, m: Dictionary, sim) -> void:
 			if sim != null:
 				sim.spawn_group("blue", [{"id": r.ship, "dmg": 0.0}], sim.captain.pos.y if sim.captain != null else DB.H * 0.7, true, true)
 		camp.fleets = camp.fleets.filter(func(f): return not f.ships.is_empty())
+	camp.rp += int(r.get("rp", 0))
 	match r.special:
 		"delay":
 			camp.armada_skip += 1
+		"tech_delay":
+			camp.enemy_tech_t += 5
+		"dock", "largedock":
+			var bn: Dictionary = camp.nodes[m.base]
+			if bn.owner == Campaign.TEAM_ALLY:
+				var sid: String = "heavydock" if r.special == "dock" else "capyard"
+				bn.structs.append({"id": sid, "hp": float(Campaign.S_HP[sid])})
+				camp.news.append(["%s BUILT AT %s" % [Campaign.CAMP_NAMES[sid].to_upper(), bn.name.to_upper()], Color("#1fd4c8")])
 		"reveal":
 			camp.known[camp.capital] = true
 			for l in camp.nodes[camp.capital].links:
@@ -258,4 +278,4 @@ static func _reward(camp, m: Dictionary, sim) -> void:
 		"shipyard":
 			var n: Dictionary = camp.nodes[m.target]
 			if n.owner == Campaign.TEAM_ALLY and not n.structs.any(func(s): return Campaign.DOCKS.has(s.id)):
-				n.structs.append({"id": "lightdock", "hp": float(Campaign.S_HP.lightdock)})
+				n.structs.append({"id": "heavydock", "hp": float(Campaign.S_HP.heavydock)})
