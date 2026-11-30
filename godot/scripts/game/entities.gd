@@ -96,6 +96,10 @@ class Unit extends Body:
 	var od_t := 0.0            # Overdrive time left
 	var escort_of = null       # siege ship this unit is guarding
 	var size := "m"
+	var ace := ""              # named enemy ace (gold tag, tougher, drops a bounty)
+	var dstate := 0            # capital damage state: 1 fires, 2 turret or engines hit, 3 bridge hit
+	var sp_k := 1.0            # speed factor (crippled engines, immobile derelicts)
+	var wdis: Array = []       # weapon indices knocked out
 
 class Station extends Body:
 	var sid := ""

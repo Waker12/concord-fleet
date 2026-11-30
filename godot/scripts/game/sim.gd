@@ -7,6 +7,16 @@ extends RefCounted
 signal intel(text: String)
 signal toast(text: String)
 signal game_over(winner: String)
+signal announce(text: String, col: Color)   # big banner from the battle director
+signal slowmo                               # a capital ship died on screen
+
+const ACE_NAMES := ["Vex Marrow", "Ilsa Corvane", "The Gray Widow", "Halden Rook", "Sable Kiru", "Oren Vast",
+	"Dagny Thorne", "Mako Ves", "Juno Kade", "Riven Ash", "Teodor Vale", "Kesh Arno"]
+var director: Director = null      # campaign only: surprises, hazards, morale
+var heat := 0.0                    # recent damage dealt (how hot the fight is)
+var range_k := 1.0                 # weapon range factor (nebula, ion storm)
+var callouts: Array = []           # off-screen arrivals to point at: {pos, col, t}
+var fled: Array = []               # ships that warped out this battle: {team, id, dmg, ace}
 
 const SLOTS := [[66, 1500], [146, 1528], [66, 1585], [146, 1613], [100, 1690], [454, 1500], [374, 1528], [454, 1585], [374, 1613], [420, 1690], [260, 1562], [260, 1428]]
 const XPAD := 11
@@ -81,6 +91,12 @@ func _init(difficulty := "normal", with_captain := true, config := {}) -> void:
 	cfg = config
 	campaign = not config.is_empty()
 	eng = config.get("eng", {})
+	ups["pirate"] = {}
+	F["pirate"] = {"ay": 0.0, "out": false, "momentum": 0.0}
+	wcd["pirate"] = {}
+	cap["pirate"] = 99
+	tier["pirate"] = 3
+	pending["pirate"] = false
 	DB.set_lane(float(config.get("lane", DB.H0)))
 	diff = DIFF.get(difficulty, DIFF.normal)
 	cap.red = diff.cap
@@ -125,8 +141,16 @@ func _init(difficulty := "normal", with_captain := true, config := {}) -> void:
 	for st in stations:
 		if st.sid == "lightdock" or st.sid == "heavydock":
 			st.prog = 1.0
+	var pf = Ent.Flag.new()
+	pf.kind = Ent.FLAG
+	pf.team = "pirate"
+	pf.alive = false
+	pf.pos = Vector2(DB.CX, -9999.0)
+	flag["pirate"] = pf
 	if use_captain and not cfg.has("arrive"):
 		_spawn_captain()
+	if campaign:
+		director = Director.new(self, str(cfg.get("hazard", "")))
 	for sp in ([] if campaign else RELAY_SPOTS):
 		relays.append({"pos": Vector2(sp[0], sp[1]), "prog": 0.0, "owner": "", "contested": false})
 	for team in ["blue", "red"]:
@@ -255,7 +279,7 @@ func foes(team: String) -> Array:
 	return _cache[k]
 
 func pick_target(u: Ent.Unit) -> Ent.Body:
-	var rng: float = u.def.rng
+	var rng: float = u.def.rng * range_k
 	var best: Ent.Body = null
 	var bs = 1e9
 	for e in foes(u.team):
@@ -461,6 +485,9 @@ func damage(tg, amt: float, type: String, from: Vector2, cal: String = "m", by =
 		var ar: float = tg.ar * (0.0 if type == "ap" else (0.25 if type == "kinetic" else 1.0))
 		var raw: float = amt * m[1]
 		tg.hp -= maxf(raw * 0.2, raw - ar)
+		heat += raw
+		if tg.kind == Ent.UNIT and tg.size == "l" and tg.hp > 0.0:
+			_damage_state(tg)
 		if show:
 			var p = edge(tg, from, 0.55) + Vector2(randf_range(-2, 2), randf_range(-2, 2))
 			var deflect: bool = tg.ar >= 4 and raw < tg.ar * 1.5
@@ -490,7 +517,18 @@ func kill(u: Ent.Unit, by) -> void:
 		fx.death_medium(u.key, u.d, u.pos, u.s, u.rot, u.vel)
 	else:
 		fx.break_ship(u.key, u.d, u.pos, u.s, u.rot)
-	if u.team == "red" and campaign:
+	if u.size == "l":
+		var bp: Vector2 = u.pos
+		fx.at(0.75, func(): _reactor_blast(bp))
+		if vis(u.pos):
+			slowmo.emit()
+	if u.ace != "" and campaign:
+		var ids: Array = Engineering.MODULES.keys()
+		loot.append({"pos": u.pos + Vector2(randf_range(-14, 14), randf_range(-14, 14)), "vel": Vector2(randf_range(-10, 10), randf_range(-10, 10)), "kind": "module", "amt": 0, "mod": ids[randi() % ids.size()], "t": 0.0})
+		loot.append({"pos": u.pos, "vel": Vector2.ZERO, "kind": "tech", "amt": 2, "t": 0.0})
+		if u.ace != "Derelict":
+			announce.emit("ACE DOWN: %s" % u.ace.to_upper(), Color("#ffc861"))
+	if u.team != "blue" and campaign:
 		_drop_loot(u)
 	elif u.team == "red":
 		credits += round(DB.COST.get(u.ship, 100) / float(u.def.get("n", 1)) * 0.12)
@@ -768,6 +806,11 @@ func spawn_group(team: String, ships: Array, y: float, wing := false, warp := fa
 		for u in us:
 			u.hp = maxf(u.maxhp * 0.1, u.maxhp - float(ships[i].get("dmg", 0.0)))
 			u.wing = wing
+			var an: String = str(ships[i].get("ace", ""))
+			if an != "":
+				make_ace(u, an)
+			elif team == "red" and campaign and u.size != "s" and randf() < 0.06:
+				make_ace(u, ACE_NAMES[randi() % ACE_NAMES.size()])
 			if warp:
 				u.arrive = 1.0
 				u.warp_t = 1.2
@@ -827,7 +870,89 @@ func warp_group(team: String, ships: Array, mode := "") -> String:
 		fx.warp_in(u.pos, u.rot, u.length, col, 1.0)
 	if not out.is_empty():
 		fx.snd("horn_ally" if team == "blue" else "horn_foe", c)
+		if mode != "line":
+			callout(c, col)
 	return mode
+
+## A named enemy ace: tougher, veteran rank, gold name tag; it drops a bounty when destroyed.
+func make_ace(u: Ent.Unit, nm: String) -> void:
+	u.ace = nm
+	var f: float = u.hp / maxf(1.0, u.maxhp)
+	u.maxhp *= 1.6
+	u.hp = u.maxhp * f
+	u.maxsh *= 1.4
+	u.sh = u.maxsh
+	u.rank = 3
+
+## An enemy ship switches sides and joins your private fleet.
+func defect(u: Ent.Unit) -> void:
+	u.team = "blue"
+	u.wing = true
+	u.rot = wrapf(u.rot + PI, -PI, PI)
+	u.def = def_for("blue", u.ship)
+	set_def(u, hull_for("blue", u.ship))
+	u.tgt = null
+	u.has_slot = false
+	_cache.clear()
+	fx.ring(u.pos, u.rad, u.rad * 2.6, DB.TEAMS.blue.e, 0.6, 1.6)
+	fx.snd("refit", u.pos)
+
+## A broken ship warps out (it survives and regroups next door).
+func flee(u: Ent.Unit) -> void:
+	fled.append({"team": u.team, "id": u.ship, "dmg": Campaign.ship_hp(u.ship) * (1.0 - u.hp / maxf(1.0, u.maxhp)), "ace": u.ace})
+	var col: Color = DB.TEAMS[u.team].e
+	fx.flash(u.pos, 12, col, 0.4)
+	fx.ring(u.pos, u.rad, u.rad * 3.0, col, 0.5, 1.4)
+	u.alive = false
+	_cache.clear()
+
+## Point at an arrival the camera may not see.
+func callout(p: Vector2, col: Color) -> void:
+	callouts.append({"pos": p, "col": col, "t": 4.0})
+
+func _say(u: Ent.Unit, txt: String) -> void:
+	if vis(u.pos):
+		fx.text(u.pos - Vector2(0, u.length * 0.5 + 8.0), txt, Color("#ffb060"))
+
+## Capitals break down as they take damage: fires, then a turret or the engines, then the bridge.
+func _damage_state(u: Ent.Unit) -> void:
+	var hf: float = u.hp / maxf(1.0, u.maxhp)
+	var want := 3 if hf < 0.2 else (2 if hf < 0.4 else (1 if hf < 0.6 else 0))
+	while u.dstate < want:
+		u.dstate += 1
+		if u.dstate == 1:
+			_say(u, "FIRES")
+		elif u.dstate == 2:
+			var ws: Array = []
+			for i in u.def.w.size():
+				if u.def.w[i].has("tur") and not u.wdis.has(i):
+					ws.append(i)
+			if ws.size() > 1 and randf() < 0.55:
+				var k: int = ws[randi() % ws.size()]
+				u.wdis.append(k)
+				var tp: Vector2 = tpos(u, int(u.def.w[k].tur))
+				fx.boom(tp, "m")
+				_say(u, "TURRET DOWN")
+			else:
+				u.sp_k = 0.55
+				fx.spark(u.pos, 10, Color("#ffb060"), 160, 0.5)
+				_say(u, "ENGINES HIT")
+		elif u.dstate == 3:
+			u.stun_t = maxf(u.stun_t, 2.5)
+			fx.flash(u.pos, 14, Color("#ffd7a0"), 0.3)
+			_say(u, "BRIDGE HIT")
+
+## A capital's reactor goes up a moment after it dies: it hurts everything close by, any side (chain reactions).
+func _reactor_blast(p: Vector2) -> void:
+	if over != "":
+		return
+	fx.ring(p, 10, 130, Color(1.0, 0.78, 0.45), 0.6, 2.2)
+	for o in units.duplicate():
+		if not o.alive:
+			continue
+		var d: float = o.pos.distance_to(p)
+		if d < 120.0 + o.rad:
+			damage(o, 150.0 * clampf(1.0 - d / 160.0, 0.25, 1.0), "kinetic", p, "l")
 
 ## Wrecks leave salvage: a scrap crate (credits) and sometimes a tech crate (tech points).
 func _drop_loot(u: Ent.Unit) -> void:
@@ -1796,7 +1921,7 @@ func formation(team: String, dt: float) -> void:
 	if ships.size() > 0:
 		slow = 1e9
 		for u in ships:
-			slow = minf(slow, u.def.sp)
+			slow = minf(slow, u.def.sp * maxf(0.5, u.sp_k))
 	var coh = 0.15 if err > 70 else (0.55 if err > 35 else 1.0)
 	# momentum: a clearly stronger fleet keeps grinding forward even while engaged
 	var ratio := power(team) / maxf(1.0, power(other(team)))
@@ -1831,7 +1956,7 @@ func steer_ship(u: Ent.Unit, dt: float, has_target) -> void:
 	var target = Vector2(slot.x, slot.y + fw * u.adv)
 	var dv = target - u.pos
 	var d = maxf(dv.length(), 0.001)
-	var max_v: float = def.sp * (1.25 if u.team == "blue" and stance == "retreat" else 1.0)
+	var max_v: float = def.sp * u.sp_k * (1.25 if u.team == "blue" and stance == "retreat" else 1.0)
 	var behind = (dv.x * sin(fwd_h) - dv.y * cos(fwd_h)) / d < -0.2
 	var far = d > 45 and not (behind and d < 170)
 	var want: float
@@ -2141,6 +2266,12 @@ func update(dt: float) -> void:
 		_ai(dt)
 		_ally_ai(dt)
 	_update_captain(dt)
+	heat *= pow(0.75, dt)
+	for c in callouts:
+		c.t -= dt
+	callouts = callouts.filter(func(c): return c.t > 0.0)
+	if director != null:
+		director.update(dt)
 	for r in research:
 		r.t += dt
 	for r in research.filter(func(x): return x.t >= x.dur):
@@ -2373,6 +2504,8 @@ func _update_unit(u: Ent.Unit, dt: float) -> void:
 		u.bar_fl = maxf(0.0, u.bar_fl - dt * 4)
 	if not (u.stun_t > 0):
 		for i in def.w.size():
+			if u.wdis.has(i):
+				continue   # knocked out
 			var w: Dictionary = def.w[i]
 			u.cds[i] -= dt * (1.25 if u.buff else 1.0) * (1.7 if u.od_t > 0.0 else 1.0)
 			if u.cds[i] > 0:

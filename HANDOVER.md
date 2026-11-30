@@ -435,3 +435,33 @@ Next: node variety (siege / defend / assist / intercept framing, missions like B
   (`Main._live_reinforcements`: every ~40 s of combat, enemies next door 35%, allies 20%, via
   `Campaign.pull_neighbor`). Banner names the drop ("ENEMY REINFORCEMENTS ON THE FLANK!").
 - campaign_live_test adds drop and focus checks.
+
+## Controlled chaos: battle director, hazards, aces, breaking capitals, events (done 2026-11-30)
+- `scripts/game/director.gd` (class `Director`, campaign sims only; `Sim.director`): every 40-70 s (first after
+  ~30 s) it may throw a surprise, weighted by the situation and held back while you're losing (blue/red power
+  < 0.55): scavenger pirates (3-4 ships, third faction `"pirate"`, hostile to everyone, steal salvage), a
+  derelict warship waking up (immobile pirate Paladin/Bastion at 45% hull), an enemy defector (joins your wing),
+  an enemy capital on a flank, fighter squadrons (3 wasps per side in the midst). `quiet_for()` stops
+  `Main._live_reinforcements` stacking on top. Arrival ambush: `schedule_ambush()` (15% on quiet arrivals).
+- Pirate faction: `DB.TEAMS.pirate` (yellow-green), hulls baked for wasp/lancer/falchion/hornet/vanguard/
+  paladin/bastion + all turrets; `Sim._init` adds safe pirate entries (ups, F, cap, tier, wcd, a dead flag).
+  Pirates are never written back to the campaign.
+- Sector hazards (`Campaign._hazard_for`, node `hazard`, shown on the starmap and as a banner on arrival):
+  flare (inner planets: a band sweeps the lane every ~30 s, strips shields, -4% hull), rocks (belt: asteroids
+  cross the lane and hit ships), gravity (gas giants: drift toward the planet side), ion (ice giants: 6 s
+  storms, shields 0, range x0.78), nebula (range x0.82, purple haze), mines (derelict sectors: 12 old mines).
+- Aces: 6% of enemy medium/large spawns get a name (`Sim.ACE_NAMES`), x1.6 hull, x1.4 shield, rank 3, gold
+  tag. Killing one drops a module and 2 tech ("ACE DOWN"). Aces that survive or flee stay in their campaign
+  fleet (`ace` key on ship entries) and come back.
+- Capitals (size l) break down: <60% fires (drawn), <40% a turret knocked out (`wdis`) or engines hit
+  (`sp_k` 0.55), <20% bridge hit (2.5 s stun). On death a reactor blast 0.75 s later hurts everything within
+  ~120 px, any side (chain reactions), plus a 0.5 s slow-motion beat if it was on screen (`Sim.slowmo`).
+- Morale: a side that drops below 35% of its peak power and 40% of the enemy's warps out (`Sim.flee`); the
+  ships regroup in a neighbouring sector (`fled` -> write-back), aces included.
+- Starmap event cards (`Hud.show_event`, `Main._sector_event`, 30% on quiet arrivals): distress beacon
+  (rescue a wingman or a trap ambush), free trader (discount module, tech for scrap), anomaly (+2 tech or hull
+  damage), defector (wingman, or a saboteur that explodes).
+- Off-screen arrivals get an arrow at the screen edge (`Sim.callouts`). Debug builds: F9 = director acts now,
+  F4 = cycle the sector hazard.
+- Not done: wrecks that block shots (wreck pieces are visual only), broadside duels, fighters streaking past the
+  camera. Tests: campaign_live_test director/morale/hazard checks; campaign_test 10 W / 18 L / 2 unfinished.

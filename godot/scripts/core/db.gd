@@ -55,6 +55,7 @@ var MULT: Dictionary = {}
 const TEAMS := {
 	"blue": {"t": Color("#4fb3ff"), "l": Color("#b5e2ff"), "d": Color("#17558c"), "e": Color("#7cc8ff")},
 	"red": {"t": Color("#ff5d4d"), "l": Color("#ffbcb2"), "d": Color("#8a1f17"), "e": Color("#ffa06a")},
+	"pirate": {"t": Color("#c6d84a"), "l": Color("#eef7b0"), "d": Color("#4d5a12"), "e": Color("#d8ff6a")},
 }
 const SHADE := {
 	"H": [Color("#d3dae3"), Color("#949fae"), Color("#465160")],

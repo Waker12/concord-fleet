@@ -242,6 +242,8 @@ func refresh() -> void:
 		return
 	var patrol: bool = n.owner == "neutral" and camp.hostile_at(n.id) > 0
 	info_l.text = "%s · %s" % [Campaign.KIND_NAMES.get(n.kind, n.kind), "Patrol" if patrol else {"ally": "Allied", "enemy": "Hostile", "neutral": "Open"}[n.owner]]
+	if n.get("hazard", "") != "":
+		info_l.text += "\n⚠ " + str(Director.HAZARD_NAMES[n.hazard])
 	_info_icons(n)
 	warp_b.disabled = not camp.can_jump(sel)
 	warp_b.text = "Jump to %s" % n.name if camp.can_jump(sel) else "Out of range"

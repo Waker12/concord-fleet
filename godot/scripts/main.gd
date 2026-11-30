@@ -102,6 +102,8 @@ func _enter_node(arrive := Vector2.INF) -> void:
 	reinf_t = 40.0
 	sim = CampaignBridge.make_sim(camp, Settings.difficulty, arrive)
 	sim.game_over.connect(_on_over)
+	sim.announce.connect(func(t, c): hud.banner(t, c))
+	sim.slowmo.connect(_slowmo)
 	world.set_backdrop(camp.nodes[camp.player.node].name)
 	world.start(sim)
 	hud.camp = camp
@@ -123,6 +125,17 @@ func _enter_node(arrive := Vector2.INF) -> void:
 		hud.banner("ENEMY STRUCTURES IN SECTOR", Color("#d8323c"))
 	else:
 		hud.banner("ARRIVED: %s" % n.name.to_upper(), Color("#1fd4c8"))
+	if n.get("hazard", "") != "":
+		var hz: String = Director.HAZARD_NAMES[n.hazard]
+		sim.fx.at(3.0, func(): hud.banner("HAZARD: " + hz.to_upper(), Color("#ff9a3c")))
+	# arriving in a quiet sector: sometimes an ambush, sometimes something to decide
+	if arrive != Vector2.INF and reds == 0 and sim.director != null:
+		var roll := randf()
+		if roll < 0.15:
+			sim.director.schedule_ambush(4.5)
+		elif roll < 0.45:
+			var s0 := sim
+			sim.fx.at(2.5, func(): if sim == s0 and sim.over == "": _sector_event())
 
 func show_starmap(on: bool) -> void:
 	if camp == null or (on and not playing):
@@ -178,6 +191,8 @@ const DROP_TXT := {"midst": "INTO THE FIGHT", "flank": "ON THE FLANK", "behind":
 func _live_reinforcements(dt: float) -> void:
 	if sim.over != "" or not in_combat():
 		return
+	if sim.director != null and sim.director.quiet_for() < 15.0:
+		return   # the director just threw something in: don't stack
 	reinf_t -= dt
 	if reinf_t > 0.0:
 		return
@@ -193,6 +208,74 @@ func _live_reinforcements(dt: float) -> void:
 		if not aships.is_empty():
 			var amode := sim.warp_group("blue", aships)
 			hud.banner("ALLIES ARRIVE" + (" " + DROP_TXT[amode] if DROP_TXT[amode] != "" else ""), Color("#1fd4c8"))
+
+## A capital ship died on screen: a short slow-motion beat.
+func _slowmo() -> void:
+	if Engine.time_scale < 1.0:
+		return
+	Engine.time_scale = 0.35
+	get_tree().create_timer(0.5, true, false, true).timeout.connect(func(): Engine.time_scale = 1.0)
+
+## Starmap event cards (FTL-style): a choice on arrival in a quiet sector.
+func _sector_event() -> void:
+	match randi() % 4:
+		0:
+			var investigate := func():
+				if randf() < 0.55:
+					_gift_wingman(["lancer", "aegis", "vanguard", "hornet"][randi() % 4], "RESCUED")
+				else:
+					hud.banner("IT'S A TRAP!", Color("#d8323c"))
+					sim.director.schedule_ambush(1.0)
+			hud.show_event("Distress beacon", "A faint distress call from a disabled ship drifting nearby.", [["Investigate", investigate], ["Ignore", func(): pass]])
+		1:
+			var mid: String = Engineering.MODULES.keys()[randi() % Engineering.MODULES.size()]
+			var m: Dictionary = Engineering.MODULES[mid]
+			var price: int = int(m.price * 0.7)
+			var buy := func():
+				if sim.credits < price or camp.eng.cargo.size() >= Engineering.cargo_cap(camp.eng):
+					hud.show_toast("Not enough scrap or no cargo room")
+					return
+				sim.credits -= price
+				camp.credits = int(sim.credits)
+				camp.eng.cargo.append(mid)
+				hud.show_toast("Bought " + str(m.name))
+			var trade := func():
+				if sim.credits < 100:
+					hud.show_toast("Not enough scrap")
+					return
+				sim.credits -= 100
+				camp.credits = int(sim.credits)
+				sim.tech += 1
+				camp.tech = sim.tech
+			hud.show_event("Free trader", "A trader offers salvage: %s for %d scrap, or tech for scrap." % [m.name, price],
+				[["Buy %s (%d)" % [m.name, price], buy], ["1 tech for 100 scrap", trade], ["Leave", func(): pass]])
+		2:
+			var scan := func():
+				if randf() < 0.6:
+					sim.tech += 2
+					camp.tech = sim.tech
+					hud.banner("SCAN COMPLETE: +2 TECH", Color("#2fa86a"))
+				elif sim.captain != null:
+					sim.captain.hp = maxf(1.0, sim.captain.hp - sim.captain.maxhp * 0.15)
+					sim.fx.flash(sim.captain.pos, 14, Color("#b38cff"), 0.4)
+					hud.banner("ENERGY DISCHARGE: HULL DAMAGED", Color("#d8323c"))
+			hud.show_event("Anomaly", "Strange readings from a drifting object. Scanning it could teach us something, or hurt.", [["Scan it", scan], ["Leave it", func(): pass]])
+		_:
+			var dsid: String = ["vanguard", "falchion", "hornet", "warden"][randi() % 4]
+			var accept := func():
+				if randf() < 0.75:
+					_gift_wingman(dsid, "DEFECTOR")
+				elif sim.captain != null:
+					sim.fx.boom(sim.captain.pos + Vector2(30, -20), "l")
+					sim.captain.hp = maxf(1.0, sim.captain.hp - sim.captain.maxhp * 0.2)
+					hud.banner("SABOTEUR! IT DETONATED", Color("#d8323c"))
+			hud.show_event("Defector", "An enemy %s pilot hails you, asking to defect with the ship." % DB.ships[dsid].name, [["Accept", accept], ["Refuse", func(): pass]])
+
+func _gift_wingman(sid: String, why: String) -> void:
+	camp.player.wing.append({"id": sid, "dmg": 0.0})
+	if sim.captain != null:
+		sim.spawn_group("blue", [{"id": sid, "dmg": 0.0}], sim.captain.pos.y, true, true)
+	hud.banner("%s: %s JOINS YOUR FLEET" % [why, DB.ships[sid].name.to_upper()], Color("#1fd4c8"))
 
 ## In combat = enemy ships in the sector, or your ship took fire in the last few seconds.
 func in_combat() -> bool:
@@ -367,6 +450,16 @@ func _unhandled_input(ev: InputEvent) -> void:
 	elif ev is InputEventKey and ev.physical_keycode == KEY_Q: hud.use_overdrive()
 	elif ev is InputEventKey and ev.physical_keycode == KEY_E and camp != null: _distress()
 	elif ev is InputEventKey and ev.physical_keycode == KEY_K and camp != null: hud.toggle_sheet("eng")
+	elif ev is InputEventKey and ev.physical_keycode == KEY_F9 and OS.is_debug_build() and sim.director != null:
+		sim.t = maxf(sim.t, 16.0)   # debug: the director acts now
+		sim.director._event()
+	elif ev is InputEventKey and ev.physical_keycode == KEY_F4 and OS.is_debug_build() and sim.director != null:
+		var hz: Array = ["", "flare", "rocks", "gravity", "ion", "nebula"]
+		sim.director.hazard = hz[(hz.find(sim.director.hazard) + 1) % hz.size()]
+		sim.director.flare_t = 1.0
+		sim.director.ion_t = 1.0
+		sim.range_k = 0.82 if sim.director.hazard == "nebula" else 1.0
+		hud.show_toast("Hazard: " + (sim.director.hazard if sim.director.hazard != "" else "none"))
 	elif ev is InputEventKey and ev.physical_keycode == KEY_TAB: show_starmap(true)
 	elif ev is InputEventKey and ev.physical_keycode == KEY_SPACE:
 		world.manual_t = 0.0

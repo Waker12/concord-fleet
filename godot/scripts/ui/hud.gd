@@ -417,6 +417,37 @@ func set_jump(t: float, dest: String) -> void:
 	if t >= 0.0:
 		jump_b.text = "Jump to %s in %.1f s · cancel" % [dest, maxf(0.0, t)]
 
+var ev_card: PanelContainer
+## A choice card (starmap events): title, a line of text, and option buttons [[label, Callable], ...].
+func show_event(title: String, body: String, opts: Array) -> void:
+	if ev_card != null:
+		ev_card.queue_free()
+	ev_card = PanelContainer.new()
+	ev_card.add_theme_stylebox_override("panel", UI.box(Color(0.03, 0.045, 0.07, 0.96), Color("#1fd4c8"), 12))
+	var v := UI.vbox(10)
+	v.add_child(UI.label(title, 18, UI.FG, UI.display_bold))
+	var bl := UI.label(body, 13, UI.MUTED)
+	bl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(bl)
+	var row := HFlowContainer.new()
+	row.add_theme_constant_override("h_separation", 8)
+	for o in opts:
+		var cb: Callable = o[1]
+		var btn := UI.button(str(o[0]), func():
+			if ev_card != null:
+				ev_card.queue_free()
+				ev_card = null
+			Audio.ui("tap")
+			cb.call(), 40)
+		row.add_child(btn)
+	v.add_child(row)
+	ev_card.add_child(v)
+	add_child(ev_card)
+	var vs := get_viewport_rect().size
+	ev_card.custom_minimum_size = Vector2(440, 0)
+	ev_card.size = Vector2(440, 0)
+	ev_card.position = Vector2((vs.x - 440.0) / 2.0, vs.y * 0.28)
+
 func show_toast(msg: String) -> void:
 	toast_l.text = msg
 	toast_l.visible = true

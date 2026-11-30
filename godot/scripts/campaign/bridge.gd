@@ -25,7 +25,7 @@ static func make_cfg(camp: Campaign) -> Dictionary:
 		else:
 			blue.append({"id": s.id, "frac": frac})
 	return {"blue": blue, "red": red, "blue_flag": n.kind == "home" and n.owner == Campaign.TEAM_ALLY, "red_flag": red_flag,
-		"red_flag_hp": red_flag_hp, "cap_hp": camp.player.hp / Campaign.CAPTAIN_HP, "node": n.id, "lane": camp.lane(n.id), "eng": camp.eng}
+		"red_flag_hp": red_flag_hp, "cap_hp": camp.player.hp / Campaign.CAPTAIN_HP, "node": n.id, "lane": camp.lane(n.id), "eng": camp.eng, "hazard": n.get("hazard", "")}
 
 static func make_sim(camp: Campaign, diff: String, arrive := Vector2.INF) -> Sim:
 	camp.live = true
@@ -67,15 +67,33 @@ static func write_back(camp: Campaign, sim: Sim) -> void:
 			sim.credits += int(Engineering.MODULES[mid].price / 2)
 			camp.credits = int(sim.credits)
 	sim.found = []
+	# routed ships regroup in a neighbouring sector (their own side's if possible)
+	for fe in sim.fled:
+		if fe.team == "pirate":
+			continue
+		var side: String = Campaign.TEAM_ALLY if fe.team == "blue" else Campaign.TEAM_ENEMY
+		var dest: int = n.links[0]
+		for l in n.links:
+			if camp.nodes[l].owner == side:
+				dest = l
+				break
+		var ff := camp._add_fleet(side, dest, [])
+		var se := {"id": fe.id, "dmg": fe.dmg}
+		if fe.ace != "":
+			se["ace"] = fe.ace
+		ff.ships = [se]
+	sim.fled = []
 	if sim.captain != null and sim.captain.alive:
 		camp.player.hp = Campaign.CAPTAIN_HP * sim.captain.hp / maxf(1.0, sim.captain.maxhp)
 	camp.player.wing = []
 	var ally: Array = []
 	var enemy: Array = []
 	for u in sim.units:
-		if not u.alive or u.captain:
+		if not u.alive or u.captain or u.team == "pirate":
 			continue
 		var e := {"id": u.ship, "dmg": _unit_dmg(u)}
+		if u.ace != "" and u.ace != "Derelict":
+			e["ace"] = u.ace
 		if u.wing:
 			camp.player.wing.append(e)
 		elif u.team == "blue":

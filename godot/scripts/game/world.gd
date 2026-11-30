@@ -774,6 +774,73 @@ func _draw_over(g: CanvasItem) -> void:
 	if sim != null:
 		sim.fx.draw_over(g)
 
+## Director visuals: sector hazards, burning capitals, ace tags, arrows to off-screen arrivals.
+func _draw_chaos(g: CanvasItem) -> void:
+	var dr: Director = sim.director
+	var vr := view_rect()
+	if dr != null:
+		match dr.hazard:
+			"nebula":
+				for i in 7:
+					var hp := Vector2(fposmod(i * 211.0 + time * 6.0, DB.W + 300.0) - 150.0, DB.H * (0.1 + i * 0.13))
+					g.draw_texture_rect(Art.dot, Rect2(hp - Vector2(220, 220), Vector2(440, 440)), false, Color(0.55, 0.35, 0.9, 0.1))
+			"gravity":
+				for i in 10:
+					var gy: float = fposmod(i * 190.0 - time * 30.0, DB.H)
+					var gx: float = DB.W - 18.0 + sin(time * 2.0 + i) * 3.0
+					g.draw_polyline(PackedVector2Array([Vector2(gx - 8, gy - 9), Vector2(gx, gy), Vector2(gx - 8, gy + 9)]), Color(0.75, 0.6, 1.0, 0.25), 1.5)
+		if dr.flare_y >= 0.0:
+			var fy: float = dr.flare_y
+			g.draw_rect(Rect2(-300, fy - 40, DB.W + 600, 80), Color(1.0, 0.62, 0.25, 0.12))
+			g.draw_rect(Rect2(-300, fy - 10, DB.W + 600, 20), Color(1.0, 0.8, 0.45, 0.22))
+			g.draw_line(Vector2(-300, fy), Vector2(DB.W + 300, fy), Color(1.0, 0.92, 0.7, 0.55), 2.0)
+		if dr.ion_on > 0.0:
+			g.draw_rect(vr, Color(0.45, 0.5, 1.0, 0.05 + 0.03 * sin(time * 9.0)))
+			for k in 3:
+				if randf() < 0.5:
+					var a := vr.position + Vector2(randf() * vr.size.x, randf() * vr.size.y)
+					var pts := PackedVector2Array([a])
+					for j in 5:
+						a += Vector2(randf_range(-30, 30), randf_range(-30, 30))
+						pts.append(a)
+					g.draw_polyline(pts, Color(0.65, 0.7, 1.0, 0.55), 1.2)
+		for r in dr.rocks:
+			if _vis(r.pos):
+				g.draw_set_transform(r.pos, r.rot)
+				Art.draw(g, "rock:%d" % r.seed, 1.0)
+				g.draw_set_transform(Vector2.ZERO)
+	# burning capitals
+	for u in sim.units:
+		if u.dstate <= 0 or not _vis(u.pos, u.length):
+			continue
+		var b: Dictionary = u.d.bounds
+		for k in u.dstate + 1:
+			var hx: float = sin(u.id * 12.9898 + k * 78.233) * b.hw * 0.6
+			var hy: float = b.top + (b.bot - b.top) * (0.2 + fposmod(u.id * 0.37 + k * 0.29, 0.6))
+			var fp: Vector2 = sim.l2w(u, hx, hy)
+			var fl: float = 0.6 + 0.4 * sin(time * 17.0 + k * 2.1 + u.id)
+			g.draw_circle(fp, 3.2 * fl * u.s, Color(1.0, 0.55, 0.15, 0.55))
+			g.draw_circle(fp, 1.6 * fl * u.s, Color(1.0, 0.9, 0.55, 0.9))
+	# ace name tags
+	for u in sim.units:
+		if u.ace != "" and _vis(u.pos, u.length):
+			var tp: Vector2 = _bar_offset(u, 6) - Vector2(0, 1).rotated(cam.rotation) * (u.length + 24.0)
+			g.draw_set_transform(tp, _screen_rot())
+			g.draw_string(UI.mono, Vector2(-60, 0), u.ace.to_upper(), HORIZONTAL_ALIGNMENT_CENTER, 120, 10, Color("#ffc861") if u.team == "red" else DB.TEAMS.pirate.l)
+			g.draw_set_transform(Vector2.ZERO)
+	# arrows to off-screen arrivals
+	var inner := vr.grow(-40.0 / cam.zoom.x)
+	for c in sim.callouts:
+		if inner.has_point(c.pos):
+			continue
+		var cc: Vector2 = vr.get_center()
+		var q := Vector2(clampf(c.pos.x, inner.position.x, inner.end.x), clampf(c.pos.y, inner.position.y, inner.end.y))
+		var dir: Vector2 = (c.pos - cc).normalized()
+		var sz: float = 12.0 / cam.zoom.x
+		var nrm := Vector2(-dir.y, dir.x)
+		var al: float = clampf(c.t, 0.0, 1.0) * (0.7 + 0.3 * sin(time * 8.0))
+		g.draw_colored_polygon(PackedVector2Array([q + dir * sz, q - dir * sz * 0.6 + nrm * sz * 0.8, q - dir * sz * 0.6 - nrm * sz * 0.8]), Color(c.col, al))
+
 func _draw_top(g: CanvasItem) -> void:
 	if sim == null:
 		return
@@ -790,6 +857,7 @@ func _draw_top(g: CanvasItem) -> void:
 			g.draw_circle(Vector2.ZERO, 7.0, Color(0.43, 1.0, 0.62, 0.15 * fade))
 			g.draw_colored_polygon(PackedVector2Array([Vector2(0, -5), Vector2(4, 0), Vector2(0, 5), Vector2(-4, 0)]), Color(0.43, 1.0, 0.62, fade))
 		g.draw_set_transform(Vector2.ZERO)
+	_draw_chaos(g)
 	var cp: Ent.Unit = sim.captain
 	if cp != null and cp.alive:
 		var gold := Color("#ffc861")

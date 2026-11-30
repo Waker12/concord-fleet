@@ -170,5 +170,55 @@ func _ready() -> void:
 	print("focus check: picked=%s, captain closed to %.0f px (range %.0f), focus kept=%s" % [hit == foe2, dist, ks.captain.def.rng, ks.cap_focus == foe2 or not foe2.alive])
 	if hit != foe2 or dist > ks.captain.def.rng + 40.0:
 		fails += 1
+	# director: pirates hit both sides, defectors join you, capitals break down, reactors blow, broken fleets rout
+	var xc := Campaign.new(12)
+	var xs: Sim = CampaignBridge.make_sim(xc, "normal")
+	var red_v: Ent.Unit = xs.spawn("red", "vanguard", Vector2(DB.CX - 60, xs.captain.pos.y - 260), PI)[0]
+	xs.director._ev_pirates()
+	var pir: Array = xs.units.filter(func(u): return u.team == "pirate")
+	var foes_of_pirate: int = xs.foes("pirate").size()
+	xs.director._ev_defector()   # no medium red besides red_v -> red_v defects
+	var defected: bool = red_v.team == "blue" and red_v.wing
+	var cap: Ent.Unit = xs.spawn("red", "paladin", Vector2(DB.CX + 120, xs.captain.pos.y - 500), PI)[0]
+	cap.sh = 0.0
+	cap.hp = cap.maxhp * 0.5
+	xs._damage_state(cap)
+	var st1: int = cap.dstate
+	cap.hp = cap.maxhp * 0.1
+	xs._damage_state(cap)
+	var st3: int = cap.dstate
+	var blast_u: Ent.Unit = xs.spawn("red", "lancer", cap.pos + Vector2(40, 0), PI)[0]
+	var hp_near: float = blast_u.hp + blast_u.sh
+	xs.damage(cap, 1e9, "ap", cap.pos)
+	for i in 30:
+		xs.update(1.0 / 30.0)
+	var blasted: bool = not blast_u.alive or blast_u.hp + blast_u.sh < hp_near
+	print("director check: pirates %d (they see %d foes), defected=%s, capital states %d -> %d, reactor blast hit=%s" % [pir.size(), foes_of_pirate, defected, st1, st3, blasted])
+	if pir.size() < 3 or foes_of_pirate < 2 or not defected or st1 != 1 or st3 != 3 or not blasted:
+		fails += 1
+	# morale + aces carried in the campaign
+	var mc2 := Campaign.new(13)
+	var ms: Sim = CampaignBridge.make_sim(mc2, "normal")
+	var ace_u: Ent.Unit = ms.spawn("red", "vanguard", ms.captain.pos + Vector2(0, -300), PI)[0]
+	ms.make_ace(ace_u, "Test Ace")
+	ms.flee(ace_u)
+	CampaignBridge.write_back(mc2, ms)
+	var carried := false
+	for f in mc2.fleets:
+		for sh in f.ships:
+			if sh.get("ace", "") == "Test Ace":
+				carried = true
+	# hazards: a flare strips shields, an ion storm keeps them down
+	var hc := Campaign.new(14)
+	var hs: Sim = CampaignBridge.make_sim(hc, "normal")
+	hs.director.hazard = "flare"
+	hs.director.flare_t = 0.01
+	var hsh: float = hs.captain.sh
+	for i in 30 * 5:
+		hs.update(1.0 / 30.0)
+	var flare_ok: bool = hs.director.flare_hit.has(hs.captain.id)
+	print("morale/hazard check: routed ace carried to a neighbour=%s, flare hit your ship=%s (shield was %.0f)" % [carried, flare_ok, hsh])
+	if not carried or not flare_ok:
+		fails += 1
 	print("RESULT ", "FAIL" if fails else "PASS")
 	get_tree().quit(1 if fails else 0)

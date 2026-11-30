@@ -132,6 +132,8 @@ func _generate() -> void:
 				if m.owner != "neutral" and l != home and l != capital:
 					_setup(id, ["resource", "empty", "nebula", "derelict"][rng.randi() % 4], "neutral", [])
 					break
+	for n in nodes:
+		n["hazard"] = "" if n.id == home or n.id == capital else _hazard_for(n)
 	# enemy patrols hold some open sectors (more of them toward the capital); a few allied pickets too
 	var patrol_pool := ["wasp", "lancer", "aegis", "falchion", "hornet", "vanguard"]
 	for c in range(2, cols.size() - 1):
@@ -273,6 +275,26 @@ func pull_neighbor(team: String) -> Array:
 	fleets = fleets.filter(func(x): return not x.ships.is_empty())
 	_log("%s fleet (%d ships) jumps into %s from next door." % ["An allied" if team == TEAM_ALLY else "An enemy", g.ships.size(), nodes[here].name])
 	return g.ships
+
+## Sector hazard by where the sector is in the solar system (and its kind).
+func _hazard_for(n: Dictionary) -> String:
+	var nm: String = n.name
+	var r := rng.randf()
+	if n.kind == "nebula":
+		return "nebula"
+	if n.kind == "derelict" and r < 0.6:
+		return "mines"
+	if ["Earth", "Luna", "Mars", "Phobos", "Deimos"].has(nm):
+		return "flare" if r < 0.4 else ""
+	if ["Ceres", "Vesta", "Pallas", "Hygiea", "Psyche"].has(nm):
+		return "rocks" if r < 0.6 else ""
+	if ["Jupiter", "Saturn", "Uranus", "Neptune"].has(nm):
+		return "gravity" if r < 0.7 else ("ion" if r < 0.85 else "")
+	if ["Titania", "Oberon", "Miranda", "Triton"].has(nm):
+		return "ion" if r < 0.5 else ""
+	if ["Io", "Europa", "Ganymede", "Callisto", "Titan", "Enceladus", "Rhea", "Iapetus", "Mimas"].has(nm):
+		return ["rocks", "ion", "", ""][rng.randi() % 4]
+	return "ion" if r < 0.25 else ""
 
 ## Allied bases sell modules.
 func shop_here() -> bool:

@@ -37,10 +37,14 @@ func headless() -> bool:
 ## placeholder sizes and textures stay null; the game logic still runs.
 func bake_all() -> void:
 	var jobs: Array = []
-	for team in ["blue", "red"]:
+	for team in ["blue", "red", "pirate"]:
 		for id in DB.ships.keys():
+			if team == "pirate" and not ["wasp", "lancer", "falchion", "hornet", "vanguard", "paladin", "bastion"].has(id):
+				continue
 			jobs.append(_hull_job("ship:" + id + ":" + team, DB.ships[id], team))
 		for id in DB.stations.keys():
+			if team == "pirate":
+				break
 			jobs.append(_hull_job("st:" + id + ":" + team, DB.stations[id], team))
 		for t in DB.TL.keys():
 			for layer in ["barrels", "top"]:
