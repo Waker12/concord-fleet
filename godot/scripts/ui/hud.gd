@@ -17,6 +17,8 @@ var distress_b: Button
 var eng_b: Button
 var fleet_b: Button
 var comms_box: Comms
+var mm_w := 300.0   # minimap width (smaller on phones)
+var support_ready_t := 0.0   # sim time when the next paid warp-in squad may jump
 var pick_slot := -1                # fleet panel: the empty slot you're buying a ship for
 var pick_ship := ""                # fleet panel: the hull being looked at before warping it in
 var pick_off := Vector2.INF        # fleet panel: where (around your ship) the new ship will sit
@@ -309,7 +311,7 @@ func _build() -> void:
 	bottom.add_child(eng_b)
 	fleet_b = _icon_btn("fleet", Color("#ffc861"), "Fleet formation: buy ships to warp into a slot (V)", func(): pick_slot = -1; toggle_sheet("fleet"))
 	bottom.add_child(fleet_b)
-	distress_b = _icon_btn("distress", Color("#ff8a5c"), "Distress call: allies next door jump in, nearby enemies may too. Once per turn (E)", func(): distress_pressed.emit())
+	distress_b = _icon_btn("distress", Color("#ff8a5c"), "Warp-in support: distress call or paid squads (E)", func(): open_sheet("warpin") if camp != null else distress_pressed.emit())
 	bottom.add_child(distress_b)
 	recruit_b = _icon_btn("recruit", Color("#ffc861"), "Recruit wingmen at allied shipyards here", func(): open_sheet("recruit"))
 	bottom.add_child(recruit_b)
@@ -372,13 +374,21 @@ func _build() -> void:
 func _layout() -> void:
 	var vs = get_viewport_rect().size
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	# keep clear of notches and camera cut-outs (native phones)
+	var ins: Rect2 = Settings.safe_insets(vs)
+	offset_left = ins.position.x
+	offset_top = ins.position.y
+	offset_right = -ins.size.x
+	offset_bottom = -ins.size.y
+	vs -= Vector2(ins.position.x + ins.size.x, ins.position.y + ins.size.y)
 	var m = 10.0
 	top.position = Vector2(m, m)
 	top.size = Vector2(vs.x - m * 2, 0)
 	intel_l.position = Vector2(m, 62)
 	intel_l.size = Vector2(vs.x * 0.5, 18)
-	minimap.position = Vector2(vs.x - 300 - m, 60)
-	minimap.size = Vector2(300, 64)
+	mm_w = clampf(vs.x * 0.24, 180.0, 300.0)
+	minimap.position = Vector2(vs.x - mm_w - m, 60)
+	minimap.size = Vector2(mm_w, 64)
 	minimap.landscape = true
 	side.position = Vector2(vs.x - 44 - m, 132)
 	bottom.position = Vector2(m, vs.y - 44 - m)
@@ -398,9 +408,10 @@ func _layout() -> void:
 	jump_b.size = Vector2(340, 40)
 	toast_l.position = Vector2(vs.x * 0.15, vs.y * 0.42)
 	toast_l.size = Vector2(vs.x * 0.7, 0)
-	var w = minf(440.0, vs.x * 0.42)
-	sheet.position = Vector2(vs.x - w - m, 132)
-	sheet.size = Vector2(w - 54, vs.y - 132 - 64)
+	var w = minf(440.0, maxf(vs.x * 0.42, 400.0))
+	var sy: float = 132.0 if vs.y >= 640.0 else 62.0   # short phone screens: the sheet starts under the top bar
+	sheet.position = Vector2(vs.x - w - m, sy)
+	sheet.size = Vector2(w - 54, vs.y - sy - 64)
 	for s in stance_b:
 		_cap(stance_b[s], {"push": "1", "hold": "2", "retreat": "3"}[s] if desktop else "")
 
@@ -606,6 +617,8 @@ func open_sheet(kind: String) -> void:
 			_build_tech()
 		"station":
 			_build_station()
+		"warpin":
+			_build_warpin()
 		"inspect":
 			_build_inspect()
 		"recruit_one":
@@ -915,6 +928,17 @@ func _build_fleet() -> void:
 			var cardn := _ship_card(psid, "Warp in · %d minerals" % pcost, buy, sim.credits >= pcost, "")
 			sheet_rows.move_child(cardn, 0)
 
+## An accepted expansion launches its Concordia task group; if you're at home it warps in right here.
+func _launch_live(m: Dictionary) -> void:
+	if m.kind != "deploy" or not m.has("fleet"):
+		return
+	for f in camp.fleets:
+		if f.id == m.fleet and f.node == camp.player.node:
+			sim.warp_group("blue", f.ships, "line", f.id)
+			banner("CONCORDIA TASK GROUP WARPING IN", Color("#5be08a"))
+			comms_box.say("ally_warp", "blue", "concordia")
+			return
+
 ## Hail an allied task group: they tell you what they're doing.
 func _hail(u: Ent.Unit) -> void:
 	var f = null
@@ -1033,6 +1057,7 @@ func _build_missions() -> void:
 					Audio.ui("error")
 				else:
 					Audio.ui("build")
+					_launch_live(camp.missions[-1])
 					open_sheet("missions")
 			var b := UI.button("Accept", take, 40)
 			b.disabled = camp.missions.size() >= Missions.MAX_ACTIVE
@@ -1402,7 +1427,7 @@ func _build_eng() -> void:
 var hub_tab := "missions"
 func _build_station() -> void:
 	var tabs := UI.hbox(6)
-	for t in [["missions", "Missions"], ["shop", "Shop"], ["research", "Research"], ["defense", "Defenses"]]:
+	for t in [["missions", "Missions"], ["fleets", "Fleets"], ["shop", "Shop"], ["research", "Research"], ["defense", "Defenses"]]:
 		var tk: String = t[0]
 		var b := UI.button(t[1], func():
 			hub_tab = tk
@@ -1415,8 +1440,91 @@ func _build_station() -> void:
 		"missions": _build_missions()
 		"shop": _build_shop()
 		"defense": _build_defenses()
+		"fleets": _build_requests()
 		_: _build_tech()
 	sheet_title.text = "Station · " + str(camp.nodes[camp.player.node].name)
+
+## Request a strike fleet (hunts an enemy fleet) or a siege fleet (breaks an enemy base) from this station, paid in salvage.
+func _build_requests() -> void:
+	var here: int = camp.player.node
+	var cd: int = camp.request_cooldown(here)
+	sheet_note.text = "Send allied fleets from this station, paid in salvage (%d). One fleet every 4 turns per station.%s" % [sim.salvage, "" if cd == 0 else " Ready in %d turn%s." % [cd, "" if cd == 1 else "s"]]
+	for kind in ["attack", "siege"]:
+		var rq: Dictionary = Campaign.REQUESTS[kind]
+		_head("%s · %d SALVAGE" % [str(rq.name).to_upper(), int(rq.cost)])
+		var ships := _flow()
+		for sid in rq.ships:
+			var ic := TextureRect.new()
+			ic.texture = Art.icon("ship:%s:blue" % sid)
+			ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			ic.custom_minimum_size = Vector2(34, 34)
+			ic.tooltip_text = DB.ships[sid].name
+			ships.add_child(ic)
+		sheet_rows.add_child(ships)
+		var targets: Array = camp.request_targets(here, kind)
+		if targets.is_empty():
+			sheet_rows.add_child(UI.label("No known %s in reach." % ("enemy bases" if kind == "siege" else "enemy fleets"), 12, UI.MUTED))
+		for tid in targets:
+			var tn: Dictionary = camp.nodes[tid]
+			var k2: String = kind
+			var t2: int = tid
+			var go := func():
+				if sim.salvage < int(Campaign.REQUESTS[k2].cost):
+					show_toast("Not enough salvage (%d)" % int(Campaign.REQUESTS[k2].cost))
+					Audio.ui("error")
+					return
+				sim.salvage -= int(Campaign.REQUESTS[k2].cost)
+				camp.salvage = sim.salvage
+				camp.request_fleet(here, k2, t2)
+				banner("%s LAUNCHED: %s" % [str(Campaign.REQUESTS[k2].name).to_upper(), str(camp.nodes[t2].name).to_upper()], Color("#5be08a"))
+				Audio.ui("build")
+				open_sheet("station")
+			var b := UI.button("%s %s · %d jump%s" % ["Besiege" if kind == "siege" else "Attack", tn.name, camp._path(here, tid).size(), "" if camp._path(here, tid).size() == 1 else "s"], go, 40)
+			b.disabled = cd > 0 or sim.salvage < int(rq.cost)
+			sheet_rows.add_child(b)
+
+## Warp-in support for the sector you're in: a free distress call, or paid squads that drop in right now.
+func _build_warpin() -> void:
+	sheet_title.text = "Warp-in support"
+	sheet_note.text = "Call ships into this sector. Paid squads drop in now and stay as an allied fleet (salvage %d)." % sim.salvage
+	var dis := UI.button("Distress call · free, once per turn", func():
+		close_sheet()
+		distress_pressed.emit(), 40)
+	dis.disabled = camp.distress_turn == camp.turn
+	sheet_rows.add_child(dis)
+	var cd: float = maxf(0.0, support_ready_t - sim.t)
+	if cd > 0.0:
+		sheet_rows.add_child(UI.label("Next squad can jump in %d s." % int(ceilf(cd)), 12, UI.MUTED))
+	for i in Campaign.SUPPORT.size():
+		var sp: Dictionary = Campaign.SUPPORT[i]
+		_head("%s · %d SALVAGE" % [str(sp.name).to_upper(), int(sp.cost)])
+		var row := _flow()
+		for sid in sp.ships:
+			var ic := TextureRect.new()
+			ic.texture = Art.icon("ship:%s:blue" % sid)
+			ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			ic.custom_minimum_size = Vector2(34, 34)
+			ic.tooltip_text = DB.ships[sid].name
+			row.add_child(ic)
+		sheet_rows.add_child(row)
+		var ii := i
+		var b := UI.button("Warp in " + str(sp.name), func():
+			var c: int = int(Campaign.SUPPORT[ii].cost)
+			if sim.salvage < c:
+				show_toast("Not enough salvage (%d)" % c)
+				Audio.ui("error")
+				return
+			sim.salvage -= c
+			camp.salvage = sim.salvage
+			var f: Dictionary = camp.request_support(ii)
+			sim.warp_group("blue", f.ships, "", f.id)
+			support_ready_t = sim.t + 45.0
+			comms_box.say("ally_warp", "blue", f.ships[0].id)
+			close_sheet(), 40)
+		b.disabled = cd > 0.0 or sim.salvage < int(sp.cost)
+		sheet_rows.add_child(b)
 
 ## Defenses you order from a station (minerals): placed automatically around the station.
 func _build_defenses() -> void:
@@ -1739,10 +1847,15 @@ func _process(dt: float) -> void:
 		toast_l.modulate.a = clampf(_toast_t * 3.0, 0, 1)
 		if _toast_t <= 0:
 			toast_l.visible = false
-	var mh: float = clampf(300.0 * DB.W / DB.H, 64.0, 200.0)
+	var mh: float = clampf(mm_w * DB.W / DB.H, 48.0, minf(200.0, size.y * 0.24))
 	if absf(minimap.size.y - mh) > 1.0:
-		minimap.size = Vector2(300, mh)
+		minimap.size = Vector2(mm_w, mh)
 		side.position.y = minimap.position.y + mh + 8.0
+	if sheet.visible:
+		# wide content must never push the sheet off the right edge (or under the side buttons)
+		var max_x: float = size.x - 44.0 - 26.0 - sheet.size.x
+		if sheet.position.x > max_x:
+			sheet.position.x = maxf(8.0, max_x)
 	if banner_p.visible:
 		_banner_t -= dt
 		banner_p.modulate.a = clampf(_banner_t / 0.35, 0.0, 1.0)
@@ -1802,8 +1915,7 @@ func _process(dt: float) -> void:
 	_update_hover()
 	_cap(eng_b, "K" if desktop else "")
 	if camp != null:
-		distress_b.disabled = camp.distress_turn == camp.turn
-		_cap(distress_b, "sent" if distress_b.disabled else ("E" if desktop else ""))
+		_cap(distress_b, "E" if desktop else "")
 	timer_l.visible = camp == null
 	wave_bar.visible = camp == null
 	timer_l.text = "0:%02d" % ceili(sim.wave_t)

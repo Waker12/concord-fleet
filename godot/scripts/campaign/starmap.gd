@@ -19,6 +19,7 @@ var camp: Campaign
 var sel := -1
 var t := 0.0
 var _box := Rect2()
+var _lbl_seen := {}   # intent labels already drawn per lane (so stacked fleets don't overprint)
 var title_l: Label
 var info_l: Label
 var log_l: Label
@@ -310,6 +311,7 @@ func _unhandled_key_input(ev: InputEvent) -> void:
 func _process(dt: float) -> void:
 	t += dt
 	if visible:
+		_fit()
 		queue_redraw()
 
 func _hex(c: Vector2, r: float, col: Color) -> void:
@@ -327,9 +329,24 @@ func _dotted(a: Vector2, b: Vector2, col: Color) -> void:
 		draw_line(a + dir * s, a + dir * minf(d, s + 6.0), col, 2.0)
 		s += 12.0
 
+## The map is laid out for 1280x720 UI units; short phone screens shrink it to fit (input follows the scale).
+func _fit() -> void:
+	var vs := get_viewport_rect().size
+	var k := minf(1.0, minf(vs.x / 1280.0, vs.y / 720.0))
+	if k >= 0.999:
+		if scale != Vector2.ONE:
+			scale = Vector2.ONE
+			set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		return
+	set_anchors_preset(Control.PRESET_TOP_LEFT)
+	size = Vector2(1280, 720)
+	scale = Vector2(k, k)
+	position = ((vs - Vector2(1280, 720) * k) / 2.0).floor()
+
 func _draw() -> void:
 	if camp == null:
 		return
+	draw_rect(Rect2(-position / scale.x, get_viewport_rect().size / scale.x), Color(0, 0, 0, 0.9))
 	draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.82))
 	draw_rect(MAP, Color("#05090f"))
 	# the Sun off the left edge, orbit arcs through each column, and the asteroid belt
@@ -466,6 +483,7 @@ func _draw() -> void:
 			draw_string(font, hp + Vector2(-50, 24), "NEMESIS" if f.team != "old" else "OLD ONE", HORIZONTAL_ALIGNMENT_CENTER, 100, 10, hc)
 			if not f.path.is_empty():
 				_dotted(P(f.node), P(f.path[0]), Color(hc, 0.8))
+	_lbl_seen.clear()
 	for f in camp.fleets:
 		if not camp.is_known(f.node) or f.get("nemesis", false) or f.team == "old":
 			continue
@@ -478,7 +496,11 @@ func _draw() -> void:
 			var it: String = camp.intent(f)
 			if it != "hold":
 				var lbl: String = {"deploy": "DEPLOYING", "escort": "CONCORDIA", "siege": "SIEGE", "attack": "ATTACK", "reinforce": "REINFORCE", "move": "MOVING"}.get(it, "")
-				draw_string(font, p0 + Vector2(-60, -12), lbl, HORIZONTAL_ALIGNMENT_CENTER, 120, 9, Color("#5be08a") if f.get("mcv", false) else ALLY)
+				var lp: Vector2 = (P(f.node) + P(f.path[0])) / 2.0 + Vector2(0, -8) if not f.path.is_empty() else P(f.node) + Vector2(0, 64)
+				var lk := "%d>%d" % [f.node, f.path[0] if not f.path.is_empty() else -1]
+				lp.y -= 11.0 * int(_lbl_seen.get(lk, 0))
+				_lbl_seen[lk] = int(_lbl_seen.get(lk, 0)) + 1
+				draw_string(font, lp + Vector2(-60, 0), lbl, HORIZONTAL_ALIGNMENT_CENTER, 120, 9, Color("#5be08a") if f.get("mcv", false) else ALLY)
 		if not f.path.is_empty():
 			var a := P(f.node)
 			var b := P(f.path[0])

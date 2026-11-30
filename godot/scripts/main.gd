@@ -71,7 +71,7 @@ func _fit() -> void:
 	var win := get_window()
 	if win.content_scale_mode == Window.CONTENT_SCALE_MODE_DISABLED:
 		return
-	var k: float = Settings.ui_scale
+	var k: float = Settings.ui_scale * Settings.auto_scale()
 	win.content_scale_size = Vector2i(int(1280 / k), int(720 / k))
 
 ## A quiet AI-vs-AI battle runs behind the start menu.

@@ -24,8 +24,6 @@ var comms_on := true           # comms dialogue box at all
 var difficulty := "normal"
 
 func _ready() -> void:
-	if not is_desktop():
-		ui_scale = 1.2   # phones: larger touch targets in landscape
 	load_settings()
 	apply()
 
@@ -42,6 +40,47 @@ func save() -> void:
 	for k in ["master", "sfx", "ambience", "ui", "fullscreen", "vsync", "resolution", "screen_shake", "edge_pan", "ui_scale", "show_fps", "plan_beat", "difficulty", "cam_pans", "chatter", "comms_on"]:
 		c.set_value("settings", k, get(k))
 	c.save(PATH)
+
+## Screen-fit factor on top of the UI-size slider. Laptops and monitors (1080p and up) get 1.0: the
+## 1280x720 layout scales up crisply. Phones get a smaller virtual screen so buttons stay ~36+ pt tall:
+## iPhone 15 landscape (393 pt high) and vivo V27 (~393 dp) both land near 1.45.
+func auto_scale() -> float:
+	if OS.has_environment("CF_UI_AUTO"):   # tests: emulate a phone screen on the desktop
+		return float(OS.get_environment("CF_UI_AUTO"))
+	if is_desktop():
+		return 1.0
+	var short := 0.0
+	if OS.has_feature("web"):
+		var v = JavaScriptBridge.eval("Math.min(window.innerWidth, window.innerHeight)", true)
+		short = float(v) if v != null else 0.0
+	else:
+		var px := DisplayServer.screen_get_size()
+		var dpi := float(DisplayServer.screen_get_dpi())
+		short = minf(px.x, px.y) / maxf(1.0, dpi / 160.0)
+	if short <= 0.0:
+		return 1.35
+	return clampf(720.0 / (short * 1.25), 1.0, 1.6)
+
+## Notch / camera cut-out margins in UI units (native phones; the web page is kept inside the safe area by the browser).
+func safe_insets(vp: Vector2) -> Rect2:
+	if OS.has_feature("web"):
+		# the hosting page reports the phone's notch insets in CSS px (window.cfSafe)
+		var j = JavaScriptBridge.eval("window.cfSafe ? JSON.stringify(window.cfSafe()) : ''", true)
+		if j == null or str(j) == "":
+			return Rect2()
+		var d = JSON.parse_string(str(j))
+		if typeof(d) != TYPE_DICTIONARY or float(d.get("w", 0)) <= 0.0:
+			return Rect2()
+		var kw: float = vp.x / float(d.w)
+		return Rect2(float(d.l) * kw, float(d.t) * kw, float(d.r) * kw, float(d.b) * kw)
+	if is_desktop():
+		return Rect2()
+	var full := DisplayServer.screen_get_size()
+	var safe := DisplayServer.get_display_safe_area()
+	if full.x <= 0 or safe.size.x <= 0:
+		return Rect2()
+	var k := vp.x / float(full.x)
+	return Rect2(safe.position.x * k, safe.position.y * k, (full.x - safe.end.x) * k, (full.y - safe.end.y) * k)
 
 func is_desktop() -> bool:
 	return not OS.has_feature("mobile") and not OS.has_feature("web_android") and not OS.has_feature("web_ios")

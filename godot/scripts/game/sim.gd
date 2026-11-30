@@ -970,7 +970,7 @@ func recruit_unit(u: Ent.Unit) -> bool:
 ## Mid-battle reinforcements drop out of hyperspace where the situation puts them: behind their own line
 ## when their side is losing, otherwise often in the midst of the fight, on a flank, or behind the enemy line
 ## (on top of its support ships). Returns the drop mode: "line", "midst", "flank" or "behind".
-func warp_group(team: String, ships: Array, mode := "") -> String:
+func warp_group(team: String, ships: Array, mode := "", tag := -1) -> String:
 	var fw: float = fwd_of(team)
 	var foe := other(team)
 	var mine: Dictionary = F[team]
@@ -1043,7 +1043,7 @@ func warp_group(team: String, ships: Array, mode := "") -> String:
 		var dur: float = WARP_T[cl] + k * 0.25
 		var ln: float = (DB.ships[sid].bounds.bot - DB.ships[sid].bounds.top) * float(DB.U[sid].sc)
 		fx.warp_in(p, rot, ln, col, dur)
-		pending_warps.append({"team": team, "ship": ships[i], "pos": p, "rot": rot, "t": dur, "cls": cl})
+		pending_warps.append({"team": team, "ship": ships[i], "pos": p, "rot": rot, "t": dur, "cls": cl, "tag": tag})
 		big = maxi(big, {"light": 0, "medium": 1, "large": 2, "capital": 3}[cl])
 		k += 1
 	if k > 0:
@@ -1077,6 +1077,10 @@ func _update_warps(dt: float) -> void:
 		for u in us:
 			u.pos = w.pos
 			u.vel = Vector2(0, -60) if w.team == "blue" else Vector2(0, 60)
+			if int(w.get("tag", -1)) >= 0:
+				u.fleet_tag = int(w.tag)   # an allied task group / support fleet: computer-controlled, green accents
+				if Art.has("ship:%s:green" % u.ship):
+					u.key = "ship:%s:green" % u.ship
 			match w.cls:
 				"light":
 					fx.flash(u.pos, 8, col, 0.2)

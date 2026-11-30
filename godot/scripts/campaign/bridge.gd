@@ -47,14 +47,14 @@ static func make_sim(camp: Campaign, diff: String, arrive := Vector2.INF) -> Sim
 		sim.spawn_group("blue", camp.player.wing, 0.0, true, true)
 	var allies: Array = []
 	for f in camp.ships_at(Campaign.TEAM_ALLY, camp.player.node):
-		if f.get("mcv", false):
+		if f.get("mcv", false) or f.get("support", false) or f.has("req"):
 			# a Concordia task group keeps its identity in battle (and deploys if this is where it was going)
 			var us: Array = sim.spawn_group("blue", f.ships, DB.LINES.blue.start)
 			for u in us:
 				u.fleet_tag = f.id
 				if Art.has("ship:%s:green" % u.ship):
 					u.key = "ship:%s:green" % u.ship   # green accents: a computer-controlled task group
-			if f.path.is_empty() and sim.director != null:
+			if f.get("mcv", false) and f.path.is_empty() and sim.director != null:
 				sim.director.mcv_here = true
 			continue
 		allies.append_array(f.ships)
@@ -227,6 +227,7 @@ static func live_update(camp: Campaign, sim: Sim) -> void:
 		n.owner = Campaign.TEAM_ALLY
 		n.structs.append({"id": "citadel", "hp": float(Campaign.S_HP.citadel), "team": Campaign.TEAM_ALLY})
 		camp._log("Citadel deployed at %s: the sector is ours." % n.name)
+		camp.expansion_done()
 	if sim.maw_killed and n.get("hideout", false):
 		n.hideout = false
 		camp._log("The clan hideout at %s is broken." % n.name)

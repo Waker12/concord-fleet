@@ -10,6 +10,17 @@ signal logged(text: String)
 const TEAM_ALLY := "ally"
 const TEAM_ENEMY := "enemy"
 var wing_free := true   # wingmen may break formation (Fleet panel toggle)
+var expand_ready := true   # the home station has an expansion (Concordia) mission on its board
+var req_turn := {}         # station node -> turn it last sent a requested fleet
+const REQUESTS := {
+	"attack": {"name": "Strike fleet", "ships": ["vanguard", "falchion", "lancer", "aegis"], "cost": 260, "glyph": "front"},
+	"siege": {"name": "Siege fleet", "ships": ["bombard", "bombard", "breacher", "aegis", "vanguard"], "cost": 380, "glyph": "push"},
+}
+const SUPPORT := [
+	{"name": "Light wing", "ships": ["wasp", "wasp", "lancer"], "cost": 120},
+	{"name": "Strike group", "ships": ["vanguard", "falchion", "aegis"], "cost": 260},
+	{"name": "Heavy support", "ships": ["paladin", "aegis", "aegis"], "cost": 480},
+]
 const TEAM_PIRATE := "pirate"
 const TEAM_OLD := "old"
 const NEMESIS_NAMES := ["Admiral Kessa Vorn", "Warlord Dren Hollis", "High Marshal Oriel Sax", "The Iron Widow"]
@@ -192,12 +203,7 @@ func _generate() -> void:
 			elif c <= 3 and roll > 0.8:
 				_add_fleet(TEAM_ALLY, id, ["lancer", "aegis"], true)
 	player.wing = [{"id": "lancer", "dmg": 0.0, "slot": 0}, {"id": "aegis", "dmg": 0.0, "slot": 3}]
-	var first_m := Missions.make(self, "deploy", home)
-	if not first_m.is_empty():
-		missions.append(first_m)
-		var tg := _add_fleet(TEAM_ALLY, home, ["concordia", "aegis", "lancer", "vanguard"])
-		tg["mcv"] = true
-		_send(tg, first_m.target)
+	# the first expansion waits on the home station's board: the Concordia warps in when you accept it
 	# opening fleets: a small allied patrol at home, an enemy raid group near the front
 	visited[home] = true
 	_reveal()
@@ -534,11 +540,6 @@ func _ai_orders() -> void:
 ## its own to the nearest open sector with an escort, the alliance's waits at home for you to escort it
 ## (or, after three idle turns, sets out on its own). An MCV that reaches an open sector unopposed deploys.
 func _mcvs() -> void:
-	if turn % 8 == 1 and turn > 1 and nodes[home].owner == TEAM_ALLY:
-		var a := _add_fleet(TEAM_ALLY, home, ["concordia", "aegis", "lancer"], true)
-		a["mcv"] = true
-		_log("A new Concordia is ready at %s. Escort it to an open sector and deploy it." % nodes[home].name)
-		news.append(["NEW CONCORDIA READY AT %s" % nodes[home].name.to_upper(), Color("#1fd4c8")])
 	if turn % 8 == 5 and nodes[capital].owner == TEAM_ENEMY:
 		var t := _open_sector(capital)
 		if t >= 0:
@@ -587,6 +588,58 @@ func _deploy(f: Dictionary, n: Dictionary) -> void:
 	if n.kind == "empty" or n.kind == "derelict":
 		n.kind = "outpost"
 	_log("%s Citadel deployed at %s." % ["An allied" if f.team == TEAM_ALLY else "An enemy", n.name])
+	if f.team == TEAM_ALLY:
+		expansion_done()
+
+## Every allied expansion frees the yards at home to send out the next Concordia with its escort.
+func expansion_done() -> void:
+	if nodes[home].owner != TEAM_ALLY:
+		return
+	expand_ready = true
+	offers.erase(home)   # repost the board so the next expansion shows up
+	_log("Expansion secured. A new Concordia is ready: take the expansion mission at %s's station." % nodes[home].name)
+	news.append(["NEW EXPANSION MISSION AT %s" % nodes[home].name.to_upper(), Color("#5be08a")])
+
+## Launch the Concordia task group for an accepted expansion mission.
+func launch_concordia(target: int) -> Dictionary:
+	var tg := _add_fleet(TEAM_ALLY, home, ["concordia", "aegis", "lancer", "vanguard"])
+	tg["mcv"] = true
+	_send(tg, target)
+	expand_ready = false
+	_log("The Concordia task group launches from %s for %s." % [nodes[home].name, nodes[target].name])
+	return tg
+
+## Targets a station can send a requested fleet at: known enemy bases (siege) or enemy fleets (attack), nearest first.
+func request_targets(from: int, kind: String) -> Array:
+	var out: Array = []
+	for n in nodes:
+		if not is_known(n.id) or n.id == from:
+			continue
+		var ok: bool = (n.owner == TEAM_ENEMY and not side_structs(n, TEAM_ENEMY).is_empty()) if kind == "siege" else not ships_at(TEAM_ENEMY, n.id).is_empty()
+		var d := _path(from, n.id).size()
+		if ok and d > 0 and d <= 5:
+			out.append([d, n.id])
+	out.sort_custom(func(a, b): return a[0] < b[0])
+	return out.slice(0, 3).map(func(x): return x[1])
+
+func request_cooldown(from: int) -> int:
+	return maxi(0, 4 - (turn - int(req_turn.get(from, -99))))
+
+## Send a strike or siege fleet from an allied station. Paid in salvage by the caller.
+func request_fleet(from: int, kind: String, target: int) -> Dictionary:
+	var f := _add_fleet(TEAM_ALLY, from, REQUESTS[kind].ships)
+	f["req"] = kind
+	f.goal = target
+	_send(f, target)
+	req_turn[from] = turn
+	_log("%s launched from %s against %s." % [REQUESTS[kind].name, nodes[from].name, nodes[target].name])
+	return f
+
+## Paid warp-in support: an allied fleet created in your sector (it fights here, then acts on its own).
+func request_support(i: int) -> Dictionary:
+	var f := _add_fleet(TEAM_ALLY, player.node, SUPPORT[i].ships)
+	f["support"] = true
+	return f
 
 ## The enemy researches on its own; each lab it holds speeds that up. Sabotage missions set it back.
 func _enemy_research() -> void:

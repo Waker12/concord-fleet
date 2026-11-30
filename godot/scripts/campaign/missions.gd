@@ -18,7 +18,9 @@ const KINDS := {
 	"deploy": {"name": "Escort the Concordia", "glyph": "build"},
 	"lab": {"name": "Raid research lab", "glyph": "research"},
 	"rift": {"name": "Close the terror rift", "glyph": "distress"},
+	"construct": {"name": "Guard construction", "glyph": "build"},
 }
+const BUILD_OPTS := ["heavydock", "defense", "lab", "miningdock", "artillery"]
 
 ## Offers posted at an allied base (regenerated every 6 turns).
 static func offers_at(camp, node_id: int) -> Array:
@@ -29,7 +31,7 @@ static func offers_at(camp, node_id: int) -> Array:
 	if camp.turn - stamp >= 6 or not camp.offers.has(node_id):
 		camp.offer_turn[node_id] = camp.turn
 		var list: Array = []
-		var kinds: Array = KINDS.keys().filter(func(k): return k != "deploy" and k != "rift")
+		var kinds: Array = KINDS.keys().filter(func(k): return k != "deploy" and k != "rift" and k != "construct")
 		kinds.shuffle()
 		for k in kinds:
 			if list.size() >= 2:
@@ -37,8 +39,20 @@ static func offers_at(camp, node_id: int) -> Array:
 			var m := make(camp, k, node_id)
 			if not m.is_empty():
 				list.append(m)
+		# new battle stations ask for help building up their sector
+		if n.kind != "home" and camp.side_structs(n, Campaign.TEAM_ALLY).size() < 5 and not camp.missions.any(func(x): return x.kind == "construct" and x.target == node_id):
+			var c := make(camp, "construct", node_id)
+			if not c.is_empty():
+				list.push_front(c)
 		camp.offers[node_id] = list
-	return camp.offers[node_id]
+	# the home station always posts the next expansion when a Concordia is ready
+	var cur: Array = camp.offers[node_id]
+	if node_id == camp.home and camp.expand_ready and not cur.any(func(x): return x.kind == "deploy") and not camp.missions.any(func(x): return x.kind == "deploy"):
+		var d := make(camp, "deploy", node_id)
+		if not d.is_empty():
+			d.title = "Expansion: escort the Concordia"
+			cur.push_front(d)
+	return cur
 
 static func _within(camp, from: int, lo: int, hi: int, filt: Callable) -> Array:
 	var out: Array = []
@@ -118,6 +132,19 @@ static func make(camp, kind: String, base: int) -> Dictionary:
 			m.base_count = camp.nodes.filter(func(n): return n.id != camp.home and camp.side_structs(n, Campaign.TEAM_ALLY).any(func(s): return s.id == "citadel")).size()
 			m.reward.scrap = 120
 			m.reward.tech = 2
+		"construct":
+			var n0: Dictionary = camp.nodes[base]
+			var have: Array = camp.side_structs(n0, Campaign.TEAM_ALLY).map(func(s): return s.id)
+			var opts: Array = BUILD_OPTS.filter(func(id): return not have.has(id) or id == "defense")
+			if opts.is_empty():
+				return {}
+			m.target = base
+			m.build = opts[camp.rng.randi() % opts.size()]
+			m.title = "Build %s" % str(Campaign.CAMP_NAMES.get(m.build, DB.stations[m.build].name if DB.stations.has(m.build) else m.build))
+			m.need = 2
+			m.turns = 6
+			m.reward.scrap = 60
+			m.reward.special = "build"
 		"salvage":
 			m.target = pick.call(_within(camp, base, 1, 3, func(n): return n.owner == "neutral"))
 			m.need = 3
@@ -156,6 +183,15 @@ static func accept(camp, base: int, idx: int) -> String:
 			r["rescue"] = m.id
 			m.fleet = r.id
 			camp._add_fleet(Campaign.TEAM_ENEMY, m.target, ["wasp", "lancer"], true)
+		"deploy":
+			var tg: Dictionary = camp.launch_concordia(m.target)
+			m.fleet = tg.id
+		"construct":
+			# the enemy hears about the build and may send a raid
+			var src2: int = camp._nearest(m.target, Campaign.TEAM_ENEMY)
+			if src2 >= 0 and camp.rng.randf() < 0.6:
+				var a2: Dictionary = camp._add_fleet(Campaign.TEAM_ENEMY, src2, ["wasp", "lancer", "aegis"])
+				camp._send(a2, m.target)
 	camp.known[m.target] = true
 	camp.missions.append(m)
 	camp._log("Mission accepted: %s (%s, %d turns)." % [m.title, camp.nodes[m.target].name, m.turns])
@@ -188,6 +224,9 @@ static func convoy_result(camp, node_id: int, arrived: int, lost: int) -> void:
 static func tick(camp) -> void:
 	for m in camp.missions:
 		m.turns -= 1
+		# construction advances each turn you guard the sector with no enemy ships in it
+		if m.kind == "construct" and camp.player.node == m.target and camp.ships_at(Campaign.TEAM_ENEMY, m.target).is_empty():
+			m.got += 1
 	check(camp)
 
 ## Resolve finished and failed missions. `sim` is the live battle when there is one.
@@ -220,12 +259,16 @@ static func check(camp, sim = null) -> void:
 				done = not camp.nodes[m.target].get("hideout", false)
 			"salvage":
 				done = m.got >= m.need
+			"construct":
+				failed = camp.nodes[m.target].owner != Campaign.TEAM_ALLY
+				done = not failed and m.got >= m.need
 			"rift":
 				done = not camp.nodes[m.target].get("rift", false)
 			"lab":
 				var ln: Dictionary = camp.nodes[m.target]
 				done = not camp.side_structs(ln, Campaign.TEAM_ENEMY).any(func(s): return s.id == "lab")
 			"deploy":
+				failed = m.has("fleet") and not camp.fleets.any(func(f): return f.id == m.fleet and f.get("mcv", false) and not f.ships.is_empty())
 				done = camp.nodes.filter(func(n): return n.id != camp.home and camp.side_structs(n, Campaign.TEAM_ALLY).any(func(s): return s.id == "citadel")).size() > int(m.get("base_count", 0))
 		if done:
 			_reward(camp, m, sim)
@@ -234,6 +277,10 @@ static func check(camp, sim = null) -> void:
 			camp._log("Mission complete: %s." % m.title)
 		elif failed or m.turns <= 0:
 			camp.missions.erase(m)
+			if m.kind == "deploy":
+				# the Concordia was lost (or never arrived): the yards at home ready another one
+				camp.expand_ready = true
+				camp.offers.erase(camp.home)
 			camp.news.append(["MISSION FAILED: " + str(m.title).to_upper(), Color("#8a94a3")])
 			camp._log("Mission failed: %s." % m.title)
 
@@ -280,6 +327,11 @@ static func _reward(camp, m: Dictionary, sim) -> void:
 				var sid: String = "heavydock" if r.special == "dock" else "capyard"
 				bn.structs.append({"id": sid, "hp": float(Campaign.S_HP[sid])})
 				camp.news.append(["%s BUILT AT %s" % [Campaign.CAMP_NAMES[sid].to_upper(), bn.name.to_upper()], Color("#1fd4c8")])
+		"build":
+			var cn: Dictionary = camp.nodes[m.target]
+			if cn.owner == Campaign.TEAM_ALLY:
+				cn.structs.append({"id": m.build, "hp": float(Campaign.S_HP.get(m.build, 400))})
+				camp.news.append(["%s BUILT AT %s" % [str(Campaign.CAMP_NAMES.get(m.build, m.build)).to_upper(), cn.name.to_upper()], Color("#1fd4c8")])
 		"reveal":
 			camp.known[camp.capital] = true
 			for l in camp.nodes[camp.capital].links:

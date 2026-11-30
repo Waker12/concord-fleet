@@ -20,7 +20,7 @@ const U={
   maw:{hp:5200,sh:1500,sp:7,acc:4,turn:.2,rng:300,sc:1,role:'front',w:[{t:'magnet',cd:11,rad:240},{t:'gun',tur:0,cd:5,dmg:60},{t:'gun',tur:1,cd:5,dmg:60,off:2.5},{t:'flak',tur:2,cd:3.6,dmg:18},{t:'flak',tur:3,cd:3.6,dmg:18,off:1.8}],grinder:1,horn:1,size:'l',cap:1,exp:1},
   wasp:{hp:150,sh:50,sp:30,acc:34,turn:1.8,rng:240,sc:1.75,role:'front',aimHull:1,w:[{t:'pulse',cd:3.2,dmg:10,n:4}],size:'s'},
   lancer:{hp:180,sh:40,sp:26,acc:26,turn:1.4,rng:290,sc:.9,role:'front',w:[{t:'cannon',tur:0,cd:7.2,dmg:95,ch:.5}],size:'m'},
-  aegis:{hp:160,sh:80,sp:26,acc:26,turn:1.4,rng:210,sc:.92,role:'mid',w:[{t:'flak',tur:0,cd:3.6,dmg:16}],pd:1,size:'m'},
+  aegis:{hp:160,sh:80,sp:26,acc:26,turn:1.4,rng:210,sc:1.22,role:'mid',w:[{t:'flak',tur:0,cd:3.6,dmg:16}],pd:1,size:'m'},
   hornet:{hp:300,sh:60,sp:22,acc:20,turn:1,rng:300,sc:.82,role:'back',w:[{t:'missiles',cd:11,dmg:26,n:4}],pd:1,size:'m'},
   prism:{hp:280,sh:120,sp:24,acc:22,turn:1.1,rng:240,sc:.82,role:'back',w:[{t:'beam',tur:0,cd:8,dps:22,dur:2.8,ch:.5}],size:'m'},
   mender:{hp:220,sh:100,sp:24,acc:22,turn:1.1,rng:220,sc:.82,role:'back',w:[{t:'heal',tur:0,cd:4.5,hps:26,dur:3}],size:'m'},

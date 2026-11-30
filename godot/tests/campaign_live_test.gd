@@ -279,12 +279,21 @@ func _ready() -> void:
 		fails += 1
 	# Concordia: an allied task group heads for an open sector on its own; it deploys there once the sector is clear
 	var mc3 := Campaign.new(17)
+	var no_tg_at_start: bool = not mc3.fleets.any(func(f): return f.get("mcv", false))
+	var board: Array = Missions.offers_at(mc3, mc3.home)
+	var di: int = -1
+	for i in board.size():
+		if board[i].kind == "deploy":
+			di = i
+	var acc_msg: String = Missions.accept(mc3, mc3.home, di) if di >= 0 else "no expansion offer"
 	var tg3 = null
 	for f in mc3.fleets:
 		if f.get("mcv", false):
 			tg3 = f
-	var first_ok: bool = tg3 != null and mc3.missions.any(func(x): return x.kind == "deploy")
-	var tgt3: int = mc3.missions[0].target
+	var first_ok: bool = no_tg_at_start and acc_msg == "" and tg3 != null
+	var m3: Dictionary = mc3.missions.filter(func(x): return x.kind == "deploy")[0]
+	var tgt3: int = m3.target
+	var m3_id: int = m3.id
 	tg3.node = tgt3
 	tg3.path = []
 	mc3.player.node = tgt3
@@ -294,9 +303,41 @@ func _ready() -> void:
 		ds3.update(1.0 / 30.0)
 	CampaignBridge.live_update(mc3, ds3)
 	var claimed: bool = mc3.nodes[tgt3].owner == Campaign.TEAM_ALLY
-	var deploy_done: bool = not mc3.missions.any(func(x): return x.kind == "deploy")
-	print("concordia check: task group + mission=%s, build before='%s', claimed=%s, mission done=%s" % [first_ok, before_build, claimed, deploy_done])
-	if not (first_ok and before_build != "" and claimed and deploy_done):
+	var deploy_done: bool = not mc3.missions.any(func(x): return x.id == m3_id)
+	var next_tg: bool = mc3.expand_ready and Missions.offers_at(mc3, mc3.home).any(func(x): return x.kind == "deploy")
+	# the new battle station posts a construction mission; guarding it two turns builds the structure
+	var cboard: Array = Missions.offers_at(mc3, tgt3)
+	var ci: int = -1
+	for i in cboard.size():
+		if cboard[i].kind == "construct":
+			ci = i
+	var structs_before: int = mc3.nodes[tgt3].structs.size()
+	var built := false
+	if ci >= 0 and Missions.accept(mc3, tgt3, ci) == "":
+		for f in mc3.fleets:
+			if f.team == Campaign.TEAM_ENEMY and f.get("goal", -1) == tgt3:
+				f.ships = []
+		mc3.fleets = mc3.fleets.filter(func(f): return not f.ships.is_empty())
+		for k in 2:
+			Missions.tick(mc3)
+		built = mc3.nodes[tgt3].structs.size() > structs_before
+	# station requests: a strike / siege fleet sets out; warp-in support spawns tagged allies live
+	var sent := false
+	for kind in ["attack", "siege"]:
+		var tl: Array = mc3.request_targets(mc3.home, kind)
+		if not tl.is_empty():
+			var rf: Dictionary = mc3.request_fleet(mc3.home, kind, tl[0])
+			sent = sent or not rf.path.is_empty()
+	var sf: Dictionary = mc3.request_support(1)
+	ds3.warp_group("blue", sf.ships, "", sf.id)
+	for i in 30 * 6:
+		ds3.update(1.0 / 30.0)
+	var tagged_in: int = ds3.units.filter(func(u): return u.alive and u.fleet_tag == sf.id).size()
+	print("station check: construct offer=%s built=%s, fleet request sent=%s, support warped in %d/%d" % [ci >= 0, built, sent, tagged_in, sf.ships.size()])
+	if not (ci >= 0 and built and tagged_in == sf.ships.size()):
+		fails += 1
+	print("concordia check: task group + mission=%s, build before='%s', claimed=%s, mission done=%s, next task group=%s" % [first_ok, before_build, claimed, deploy_done, next_tg])
+	if not (first_ok and before_build != "" and claimed and deploy_done and next_tg):
 		fails += 1
 	# phases, nemesis, rift and Old Ones
 	var oc := Campaign.new(21)

@@ -632,3 +632,21 @@ Next: node variety (siege / defend / assist / intercept framing, missions like B
   DEPLOYING / CONCORDIA / SIEGE / ATTACK / REINFORCE / MOVING.
 - Wingmen break formation (`Sim.wing_free`, Fleet panel toggle, kept on `Campaign.wing_free`): they chase foes near
   themselves or within 300 px of you (priority to your attackers when you were hit < 4 s ago), never further than 520 px from you.
+
+### Devices, web hosting, station requests (2026-11-30)
+- Screen fit: `Settings.auto_scale()` (laptop 1.0; phones ~1.45 from the short side in CSS px / dp) times the UI-size
+  slider sets `content_scale_size`. `Settings.safe_insets()` pads the HUD for notches (native: display safe area;
+  web: `window.cfSafe()` from the hosting page). Minimap width and the side sheet adapt to short screens; the
+  starmap (1280x720 layout) scales down to fit. `CF_UI_AUTO=1.47` emulates a phone; `tests/device_shot.tscn` saves
+  battle / fleet / station / requests / warp-in / map shots per device.
+- Web hosting: export "Web", then `python godot/tools/pack_web.py` -> `build/webpub` (gzipped engine/pack as .wasm,
+  fetch shim, inlined index.js), published as a private claude.ai artifact (https://claude.ai/artifact/D64Dh9EBdLPnSMYMJEAtNq).
+- Expansion: no Concordia at start. The home station's board posts "Expansion: escort the Concordia"; accepting
+  launches the task group (`Campaign.launch_concordia`) and warps it in live if you're home. A successful deploy (or a
+  lost / expired one) reposts it (`expand_ready`).
+- New Citadels post "Build <structure>" (`construct`) missions: guard the sector 2 turns with no enemy ships -> the
+  structure is added. Accepting may draw a raid.
+- Station Fleets tab: strike fleet (vs enemy fleets) / siege fleet (vs enemy bases), salvage, one per 4 turns per station.
+- E opens Warp-in support: free distress call + paid squads (light / strike / heavy) that warp in as a green task
+  group (`warp_group(..., tag)`), 45 s cooldown. Requested and support fleets keep green accents (fleet_tag).
+- Aegis scale .92 -> 1.22.

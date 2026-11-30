@@ -20,6 +20,13 @@ func _ready() -> void:
 			continue
 		while c.over == "" and c.turn < 80:
 			var n: Dictionary = c.nodes[c.player.node]
+			# a player keeps the expansion going: take the Concordia mission whenever the home station posts it
+			if c.expand_ready and c.missions.size() < Missions.MAX_ACTIVE:
+				var board: Array = Missions.offers_at(c, c.home)
+				for i in board.size():
+					if board[i].kind == "deploy":
+						Missions.accept(c, c.home, i)
+						break
 			# scripted captain: recruit when possible, repair when hurt, otherwise follow the nearest allied push
 			if n.owner == "ally":
 				var b: Array = c.dock_builds(n)
