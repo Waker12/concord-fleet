@@ -598,6 +598,36 @@ func _siege_target(u: Ent.Unit):
 			best = ef
 	return best
 
+## Siege firing spot: in range of the nearest enemy structure, but never ahead of our own front line
+## (melee breachers may close in once the front has reached the base). With nothing in reach they wait just
+## behind the front, exposed, rather than safe in the back rows.
+func _siege_slot(u: Ent.Unit, i: int, n: int, Fm: Dictionary, fw: float) -> void:
+	var foe := other(u.team)
+	var best = null
+	var bd := 1e9
+	for s in stations:
+		if s.team == foe and s.alive:
+			var d: float = u.pos.distance_to(s.pos)
+			if d < bd:
+				bd = d
+				best = s
+	if best == null and flag[foe].alive:
+		best = flag[foe]
+	var front_y: float = Fm.ay - fw * 30.0
+	var spread: float = (i - (n - 1) / 2.0) * 34.0
+	var spot := Vector2(DB.CX + spread, Fm.ay - fw * 50.0)
+	if best != null:
+		var melee: bool = u.def.get("melee", 0)
+		var stand: float = (best.rad + u.rad + 4.0) if melee else u.def.rng * 0.8
+		var want_y: float = best.pos.y - fw * stand
+		var limit: float = front_y + fw * (230.0 if melee else 0.0)
+		# ahead of the limit (toward the enemy) is not allowed
+		if (want_y - limit) * fw > 0.0:
+			want_y = limit
+		spot = Vector2(clampf(best.pos.x + spread * 0.5, 20.0, DB.W - 20.0), want_y)
+	u.slot = spot
+	u.has_slot = true
+
 ## Lane position of the enemy structure (or flagship) closest to this team's side, INF if none.
 func _closest_struct_y(team: String) -> float:
 	var foe := other(team)
@@ -812,6 +842,31 @@ func fire_weapon(u: Ent.Unit, w: Dictionary, tg) -> float:
 			return w.cd
 		"orb":
 			return 1.0
+		"drill":  # breaching drill: grinds a structure at point-blank range
+			if u.pos.distance_to(tg.pos) > u.rad + tg.rad + 14.0:
+				return 0.2
+			var hp2: Vector2 = hit_pt(tg, u.pos)
+			damage(tg, w.dps * w.cd, "kinetic", u.pos, "" if randf() < 0.6 else "m", u)
+			if vis(hp2):
+				fx.spark(hp2, 4, Color("#ffd28a"), 120, 0.3)
+				fx.flash(hp2, 5, Color("#ffb04a"), 0.12)
+				if randf() < 0.25:
+					fx.snd("clunk", hp2)
+			return w.cd
+		"megaplasma":  # charges, then hurls one huge plasma bolt
+			var tur: int = w.tur
+			fx.snd("battery_charge", tpos(u, tur))
+			fx.charge(u, tur, w.ch, func():
+				if not tg.alive:
+					return
+				var f = muzzle(u, tur)
+				var to = hit_pt(tg, f)
+				fx.slug(f, to, {"col": DB.WC.plasma, "sp": 130.0, "w": 7.0, "len": 18.0, "mr": 10.0, "on_hit": func():
+					damage(tg, w.dmg, "plasma", f, "l", u)
+					fx.boom(to, "l")
+					fx.flash(to, 18, DB.WC.plasma, 0.3)})
+				fx.snd("plasma", f))
+			return w.cd
 		"lasbeam":  # laser cannon: a continuous cyan beam held on the target for a moment
 			var tur: int = w.tur
 			fx.charge(u, tur, w.get("ch", 0.3), func():
@@ -1261,9 +1316,13 @@ func formation(team: String, dt: float) -> void:
 			u.slot = Vector2(u.pos.x + (DB.CX - u.pos.x) * 0.2, Fm.ay - fw * (260.0 + u.length))
 			u.has_slot = true
 	var mine = all.filter(func(u): return not u.fall)
+	var siege_u = mine.filter(func(u): return u.def.get("siege", 0))
+	mine = mine.filter(func(u): return not u.def.get("siege", 0))
+	for i in siege_u.size():
+		_siege_slot(siege_u[i], i, siege_u.size(), Fm, fw)
 	var ships = mine.filter(func(u): return not u.def.get("fighter", 0))
 	var fighters = mine.filter(func(u): return u.def.get("fighter", 0))
-	if ships.is_empty() and fighters.is_empty():
+	if ships.is_empty() and fighters.is_empty() and siege_u.is_empty():
 		Fm.ay += (Lp.start - Fm.ay) * minf(1.0, dt * 0.4)
 		return
 	var half_max = 40.0
@@ -1855,6 +1914,8 @@ func _update_unit(u: Ent.Unit, dt: float) -> void:
 		var ef: Ent.Flag = flag[other(u.team)]
 		if tg == null and ef.alive and u.pos.distance_to(ef.pos) < def.rng + 50:
 			tg = ef
+	if def.get("siege", 0):
+		tg = _siege_target(u)  # siege ships ignore enemy ships entirely
 	steer_ship(u, dt, tg)
 	if def.get("pd", 0) and not (u.stun_t > 0):
 		pd_update(u, dt)
@@ -2110,19 +2171,19 @@ func _ai(dt: float) -> void:
 		var cnt = func(k: String) -> int: return units.filter(func(u): return u.team == "blue" and u.ship == k).size()
 		var any_cap = units.any(func(u): return u.team == "blue" and u.def.get("cap", 0))
 		var want = ""
-		var siege_docks: int = stations.filter(func(s): return s.team == "red" and (s.ship == "bombard" or s.ship == "breacher")).size()
-		if t > 140 and siege_docks < 2: want = "bombard" if siege_docks == 0 else "breacher"
+		var siege_docks: int = stations.filter(func(s): return s.team == "red" and ["bombard", "breacher", "auger"].has(s.ship)).size()
+		if t > 140 and siege_docks < 2: want = ["bombard", "auger"][siege_docks]
 		elif cnt.call("wasp") >= 3: want = "aegis"
 		elif any_cap or cnt.call("aegis") >= 2: want = "lancer"
 		elif cnt.call("lancer") >= 3: want = "prism"
 		elif cnt.call("hornet") >= 2: want = "wasp"
 		if want != "":
 			var has = stations.any(func(s): return s.team == "red" and s.ship == want)
-			var dock_t = "heavydock" if ["prism", "bombard", "breacher"].has(want) else "lightdock"
+			var dock_t = "heavydock" if ["prism", "bombard", "breacher", "auger"].has(want) else "lightdock"
 			if not has:
 				var d: Ent.Station = null
 				for s in stations:
-					if s.team == "red" and s.sid == dock_t and s.ship != want and s.ship != "bombard" and s.ship != "breacher" and (not ["aegis", "lancer"].has(s.ship) or randf() < 0.4):
+					if s.team == "red" and s.sid == dock_t and s.ship != want and not ["bombard", "breacher", "auger"].has(s.ship) and (not ["aegis", "lancer"].has(s.ship) or randf() < 0.4):
 						d = s
 						break
 				if d != null:

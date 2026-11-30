@@ -128,5 +128,33 @@ func _ready() -> void:
 	print("research check: armored Paladin hull %.0f (base %.0f)" % [pa.maxhp, DB.U.paladin.hp])
 	if absf(pa.maxhp - DB.U.paladin.hp * 1.3) > 1.0:
 		fails += 1
+	for sid in ["auger", "bombard", "breacher", "anvil"]:
+		var ss2 := Sim.new("normal")
+		var su: Ent.Unit = ss2.spawn("blue", sid, Vector2(260, 1100), 0.0)[0]
+		var decoy: Ent.Unit = ss2.spawn("red", "vanguard", Vector2(230, 1000), PI)[0]
+		var st2: Ent.Station = ss2.stations.filter(func(s): return s.team == "red" and s.sid == "lightdock")[0]
+		if sid == "auger":
+			su.pos = st2.pos + Vector2(0, 90)
+			ss2.F.blue.ay = st2.pos.y + 120.0  # front line has reached the base
+		var s0: float = st2.hp + st2.sh
+		var d0: float = decoy.hp + decoy.sh
+		for i in 30 * 25:
+			decoy.pos = Vector2(230, 1000)
+			decoy.vel = Vector2.ZERO
+			for k in decoy.cds.size():
+				decoy.cds[k] = 99.0
+			if sid != "auger":
+				su.pos = st2.pos + Vector2(0, su.def.rng * 0.8)
+			su.vel = Vector2.ZERO if sid != "auger" else su.vel
+			ss2.units = ss2.units.filter(func(x): return x == su or x == decoy)
+			ss2.drones.clear()
+			if sid == "auger":
+				ss2.F.blue.ay = st2.pos.y + 120.0
+			ss2.update(1.0 / 30.0)
+		var sd: float = s0 - (st2.hp + st2.sh if st2.alive else 0.0)
+		var dd: float = d0 - (decoy.hp + decoy.sh)
+		print("siege type check: %s structure dmg %.0f, ship dmg %.0f" % [sid, sd, dd])
+		if sd < 150.0 or dd > 0.0:
+			fails += 1
 	print("RESULT ", "FAIL" if fails else "PASS")
 	get_tree().quit(1 if fails else 0)

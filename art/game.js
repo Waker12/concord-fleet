@@ -28,9 +28,10 @@ const U={
   minotaur:{exp:1,hp:2200,sh:700,sp:10,acc:6,turn:.3,rng:300,sc:1.3,role:'front',prefCap:1,w:[{t:'hammer',cd:24,dmg:560,ch:2.4},{t:'gun',tur:0,cd:7.6,dmg:80,ch:.7,splash:18},{t:'gun',tur:1,cd:7.6,dmg:80,ch:.7,off:3.8,splash:18},{t:'gun',tur:2,cd:5.6,dmg:40},{t:'gun',tur:3,cd:5.6,dmg:40,off:2.8},{t:'gun',tur:8,cd:2,dmg:14},{t:'gun',tur:9,cd:2,dmg:14,off:1}],pd:1,size:'l',cap:1},
   dominion:{exp:1,hp:5000,sh:1800,sp:7,acc:4,turn:.18,rng:320,sc:1.25,role:'front',w:[...[0,1,2,3,4,5,6,7].map(i=>({t:'gun',tur:i,cd:8,dmg:70,ch:.6,off:i*.9,splash:16})),{t:'gun',tur:8,cd:9,dmg:40},{t:'gun',tur:9,cd:9,dmg:40,off:4.5},{t:'hangar',cd:16,n:1},{t:'storm',cd:22,dmg:60,ch:2.2}],pd:1,size:'l',cap:1},
   tyrant:{exp:1,hp:4000,sh:900,sp:7,acc:4,turn:.2,rng:340,sc:1.1,role:'front',w:[{t:'driver',cd:15,dmg:420,ch:2.4},{t:'flak',tur:0,cd:3.4,dmg:18},{t:'flak',tur:1,cd:3.4,dmg:18,off:1.1},{t:'flak',tur:2,cd:3.4,dmg:18,off:2.2},{t:'flak',tur:3,cd:3.4,dmg:18,off:.6}],size:'l',cap:1},
-  bombard:{hp:280,sh:80,sp:14,acc:12,turn:.8,rng:400,minr:90,sc:.9,role:'back',siege:3,vsShip:.6,w:[{t:'arty',tur:0,cd:8,dmg:70,ch:.6}],pd:1,size:'m'},
-  breacher:{hp:700,sh:220,sp:12,acc:10,turn:.6,rng:440,minr:120,sc:1,role:'back',siege:3.5,vsShip:.5,w:[{t:'cannon',tur:0,cd:9,dmg:150,ch:1.2}],pd:1,size:'m'},
-  anvil:{hp:2200,sh:600,sp:7,acc:4,turn:.2,rng:460,minr:130,sc:1.15,role:'back',siege:3,vsShip:.5,w:[{t:'cannon',tur:0,cd:10,dmg:220,ch:1.4},{t:'arty',tur:1,cd:10,dmg:150,ch:.6},{t:'arty',tur:2,cd:10,dmg:150,ch:.6,off:3}],pd:1,size:'l',cap:1},
+  auger:{hp:640,sh:150,sp:18,acc:16,turn:.8,rng:46,sc:.95,role:'back',siege:3,vsShip:.5,melee:1,w:[{t:'drill',cd:.25,dps:120}],pd:1,size:'m'},
+  bombard:{hp:280,sh:80,sp:14,acc:12,turn:.8,rng:360,sc:.9,role:'back',siege:3,vsShip:.6,w:[{t:'megaplasma',tur:0,cd:8,dmg:110,ch:1.2}],pd:1,size:'m'},
+  breacher:{hp:700,sh:220,sp:12,acc:10,turn:.6,rng:440,sc:1,role:'back',siege:3.5,vsShip:.5,w:[{t:'cannon',tur:0,cd:9,dmg:150,ch:1.2}],pd:1,size:'m'},
+  anvil:{hp:2200,sh:600,sp:7,acc:4,turn:.2,rng:300,sc:1.15,role:'back',siege:3,vsShip:.5,w:[{t:'cannon',tur:0,cd:10,dmg:220,ch:1.4},{t:'lasbeam',tur:1,cd:6,dps:55,dur:2.6,ch:.5},{t:'lasbeam',tur:2,cd:6,dps:55,dur:2.6,ch:.5,off:2}],pd:1,size:'l',cap:1},
   falchion:{hp:520,sh:180,sp:20,acc:18,turn:.9,rng:290,sc:1,role:'front',w:[{t:'gun',tur:0,cd:5.6,dmg:42,ch:.5},{t:'photon',at:[0,-29],cd:11,dmg:150}],pd:1,size:'m'},
   condor:{hp:1600,sh:500,sp:11,acc:7,turn:.35,rng:380,sc:1.15,role:'back',w:[{t:'bombers',cd:13,n:4,dmg:95},{t:'flak',tur:4,cd:3.6,dmg:16}],pd:1,size:'l',cap:1},
   halo:{exp:1,hp:3000,sh:1500,sp:8,acc:5,turn:.3,rng:230,sc:1.1,role:'mid',dome:70,w:[{t:'nova',cd:18,dmg:130,ch:2.2},{t:'lasbeam',tur:0,cd:4,dps:25,dur:1.6,ch:.4},{t:'lasbeam',tur:1,cd:4,dps:25,dur:1.6,ch:.4,off:1.5}],pd:1,size:'l',cap:1},
@@ -38,7 +39,7 @@ const U={
 const STHP={artillery:[1100,350],lightdock:[700,250],heavydock:[900,300],miningdock:[600,200],lab:[600,200],defense:[1100,350],relay:[700,250],capyard:[1600,500],gantry:[1800,600],outpost:[500,200]};
 const WARP=[{id:'wraith',n:2,cost:400,cd:40,txt:'Two cloaked raiders with plasma torpedoes.'}];
 const MULT={plasma:[1,1.3],wave:[1.2,1.2],ap:[.5,1.5],laser:[1.5,.5],kinetic:[.5,1.2],missile:[.75,1.5],flak:[1,1],beam:[1.6,.6]};
-const COST={artillery:300,bombard:240,breacher:380,anvil:800,falchion:260,condor:620,warden:210,vanguard:300,herald:280,leviathan:650,paladin:600,tyrant:1800,halo:1800,outpost:250,heimdall:1800,wraith:200,minotaur:2000,dominion:3000,relay:300,wasp:100,lancer:125,aegis:125,hornet:225,prism:225,mender:200,bastion:500,hive:550,miningdock:150,defense:175,gantry:400,lab:250};
+const COST={auger:230,artillery:300,bombard:240,breacher:380,anvil:800,falchion:260,condor:620,warden:210,vanguard:300,herald:280,leviathan:650,paladin:600,tyrant:1800,halo:1800,outpost:250,heimdall:1800,wraith:200,minotaur:2000,dominion:3000,relay:300,wasp:100,lancer:125,aegis:125,hornet:225,prism:225,mender:200,bastion:500,hive:550,miningdock:150,defense:175,gantry:400,lab:250};
 const STS={artillery:1.1,outpost:1,gantry:.72,relay:1.1,lightdock:1.25,heavydock:.9,miningdock:1,lab:1,defense:1.3,capyard:1.3,gantry:1.05};
 const SLOTS=[[66,1500],[146,1528],[66,1585],[146,1613],[100,1690],[454,1500],[374,1528],[454,1585],[374,1613],[420,1690],[CX,1562],[CX,1428]];
 const PAD=10,XPAD=11;

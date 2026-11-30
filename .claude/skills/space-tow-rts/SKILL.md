@@ -29,8 +29,9 @@ page and is out of date.
   Halo (nova), Minotaur (hammer cannon), Dominion (ion storm), Heimdall (positron beam).
 - Win by destroying the enemy flagship AND every enemy structure (stations, outposts). Losing the
   flagship alone doesn't end a match, but removes its field of control (only Outposts still grant one).
-- Siege ships (Bombard T2, Breacher T3, Anvil capital): long range, slow, target structures first,
-  ~3x damage to structures/flagships, ~0.5x to ships. They need escorts; raiders that reach them win.
+- Siege ships ignore enemy ships and only attack structures/flagships (~3x damage); they sit just behind
+  their own front line, exposed. Types: Auger (melee drill), Bombard (mega plasma), Breacher (mass driver),
+  Anvil (siege gun + focus lasers). Distinct from artillery (Leviathan, Artillery Platform) that shoots ships.
   Every other ship does half damage to structures and flagships (building armor).
 - 20 s rounds: all docks launch together; a planning card shows the enemy's next launch for the last 5 s
   (no slow motion). Overtime from round 8: structures take +20% damage per round.

@@ -105,6 +105,21 @@ With Ziva you can also run `scenes/main.tscn` directly and playtest with real in
 4. Unverified on real hardware: input feel, audio mix levels, phone performance, exports.
 5. The HTML prototype is still portrait; the user hasn't asked to change it.
 
+## DIRECTION CHANGE (user, 2026-11-30): "Battlevoid: Harbinger 2.0"
+Decided:
+- The player is a captain of one upgradeable ship (tap/click to move, weapons auto-fire in range, like
+  Battlevoid). Recruit wingmen. An ally AI runs the base, structures and an allied flagship.
+- Starmap of sectors/nodes with turns: fleets (ally and enemy) move node to node; structure clusters are
+  scattered, some under siege (help them), some ally fleets besiege enemy nodes (assist). Gather resources,
+  build buildings the ally AI uses (they enable ally ship production and warp-in reinforcements to the
+  player; buildings don't produce ships themselves). Enemy flagship/main station at the map edge = goal.
+- Run structure: roguelite runs (60-90 min) with meta-progression: unlockable ship classes, perks, abilities.
+- The current battle mode stays as a quick-play skirmish only if it costs no extra space or performance.
+Proposed milestones (not yet approved in detail): A captain ship in today's battle → B starmap prototype
+(10-15 nodes, turns, fleets with telegraphed intent, auto-resolve) → C link node battles (defend, siege,
+assist, intercept) → D salvage, hardpoints, modules, wingmen → E ally buildings (shipyard, relay
+reinforcements, repair, sensors) → F capital assault, pressure clock, difficulty → G content and polish.
+
 ## To-do (as of 2026-11-29)
 Waiting on the user:
 - New ships: concept hulls for Harrier, Snare, Rapier, Salvo exist in `art/ships.js` (`concept:1`, no dock,
@@ -231,3 +246,15 @@ working in Godot, so prefer Godot unless they ask otherwise.
 - Show visuals (screenshots) of changes; the user judges by look and feel.
 - Effects: subtle but readable, punchy, never over-flashy. Ships firm (no knockback or squish).
 - Report honestly what was and wasn't tested.
+
+
+## Siege rework (2026-11-30)
+Siege ships (`def.siege`) ignore enemy ships completely (`_siege_target` only). They leave the formation rows
+and take a firing spot from `_siege_slot`: in range of the nearest enemy structure but never ahead of their own
+front line (melee ones may go 230 px past it to reach a base), and with nothing in reach they wait just behind
+the front, exposed. They are distinct from artillery (Leviathan, Artillery Platform), which shoot ships.
+- Auger (T2, 230): melee breaching drill, armored. Bombard (T2): mega plasma bolt. Breacher (T3): heavy mass
+  driver. Anvil (capital): siege gun + 2 focus lasers. Sim test checks each type hurts a structure and never a
+  ship. Idle-player match length: Easy 8:04, Normal 12:50, Hard 7:35.
+New attacks (2026-11-30): photon torpedoes (energy, PD can't stop them), beam lasers (`lasbeam`), Condor
+bombers (anti-capital, armored vs PD), 10 more research refits with `mods` / `wadd` in upgrades.

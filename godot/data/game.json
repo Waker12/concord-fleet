@@ -703,25 +703,46 @@
    "size": "l",
    "cap": 1
   },
+  "auger": {
+   "hp": 640,
+   "sh": 150,
+   "sp": 18,
+   "acc": 16,
+   "turn": 0.8,
+   "rng": 46,
+   "sc": 0.95,
+   "role": "back",
+   "siege": 3,
+   "vsShip": 0.5,
+   "melee": 1,
+   "w": [
+    {
+     "t": "drill",
+     "cd": 0.25,
+     "dps": 120
+    }
+   ],
+   "pd": 1,
+   "size": "m"
+  },
   "bombard": {
    "hp": 280,
    "sh": 80,
    "sp": 14,
    "acc": 12,
    "turn": 0.8,
-   "rng": 400,
-   "minr": 90,
+   "rng": 360,
    "sc": 0.9,
    "role": "back",
    "siege": 3,
    "vsShip": 0.6,
    "w": [
     {
-     "t": "arty",
+     "t": "megaplasma",
      "tur": 0,
      "cd": 8,
-     "dmg": 70,
-     "ch": 0.6
+     "dmg": 110,
+     "ch": 1.2
     }
    ],
    "pd": 1,
@@ -734,7 +755,6 @@
    "acc": 10,
    "turn": 0.6,
    "rng": 440,
-   "minr": 120,
    "sc": 1,
    "role": "back",
    "siege": 3.5,
@@ -757,8 +777,7 @@
    "sp": 7,
    "acc": 4,
    "turn": 0.2,
-   "rng": 460,
-   "minr": 130,
+   "rng": 300,
    "sc": 1.15,
    "role": "back",
    "siege": 3,
@@ -772,19 +791,21 @@
      "ch": 1.4
     },
     {
-     "t": "arty",
+     "t": "lasbeam",
      "tur": 1,
-     "cd": 10,
-     "dmg": 150,
-     "ch": 0.6
+     "cd": 6,
+     "dps": 55,
+     "dur": 2.6,
+     "ch": 0.5
     },
     {
-     "t": "arty",
+     "t": "lasbeam",
      "tur": 2,
-     "cd": 10,
-     "dmg": 150,
-     "ch": 0.6,
-     "off": 3
+     "cd": 6,
+     "dps": 55,
+     "dur": 2.6,
+     "ch": 0.5,
+     "off": 2
     }
    ],
    "pd": 1,
@@ -890,6 +911,7 @@
   }
  },
  "COST": {
+  "auger": 230,
   "artillery": 300,
   "bombard": 240,
   "breacher": 380,
