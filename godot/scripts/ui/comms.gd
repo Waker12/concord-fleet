@@ -26,9 +26,19 @@ const LINES := {
 	"deploy": ["Concordia deploying. Give us cover while we unfold.", "Citadel online. This sector is ours."],
 	"convoy": ["Convoy here. Keep them off us and we'll make it across.", "Freighters moving. Don't let them through."],
 	"mcv": ["A new Concordia is ready, captain. It needs an escort."],
+	"chatter_ally": ["Taking fire, shields holding!", "Splash one! Next target.", "Cover me, I'm going in.", "Keep it tight, push them back!",
+		"Reloading, give me five seconds!", "Hull breach, still in the fight!", "Big one on the left, watch it!"],
+	"chatter_enemy": ["Break their line!", "Focus their escorts!", "They're faltering, push!", "Reinforcements inbound, hold!",
+		"Target the big one!", "Don't let them regroup!"],
+	"nemesis": ["{ace} here. I've hunted you across the system, captain. It ends today.", "You can't outrun me, Concord. Nobody does.",
+		"Every sector you run to, {ace} will be waiting."],
+	"old_one": ["... unknown signal ... something vast is moving in the dark ...", "Sensors are screaming. Whatever that is, it's alive.",
+		"It's tearing the structures apart. Friend, foe, it doesn't care."],
+	"rift": ["Captain, a terror rift has opened at {node}. Something is coming through."],
 }
-const SPEAKER := {"red": "Enemy commander", "blue": "Concord command", "pirate": "Rust Clan", "home": "Earth Command"}
-const COL := {"red": Color("#ff5d4d"), "blue": Color("#4fb3ff"), "pirate": Color("#c6d84a"), "home": Color("#1fd4c8")}
+const SPEAKER := {"red": "Enemy commander", "blue": "Concord command", "pirate": "Rust Clan", "home": "Earth Command", "old": "Unknown signal",
+	"ally_pilot": "Allied pilot", "enemy_pilot": "Enemy pilot"}
+const COL := {"red": Color("#ff5d4d"), "blue": Color("#4fb3ff"), "pirate": Color("#c6d84a"), "home": Color("#1fd4c8"), "old": Color("#d070ff")}
 
 var portrait: TextureRect
 var name_l: Label
@@ -63,11 +73,15 @@ func _ready() -> void:
 func say(kind: String, side: String, ship: String, data := {}) -> void:
 	if not LINES.has(kind):
 		return
+	if kind.begins_with("chatter") and (visible or not queue.is_empty()):
+		return   # battle chatter never crowds out a real message
 	var pool: Array = LINES[kind]
 	var line: String = pool[randi() % pool.size()]
 	for k in data.keys():
 		line = line.replace("{%s}" % k, str(data[k]))
 	var who: String = str(data.get("ace", "")) if data.has("ace") else SPEAKER.get(side, "Comms")
+	if kind.begins_with("chatter"):
+		who = SPEAKER.ally_pilot if side == "blue" else SPEAKER.enemy_pilot
 	if kind == "ally_capital" and data.has("ship"):
 		who = "%s, %s" % [str(data.ship), SPEAKER.blue]
 	queue.append({"who": who, "line": line, "side": side, "ship": ship, "kind": kind})

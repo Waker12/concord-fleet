@@ -1,5 +1,36 @@
 {
  "U": {
+  "kraken": {
+   "hp": 9000,
+   "sh": 0,
+   "sp": 8,
+   "acc": 4,
+   "turn": 0.3,
+   "rng": 160,
+   "sc": 1,
+   "role": "front",
+   "w": [
+    {
+     "t": "lash",
+     "cd": 2.6,
+     "dmg": 110
+    },
+    {
+     "t": "corrupt",
+     "cd": 10,
+     "rad": 230,
+     "dmg": 70
+    },
+    {
+     "t": "drones",
+     "cd": 12,
+     "n": 6
+    }
+   ],
+   "size": "l",
+   "cap": 1,
+   "exp": 1
+  },
   "concordia": {
    "hp": 2400,
    "sh": 800,
@@ -1110,6 +1141,7 @@
   }
  },
  "COST": {
+  "kraken": 3000,
   "concordia": 1200,
   "citadel": 0,
   "gnat": 60,
@@ -1161,6 +1193,10 @@
   }
  ],
  "STHP": {
+  "rift": [
+   3000,
+   0
+  ],
   "citadel": [
    1500,
    500
@@ -1207,6 +1243,7 @@
   ]
  },
  "STS": {
+  "rift": 1.4,
   "citadel": 1.2,
   "artillery": 1.1,
   "outpost": 1,

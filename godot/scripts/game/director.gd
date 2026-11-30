@@ -29,6 +29,10 @@ var tmr := {}               # per-pirate ability timers by unit id
 var convoy: Array = []      # escort mission freighters
 var squad_t := {"blue": 35.0, "red": 35.0}
 var squads := {"blue": 0, "red": 0}
+var phase := 0              # 0 early, 1 mid, 2 late: the war escalates
+var siege_t := 20.0
+var siege_side := "red"
+var chat_t := 8.0
 
 func _init(s, hz := "") -> void:
 	sim = s
@@ -52,6 +56,9 @@ func update(dt: float) -> void:
 	_pirates(dt)
 	_convoy()
 	_dock_squads(dt)
+	_siege_waves(dt)
+	_chatter(dt)
+	_old_ai()
 	if ambush_t > 0.0:
 		ambush_t -= dt
 		if ambush_t <= 0.0:
@@ -59,7 +66,7 @@ func update(dt: float) -> void:
 	next_t -= dt
 	if next_t > 0.0 or sim.t < 15.0:
 		return
-	next_t = randf_range(40.0, 70.0)
+	next_t = [randf_range(45.0, 70.0), randf_range(32.0, 48.0), randf_range(24.0, 38.0)][phase]
 	_event()
 
 # ------------------------------------------------------------------ surprises
@@ -102,11 +109,24 @@ func _event() -> void:
 			return
 
 ## Enemy squad warps in: often into your back line, sometimes straight into the fight.
+## A mixed squadron for this phase of the war: small ships, plus heavy ones later on.
+func mixed(team: String, n: int) -> Array:
+	var small: Array = ["wasp", "lancer", "hornet", "falchion", "aegis"] if team != "blue" else ["lancer", "aegis", "vanguard", "hornet", "falchion"]
+	var mid := ["vanguard", "prism", "warden", "falchion"]
+	var big := ["paladin", "bastion", "leviathan", "condor"]
+	var caps := ["minotaur", "dominion", "tyrant", "halo", "heimdall"]
+	var out: Array = []
+	for i in n:
+		var pool: Array = mid if (phase >= 1 and randf() < 0.4) else small
+		out.append({"id": pool[randi() % pool.size()]})
+	if phase >= 1 and randf() < 0.55:
+		out.append({"id": big[randi() % big.size()]})
+	if phase >= 2 and randf() < 0.35:
+		out.append({"id": caps[randi() % caps.size()]})
+	return out
+
 func _ev_enemy_wave() -> void:
-	var pool := ["wasp", "lancer", "vanguard", "hornet", "falchion", "prism"]
-	var ships: Array = []
-	for i in 3 + randi() % 2:
-		ships.append({"id": pool[randi() % pool.size()]})
+	var ships: Array = mixed("red", 3 + phase + randi() % 2)
 	var mode: String = ["behind", "behind", "midst", "flank"][randi() % 4]
 	sim.warp_group("red", ships, mode)
 	Audio.play("klaxon")
@@ -115,10 +135,7 @@ func _ev_enemy_wave() -> void:
 
 ## Friendly reinforcements: a squad, or a large or capital ship dropping in to turn the tide.
 func _ev_ally_squad() -> void:
-	var pool := ["lancer", "aegis", "vanguard", "hornet", "falchion"]
-	var ships: Array = []
-	for i in 3:
-		ships.append({"id": pool[randi() % pool.size()]})
+	var ships: Array = mixed("blue", 3 + phase)
 	var mode: String = ["midst", "line", "flank"][randi() % 3]
 	sim.warp_group("blue", ships, mode)
 	sim.comms.emit("ally_warp", "blue", ships[0].id, {})
@@ -130,6 +147,85 @@ func _ev_ally_capital() -> void:
 	sim.announce.emit("FRIENDLY CAPITAL SIGNATURE: %s INBOUND" % DB.ships[big].name.to_upper(), Color("#1fd4c8"))
 	sim.comms.emit("ally_capital", "blue", big, {"ship": DB.ships[big].name})
 	Audio.play("warp_heavy")
+
+## Mid and late game sieges: squadrons keep warping in for both sides, big and small together.
+func _siege_waves(dt: float) -> void:
+	if phase < 1:
+		return
+	var structs: bool = sim.stations.any(func(st): return st.alive and (st.team == "blue" or st.team == "red")) or sim.flag.blue.alive or sim.flag.red.alive
+	var both: bool = sim.units.any(func(u): return u.alive and u.team == "red") and sim.units.any(func(u): return u.alive and u.team == "blue" and not u.captain)
+	if not structs or not both:
+		return
+	siege_t -= dt
+	if siege_t > 0.0:
+		return
+	siege_t = randf_range(18.0, 26.0) / phase
+	siege_side = "blue" if siege_side == "red" else "red"
+	var ships := mixed(siege_side, 2 + phase)
+	var mode: String = ["line", "midst", "flank", "behind"][randi() % 4]
+	sim.warp_group(siege_side, ships, mode)
+	sim.announce.emit(("ALLIED SIEGE WAVE INBOUND" if siege_side == "blue" else "ENEMY SIEGE WAVE INBOUND"), Color("#1fd4c8") if siege_side == "blue" else Color("#d8323c"))
+	sim.comms.emit("ally_warp" if siege_side == "blue" else "enemy_reinforce", siege_side, ships[0].id, {})
+
+## Battle chatter in heavy fights (mid and late game).
+func _chatter(dt: float) -> void:
+	if phase < 1 or sim.heat < 60.0:
+		return
+	chat_t -= dt
+	if chat_t > 0.0:
+		return
+	chat_t = randf_range(6.0, 10.0)
+	var side: String = "blue" if randf() < 0.6 else "red"
+	var us: Array = sim.units.filter(func(u): return u.alive and u.team == side and not u.captain)
+	if not us.is_empty():
+		sim.comms.emit("chatter_ally" if side == "blue" else "chatter_enemy", side, us[randi() % us.size()].ship, {})
+
+## The terror rift of this sector: a structure of the Old Ones.
+func setup_rift() -> void:
+	sim.add_station("old", "rift", "rift", "", 1.0, Vector2(DB.CX + randf_range(-80, 80), DB.H * 0.28))
+
+## An Old One drifts in out of the dark.
+func spawn_old(ships: Array) -> void:
+	for e in ships:
+		if not DB.U.has(e.id):
+			continue
+		var p := Vector2(DB.CX + randf_range(-60, 60), DB.H * 0.2)
+		var us: Array = sim.spawn("old", e.id, p, PI)
+		for u in us:
+			u.hp = maxf(u.maxhp * 0.1, u.maxhp - float(e.get("dmg", 0.0)))
+			u.arrive = 1.0
+			u.warp_t = 2.0
+			sim.fx.warp_in(p, PI, u.length, DB.TEAMS.old.e, 3.0)
+	sim.callout(Vector2(DB.CX, DB.H * 0.2), DB.TEAMS.old.e)
+	sim.announce.emit("AN OLD ONE IS IN THE SECTOR", Color("#d070ff"))
+	sim.comms.emit("old_one", "old", "kraken", {})
+	Audio.play("klaxon")
+	Audio.play("old_roar")
+
+## Old Ones go for structures first (any side), then whatever is closest.
+func _old_ai() -> void:
+	for u in sim.units:
+		if not u.alive or u.team != "old":
+			continue
+		u.has_slot = true
+		var best = null
+		var bd := 1e9
+		for st in sim.stations:
+			if st.alive and st.team != "old" and st.pos.distance_to(u.pos) < bd:
+				bd = st.pos.distance_to(u.pos)
+				best = st
+		for f in [sim.flag.blue, sim.flag.red]:
+			if f.alive and f.pos.distance_to(u.pos) < bd:
+				bd = f.pos.distance_to(u.pos)
+				best = f
+		if best == null:
+			for e in sim.foes("old"):
+				if e.pos.distance_to(u.pos) < bd:
+					bd = e.pos.distance_to(u.pos)
+					best = e
+		u.slot = u.pos if best == null else best.pos + (u.pos - best.pos).normalized() * u.def.rng * 0.6
+		if best != null and (best is Ent.Station or best is Ent.Flag) and u.pos.distance_to(best.pos) < u.def.rng + 40.0:
+			u.aim_tgt = best
 
 ## A side's shipyards in this sector send a squad every so often while there's fighting (defenders' reserves).
 func _dock_squads(dt: float) -> void:

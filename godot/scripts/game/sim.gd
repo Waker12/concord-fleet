@@ -31,6 +31,8 @@ var maw_killed := false            # a clan hideout's boss went down
 var blackboxes := 0                # salvage-mission black boxes picked up this battle
 var salvage := 0                   # campaign: salvage from wrecks (modules, upgrades, bribes)
 var aces_down: Array = []          # names of aces destroyed this battle (bounty missions)
+var rift_closed := false           # the sector's terror rift was destroyed
+var old_killed := false            # an Old One died here
 var convoy_in := 0                 # escort mission: freighters that made it across / were lost
 var convoy_lost := 0
 
@@ -107,12 +109,13 @@ func _init(difficulty := "normal", with_captain := true, config := {}) -> void:
 	cfg = config
 	campaign = not config.is_empty()
 	eng = config.get("eng", {})
-	ups["pirate"] = {}
-	F["pirate"] = {"ay": 0.0, "out": false, "momentum": 0.0}
-	wcd["pirate"] = {}
-	cap["pirate"] = 99
-	tier["pirate"] = 3
-	pending["pirate"] = false
+	for xt in ["pirate", "old"]:
+		ups[xt] = {}
+		F[xt] = {"ay": 0.0, "out": false, "momentum": 0.0}
+		wcd[xt] = {}
+		cap[xt] = 99
+		tier[xt] = 3
+		pending[xt] = false
 	DB.set_lane(float(config.get("lane", DB.H0)))
 	diff = DIFF.get(difficulty, DIFF.normal)
 	cap.red = diff.cap
@@ -163,10 +166,19 @@ func _init(difficulty := "normal", with_captain := true, config := {}) -> void:
 	pf.alive = false
 	pf.pos = Vector2(DB.CX, -9999.0)
 	flag["pirate"] = pf
+	var of = Ent.Flag.new()
+	of.kind = Ent.FLAG
+	of.team = "old"
+	of.alive = false
+	of.pos = Vector2(DB.CX, -9999.0)
+	flag["old"] = of
 	if use_captain and not cfg.has("arrive"):
 		_spawn_captain()
 	if campaign:
 		director = Director.new(self, str(cfg.get("hazard", "")))
+		director.phase = int(cfg.get("phase", 0))
+		if cfg.get("rift", false):
+			director.setup_rift()
 		if cfg.get("hideout", false):
 			director.setup_hideout()
 		if cfg.get("convoy", false):
@@ -543,6 +555,9 @@ func kill(u: Ent.Unit, by) -> void:
 		aces_down.append(u.ace)
 	if u.convoy:
 		convoy_lost += 1
+	if u.ship == "kraken":
+		old_killed = true
+		announce.emit("THE OLD ONE FALLS", Color("#d070ff"))
 	if u.ship == "maw":
 		maw_killed = true
 		announce.emit("THE MAW IS DOWN: THE HIDEOUT BREAKS", Color("#2fa86a"))
@@ -579,6 +594,10 @@ func kill(u: Ent.Unit, by) -> void:
 				fx.snd("refit", by.pos)
 
 func station_down(st: Ent.Station) -> void:
+	if st.sid == "rift":
+		rift_closed = true
+		announce.emit("TERROR RIFT CLOSED", Color("#2fa86a"))
+		fx.ring(st.pos, 20.0, 220.0, Color("#d070ff"), 1.0, 3.0)
 	st.alive = false
 	fx.death_medium(st.key, st.d, st.pos, st.s, st.rot)
 	fx.boom(st.pos, "l")
@@ -1594,6 +1613,28 @@ func fire_weapon(u: Ent.Unit, w: Dictionary, tg) -> float:
 					e.fire_t = 3.0
 			if tg is Ent.Station or tg is Ent.Flag:
 				damage(tg, float(w.dmg), "plasma", f0, "s", u)
+			return w.cd
+		"lash":  # Old One tentacle: a heavy close-range strike, double against structures
+			if tg == null or u.pos.distance_to(tg.pos) > u.def.rng + 30.0:
+				return 0.5
+			var mult: float = 2.0 if (tg is Ent.Station or tg is Ent.Flag) else 1.0
+			fx.zap(u.pos, tg.pos, Color("#c060ff"), 3.4)
+			fx.zap(u.pos + Vector2(randf_range(-20, 20), 10), tg.pos, Color("#e6b3ff"), 1.4)
+			damage(tg, float(w.dmg) * mult, "beam", u.pos, "l", u)
+			fx.snd("hit_l", tg.pos)
+			return w.cd
+		"corrupt":  # corruption pulse: shields gone and damage to everything nearby, structures worst
+			var hit: Array = foes(u.team).filter(func(e): return e.pos.distance_to(u.pos) < float(w.rad))
+			var sts: Array = stations.filter(func(s): return s.alive and hostile(u.team, s.team) and s.pos.distance_to(u.pos) < float(w.rad))
+			if hit.is_empty() and sts.is_empty():
+				return 1.0
+			fx.ring(u.pos, 30.0, float(w.rad), Color("#b040ff"), 0.9, 3.0)
+			fx.snd("wave_fire", u.pos)
+			for e in hit:
+				e.sh = 0.0
+				damage(e, float(w.dmg), "wave", u.pos, "m", u)
+			for s in sts:
+				damage(s, float(w.dmg) * 2.0, "wave", u.pos, "m", u)
 			return w.cd
 		"magnet":  # the Maw's core: a pulse that strips every shield around it
 			var near: Array = foes(u.team).filter(func(e): return e.pos.distance_to(u.pos) < float(w.rad))

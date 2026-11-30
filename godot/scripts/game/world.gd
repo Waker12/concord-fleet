@@ -700,7 +700,7 @@ func _draw_ships(g: CanvasItem) -> void:
 			if d.st == "out":
 				g.draw_circle(Vector2(0, 1.6), 1.2, DB.WC.missile)
 		else:
-			Art.draw(g, "ship:fighter:%s" % d.team, 0.75)
+			Art.draw(g, ("ship:brood:old" if d.team == "old" else "ship:fighter:%s" % d.team), 0.75)
 	g.draw_set_transform(Vector2.ZERO)
 
 func _draw_glow(g: CanvasItem) -> void:

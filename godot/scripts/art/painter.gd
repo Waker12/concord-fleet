@@ -130,7 +130,7 @@ func _hull(d: Dictionary, team: String, origin: Vector2, k: float) -> void:
 			var t: Dictionary = DB.TEAMS[team]
 			cols = [t.l, t.t, t.d]
 		else:
-			cols = (DB.SHADE_PIRATE if team == "pirate" else DB.SHADE).get(p.c, DB.SHADE.D)
+			cols = (DB.SHADE_PIRATE if team == "pirate" else (DB.SHADE_OLD if team == "old" else DB.SHADE)).get(p.c, DB.SHADE.D)
 		if p.has("ring"):
 			_ring(p.ring, cols[1])
 			continue

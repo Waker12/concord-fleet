@@ -22,7 +22,7 @@ const MIX := {
 	"decloak": ["SFX", -4.0, 1.0], "dome": ["SFX", -4.0, 1.0], "horn_foe": ["Ambience", 2.0, 1.0], "horn_ally": ["Ambience", 0.0, 1.0],
 	"tap": ["UI", -4.0, 1.0], "error": ["UI", -4.0, 1.0],
 	"klaxon": ["UI", 0.0, 1.0], "raid_horn": ["Ambience", 2.0, 1.02], "warp_heavy": ["SFX", 3.0, 1.0], "comms": ["UI", -2.0, 1.04],
-	"deploy": ["SFX", 0.0, 1.0], "mission_ok": ["UI", 0.0, 1.0], "mission_fail": ["UI", 0.0, 1.0], "alert": ["UI", -1.0, 1.0],
+	"deploy": ["SFX", 0.0, 1.0], "mission_ok": ["UI", 0.0, 1.0], "mission_fail": ["UI", 0.0, 1.0], "alert": ["UI", -1.0, 1.0], "old_roar": ["Ambience", 3.0, 1.0],
 }
 
 var enabled := true

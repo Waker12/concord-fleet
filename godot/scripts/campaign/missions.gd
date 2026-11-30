@@ -17,6 +17,7 @@ const KINDS := {
 	"salvage": {"name": "Salvage op", "glyph": "scrap"},
 	"deploy": {"name": "Escort the Concordia", "glyph": "build"},
 	"lab": {"name": "Raid research lab", "glyph": "research"},
+	"rift": {"name": "Close the terror rift", "glyph": "distress"},
 }
 
 ## Offers posted at an allied base (regenerated every 6 turns).
@@ -28,7 +29,7 @@ static func offers_at(camp, node_id: int) -> Array:
 	if camp.turn - stamp >= 6 or not camp.offers.has(node_id):
 		camp.offer_turn[node_id] = camp.turn
 		var list: Array = []
-		var kinds: Array = KINDS.keys().filter(func(k): return k != "deploy")
+		var kinds: Array = KINDS.keys().filter(func(k): return k != "deploy" and k != "rift")
 		kinds.shuffle()
 		for k in kinds:
 			if list.size() >= 2:
@@ -99,6 +100,12 @@ static func make(camp, kind: String, base: int) -> Dictionary:
 			m.reward.tech = 2
 			m.reward.rp = 2
 			m.reward.module = _rand_module(camp)
+		"rift":
+			m.target = base
+			m.turns = 14
+			m.reward.tech = 3
+			m.reward.rp = 2
+			m.reward.scrap = 250
 		"lab":
 			m.target = pick.call(_within(camp, base, 1, 6, func(n): return n.owner == Campaign.TEAM_ENEMY and camp.side_structs(n, Campaign.TEAM_ENEMY).any(func(s): return s.id == "lab")))
 			m.turns = 7
@@ -213,6 +220,8 @@ static func check(camp, sim = null) -> void:
 				done = not camp.nodes[m.target].get("hideout", false)
 			"salvage":
 				done = m.got >= m.need
+			"rift":
+				done = not camp.nodes[m.target].get("rift", false)
 			"lab":
 				var ln: Dictionary = camp.nodes[m.target]
 				done = not camp.side_structs(ln, Campaign.TEAM_ENEMY).any(func(s): return s.id == "lab")

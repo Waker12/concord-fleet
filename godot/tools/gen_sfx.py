@@ -234,6 +234,11 @@ def mission_ok():
     for i, f in enumerate([523, 659, 784, 1046]): osc('triangle', f, f, .16, .09, t0=i * .1, wet=.4)
 def mission_fail():
     for i, f in enumerate([392, 311, 233]): osc('triangle', f, f * .98, .22, .09, t0=i * .16, wet=.4)
+def old_roar():
+    # an Old One: a deep wet groan with a growl on top
+    osc('sawtooth', 52, 34, 2.2, .3, lp=260, lp2=700, q=4, att=.3, wet=.7, vib=[3, 4])
+    osc('sine', 70, 45, 2.2, .25, att=.4, wet=.6, vib=[2.2, 6])
+    nz(2.0, .2, type='bandpass', f0=380, f1=160, q=2, att=.5, wet=.7)
 def alert():
     for i in range(3): osc('sine', 980, 980, .08, .08, t0=i * .14, wet=.2)
 
@@ -250,7 +255,7 @@ SOUNDS = {
     'refit': (refit, 2, 1.2), 'tap': (tap, 3, .2), 'error': (error, 1, .4), 'warp_in': (warp_in, 2, 3.2), 'warp_boom': (warp_boom, 3, 1.6),
     'wave_charge': (wave_charge, 2, 3.0), 'wave_fire': (wave_fire, 3, 1.2), 'plasma': (plasma, 4, .7), 'ion': (ion, 4, .5),
     'hammer_charge': (hammer_charge, 2, 3.0), 'hammer_fire': (hammer_fire, 2, 2.4), 'cloak': (cloak, 2, .9), 'decloak': (decloak, 2, .8),
-    'horn_foe': (lambda: horn(True), 2, 2.6), 'klaxon': (klaxon, 2, 1.0), 'raid_horn': (raid_horn, 2, 1.7), 'warp_heavy': (warp_heavy, 2, 2.0), 'comms': (comms, 3, .4), 'deploy': (deploy, 1, 2.2), 'mission_ok': (mission_ok, 1, .9), 'mission_fail': (mission_fail, 1, 1.0), 'alert': (alert, 1, .6), 'horn_ally': (lambda: horn(False), 2, 2.6), 'dome': (dome, 2, 1.0), 'presence': (presence, 1, 8),
+    'horn_foe': (lambda: horn(True), 2, 2.6), 'klaxon': (klaxon, 2, 1.0), 'raid_horn': (raid_horn, 2, 1.7), 'warp_heavy': (warp_heavy, 2, 2.0), 'comms': (comms, 3, .4), 'deploy': (deploy, 1, 2.2), 'mission_ok': (mission_ok, 1, .9), 'mission_fail': (mission_fail, 1, 1.0), 'alert': (alert, 1, .6), 'old_roar': (old_roar, 2, 2.6), 'horn_ally': (lambda: horn(False), 2, 2.6), 'dome': (dome, 2, 1.0), 'presence': (presence, 1, 8),
 }
 
 def make_ir():

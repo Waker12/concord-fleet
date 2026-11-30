@@ -295,5 +295,30 @@ func _ready() -> void:
 	print("concordia check: starts with MCV+mission=%s, build before='%s', deploy blocker='%s', claimed=%s, mission done=%s" % [first_ok, before_build, why, claimed, deploy_done])
 	if not (first_ok and before_build != "" and claimed and deploy_done):
 		fails += 1
+	# phases, nemesis, rift and Old Ones
+	var oc := Campaign.new(21)
+	while oc.turn < 14 and oc.over == "":
+		oc.wait()
+	var nf = oc.nemesis_fleet()
+	var rifts: Array = oc.nodes.filter(func(n): return n.get("rift", false))
+	var olds: Array = oc.fleets.filter(func(f): return f.team == Campaign.TEAM_OLD)
+	print("escalation check: turn %d phase %d, nemesis '%s' fleet=%s, rifts %d, old ones %d, rift mission=%s" % [oc.turn, oc.phase(), oc.nemesis, nf != null, rifts.size(), olds.size(), oc.missions.any(func(x): return x.kind == "rift")])
+	if oc.over == "" and (oc.phase() != 1 or oc.nemesis == "" or rifts.size() != 1):
+		fails += 1
+	var kc := Campaign.new(22)
+	kc.nodes[kc.player.node]["rift"] = true
+	var ks2: Sim = CampaignBridge.make_sim(kc, "normal")
+	ks2.director.spawn_old([{"id": "kraken"}])
+	var kr: Ent.Unit = ks2.units.filter(func(u): return u.ship == "kraken")[0]
+	var rift_st: Array = ks2.stations.filter(func(st): return st.sid == "rift")
+	var vic2: Ent.Unit = ks2.spawn("blue", "vanguard", kr.pos + Vector2(0, 100), 0.0)[0]
+	var hp2: float = vic2.hp + vic2.sh
+	ks2.fire_weapon(kr, kr.def.w[0], vic2)
+	ks2.fire_weapon(kr, kr.def.w[1], vic2)
+	ks2.damage(rift_st[0], 1e9, "ap", rift_st[0].pos)
+	CampaignBridge.live_update(kc, ks2)
+	print("old one check: kraken spawned, rift station %d, lash+pulse hit=%s, rift closed=%s" % [rift_st.size(), vic2.hp + vic2.sh < hp2, not kc.nodes[kc.player.node].get("rift", false)])
+	if rift_st.size() != 1 or vic2.hp + vic2.sh >= hp2 or kc.nodes[kc.player.node].get("rift", false):
+		fails += 1
 	print("RESULT ", "FAIL" if fails else "PASS")
 	get_tree().quit(1 if fails else 0)

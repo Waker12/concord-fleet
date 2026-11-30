@@ -546,3 +546,20 @@ Next: node variety (siege / defend / assist / intercept framing, missions like B
 - Ship cards (`Hud._ship_card`): picture, name, class and role, flavour text, hull/shields/armor/speed/range
   and armaments coloured by damage type, with an action button. Used by the Fleet panel (tap a slot, tap a
   hull -> its card at the top -> "Warp in") and by recruiting (click an allied ship -> its card -> "Recruit").
+
+## Escalation, siege waves, Nemesis, Old Ones (done 2026-11-30)
+- Phases (`Campaign.phase()`): early < turn 8, mid < 18, late after; banner + sound on change; sent to battles
+  as `cfg.phase` -> `Director.phase`. Director events come faster each phase; `Director.mixed(team, n)` builds
+  squadrons that add large ships from mid game and capitals in late game.
+- Mid/late sieges (`Director._siege_waves`): while both sides fight in a sector with structures, squadrons warp
+  in every ~9-26 s alternating sides, big and small together. Battle chatter (`_chatter`, comms kinds
+  `chatter_ally`/`chatter_enemy`, never crowds out real messages).
+- Nemesis (`Campaign._nemesis`): from turn 10 an enemy commander (named ace on a Dominion + escorts) leaves the
+  capital and moves toward your sector every turn; NEMESIS marker on the starmap (visible through fog), banner,
+  comms and klaxon; killing it pays 300 salvage + 3 tech.
+- Old Ones (team `old`, purple palette `SHADE_OLD`): at turn 12 a Terror Rift opens in an open sector (starmap
+  marker + "Close the terror rift" mission). Every 8 turns (one at a time) a Void Kraken (`kraken`: tentacle
+  `lash` x2 vs structures, `corrupt` pulse, brood drones) crawls out and drifts to the nearest sector with
+  structures (never the two capitals), tears them down (900/turn) and leaves it "corrupted". In battle it goes
+  for structures first (`Director._old_ai`); rift sectors have a `rift` station; destroying it closes the rift.
+- New SFX `old_roar`. Tests: campaign_live_test escalation and Old One checks; campaign_test 4 W / 19 L / 7 unf.

@@ -26,7 +26,7 @@ static func make_cfg(camp: Campaign) -> Dictionary:
 			blue.append({"id": s.id, "frac": frac})
 	return {"blue": blue, "red": red, "blue_flag": n.kind == "home" and n.owner == Campaign.TEAM_ALLY, "red_flag": red_flag,
 		"red_flag_hp": red_flag_hp, "cap_hp": camp.player.hp / Campaign.CAPTAIN_HP, "node": n.id, "lane": camp.lane(n.id), "eng": camp.eng, "hazard": n.get("hazard", ""),
-		"hideout": n.get("hideout", false), "blackboxes": Missions.boxes_for(camp, n.id)}
+		"hideout": n.get("hideout", false), "phase": camp.phase(), "rift": n.get("rift", false), "blackboxes": Missions.boxes_for(camp, n.id)}
 
 static func make_sim(camp: Campaign, diff: String, arrive := Vector2.INF) -> Sim:
 	camp.live = true
@@ -57,6 +57,15 @@ static func make_sim(camp: Campaign, diff: String, arrive := Vector2.INF) -> Sim
 		raiders.append_array(f.ships)
 	if not raiders.is_empty() and sim.director != null:
 		sim.director.spawn_pirate_fleet(raiders)
+	var olds: Array = []
+	for f in camp.ships_at(Campaign.TEAM_OLD, camp.player.node):
+		olds.append_array(f.ships)
+	if not olds.is_empty() and sim.director != null:
+		sim.director.spawn_old(olds)
+	for u in sim.units:
+		if u.team == "red" and u.ace != "" and u.ace == camp.nemesis:
+			sim.comms.emit("nemesis", "red", u.ship, {"ace": u.ace})
+			Audio.play("klaxon")
 	sim.stance = "push"
 	return sim
 
@@ -100,15 +109,18 @@ static func write_back(camp: Campaign, sim: Sim) -> void:
 	var ally: Array = []
 	var enemy: Array = []
 	var raid: Array = []
+	var oldf: Array = []
 	for u in sim.units:
-		if not u.alive or u.captain or u.convoy or (u.team == "pirate" and DB.ships.get(u.ship, {}).get("tier", "") != "P"):
+		if not u.alive or u.captain or u.convoy or (u.team == "pirate" and DB.ships.get(u.ship, {}).get("tier", "") != "P") or u.ship == "brood":
 			continue
 		var e := {"id": u.ship, "dmg": _unit_dmg(u)}
 		if u.ace != "" and u.ace != "Derelict":
 			e["ace"] = u.ace
 		if u.wing:
 			e["slot"] = u.wslot
-		if u.team == "pirate":
+		if u.team == "old":
+			oldf.append(e)
+		elif u.team == "pirate":
 			raid.append(e)
 		elif u.wing:
 			camp.player.wing.append(e)
@@ -126,9 +138,9 @@ static func write_back(camp: Campaign, sim: Sim) -> void:
 	var keep := {}
 	for f in camp.fleets:
 		if f.node == n.id and not keep.has(f.team):
-			keep[f.team] = {"goal": f.goal, "path": f.path.duplicate(), "garrison": f.garrison}
+			keep[f.team] = {"goal": f.goal, "path": f.path.duplicate(), "garrison": f.garrison, "nemesis": f.get("nemesis", false)}
 	camp.fleets = camp.fleets.filter(func(f): return f.node != n.id)
-	for pair in [[Campaign.TEAM_ALLY, ally], [Campaign.TEAM_ENEMY, enemy], [Campaign.TEAM_PIRATE, raid]]:
+	for pair in [[Campaign.TEAM_ALLY, ally], [Campaign.TEAM_ENEMY, enemy], [Campaign.TEAM_PIRATE, raid], [Campaign.TEAM_OLD, oldf]]:
 		if pair[1].is_empty():
 			continue
 		var f := camp._add_fleet(pair[0], n.id, [])
@@ -137,6 +149,8 @@ static func write_back(camp: Campaign, sim: Sim) -> void:
 		f.goal = k.get("goal", -1)
 		f.path = k.get("path", [])
 		f.garrison = k.get("garrison", true)
+		if k.get("nemesis", false) or pair[1].any(func(x): return str(x.get("ace", "")) == camp.nemesis and camp.nemesis != ""):
+			f["nemesis"] = true
 	# structures and ownership
 	var blue_s: Array = []
 	var red_s: Array = []
@@ -172,6 +186,10 @@ static func write_back(camp: Campaign, sim: Sim) -> void:
 ## Live battle -> campaign, safe to call every second: hideout boss, black boxes, aces, convoy, missions.
 static func live_update(camp: Campaign, sim: Sim) -> void:
 	var n: Dictionary = camp.nodes[camp.player.node]
+	if sim.rift_closed and n.get("rift", false):
+		n.rift = false
+		n.kind = "empty"
+		camp._log("The terror rift at %s is closed." % n.name)
 	if sim.stations.any(func(s): return s.alive and s.team == "blue" and s.sid == "citadel") and not camp.side_structs(n, Campaign.TEAM_ALLY).any(func(s): return s.id == "citadel"):
 		n.owner = Campaign.TEAM_ALLY
 		n.structs.append({"id": "citadel", "hp": float(Campaign.S_HP.citadel), "team": Campaign.TEAM_ALLY})

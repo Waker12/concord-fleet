@@ -10,6 +10,8 @@ signal logged(text: String)
 const TEAM_ALLY := "ally"
 const TEAM_ENEMY := "enemy"
 const TEAM_PIRATE := "pirate"
+const TEAM_OLD := "old"
+const NEMESIS_NAMES := ["Admiral Kessa Vorn", "Warlord Dren Hollis", "High Marshal Oriel Sax", "The Iron Widow"]
 const DOCKS := ["lightdock", "heavydock", "capyard"]
 ## Campaign docks: a Dock builds light and medium ships, a Large Dock builds large ships.
 const DOCK_BUILDS := {
@@ -27,7 +29,7 @@ const CAPTAIN_FIRE := 240.0
 const ARMADA_EVERY := 7          # turns between enemy armadas (the pressure clock)
 const FINAL_PUSH := 21           # from this turn armadas go straight for the other side's core
 const KIND_NAMES := {"home": "Home", "capital": "Enemy Capital", "cluster": "Station cluster", "resource": "Resource field",
-	"derelict": "Derelict", "hideout": "Clan hideout", "nebula": "Nebula", "empty": "Open space", "outpost": "Outpost"}
+	"derelict": "Derelict", "hideout": "Clan hideout", "rift": "Terror rift", "corrupted": "Corrupted", "nebula": "Nebula", "empty": "Open space", "outpost": "Outpost"}
 
 var rng := RandomNumberGenerator.new()
 var nodes: Array = []            # {id, name, pos, kind, owner, structs:[{id, hp}], links:[], queue:[], ready:[], siege}
@@ -55,6 +57,11 @@ var aces_killed: Array = []      # names of aces destroyed (bounties)
 var armada_skip := 0             # sabotage: armadas that won't sail
 var news: Array = []             # [text, colour] banners for the HUD (missions)
 var rp := 0                      # research points (mission rewards), spent at an allied Citadel
+var last_phase := 0
+var nemesis := ""                # name of the enemy commander hunting you ("" until mid game)
+var nemesis_dead := false
+var rift_opened := false
+var old_spawn_turn := -99
 var enemy_ups := {"t3": true}    # the enemy's finished research
 var enemy_tech_t := 6            # turns until the enemy finishes its next project (labs speed it up)
 var known := {}                  # fog of war: visited sectors and their neighbours          # the player's finished research (carries across nodes)
@@ -432,6 +439,8 @@ func end_turn() -> void:
 	if over != "":
 		return
 	_ai_orders()
+	_nemesis()
+	_old_ones_orders()
 	_hunt()
 	_pirate_raids()
 	_mcvs()
@@ -441,11 +450,16 @@ func end_turn() -> void:
 	_move_fleets()
 	_battles()
 	_pirate_fights()
+	_old_ones_siege()
 	_production()
 	_economy()
 	_check_end()
 	Missions.tick(self)
 	turn += 1
+	if phase() != last_phase:
+		last_phase = phase()
+		news.append([["", "THE WAR ESCALATES: HEAVIER SHIPS JOIN THE FIGHT", "ALL-OUT WAR: CAPITAL SHIPS ON BOTH SIDES"][last_phase], Color("#ffc861")])
+		_log(["", "Mid game: the war escalates.", "Late game: all-out war."][last_phase])
 	if over == "" and (turn % ARMADA_EVERY) == ARMADA_EVERY - 1:
 		_log("Warning: an enemy armada musters at the capital. It sails next turn.")
 	if over == "" and turn == FINAL_PUSH - 1:
@@ -602,10 +616,111 @@ func _grow_bases() -> void:
 		var sid: String = opts[rng.randi() % opts.size()]
 		n.structs.append({"id": sid, "hp": float(S_HP.get(sid, 400))})
 
+## 0 early, 1 mid, 2 late: the director and the waves scale with it.
+func phase() -> int:
+	return 0 if turn < 8 else (1 if turn < 18 else 2)
+
+## Mid game: an enemy commander on a capital ship starts hunting you, sector by sector.
+func _nemesis() -> void:
+	if nemesis == "" and turn >= 10 and nodes[capital].owner == TEAM_ENEMY:
+		nemesis = NEMESIS_NAMES[rng.randi() % NEMESIS_NAMES.size()]
+		var f := _add_fleet(TEAM_ENEMY, capital, ["vanguard", "falchion", "aegis"])
+		f.ships.push_front({"id": "dominion", "dmg": 0.0, "ace": nemesis})
+		f["nemesis"] = true
+		news.append(["NEMESIS: %s IS HUNTING YOU" % nemesis.to_upper(), Color("#d8323c")])
+		_log("%s leaves the capital to hunt you down." % nemesis)
+	if nemesis != "" and not nemesis_dead and aces_killed.has(nemesis):
+		nemesis_dead = true
+		salvage += 300
+		tech += 3
+		news.append(["NEMESIS DESTROYED: %s" % nemesis.to_upper(), Color("#2fa86a")])
+	for f in fleets:
+		if f.get("nemesis", false) and f.node != player.node:
+			f.path = _path(f.node, player.node)
+			f.goal = player.node
+			f.garrison = false
+
+func nemesis_fleet():
+	for f in fleets:
+		if f.get("nemesis", false) and not f.ships.is_empty():
+			return f
+	return null
+
+## Old Ones: a terror rift opens in mid game; every 8 turns an Old One crawls out (one at a time) and drifts
+## to the nearest sector with structures, friend or foe, to tear it apart.
+func _old_ones_orders() -> void:
+	if not rift_opened and turn >= 12:
+		var cands: Array = nodes.filter(func(n): return n.owner == "neutral" and not n.get("hideout", false) and n.id != player.node and n.id != home and n.id != capital)
+		if not cands.is_empty():
+			var rn: Dictionary = cands[rng.randi() % cands.size()]
+			rift_opened = true
+			rn["rift"] = true
+			rn.kind = "rift"
+			known[rn.id] = true
+			news.append(["TERROR RIFT OPENED AT %s" % rn.name.to_upper(), Color("#d070ff")])
+			_log("A terror rift tears open at %s." % rn.name)
+			var m := Missions.make(self, "rift", rn.id)
+			if not m.is_empty():
+				missions.append(m)
+	var rift := -1
+	for n in nodes:
+		if n.get("rift", false):
+			rift = n.id
+	if rift >= 0 and ships_at(TEAM_OLD, -1).is_empty() and fleets.filter(func(f): return f.team == TEAM_OLD).is_empty() and turn - old_spawn_turn >= 8:
+		old_spawn_turn = turn
+		_add_fleet(TEAM_OLD, rift, ["kraken"])
+		news.append(["AN OLD ONE EMERGES FROM THE RIFT", Color("#d070ff")])
+		_log("An Old One crawls out of the rift at %s." % nodes[rift].name)
+	for f in fleets:
+		if f.team != TEAM_OLD or f.ships.is_empty():
+			continue
+		var here: Dictionary = nodes[f.node]
+		if not here.structs.is_empty() and not here.get("rift", false):
+			f.path = []
+			continue
+		if f.path.is_empty():
+			var best := -1
+			var bl := 99
+			for n in nodes:
+				if n.structs.is_empty() or n.get("rift", false) or n.id == home or n.id == capital:
+					continue
+				var dd := _path(f.node, n.id).size()
+				if dd > 0 and dd < bl:
+					bl = dd
+					best = n.id
+			if best >= 0:
+				f.goal = best
+				f.path = _path(f.node, best)
+
+func _old_ones_siege() -> void:
+	for f in fleets.duplicate():
+		if f.team != TEAM_OLD or f.ships.is_empty() or (live and f.node == player.node):
+			continue
+		var n: Dictionary = nodes[f.node]
+		if n.structs.is_empty() or n.id == home or n.id == capital:
+			continue
+		for s in n.structs:
+			s.hp -= 900.0 / n.structs.size()
+		n.structs = n.structs.filter(func(s): return s.hp > 0.0)
+		n.siege = 2
+		for side in [TEAM_ALLY, TEAM_ENEMY, TEAM_PIRATE]:
+			var sf: Array = ships_at(side, n.id)
+			if sf.is_empty():
+				continue
+			_deal(_side_fire([f], []) * 0.5, sf, [], false, [])
+			_deal(_side_fire(sf, []), [f], [], false, [])
+		if n.structs.is_empty():
+			n.owner = "neutral"
+			n.kind = "corrupted"
+			n.queue = []
+			news.append(["%s HAS BEEN CORRUPTED BY AN OLD ONE" % n.name.to_upper(), Color("#d070ff")])
+			_log("%s is torn apart and corrupted by an Old One." % n.name)
+	fleets = fleets.filter(func(f): return not f.ships.is_empty())
+
 ## Hunting: idle fleets that spot a foe within two jumps go after it (the enemy also hunts your ship).
 func _hunt() -> void:
 	for f in fleets:
-		if f.ships.is_empty() or f.team == TEAM_PIRATE or f.has("rescue") or not f.path.is_empty():
+		if f.ships.is_empty() or f.team == TEAM_PIRATE or f.team == TEAM_OLD or f.has("rescue") or f.has("nemesis") or not f.path.is_empty():
 			continue
 		var here: Dictionary = nodes[f.node]
 		if f.garrison and here.owner == f.team and not side_structs(here, f.team).is_empty():

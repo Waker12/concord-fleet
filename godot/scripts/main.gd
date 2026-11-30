@@ -425,6 +425,22 @@ func _physics_process(dt: float) -> void:
 				Audio.play("mission_ok")
 			elif str(nw[0]).begins_with("MISSION FAILED"):
 				Audio.play("mission_fail")
+			var nt: String = str(nw[0])
+			if nt.begins_with("NEMESIS:"):
+				hud.comms_box.say("nemesis", "red", "dominion", {"ace": camp.nemesis})
+				Audio.play("klaxon")
+			elif nt.begins_with("TERROR RIFT"):
+				var rnode := ""
+				for rn in camp.nodes:
+					if rn.get("rift", false):
+						rnode = rn.name
+				hud.comms_box.say("rift", "home", "", {"node": rnode})
+				Audio.play("old_roar")
+			elif nt.begins_with("AN OLD ONE") or nt.find("CORRUPTED") >= 0:
+				hud.comms_box.say("old_one", "old", "kraken")
+				Audio.play("old_roar")
+			elif nt.begins_with("THE WAR") or nt.begins_with("ALL-OUT"):
+				Audio.play("warp_heavy")
 			if str(nw[0]).begins_with("NEW CONCORDIA"):
 				hud.comms_box.say("mcv", "home", "concordia")
 		if had_hostiles and not cleared_shown and sim.units.filter(func(u): return u.team == "red" and u.alive).is_empty() and sim.structures_left("red") == 0 and not sim.flag.red.alive:

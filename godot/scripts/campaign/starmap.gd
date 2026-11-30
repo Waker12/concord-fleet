@@ -442,10 +442,26 @@ func _draw() -> void:
 			var gold := Color("#ffe27a")
 			draw_colored_polygon(PackedVector2Array([q + Vector2(0, -7), q + Vector2(6, 0), q + Vector2(0, 7), q + Vector2(-6, 0)]), Color(gold, 0.6 + 0.4 * sin(t * 4.0)))
 	# fleets and their next move
+	# threats you always see: the Nemesis, Old Ones and terror rifts
+	for n in camp.nodes:
+		if n.get("rift", false):
+			var rp := P(n.id)
+			var rc := DB.TEAMS.old.t
+			draw_arc(rp, 26.0 + 3.0 * sin(t * 3.0), 0, TAU, 32, Color(rc, 0.9), 2.4, true)
+			draw_string(font, rp + Vector2(-50, 44), "TERROR RIFT", HORIZONTAL_ALIGNMENT_CENTER, 100, 10, rc)
 	for f in camp.fleets:
-		if not camp.is_known(f.node):
+		if f.get("nemesis", false) or f.team == "old":
+			var hp := P(f.node) + Vector2(0, 30)
+			var hc: Color = ENEMY if f.team != "old" else DB.TEAMS.old.t
+			draw_circle(hp, 10.0, Color(0, 0, 0, 0.7))
+			draw_arc(hp, 10.0 + 2.0 * sin(t * 5.0), 0, TAU, 24, hc, 2.0, true)
+			draw_string(font, hp + Vector2(-50, 24), "NEMESIS" if f.team != "old" else "OLD ONE", HORIZONTAL_ALIGNMENT_CENTER, 100, 10, hc)
+			if not f.path.is_empty():
+				_dotted(P(f.node), P(f.path[0]), Color(hc, 0.8))
+	for f in camp.fleets:
+		if not camp.is_known(f.node) or f.get("nemesis", false) or f.team == "old":
 			continue
-		var col: Color = ALLY if f.team == "ally" else ENEMY
+		var col: Color = ALLY if f.team == "ally" else (DB.TEAMS.pirate.t if f.team == "pirate" else ENEMY)
 		var p0 := P(f.node) + (Vector2(-28, -14) if f.team == "ally" else Vector2(26, -16))
 		var tri := PackedVector2Array([p0 + Vector2(0, -8), p0 + Vector2(6, 4), p0 + Vector2(-6, 4)])
 		draw_colored_polygon(tri, col)
