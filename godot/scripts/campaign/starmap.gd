@@ -258,7 +258,35 @@ func _draw() -> void:
 	if camp == null:
 		return
 	draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.82))
-	draw_rect(MAP, Color("#061214"))
+	draw_rect(MAP, Color("#05090f"))
+	# the Sun off the left edge, orbit arcs through each column, and the asteroid belt
+	var sun := Vector2(MAP.position.x - 420.0, MAP.get_center().y)
+	draw_texture_rect(Art.dot, Rect2(sun - Vector2(760, 760), Vector2(1520, 1520)), false, Color(1.0, 0.82, 0.5, 0.22))
+	draw_texture_rect(Art.dot, Rect2(sun - Vector2(470, 470), Vector2(940, 940)), false, Color(1.0, 0.92, 0.75, 0.35))
+	var cols := {}
+	for n in camp.nodes:
+		if not cols.has(n.col):
+			cols[n.col] = []
+		cols[n.col].append(P(n.id).x)
+	for ck in cols.keys():
+		var xs: Array = cols[ck]
+		var mx: float = xs.reduce(func(a, b): return a + b, 0.0) / xs.size()
+		var rr: float = mx - sun.x
+		var span := asin(clampf((MAP.size.y * 0.5) / rr, 0.0, 1.0))
+		if ck == 2:
+			var rb := RandomNumberGenerator.new()
+			rb.seed = 21
+			for i in 260:
+				var a := rb.randf_range(-span, span)
+				var q := sun + Vector2(cos(a), sin(a)) * (rr + rb.randf_range(-26.0, 26.0))
+				if MAP.has_point(q):
+					draw_circle(q, rb.randf_range(0.6, 1.6), Color(0.75, 0.68, 0.55, rb.randf_range(0.15, 0.5)))
+		draw_arc(sun, rr, -span, span, 96, Color(0.5, 0.7, 0.8, 0.13), 1.0, true)
+	var sr := RandomNumberGenerator.new()
+	sr.seed = 4
+	for i in 220:
+		var q := MAP.position + Vector2(sr.randf() * MAP.size.x, sr.randf() * MAP.size.y)
+		draw_circle(q, sr.randf_range(0.4, 1.2), Color(0.85, 0.9, 1.0, sr.randf_range(0.1, 0.55)))
 	# teal hex grid
 	var hr := 26.0
 	var w := hr * sqrt(3.0)
@@ -267,7 +295,7 @@ func _draw() -> void:
 	while y < MAP.end.y + hr:
 		var x := MAP.position.x + (w / 2.0 if row % 2 else 0.0)
 		while x < MAP.end.x + w:
-			_hex(Vector2(x, y), hr, Color(TEAL, 0.07))
+			_hex(Vector2(x, y), hr, Color(TEAL, 0.035))
 			x += w
 		y += hr * 1.5
 		row += 1
@@ -303,8 +331,9 @@ func _draw() -> void:
 		draw_set_transform(Vector2.ZERO)
 		if n.siege > 0:
 			draw_arc(p, r + 10.0, 0, TAU, 36, Color(1, 0.55, 0.2, 0.45 + 0.35 * sin(t * 6.0)), 3.0, true)
-		draw_circle(p, r, col)
-		draw_circle(p + Vector2(-r * 0.3, -r * 0.3), r * 0.45, Color(1, 1, 1, 0.25))
+		var giant: bool = ["Jupiter", "Saturn", "Uranus", "Neptune"].has(n.name)
+		PlanetPainter.draw(self, n.name, p, r * (1.15 if giant else 0.85), (sun - p).normalized(), 0.35)
+		draw_arc(p, r + 3.0, 0, TAU, 32, Color(col, 0.9), 2.0, true)
 		if n.kind == "resource":
 			for k in 4:
 				draw_circle(p + Vector2(cos(k * 1.7) * r * 0.6, -r - 6 + sin(k * 1.7) * 3.0), 3.2, NEUTRAL.lightened(0.2))

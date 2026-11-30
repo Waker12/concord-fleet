@@ -99,6 +99,7 @@ func _enter_node(arrive := Vector2.INF) -> void:
 	Audio.enabled = true
 	sim = CampaignBridge.make_sim(camp, Settings.difficulty, arrive)
 	sim.game_over.connect(_on_over)
+	world.set_backdrop(camp.nodes[camp.player.node].name)
 	world.start(sim)
 	hud.camp = camp
 	hud.setup(sim, world)
@@ -196,6 +197,7 @@ func _on_start(diff: String) -> void:
 	Audio.enabled = true
 	sim = Sim.new(diff)
 	sim.game_over.connect(_on_over)
+	world.set_backdrop(["Jupiter", "Saturn", "Neptune", "Uranus", "Mars"].pick_random())
 	world.start(sim)
 	hud.setup(sim, world)
 	hud.visible = true

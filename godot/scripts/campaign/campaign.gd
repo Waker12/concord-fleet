@@ -46,7 +46,7 @@ func _init(seed_value := 0) -> void:
 	_log("Turn 1. Your ship waits at %s. Recruit wingmen at allied shipyards and break the enemy capital." % nodes[home].name)
 
 func _generate() -> void:
-	var cols := [1, 2, 3, 3, 3, 2, 1]
+	var cols := [1, 3, 4, 4, 4, 3, 1]
 	# real solar-system bodies, ordered outward from Earth (home) to the far edge (enemy capital)
 	var pools := [["Earth"], ["Luna", "Mars", "Phobos", "Deimos"], ["Ceres", "Vesta", "Pallas", "Hygiea", "Psyche"],
 		["Jupiter", "Io", "Europa", "Ganymede", "Callisto"], ["Saturn", "Titan", "Enceladus", "Rhea", "Iapetus", "Mimas"],
@@ -62,7 +62,7 @@ func _generate() -> void:
 		var ids: Array = []
 		for k in cols[c]:
 			var x := 90.0 + c * (1100.0 / (cols.size() - 1))
-			var y: float = 330.0 + (k - (cols[c] - 1) / 2.0) * 170.0 + rng.randf_range(-35, 35)
+			var y: float = 330.0 + (k - (cols[c] - 1) / 2.0) * 150.0 + rng.randf_range(-30, 30)
 			if cols[c] > 1:
 				x += rng.randf_range(-40, 40)
 			var n := {"id": nodes.size(), "name": pools[c][k % pools[c].size()], "pos": Vector2(x, y), "kind": "empty",
@@ -100,13 +100,16 @@ func _generate() -> void:
 			# chance a node belongs to the enemy grows toward the capital; bases and outposts are scattered
 			var enemy_bias := float(c) / (cols.size() - 1)
 			var team := TEAM_ENEMY if rng.randf() < enemy_bias else TEAM_ALLY
-			if c == 1:
+			var first: bool = id == by_col[c][0]
+			if c == 1 and (first or r < 0.35):
 				_setup(id, "cluster", TEAM_ALLY, ["lightdock", "defense"] if r < 0.5 else ["heavydock", "miningdock"])
-			elif c == cols.size() - 2:
+			elif c == cols.size() - 2 and (first or r < 0.35):
 				_setup(id, "cluster", TEAM_ENEMY, ["lightdock", "defense", "artillery"] if r < 0.5 else ["heavydock", "defense"])
-			elif r < 0.3:
+			elif c == 1 or c == cols.size() - 2:
+				_setup(id, ["resource", "empty", "derelict"][rng.randi() % 3], "neutral", [])
+			elif r < 0.16:
 				_setup(id, "cluster", team, ["lightdock", "defense"] if rng.randf() < 0.6 else ["heavydock", "defense"])
-			elif r < 0.55:
+			elif r < 0.32:
 				_setup(id, "outpost", team, ["outpost", "defense"])
 			elif r < 0.7:
 				_setup(id, "resource", "neutral", [])
@@ -116,6 +119,17 @@ func _generate() -> void:
 				_setup(id, "nebula", "neutral", [])
 			else:
 				_setup(id, "empty", "neutral", [])
+	# keep bases and outposts apart: in the middle columns, a base linked to another base becomes neutral
+	for c in range(2, cols.size() - 2):
+		for id in by_col[c]:
+			var n: Dictionary = nodes[id]
+			if n.owner == "neutral":
+				continue
+			for l in n.links:
+				var m: Dictionary = nodes[l]
+				if m.owner != "neutral" and l != home and l != capital:
+					_setup(id, ["resource", "empty", "nebula", "derelict"][rng.randi() % 4], "neutral", [])
+					break
 	# opening fleets: a small allied patrol at home, an enemy raid group near the front
 	visited[home] = true
 	_reveal()

@@ -369,3 +369,17 @@ Next: node variety (siege / defend / assist / intercept framing, missions like B
   the camera opens on it, a hyperspace tunnel forms, the captain drops out after 1.8 s, then each wingman,
   0.35 s apart, in formation around it. HUD shows "warping in" until then. Run start (home) does not warp.
 - Arriving deep in a sector is a real choice: you can drop in behind the enemy line next to their structures.
+
+## Sector backdrops + solar-system starmap + sparser map (done 2026-11-30)
+- `scripts/art/planet.gd` (`PlanetPainter`): procedural bodies for 31 real names (Earth … Makemake) with styles
+  (earth, mars, rock, jupiter bands, saturn rings, ice giants, io, europa cracks, haze, ice, pluto), lit from a
+  given direction with a curved terminator. Used by both the battle backdrop and the starmap. `tests/planet_sheet.tscn`
+  shows them all.
+- `World.set_backdrop(name)`: each sector shows its own body at the lane edge (parallax, drawn upright through the
+  rotated camera), a zone tint (inner, belt, Jupiter, Saturn, ice giants, Kuiper) and a sun glow that fades with
+  distance. The nebula no longer has filament blotches or a baked planet, and is stretched past the lane (no edge).
+- Starmap: the Sun glows off the left edge, an orbit arc runs through each column, the asteroid belt is dotted,
+  the hex grid is fainter, and each node is its planet (owner ring around it).
+- Map: 20 sectors in columns [1,3,4,4,4,3,1]. One or two bases per border column, middle columns mostly neutral
+  (16% cluster, 16% outpost), and a middle base linked to another base becomes neutral, so there is open space
+  between bases. campaign_test: 11 W / 17 L / 2 unfinished, avg 40 turns.

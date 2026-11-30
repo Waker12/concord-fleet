@@ -17,6 +17,7 @@ var cam: Camera2D
 var zoom_k = 1.0                  # player zoom multiplier (DB.ZMIN..DB.ZMAX)
 var base_zoom = 1.0
 var cam_goal = Vector2.INF
+var backdrop := {"planet": "Neptune", "tint": Color(0.2, 0.3, 0.7), "sun": 0.35}
 var follow_on := true          # camera follows the player's ship
 var manual_t := 0.0            # seconds left before following resumes after the player pans
 var cam_vel = Vector2.ZERO
@@ -51,6 +52,19 @@ func _ready() -> void:
 	font = load("res://assets/fonts/IBMPlexMono-Medium.ttf")
 	get_viewport().size_changed.connect(_on_resize)
 	_on_resize()
+
+## Sector look by name (real solar-system body): planet, nebula tint, how strong the sun is out here.
+func set_backdrop(body: String) -> void:
+	var zone := 0
+	var zones := [["Earth", "Luna", "Mars", "Phobos", "Deimos"], ["Ceres", "Vesta", "Pallas", "Hygiea", "Psyche"],
+		["Jupiter", "Io", "Europa", "Ganymede", "Callisto"], ["Saturn", "Titan", "Enceladus", "Rhea", "Iapetus", "Mimas"],
+		["Uranus", "Titania", "Oberon", "Miranda", "Neptune", "Triton"], ["Pluto", "Eris", "Sedna", "Makemake"]]
+	for i in zones.size():
+		if zones[i].has(body):
+			zone = i
+	var tints := [Color(0.2, 0.45, 0.8), Color(0.55, 0.45, 0.25), Color(0.7, 0.42, 0.2), Color(0.65, 0.55, 0.3), Color(0.2, 0.6, 0.7), Color(0.4, 0.2, 0.6)]
+	var suns := [1.0, 0.75, 0.55, 0.42, 0.3, 0.18]
+	backdrop = {"planet": body if PlanetPainter.LOOKS.has(body) else "Neptune", "tint": tints[zone], "sun": suns[zone]}
 
 func start(s: Sim) -> void:
 	sim = s
@@ -456,10 +470,25 @@ func _bar_offset(e, extra: float) -> Vector2:
 
 # ------------------------------------------------------------------ layers
 func _draw_bg(g: CanvasItem) -> void:
+	# the nebula is stretched well past the lane so its edge never shows on screen
+	g.draw_rect(Rect2(-1200, -1200, DB.W + 2400, DB.H + 2400), Color("#04060b"))
 	if Art.nebula != null:
-		g.draw_texture_rect(Art.nebula, Rect2(0, 0, DB.W, DB.H), false)
-	else:
-		g.draw_rect(Rect2(0, 0, DB.W, DB.H), Color("#04060b"))
+		g.draw_texture_rect(Art.nebula, Rect2(-700, -500, DB.W + 1400, DB.H + 1000), false)
+	# sector mood: a soft tint, the sun's glow, and the sector's own planet or moon at the lane edge
+	var tint: Color = backdrop.tint
+	for i in 3:
+		var bp := Vector2(DB.W * (0.2 + i * 0.35), DB.H * (0.25 + i * 0.25)) + cam.position * 0.15
+		g.draw_texture_rect(Art.dot, Rect2(bp - Vector2(520, 520), Vector2(1040, 1040)), false, Color(tint, 0.16))
+	var sp := Vector2(-260.0, DB.H + 200.0) + cam.position * 0.25
+	var sun_k: float = backdrop.sun
+	g.draw_texture_rect(Art.dot, Rect2(sp - Vector2(900, 900), Vector2(1800, 1800)), false, Color(1.0, 0.86, 0.6, 0.18 * sun_k))
+	g.draw_texture_rect(Art.dot, Rect2(sp - Vector2(260, 260), Vector2(520, 520)), false, Color(1.0, 0.95, 0.8, 0.5 * sun_k))
+	var pc := Vector2(DB.W + 210.0, 820.0) + (cam.position - Vector2(DB.CX, 900.0)) * 0.55
+	# draw the planet upright on screen (the camera is rotated a quarter turn)
+	var rot := _screen_rot()
+	g.draw_set_transform(pc, rot)
+	PlanetPainter.draw(g, backdrop.planet, Vector2.ZERO, 300.0, (sp - pc).normalized().rotated(-rot), 1.0)
+	g.draw_set_transform(Vector2.ZERO)
 	# a faint parallax star layer for depth
 	var off = cam.position * 0.35
 	for i in 70:

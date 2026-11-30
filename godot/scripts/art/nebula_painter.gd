@@ -25,14 +25,12 @@ func _draw() -> void:
 		var y := rng.randf() * h
 		var a := rng.randf() * TAU
 		var col := Color8(120, 90, 200, 10) if rng.randf() < 0.5 else Color8(70, 160, 190, 10)
-		for j in 30:
-			var wd := 6.0 + rng.randf() * 18.0
-			a += (rng.randf() - 0.5) * 0.6
-			var nx := x + cos(a) * 14.0
-			var ny := y + sin(a) * 14.0
-			draw_line(Vector2(x, y), Vector2(nx, ny), col, wd)
-			x = nx
-			y = ny
+		for j in 40:
+			var wd := 10.0 + rng.randf() * 26.0
+			a += (rng.randf() - 0.5) * 0.5
+			x += cos(a) * 12.0
+			y += sin(a) * 12.0
+			draw_texture_rect(Art.dot, Rect2(Vector2(x, y) - Vector2(wd, wd), Vector2(wd, wd) * 2.0), false, Color(col, 0.05))
 	var count := int(w * h / 260.0)
 	for i in count:
 		var b := rng.randf()
@@ -46,12 +44,7 @@ func _draw() -> void:
 		draw_texture_rect(Art.dot, Rect2(p - Vector2(r, r) * 4.0, Vector2(r, r) * 8.0), false, Color(0.75, 0.83, 1, 0.5))
 		draw_rect(Rect2(p.x - r * 3.0, p.y - 0.25, r * 6.0, 0.5), Color(0.78, 0.86, 1, 0.25))
 		draw_rect(Rect2(p.x - 0.25, p.y - r * 3.0, 0.5, r * 6.0), Color(0.78, 0.86, 1, 0.25))
-	# distant planet off the right edge
-	var pc := Vector2(w * 1.13, h * 0.27)
-	var pr := minf(w, h) * 0.3
-	draw_circle(pc, pr, Color("#141c2e"))
-	draw_circle(pc - Vector2(pr * 0.25, pr * 0.15), pr * 0.8, Color(0.17, 0.23, 0.35, 0.6))
-	draw_arc(pc, pr + 1.0, PI * 0.62, PI * 1.38, 48, Color(0.47, 0.67, 1, 0.16), 1.5)
+	# (the sector's planet is drawn live by World, so each campaign sector shows its own body)
 	# vignette along the long edges
 	for i in 12:
 		var t := i / 12.0
