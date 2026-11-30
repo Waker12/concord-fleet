@@ -720,10 +720,10 @@ func _ship_card(sid: String, action: String, cb: Callable, can: bool, note: Stri
 	var tv := UI.vbox(2)
 	tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var nm_row := UI.hbox(6)
-	nm_row.add_child(Glyph.make("rank_" + DB.ship_class(sid), Color("#ffd27a"), 26))
+	nm_row.add_child(Glyph.make(DB.hull_icon(sid), Color("#ffd27a"), 28))
 	nm_row.add_child(UI.label(str(d.name), 20, UI.FG, UI.display_bold))
 	tv.add_child(nm_row)
-	tv.add_child(UI.label("%s · %s" % [DB.class_name_of(sid), str(d.get("cls", ""))], 12, UI.ACCENT, UI.mono))
+	tv.add_child(UI.label("%s · %s class" % [DB.hull_name(sid), DB.class_name_of(sid)], 12, UI.ACCENT, UI.mono))
 	var fl := UI.label(str(d.get("role", "")), 12, UI.MUTED)
 	fl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tv.add_child(fl)
@@ -825,7 +825,14 @@ func _build_fleet() -> void:
 	for u in sim.units:
 		if u.alive and u.wing and u.wslot >= 0:
 			wings[u.wslot] = u
-	sheet_note.text = "Drag your wingmen to reshape the formation. Tap a + to warp a new ship into that spot." if pick_slot < 0 else ""
+	sheet_note.text = "Drag your wingmen to reshape the formation. Tap any empty spot to warp a ship in there." if pick_slot < 0 else ""
+	var mode_b := UI.button("Wingmen: " + ("engage freely" if sim.wing_free else "hold formation"), func():
+		sim.wing_free = not sim.wing_free
+		if camp != null:
+			camp.wing_free = sim.wing_free
+		open_sheet("fleet"), 36)
+	mode_b.tooltip_text = "Engage freely: wingmen break formation to attack threats and defend you. Hold: they keep their positions."
+	sheet_rows.add_child(mode_b)
 	var fv := FormationView.new()
 	fv.setup(self)
 	sheet_rows.add_child(fv)
@@ -872,7 +879,7 @@ func _build_fleet() -> void:
 				pick_ship = ssid
 				open_sheet("fleet")
 			var tile := _tile(Art.icon("ship:%s:blue" % sid), "%d" % cost, "%s (%s)" % [DB.ships[sid].name, DB.class_name_of(sid)], look, Color("#ffe27a") if pick_ship == sid else UI.ORE, sim.credits < cost)
-			var ins := Glyph.make("rank_" + DB.ship_class(sid), Color("#ffd27a"), 18)
+			var ins := Glyph.make(DB.hull_icon(sid), Color("#ffd27a"), 20)
 			ins.position = Vector2(2, 2)
 			tile.get_child(0).add_child(ins)
 			f.add_child(tile)
@@ -907,6 +914,21 @@ func _build_fleet() -> void:
 				open_sheet("fleet")
 			var cardn := _ship_card(psid, "Warp in · %d minerals" % pcost, buy, sim.credits >= pcost, "")
 			sheet_rows.move_child(cardn, 0)
+
+## Hail an allied task group: they tell you what they're doing.
+func _hail(u: Ent.Unit) -> void:
+	var f = null
+	for x in camp.fleets:
+		if x.id == u.fleet_tag:
+			f = x
+	var what: String = camp.intent_text(f) if f != null else "Holding position"
+	var line: String = what + ". "
+	if f != null and f.get("mcv", false):
+		line += "Keep the sector clear and we'll unfold the Citadel." if f.path.is_empty() else "Stay close, captain. We can't take a fight alone."
+	else:
+		line += "Good to have you with us."
+	comms_box.say("ally_warp", "blue", u.ship)
+	show_event("Allied task group", line, [["Understood", func(): pass]])
 
 ## A civilian colony: trade, or ask for a volunteer ship (once per visit, only when it's safe).
 var volunteer_turn := -1
@@ -1621,11 +1643,11 @@ func on_tap(p: Vector2) -> void:
 		if desktop:
 			confirm_place()
 		return
-	if sheet.visible:
+	var it := interact_at(p)
+	if sheet.visible and (it.is_empty() or not ["station", "eng", "colony", "recruit"].has(it.act)):
 		close_sheet()
 		Audio.ui("tap")
 		return
-	var it := interact_at(p)
 	if not it.is_empty():
 		if it.act == "attack":
 			close_sheet()
@@ -1634,6 +1656,8 @@ func on_tap(p: Vector2) -> void:
 			_bribe_card(it.ent)
 		elif it.act == "colony":
 			_colony_card()
+		elif it.act == "talk":
+			_hail(it.ent)
 		elif it.act == "recruit":
 			recruit_unit = it.ent
 			open_sheet("recruit_one")
@@ -1684,6 +1708,9 @@ func interact_at(p: Vector2) -> Dictionary:
 	if camp != null and fb.alive and fb.pos.distance_to(p) < 60.0:
 		return {"act": "station", "ent": fb, "pos": fb.pos, "r": 70.0, "txt": "Station", "col": UI.SHIELD}
 	if camp != null:
+		for u in sim.units:
+			if u.alive and u.team == "blue" and u.fleet_tag >= 0 and u.pos.distance_to(p) < maxf(16.0, u.rad + 6.0):
+				return {"act": "talk", "ent": u, "pos": u.pos, "r": u.rad + 10.0, "txt": "Hail", "col": Color("#5be08a")}
 		for st in sim.stations:
 			if st.alive and st.team == "civ" and st.pos.distance_to(p) < sim.footprint(st.sid):
 				return {"act": "colony", "ent": st, "pos": st.pos, "r": sim.footprint(st.sid) + 6.0, "txt": "Colony", "col": DB.TEAMS.civ.t}

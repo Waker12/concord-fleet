@@ -474,6 +474,11 @@ func _draw() -> void:
 		var tri := PackedVector2Array([p0 + Vector2(0, -8), p0 + Vector2(6, 4), p0 + Vector2(-6, 4)])
 		draw_colored_polygon(tri, col)
 		draw_string(font, p0 + Vector2(8, 6), str(f.ships.size()), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, col)
+		if f.team == "ally":
+			var it: String = camp.intent(f)
+			if it != "hold":
+				var lbl: String = {"deploy": "DEPLOYING", "escort": "CONCORDIA", "siege": "SIEGE", "attack": "ATTACK", "reinforce": "REINFORCE", "move": "MOVING"}.get(it, "")
+				draw_string(font, p0 + Vector2(-60, -12), lbl, HORIZONTAL_ALIGNMENT_CENTER, 120, 9, Color("#5be08a") if f.get("mcv", false) else ALLY)
 		if not f.path.is_empty():
 			var a := P(f.node)
 			var b := P(f.path[0])

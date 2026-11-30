@@ -106,6 +106,7 @@ class Unit extends Body:
 	var wslot := -1            # wingman: its slot in your fleet formation (Sim.WING_SLOTS)
 	var woff := Vector2.INF    # wingman: custom offset from your ship (set by dragging in the Fleet panel)
 	var fleet_tag := -1        # campaign fleet this ship belongs to (MCV task groups keep their identity)
+	var leave_t := -1.0        # >= 0 while jumping out of the sector
 
 class Station extends Body:
 	var sid := ""

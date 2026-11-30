@@ -622,3 +622,13 @@ Next: node variety (siege / defend / assist / intercept framing, missions like B
   the new ship warps into exactly that spot (`pick_off`).
 - Class insignia glyphs (`rank_light` 1 chevron, `rank_medium` 2, `rank_large` 3, `rank_capital` star):
   on the class tabs, every selector tile and every ship card.
+
+### Hull types, warp-out, allied task groups (2026-11-30)
+- `DB.HULL` gives every ship a hull type + weight (`DB.hull_name`, e.g. "Heavy frigate"); `Glyph` draws `hull_<type>_<1..3>` icons
+  (one silhouette per type, tier 1 outline / 2 filled / 3 armored + gold edge). Cards and fleet tiles use them.
+- Warp-out: `Sim.warp_out` sets `leave_t`; the ship surges 0.7 s with ghost trails, then flashes out. Used by flee/retreat/chase.
+- Allied task groups (fleet_tag units) bake as team `green`: grey hull with green accents (`DB.TASK_SHIPS`), no world tint.
+  Tap one to hail it: it states its intent (`Campaign.intent` / `intent_text`). The starmap labels allied fleets
+  DEPLOYING / CONCORDIA / SIEGE / ATTACK / REINFORCE / MOVING.
+- Wingmen break formation (`Sim.wing_free`, Fleet panel toggle, kept on `Campaign.wing_free`): they chase foes near
+  themselves or within 300 px of you (priority to your attackers when you were hit < 4 s ago), never further than 520 px from you.

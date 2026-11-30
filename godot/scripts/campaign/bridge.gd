@@ -36,6 +36,7 @@ static func make_sim(camp: Campaign, diff: String, arrive := Vector2.INF) -> Sim
 	cfg["convoy"] = Missions.convoy_for(camp, camp.player.node)
 	var sim := Sim.new(diff, true, cfg)
 	sim.credits = camp.credits
+	sim.wing_free = camp.wing_free
 	sim.salvage = camp.salvage
 	sim.tech = camp.tech
 	sim.ups.blue = camp.ups.duplicate()
@@ -51,6 +52,8 @@ static func make_sim(camp: Campaign, diff: String, arrive := Vector2.INF) -> Sim
 			var us: Array = sim.spawn_group("blue", f.ships, DB.LINES.blue.start)
 			for u in us:
 				u.fleet_tag = f.id
+				if Art.has("ship:%s:green" % u.ship):
+					u.key = "ship:%s:green" % u.ship   # green accents: a computer-controlled task group
 			if f.path.is_empty() and sim.director != null:
 				sim.director.mcv_here = true
 			continue
@@ -120,7 +123,7 @@ static func write_back(camp: Campaign, sim: Sim) -> void:
 	var raid: Array = []
 	var oldf: Array = []
 	for u in sim.units:
-		if not u.alive or u.captain or u.convoy or (u.team == "pirate" and DB.ships.get(u.ship, {}).get("tier", "") != "P") or u.ship == "brood" or u.team == "civ":
+		if not u.alive or u.leave_t >= 0.0 or u.captain or u.convoy or (u.team == "pirate" and DB.ships.get(u.ship, {}).get("tier", "") != "P") or u.ship == "brood" or u.team == "civ":
 			continue
 		var e := {"id": u.ship, "dmg": _unit_dmg(u)}
 		if u.ace != "" and u.ace != "Derelict":

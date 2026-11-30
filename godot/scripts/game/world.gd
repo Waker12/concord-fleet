@@ -353,8 +353,7 @@ func _draw_body(g: CanvasItem, e, s: float, alpha := 1.0) -> void:
 	if creature:
 		_tentacles(g, e, s, alpha)
 	# computer-controlled allied task groups (a Concordia and her escort) read light green
-	var tint := Color(0.72, 1.0, 0.78, alpha) if e.kind == Ent.UNIT and e.fleet_tag >= 0 else Color(1, 1, 1, alpha)
-	Art.draw(g, e.key, s, tint)
+	Art.draw(g, e.key, s, Color(1, 1, 1, alpha))
 	if creature:
 		var pulse: float = 0.6 + 0.4 * sin(time * 2.3 + e.id)
 		for ex in [-14.0, 14.0]:
@@ -889,6 +888,19 @@ func _draw_chaos(g: CanvasItem) -> void:
 				g.draw_set_transform(r.pos, r.rot)
 				Art.draw(g, "rock:%d" % r.seed, 1.0)
 				g.draw_set_transform(Vector2.ZERO)
+	# jumping out: motion-blur ghosts stretch ahead of the hull as it spools up
+	for u in sim.units:
+		if u.leave_t < 0.0 or not _vis(u.pos, u.length * 3.0):
+			continue
+		var fv2 := Vector2(sin(u.rot), -cos(u.rot))
+		var k2: float = clampf(u.leave_t / 0.7, 0.0, 1.0)
+		var col2: Color = DB.TEAMS.get(u.team, DB.TEAMS.blue).e
+		for j in 5:
+			var gp: Vector2 = u.pos - fv2 * (j + 1) * (6.0 + 22.0 * k2) * u.s
+			g.draw_set_transform(gp, u.rot)
+			Art.draw(g, u.key, u.s, Color(col2.r, col2.g, col2.b, 0.22 * (1.0 - j / 5.0) * k2))
+		g.draw_set_transform(Vector2.ZERO)
+		g.draw_line(u.pos, u.pos + fv2 * (40.0 + 160.0 * k2), Color(1, 1, 1, 0.5 * k2), 1.5 + 2.0 * k2, true)
 	# battle damage: scorch marks below 66% hull, breaches below 33%, fires on burning or broken capitals
 	for u in sim.units:
 		if not _vis(u.pos, u.length):

@@ -15,6 +15,82 @@ static func make(glyph: String, c: Color, px := 22.0) -> Glyph:
 	g.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return g
 
+## Hull type silhouettes (nose up). Weight 1 = outline, 2 = solid, 3 = solid with side armor and a gold edge.
+func _hull_icon(name_: String, c: Vector2, s: float, w: float, P: Callable) -> void:
+	var parts := name_.split("_")
+	var kind: String = parts[1]
+	var tier: int = int(parts[2])
+	var polys: Array = []
+	var extra: Array = []
+	match kind:
+		"frigate":
+			polys.append([[0, -0.42], [0.26, 0.3], [0, 0.16], [-0.26, 0.3]])
+			extra.append([[0.2, 0.05], [0.36, 0.22], [0.27, 0.32]])
+			extra.append([[-0.2, 0.05], [-0.36, 0.22], [-0.27, 0.32]])
+		"destroyer":
+			polys.append([[0, -0.46], [0.12, -0.12], [0.15, 0.38], [-0.15, 0.38], [-0.12, -0.12]])
+			extra.append([[0.15, 0.0], [0.28, 0.2], [0.15, 0.3]])
+			extra.append([[-0.15, 0.0], [-0.28, 0.2], [-0.15, 0.3]])
+		"support":
+			polys.append([[0, -0.36], [0.24, -0.18], [0.24, 0.3], [-0.24, 0.3], [-0.24, -0.18]])
+		"siege":
+			polys.append([[0.18, -0.1], [0.22, 0.38], [-0.22, 0.38], [-0.18, -0.1]])
+			polys.append([[0.05, -0.46], [0.05, -0.1], [-0.05, -0.1], [-0.05, -0.46]])
+			extra.append([[0.22, 0.05], [0.34, 0.12], [0.34, 0.36], [0.22, 0.36]])
+			extra.append([[-0.22, 0.05], [-0.34, 0.12], [-0.34, 0.36], [-0.22, 0.36]])
+		"cruiser":
+			polys.append([[0, -0.44], [0.24, -0.22], [0.3, 0.28], [0, 0.42], [-0.3, 0.28], [-0.24, -0.22]])
+			extra.append([[0.3, -0.05], [0.4, 0.05], [0.38, 0.3], [0.3, 0.28]])
+			extra.append([[-0.3, -0.05], [-0.4, 0.05], [-0.38, 0.3], [-0.3, 0.28]])
+		"battleship":
+			polys.append([[0, -0.46], [0.22, -0.3], [0.3, 0.4], [-0.3, 0.4], [-0.22, -0.3]])
+			extra.append([[0.3, -0.1], [0.42, -0.02], [0.42, 0.34], [0.3, 0.4]])
+			extra.append([[-0.3, -0.1], [-0.42, -0.02], [-0.42, 0.34], [-0.3, 0.4]])
+		"carrier":
+			polys.append([[0.14, -0.44], [0.32, -0.3], [0.32, 0.42], [-0.32, 0.42], [-0.32, -0.3], [-0.14, -0.44]])
+			extra.append([[0.32, -0.1], [0.42, -0.1], [0.42, 0.3], [0.32, 0.3]])
+			extra.append([[-0.32, -0.1], [-0.42, -0.1], [-0.42, 0.3], [-0.32, 0.3]])
+		"dreadnought":
+			polys.append([[0, -0.48], [0.3, -0.24], [0.4, 0.3], [0.2, 0.44], [-0.2, 0.44], [-0.4, 0.3], [-0.3, -0.24]])
+		_:
+			var hx: Array = []
+			for k in 6:
+				var a := PI / 6.0 + k * PI / 3.0
+				hx.append([cos(a) * 0.4, sin(a) * 0.4])
+			polys.append(hx)
+	var to := func(arr: Array) -> PackedVector2Array:
+		var out := PackedVector2Array()
+		for q in arr:
+			out.append(P.call(q[0], q[1]))
+		return out
+	if tier >= 3:
+		for e in extra:
+			draw_colored_polygon(to.call(e), Color(col, 0.85))
+	for poly in polys:
+		var pts: PackedVector2Array = to.call(poly)
+		if tier >= 2:
+			draw_colored_polygon(pts, col)
+		var closed := pts.duplicate()
+		closed.append(pts[0])
+		draw_polyline(closed, Color("#ffd27a") if tier >= 3 else col, w * (0.9 if tier >= 3 else 1.1), true)
+	# type marks drawn over the hull
+	var dark := Color(0.04, 0.05, 0.08, 0.9) if tier >= 2 else col
+	match kind:
+		"support":
+			draw_line(P.call(0, -0.12), P.call(0, 0.22), dark, w * 1.2)
+			draw_line(P.call(-0.12, 0.05), P.call(0.12, 0.05), dark, w * 1.2)
+		"battleship":
+			draw_circle(P.call(0, -0.12), s * 0.07, dark)
+			draw_circle(P.call(0, 0.16), s * 0.07, dark)
+		"carrier":
+			draw_line(P.call(-0.16, 0.32), P.call(0.16, -0.32), dark, w)
+		"dreadnought":
+			var st := PackedVector2Array()
+			for k in 10:
+				var a := -PI / 2.0 + k * PI / 5.0
+				st.append(c + Vector2(cos(a), sin(a)) * s * (0.16 if k % 2 == 0 else 0.07) + Vector2(0, s * 0.04))
+			draw_colored_polygon(st, dark)
+
 func _draw() -> void:
 	var s: float = minf(size.x, size.y)
 	var c := size / 2.0
@@ -107,6 +183,8 @@ func _draw() -> void:
 			draw_circle(P.call(0.12, -0.1), s * 0.08, Color(0, 0, 0, 0.75))
 			for i in 3:
 				draw_line(P.call(-0.12 + i * 0.12, 0.18), P.call(-0.12 + i * 0.12, 0.38), Color(0, 0, 0, 0.6), w * 0.6)
+		_ when icon.begins_with("hull_"):
+			_hull_icon(icon, c, s, w, P)
 		"rank_light", "rank_medium", "rank_large", "rank_capital":
 			# class insignia: one, two, three chevrons; capitals get a star over a wreath bar
 			var n: int = {"rank_light": 1, "rank_medium": 2, "rank_large": 3, "rank_capital": 0}[icon]

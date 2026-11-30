@@ -45,6 +45,37 @@ const CLASS := {
 	"heimdall": "capital", "minotaur": "capital", "dominion": "capital", "tyrant": "capital", "halo": "capital",
 }
 const CLASS_NAME := {"light": "Light", "medium": "Medium", "large": "Large", "capital": "Capital"}
+## Hull type and weight (1 light, 2 standard, 3 heavy) for the type icons.
+const HULL := {
+	"wasp": ["frigate", 1], "lancer": ["frigate", 2], "aegis": ["frigate", 2], "warden": ["frigate", 2], "wraith": ["frigate", 2],
+	"vanguard": ["frigate", 3], "herald": ["frigate", 3],
+	"hornet": ["destroyer", 1], "prism": ["destroyer", 1], "falchion": ["destroyer", 2],
+	"mender": ["support", 2],
+	"auger": ["siege", 1], "bombard": ["siege", 2], "breacher": ["siege", 3], "anvil": ["siege", 3],
+	"bastion": ["cruiser", 3], "paladin": ["battleship", 2], "leviathan": ["battleship", 3],
+	"hive": ["carrier", 2], "condor": ["carrier", 3],
+	"heimdall": ["dreadnought", 3], "minotaur": ["dreadnought", 3], "dominion": ["dreadnought", 3], "tyrant": ["dreadnought", 3], "halo": ["dreadnought", 3],
+	"concordia": ["command", 3],
+	"gnat": ["frigate", 1], "jackal": ["frigate", 2], "magpie": ["support", 2], "torch": ["destroyer", 2], "scrapmother": ["carrier", 2], "maw": ["dreadnought", 3],
+	"kraken": ["dreadnought", 3],
+}
+const WEIGHT_NAME := ["", "Light", "", "Heavy"]
+## Hulls that can fly in an allied task group (baked with green accents).
+const TASK_SHIPS := ["concordia", "aegis", "lancer", "vanguard", "wasp", "hornet", "falchion", "prism", "paladin", "bastion"]
+
+func hull_of(id: String) -> Array:
+	return HULL.get(id, ["frigate", 2])
+
+## "Heavy frigate", "Destroyer", "Light siege ship"...
+func hull_name(id: String) -> String:
+	var h: Array = hull_of(id)
+	var t: String = {"siege": "siege ship", "support": "support ship", "command": "command ship"}.get(h[0], h[0])
+	var w: String = WEIGHT_NAME[h[1]]
+	return (w + " " + t) if w != "" else t.capitalize()
+
+func hull_icon(id: String) -> String:
+	var h: Array = hull_of(id)
+	return "hull_%s_%d" % [h[0], h[1]]
 
 func ship_class(id: String) -> String:
 	return CLASS.get(id, "medium")
@@ -80,6 +111,7 @@ const TEAMS := {
 	"blue": {"t": Color("#4fb3ff"), "l": Color("#b5e2ff"), "d": Color("#17558c"), "e": Color("#7cc8ff")},
 	"red": {"t": Color("#ff5d4d"), "l": Color("#ffbcb2"), "d": Color("#8a1f17"), "e": Color("#ffa06a")},
 	"pirate": {"t": Color("#c6d84a"), "l": Color("#eef7b0"), "d": Color("#4d5a12"), "e": Color("#d8ff6a")},
+	"green": {"t": Color("#5be08a"), "l": Color("#c4ffd6"), "d": Color("#1d6b3a"), "e": Color("#8fffb0")},
 	"civ": {"t": Color("#e8dcb0"), "l": Color("#fff8e0"), "d": Color("#6a6044"), "e": Color("#ffe8a0")},
 	"old": {"t": Color("#b040ff"), "l": Color("#e6b3ff"), "d": Color("#3a1050"), "e": Color("#d070ff")},
 }

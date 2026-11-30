@@ -28,6 +28,7 @@ const WARP_T := {"light": 1.2, "medium": 1.8, "large": 3.0, "capital": 4.5}
 var fled: Array = []               # ships that warped out this battle: {team, id, dmg, ace}
 var wrecks: Array = []             # hulks of destroyed ships (pirates salvage them): {pos, key, s, rot, t, size}
 var pirates_hired := false         # bribed: the clan fights on your side for this battle
+var wing_free := true              # wingmen may break formation to engage (Fleet panel toggle)
 var maw_killed := false            # a clan hideout's boss went down
 var blackboxes := 0                # salvage-mission black boxes picked up this battle
 var salvage := 0                   # campaign: salvage from wrecks (modules, upgrades, bribes)
@@ -1134,14 +1135,29 @@ func flee(u: Ent.Unit) -> void:
 
 ## Any ship leaving the sector jumps out visibly: a flash, a ring and a streak along its heading.
 func warp_out(u: Ent.Unit) -> void:
-	var col: Color = DB.TEAMS.get(u.team, DB.TEAMS.blue).e
-	var fv := Vector2(sin(u.rot), -cos(u.rot))
+	if u.leave_t >= 0.0:
+		return
+	u.leave_t = 0.0   # the jump drive spools: the ship surges forward and stretches before it vanishes
 	if vis(u.pos):
-		fx.zap(u.pos, u.pos + fv * (260.0 + u.length * 2.0), col, 2.0 + u.rad * 0.08)
-		fx.zap(u.pos, u.pos + fv * (140.0 + u.length), Color.WHITE, 1.2)
-		fx.flash(u.pos, 10.0 + u.rad * 0.4, col, 0.35)
-		fx.ring(u.pos, u.rad, u.rad * 2.6, col, 0.45, 1.6)
-		fx.snd("launch_ship", u.pos)
+		fx.snd("warp_in", u.pos)
+
+func _warp_out_tick(u: Ent.Unit, dt: float) -> void:
+	u.leave_t += dt
+	var fv := Vector2(sin(u.rot), -cos(u.rot))
+	u.vel += fv * (220.0 + u.leave_t * 900.0) * dt
+	u.pos += u.vel * dt
+	if u.leave_t < 0.7:
+		return
+	var col: Color = DB.TEAMS.get(u.team, DB.TEAMS.blue).e
+	if vis(u.pos):
+		fx.zap(u.pos - fv * u.length, u.pos + fv * (380.0 + u.length * 2.5), col, 3.0 + u.rad * 0.1)
+		fx.zap(u.pos - fv * u.length * 0.5, u.pos + fv * (220.0 + u.length), Color.WHITE, 1.6)
+		fx.flash(u.pos, 14.0 + u.rad * 0.5, Color.WHITE, 0.3)
+		fx.flash(u.pos, 22.0 + u.rad * 0.7, col, 0.45)
+		fx.ring(u.pos, u.rad, u.rad * 3.2, col, 0.5, 1.8)
+		fx.snd("warp_boom" if u.size == "l" else "launch_ship", u.pos)
+		if u.size == "l":
+			fx.kick(4)
 	u.alive = false
 	_cache.clear()
 
@@ -2742,6 +2758,9 @@ func update(dt: float) -> void:
 	Audio.presence(minf(1.5, pres))
 
 func _update_unit(u: Ent.Unit, dt: float) -> void:
+	if u.leave_t >= 0.0:
+		_warp_out_tick(u, dt)
+		return
 	var def = u.def
 	u.tick_turrets(dt)
 	u.flash = maxf(0.0, u.flash - dt * 7.0)
@@ -2786,6 +2805,20 @@ func _update_unit(u: Ent.Unit, dt: float) -> void:
 			u.wslot = free_wing_slot()
 		if captain != null and captain.alive:
 			u.slot = captain.pos + u.woff.rotated(captain.rot) if u.woff != Vector2.INF else wing_pos(u.wslot)
+			if wing_free:
+				# break formation: go after anything threatening you, or anything close to this wingman
+				var threat = null
+				var td := 1e9
+				var guard: bool = t - captain.last_hit < 4.0
+				for e in foes(u.team):
+					var dc: float = e.pos.distance_to(captain.pos)
+					var dw: float = e.pos.distance_to(u.pos)
+					var score: float = dc * (0.5 if guard else 1.0)
+					if (dw < u.def.rng + 120.0 or dc < 300.0) and score < td:
+						td = score
+						threat = e
+				if threat != null and threat.pos.distance_to(captain.pos) < 520.0:
+					u.slot = threat.pos + (u.pos - threat.pos).normalized() * u.def.rng * 0.75
 		else:
 			u.slot = u.pos
 		u.has_slot = true

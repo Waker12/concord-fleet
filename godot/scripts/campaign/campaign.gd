@@ -9,6 +9,7 @@ signal logged(text: String)
 
 const TEAM_ALLY := "ally"
 const TEAM_ENEMY := "enemy"
+var wing_free := true   # wingmen may break formation (Fleet panel toggle)
 const TEAM_PIRATE := "pirate"
 const TEAM_OLD := "old"
 const NEMESIS_NAMES := ["Admiral Kessa Vorn", "Warlord Dren Hollis", "High Marshal Oriel Sax", "The Iron Widow"]
@@ -636,6 +637,36 @@ func _grow_bases() -> void:
 			opts = ["heavydock"]
 		var sid: String = opts[rng.randi() % opts.size()]
 		n.structs.append({"id": sid, "hp": float(S_HP.get(sid, 400))})
+
+## A fleet's intent in a few words: deploying, sieging, attacking, reinforcing, hunting, holding.
+func intent(f: Dictionary) -> String:
+	if f.get("mcv", false):
+		return "deploy" if f.path.is_empty() else "escort"
+	if f.get("nemesis", false):
+		return "hunt"
+	if f.path.is_empty():
+		return "hold"
+	var g: Dictionary = nodes[f.goal] if f.get("goal", -1) >= 0 else nodes[f.path[-1]]
+	var foe := TEAM_ENEMY if f.team == TEAM_ALLY else TEAM_ALLY
+	if g.owner == foe and not g.structs.is_empty():
+		return "siege"
+	if not ships_at(foe, g.id).is_empty():
+		return "attack"
+	return "reinforce" if g.owner == f.team else "move"
+
+func intent_text(f: Dictionary) -> String:
+	var goal: int = f.goal if f.get("goal", -1) >= 0 else (f.path[-1] if not f.path.is_empty() else f.node)
+	var nm: String = nodes[goal].name
+	var turns: int = f.path.size()
+	match intent(f):
+		"deploy": return "Deploying a Citadel at %s" % nodes[f.node].name
+		"escort": return "Taking the Concordia to %s (%d turn%s)" % [nm, turns, "" if turns == 1 else "s"]
+		"siege": return "Besieging %s (%d turn%s away)" % [nm, turns, "" if turns == 1 else "s"]
+		"attack": return "Attacking the fleet at %s" % nm
+		"reinforce": return "Reinforcing %s" % nm
+		"hunt": return "Hunting you"
+		"move": return "Moving to %s" % nm
+	return "Holding at %s" % nodes[f.node].name
 
 ## 0 early, 1 mid, 2 late: the director and the waves scale with it.
 func phase() -> int:
