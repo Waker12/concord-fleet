@@ -352,7 +352,9 @@ func _draw_body(g: CanvasItem, e, s: float, alpha := 1.0) -> void:
 	var creature: bool = e.kind == Ent.UNIT and e.ship == "kraken"
 	if creature:
 		_tentacles(g, e, s, alpha)
-	Art.draw(g, e.key, s, Color(1, 1, 1, alpha))
+	# computer-controlled allied task groups (a Concordia and her escort) read light green
+	var tint := Color(0.72, 1.0, 0.78, alpha) if e.kind == Ent.UNIT and e.fleet_tag >= 0 else Color(1, 1, 1, alpha)
+	Art.draw(g, e.key, s, tint)
 	if creature:
 		var pulse: float = 0.6 + 0.4 * sin(time * 2.3 + e.id)
 		for ex in [-14.0, 14.0]:

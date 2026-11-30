@@ -107,6 +107,23 @@ func _draw() -> void:
 			draw_circle(P.call(0.12, -0.1), s * 0.08, Color(0, 0, 0, 0.75))
 			for i in 3:
 				draw_line(P.call(-0.12 + i * 0.12, 0.18), P.call(-0.12 + i * 0.12, 0.38), Color(0, 0, 0, 0.6), w * 0.6)
+		"rank_light", "rank_medium", "rank_large", "rank_capital":
+			# class insignia: one, two, three chevrons; capitals get a star over a wreath bar
+			var n: int = {"rank_light": 1, "rank_medium": 2, "rank_large": 3, "rank_capital": 0}[icon]
+			draw_circle(c, s * 0.48, Color(0.05, 0.06, 0.09, 0.85))
+			draw_arc(c, s * 0.48, 0, TAU, 24, col, w * 0.7, true)
+			if n == 0:
+				var st := PackedVector2Array()
+				for k in 10:
+					var a := -PI / 2.0 + k * PI / 5.0
+					st.append(c + Vector2(cos(a), sin(a)) * s * (0.3 if k % 2 == 0 else 0.13) + Vector2(0, -s * 0.05))
+				draw_colored_polygon(st, col)
+				draw_line(P.call(-0.26, 0.28), P.call(0.26, 0.28), col, w * 0.9)
+			else:
+				var top: float = 0.18 * (n - 1) / 2.0
+				for k in n:
+					var y0: float = -top + k * 0.18 - 0.05
+					draw_polyline(PackedVector2Array([P.call(-0.24, y0), P.call(0, y0 + 0.16), P.call(0.24, y0)]), col, w * 1.1, true)
 		"relay":
 			draw_colored_polygon(PackedVector2Array([P.call(0, -0.42), P.call(0.3, 0), P.call(0, 0.42), P.call(-0.3, 0)]), col)
 			draw_circle(c, s * 0.08, Color(0, 0, 0, 0.5))

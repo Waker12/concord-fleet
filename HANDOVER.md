@@ -610,3 +610,15 @@ Next: node variety (siege / defend / assist / intercept framing, missions like B
   warp a ship into that spot. Your fleet drops in from jumps holding its formation.
 - Warp-ins are laid out by ship size in rows and nudged clear of ships already there; every ship leaving a
   sector (routs, Wait departures, convoys) warps out visibly (`Sim.warp_out`).
+
+## Fixes and fleet selector (done 2026-11-30)
+- Fixed: station hub crashed on mission rewards whose label wasn't mapped ("tech_delay" etc.).
+- Station hub has a Defenses tab: order a Defense Platform or Artillery Platform (minerals), placed
+  automatically near the station (max 4 of each per sector), built with the hologram assembly.
+- Point defense fires at enemy ships within ~110 px when there's nothing to intercept (4 damage per bolt).
+- Allied task-group ships (Concordia + escort, `fleet_tag >= 0`) are tinted light green and can't be
+  recruited; standing-by allied ships stay blue and recruitable.
+- Fleet panel: tap any empty spot around your ship (or a "+") -> selector with Light / Medium / Large tabs;
+  the new ship warps into exactly that spot (`pick_off`).
+- Class insignia glyphs (`rank_light` 1 chevron, `rank_medium` 2, `rank_large` 3, `rank_capital` star):
+  on the class tabs, every selector tile and every ship card.

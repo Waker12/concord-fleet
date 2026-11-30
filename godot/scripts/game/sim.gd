@@ -2103,6 +2103,14 @@ func pd_update(e, dt: float) -> void:
 			if d < bd:
 				bd = d
 				best = dr
+		if best == null:
+			# nothing to intercept: point defense chips at enemy ships that come close
+			var bu: float = 110.0
+			for o in foes(e.team):
+				var d2: float = o.pos.distance_to(p)
+				if d2 < bu + o.rad * 0.5:
+					bu = d2
+					best = o
 		e.pd_t[i] = best
 		e.pdcd[i] -= dt
 		if best == null or e.pdcd[i] > 0:
@@ -2112,6 +2120,13 @@ func pd_update(e, dt: float) -> void:
 		if absf(wrapa((bp - p).angle() - e.angs[i])) < 0.3:
 			e.pdcd[i] = 0.12
 			var tgt = best
+			if tgt is Ent.Unit:
+				e.pdcd[i] = 0.22
+				fx.bolt(muzzle(e, i), bp + bv * 0.2, {"col": DB.WC.pd, "sp": 420.0, "len": 4.0, "w": 1.0, "muzzle": false, "on_hit": func():
+					if tgt.alive:
+						damage(tgt, 4.0, "flak", tgt.pos, "s", e if e is Ent.Unit else null)})
+				fx.snd("pd", p)
+				continue
 			fx.bolt(muzzle(e, i), bp + bv * 0.25, {"col": DB.WC.pd, "sp": 420.0, "len": 4.0, "w": 1.0, "muzzle": false, "on_hit": func():
 				# photon torpedoes and bombers are armored: point defense needs many more hits
 				var tough: bool = tgt.get("tough", false) if tgt is Dictionary else tgt.bomber

@@ -19,6 +19,8 @@ var fleet_b: Button
 var comms_box: Comms
 var pick_slot := -1                # fleet panel: the empty slot you're buying a ship for
 var pick_ship := ""                # fleet panel: the hull being looked at before warping it in
+var pick_off := Vector2.INF        # fleet panel: where (around your ship) the new ship will sit
+var pick_class := "light"          # fleet panel: class tab of the ship selector
 var recruit_unit: Ent.Unit = null  # an allied ship you clicked: its card, with a Recruit button
 var front_b: Button
 var tech_chip: PanelContainer
@@ -717,7 +719,10 @@ func _ship_card(sid: String, action: String, cb: Callable, can: bool, note: Stri
 	head_row.add_child(pic)
 	var tv := UI.vbox(2)
 	tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	tv.add_child(UI.label(str(d.name), 20, UI.FG, UI.display_bold))
+	var nm_row := UI.hbox(6)
+	nm_row.add_child(Glyph.make("rank_" + DB.ship_class(sid), Color("#ffd27a"), 26))
+	nm_row.add_child(UI.label(str(d.name), 20, UI.FG, UI.display_bold))
+	tv.add_child(nm_row)
 	tv.add_child(UI.label("%s · %s" % [DB.class_name_of(sid), str(d.get("cls", ""))], 12, UI.ACCENT, UI.mono))
 	var fl := UI.label(str(d.get("role", "")), 12, UI.MUTED)
 	fl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -787,6 +792,15 @@ func _recruit(u: Ent.Unit) -> void:
 	camp.credits = int(sim.credits)
 	banner("%s JOINS YOUR FLEET" % DB.ships[u.ship].name.to_upper(), Color("#ffc861"))
 
+## Ships of a class you can warp in (no capitals, Concordias or pirate hulls).
+func _class_ships(cl: String) -> Array:
+	var out: Array = []
+	for sid in DB.CLASS.keys():
+		if DB.CLASS[sid] == cl and sid != "concordia" and DB.U.has(sid) and DB.COST.has(sid) and DB.ships.get(sid, {}).get("tier", "") != "P" and DB.ships.get(sid, {}).get("tier", "") != "O":
+			out.append(sid)
+	out.sort_custom(func(x, y): return DB.COST[x] < DB.COST[y])
+	return out
+
 ## Ships you can warp into a formation slot: front slots take front-line hulls, flanks mid-line, rear back-line.
 func _slot_ships(k: int) -> Array:
 	var role: String = "front" if k <= 2 else ("mid" if k <= 4 else "back")
@@ -837,16 +851,32 @@ func _build_fleet() -> void:
 					open_sheet("fleet")
 				grid.add_child(_tile(null, "", "Empty slot (%s)" % ["front", "front", "front", "flank", "flank", "rear", "rear", "rear"][kk], cb, Color("#ffe27a") if sel else UI.MUTED, not sel, "+"))
 	if pick_slot >= 0:
-		_head("WARP IN · %s SLOT" % ["FRONT", "FRONT", "FRONT", "FLANK", "FLANK", "REAR", "REAR", "REAR"][pick_slot])
+		var tabs := UI.hbox(6)
+		for cl in ["light", "medium", "large"]:
+			var ccl: String = cl
+			var tb := UI.button(DB.CLASS_NAME[cl], func():
+				pick_class = ccl
+				pick_ship = ""
+				open_sheet("fleet"), 36)
+			tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			tb.add_theme_stylebox_override("normal", UI.box(Color(UI.ACCENT, 0.18) if pick_class == cl else Color(1, 1, 1, 0.03), UI.ACCENT if pick_class == cl else UI.LINE, 6))
+			tb.icon = null
+			tb.add_child(Glyph.make("rank_" + cl, Color("#ffd27a"), 22))
+			tabs.add_child(tb)
+		sheet_rows.add_child(tabs)
 		var f := _flow()
-		for sid in _slot_ships(pick_slot):
+		for sid in _class_ships(pick_class):
 			var cost := warp_cost(sid)
 			var ssid: String = sid
 			var look := func():
 				pick_ship = ssid
 				open_sheet("fleet")
-			f.add_child(_tile(Art.icon("ship:%s:blue" % sid), "%d" % cost, "%s (%s)" % [DB.ships[sid].name, DB.class_name_of(sid)], look, Color("#ffe27a") if pick_ship == sid else UI.ORE, sim.credits < cost))
-		if pick_ship != "" and _slot_ships(pick_slot).has(pick_ship):
+			var tile := _tile(Art.icon("ship:%s:blue" % sid), "%d" % cost, "%s (%s)" % [DB.ships[sid].name, DB.class_name_of(sid)], look, Color("#ffe27a") if pick_ship == sid else UI.ORE, sim.credits < cost)
+			var ins := Glyph.make("rank_" + DB.ship_class(sid), Color("#ffd27a"), 18)
+			ins.position = Vector2(2, 2)
+			tile.get_child(0).add_child(ins)
+			f.add_child(tile)
+		if pick_ship != "" and _class_ships(pick_class).has(pick_ship):
 			var psid: String = pick_ship
 			var pcost := warp_cost(psid)
 			var buy := func():
@@ -861,12 +891,17 @@ func _build_fleet() -> void:
 				sim.credits -= cost
 				camp.credits = int(sim.credits)
 				var at: Vector2 = sim.wing_pos(pick_slot)
-				var us: Array = sim.spawn_group("blue", [{"id": ssid, "dmg": 0.0, "slot": pick_slot}], at.y, true, true)
+				var entry := {"id": ssid, "dmg": 0.0, "slot": pick_slot}
+				if pick_off != Vector2.INF:
+					entry["off"] = [pick_off.x, pick_off.y]
+					at = sim.captain.pos + pick_off.rotated(sim.captain.rot)
+				var us: Array = sim.spawn_group("blue", [entry], at.y, true, true)
 				for u in us:
 					u.pos = at
 					sim.fx.warp_in(at, u.rot, u.length, DB.TEAMS.blue.e, 1.0)
-				camp.player.wing.append({"id": ssid, "dmg": 0.0, "slot": pick_slot})
+				camp.player.wing.append(entry)
 				pick_slot = -1
+				pick_off = Vector2.INF
 				pick_ship = ""
 				Audio.ui("build")
 				open_sheet("fleet")
@@ -944,7 +979,10 @@ func _mission_row(m: Dictionary, btns: Array, active: bool) -> void:
 	if r.ship != "":
 		bits.append(DB.ships[r.ship].name)
 	if r.special != "":
-		bits.append({"delay": "armada delayed", "reveal": "capital revealed", "shipyard": "new shipyard"}[r.special])
+		bits.append({"delay": "armada delayed", "reveal": "capital revealed", "shipyard": "new shipyard", "tech_delay": "enemy research delayed",
+			"dock": "new Dock", "largedock": "new Large Dock"}.get(r.special, str(r.special)))
+	if int(r.get("rp", 0)) > 0:
+		bits.append("+%d RP" % int(r.rp))
 	var l := UI.label(" · ".join(bits), 12, UI.MUTED, UI.mono)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(l)
@@ -1065,10 +1103,19 @@ class FormationView extends Control:
 				for k in _free_slots():
 					if to_panel(Sim.WING_SLOTS[k]).distance_to(pos) < 18.0:
 						hud.pick_slot = k
+						hud.pick_off = Sim.WING_SLOTS[k]
 						hud.pick_ship = ""
 						hud.open_sheet("fleet")
 						accept_event()
 						return
+				var off := to_off(pos)
+				if off.length() > 34.0 and _wings().size() < Sim.WING_MAX:
+					hud.pick_slot = hud.sim.free_wing_slot()
+					hud.pick_off = off.limit_length(170.0)
+					hud.pick_ship = ""
+					hud.open_sheet("fleet")
+					accept_event()
+					return
 			elif drag >= 0:
 				for u in _wings():
 					if u.id == drag:
@@ -1104,6 +1151,9 @@ class FormationView extends Control:
 			Art.draw(self, "ship:%s:blue" % u.ship, 0.75)
 			draw_set_transform(Vector2.ZERO)
 		var font: Font = UI.mono
+		if hud.pick_slot >= 0 and hud.pick_off != Vector2.INF:
+			var pq: Vector2 = to_panel(hud.pick_off)
+			draw_arc(pq, 18.0, 0, TAU, 24, Color("#ffe27a"), 2.0, true)
 		for k in _free_slots():
 			var q2: Vector2 = to_panel(Sim.WING_SLOTS[k])
 			var sel: bool = hud.pick_slot == k
@@ -1330,7 +1380,7 @@ func _build_eng() -> void:
 var hub_tab := "missions"
 func _build_station() -> void:
 	var tabs := UI.hbox(6)
-	for t in [["missions", "Missions"], ["shop", "Shop"], ["research", "Research"]]:
+	for t in [["missions", "Missions"], ["shop", "Shop"], ["research", "Research"], ["defense", "Defenses"]]:
 		var tk: String = t[0]
 		var b := UI.button(t[1], func():
 			hub_tab = tk
@@ -1342,8 +1392,48 @@ func _build_station() -> void:
 	match hub_tab:
 		"missions": _build_missions()
 		"shop": _build_shop()
+		"defense": _build_defenses()
 		_: _build_tech()
 	sheet_title.text = "Station · " + str(camp.nodes[camp.player.node].name)
+
+## Defenses you order from a station (minerals): placed automatically around the station.
+func _build_defenses() -> void:
+	sheet_note.text = "Order defenses for this sector, paid in minerals (%d). Engineers place them around the station." % int(sim.credits)
+	var anchor := Vector2.INF
+	for st in sim.stations:
+		if st.alive and st.team == "blue" and st.sid == "citadel":
+			anchor = st.pos
+	if anchor == Vector2.INF and sim.flag.blue.alive:
+		anchor = sim.flag.blue.pos
+	for sid in ["defense", "artillery"]:
+		var d: Dictionary = DB.stations[sid]
+		var cost: int = int(DB.COST.get(sid, 200))
+		var ssid: String = sid
+		var order := func():
+			if sim.credits < cost:
+				show_toast("Not enough minerals (%d)" % cost)
+				Audio.ui("error")
+				return
+			if anchor == Vector2.INF:
+				return
+			var n_here: int = sim.stations.filter(func(x): return x.alive and x.team == "blue" and x.sid == ssid).size()
+			if n_here >= 4:
+				show_toast("This sector already has %d of those" % n_here)
+				return
+			var p: Vector2 = sim.find_spot("blue", ssid, anchor + Vector2(randf_range(-80, 80), -120.0))
+			if sim.can_place("blue", ssid, p) != "":
+				show_toast("No room near the station")
+				return
+			sim.credits -= cost
+			camp.credits = int(sim.credits)
+			sim.add_station("blue", "d%d" % sim.stations.size(), ssid, "", 0.0, p)
+			Audio.ui("build")
+			banner("%s UNDER CONSTRUCTION" % str(d.name).to_upper(), UI.BLUE_L)
+		var b := UI.button("Build\n%d" % cost, order, 48)
+		b.custom_minimum_size.x = 96
+		b.add_theme_font_size_override("font_size", 12)
+		b.disabled = sim.credits < cost
+		_row("st:%s:blue" % sid, str(d.name), str(d.get("desc", "")), [b])
 
 func _build_shop() -> void:
 	sheet_note.text = "Special modules for your ship, paid in salvage (%d). Bought modules go to your cargo hold: fit them from Refit." % sim.salvage
@@ -1601,7 +1691,7 @@ func interact_at(p: Vector2) -> Dictionary:
 			if u.alive and u.wing and u.ship == "concordia" and u.pos.distance_to(p) < u.rad + 8.0:
 				return {"act": "deploy", "ent": u, "pos": u.pos, "r": u.rad + 12.0, "txt": "Deploy", "col": Color("#1fd4c8")}
 		for u in sim.units:
-			if u.alive and u.team == "blue" and not u.wing and not u.captain and not u.convoy and u.pos.distance_to(p) < maxf(16.0, u.rad + 6.0):
+			if u.alive and u.team == "blue" and not u.wing and not u.captain and not u.convoy and u.fleet_tag < 0 and u.pos.distance_to(p) < maxf(16.0, u.rad + 6.0):
 				return {"act": "recruit", "ent": u, "pos": u.pos, "r": u.rad + 10.0, "txt": "Recruit %d" % recruit_cost(u.ship), "col": Color("#ffc861")}
 	if camp != null and cp != null and cp.alive and not sim.pirates_hired:
 		for u in sim.units:
