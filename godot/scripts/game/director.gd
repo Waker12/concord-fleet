@@ -59,6 +59,7 @@ func update(dt: float) -> void:
 	_siege_waves(dt)
 	_chatter(dt)
 	_old_ai()
+	_colony()
 	if ambush_t > 0.0:
 		ambush_t -= dt
 		if ambush_t <= 0.0:
@@ -180,6 +181,30 @@ func _chatter(dt: float) -> void:
 	if not us.is_empty():
 		sim.comms.emit("chatter_ally" if side == "blue" else "chatter_enemy", side, us[randi() % us.size()].ship, {})
 
+## A civilian colony: habitats and a mining station with a couple of freighters. Friendly to you, prey to the rest.
+var colony_threat := false
+func setup_colony() -> void:
+	var c := Vector2(DB.CX + randf_range(-0.2, 0.2) * DB.W, DB.H * 0.5)
+	sim.add_station("civ", "hab1", "outpost", "", 1.0, c + Vector2(-90, -40))
+	sim.add_station("civ", "hab2", "outpost", "", 1.0, c + Vector2(90, 30))
+	sim.add_station("civ", "mine", "miningdock", "", 1.0, c + Vector2(0, 90))
+	for i in 2:
+		var us: Array = sim.spawn("civ", "mender", c + Vector2((i - 0.5) * 120.0, -110.0), 0.0)
+		for u in us:
+			u.has_slot = true
+			u.slot = u.pos
+
+func _colony() -> void:
+	if colony_threat and not sim.colony_saved:
+		var hostiles: bool = sim.units.any(func(u): return u.alive and (u.team == "red" or u.team == "pirate" or u.team == "old"))
+		var alive: bool = sim.stations.any(func(st): return st.alive and st.team == "civ")
+		if not hostiles and alive:
+			sim.colony_saved = true
+			sim.announce.emit("COLONY DEFENDED", Color("#2fa86a"))
+			Audio.play("mission_ok")
+	elif sim.stations.any(func(st): return st.alive and st.team == "civ") and sim.units.any(func(u): return u.alive and (u.team == "red" or u.team == "pirate" or u.team == "old")):
+		colony_threat = true
+
 ## The terror rift of this sector: a structure of the Old Ones.
 func setup_rift() -> void:
 	sim.add_station("old", "rift", "rift", "", 1.0, Vector2(DB.CX + randf_range(-80, 80), DB.H * 0.28))
@@ -189,7 +214,8 @@ func spawn_old(ships: Array) -> void:
 	for e in ships:
 		if not DB.U.has(e.id):
 			continue
-		var p := Vector2(DB.CX + randf_range(-60, 60), DB.H * 0.2)
+		var p := Vector2(DB.CX + randf_range(-0.3, 0.3) * DB.W, DB.H * randf_range(0.2, 0.4))
+		sim.cinematic.emit(p)
 		var us: Array = sim.spawn("old", e.id, p, PI)
 		for u in us:
 			u.hp = maxf(u.maxhp * 0.1, u.maxhp - float(e.get("dmg", 0.0)))
@@ -268,7 +294,8 @@ func _ev_pirates() -> void:
 ## A raid that travelled here on the starmap: it drops out of warp at one edge of the lane.
 func spawn_pirate_fleet(ships: Array) -> void:
 	var side := 1.0 if randf() < 0.5 else -1.0
-	var c := Vector2(DB.CX + side * DB.W * 0.42, randf_range(DB.H * 0.35, DB.H * 0.6))
+	var c := Vector2(DB.CX + side * DB.W * randf_range(0.3, 0.42), randf_range(DB.H * 0.3, DB.H * 0.65))
+	sim.cinematic.emit(c)
 	for i in ships.size():
 		var sid: String = ships[i].id
 		if not DB.U.has(sid):

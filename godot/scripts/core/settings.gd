@@ -18,6 +18,9 @@ var edge_pan := true
 var ui_scale := 1.0           # 0.8 .. 1.4
 var show_fps := false
 var plan_beat := true          # slow-mo planning beat before each round
+var cam_pans := true           # the camera pans to big moments (capital warp-ins, Old Ones, the Nemesis)
+var chatter := true            # pilot battle chatter in the comms box
+var comms_on := true           # comms dialogue box at all
 var difficulty := "normal"
 
 func _ready() -> void:
@@ -30,13 +33,13 @@ func load_settings() -> void:
 	var c := ConfigFile.new()
 	if c.load(PATH) != OK:
 		return
-	for k in ["master", "sfx", "ambience", "ui", "fullscreen", "vsync", "resolution", "screen_shake", "edge_pan", "ui_scale", "show_fps", "plan_beat", "difficulty"]:
+	for k in ["master", "sfx", "ambience", "ui", "fullscreen", "vsync", "resolution", "screen_shake", "edge_pan", "ui_scale", "show_fps", "plan_beat", "difficulty", "cam_pans", "chatter", "comms_on"]:
 		if c.has_section_key("settings", k):
 			set(k, c.get_value("settings", k))
 
 func save() -> void:
 	var c := ConfigFile.new()
-	for k in ["master", "sfx", "ambience", "ui", "fullscreen", "vsync", "resolution", "screen_shake", "edge_pan", "ui_scale", "show_fps", "plan_beat", "difficulty"]:
+	for k in ["master", "sfx", "ambience", "ui", "fullscreen", "vsync", "resolution", "screen_shake", "edge_pan", "ui_scale", "show_fps", "plan_beat", "difficulty", "cam_pans", "chatter", "comms_on"]:
 		c.set_value("settings", k, get(k))
 	c.save(PATH)
 

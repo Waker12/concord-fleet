@@ -26,7 +26,7 @@ static func make_cfg(camp: Campaign) -> Dictionary:
 			blue.append({"id": s.id, "frac": frac})
 	return {"blue": blue, "red": red, "blue_flag": n.kind == "home" and n.owner == Campaign.TEAM_ALLY, "red_flag": red_flag,
 		"red_flag_hp": red_flag_hp, "cap_hp": camp.player.hp / Campaign.CAPTAIN_HP, "node": n.id, "lane": camp.lane(n.id), "eng": camp.eng, "hazard": n.get("hazard", ""),
-		"hideout": n.get("hideout", false), "phase": camp.phase(), "rift": n.get("rift", false), "blackboxes": Missions.boxes_for(camp, n.id)}
+		"hideout": n.get("hideout", false), "phase": camp.phase(), "rift": n.get("rift", false), "width": camp.lane_w(n.id), "colony": n.get("colony", false), "blackboxes": Missions.boxes_for(camp, n.id)}
 
 static func make_sim(camp: Campaign, diff: String, arrive := Vector2.INF) -> Sim:
 	camp.live = true
@@ -111,7 +111,7 @@ static func write_back(camp: Campaign, sim: Sim) -> void:
 	var raid: Array = []
 	var oldf: Array = []
 	for u in sim.units:
-		if not u.alive or u.captain or u.convoy or (u.team == "pirate" and DB.ships.get(u.ship, {}).get("tier", "") != "P") or u.ship == "brood":
+		if not u.alive or u.captain or u.convoy or (u.team == "pirate" and DB.ships.get(u.ship, {}).get("tier", "") != "P") or u.ship == "brood" or u.team == "civ":
 			continue
 		var e := {"id": u.ship, "dmg": _unit_dmg(u)}
 		if u.ace != "" and u.ace != "Derelict":
@@ -186,6 +186,12 @@ static func write_back(camp: Campaign, sim: Sim) -> void:
 ## Live battle -> campaign, safe to call every second: hideout boss, black boxes, aces, convoy, missions.
 static func live_update(camp: Campaign, sim: Sim) -> void:
 	var n: Dictionary = camp.nodes[camp.player.node]
+	if sim.colony_saved and not n.get("saved_turn", -1) == camp.turn:
+		n["saved_turn"] = camp.turn
+		camp.salvage += 150
+		sim.salvage += 150
+		camp.rp += 1
+		camp._log("The colony at %s thanks you: +150 salvage, +1 research point." % n.name)
 	if sim.rift_closed and n.get("rift", false):
 		n.rift = false
 		n.kind = "empty"

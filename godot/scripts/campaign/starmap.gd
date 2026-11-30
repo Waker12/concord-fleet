@@ -26,20 +26,22 @@ var warp_b: Button
 var wait_b: Button
 var legend_l: Label
 var picker: SectorPick
-var arrive := Vector2(DB.CX, 0.81)   # chosen drop-out point: x in world units, y as a fraction of the sector's lane
+var arrive := Vector2(0.5, 0.81)   # chosen drop-out point as fractions of the sector's width and length
 
 func arrive_world() -> Vector2:
-	return Vector2(arrive.x, arrive.y * camp.lane(sel))
+	return Vector2(arrive.x * camp.lane_w(sel), arrive.y * camp.lane(sel))
 
 ## Sector minimap: what is known about the selected sector, and where you will drop out of hyperspace.
 class SectorPick extends Control:
 	var view
 	func m(p: Vector2) -> Vector2:
-		return Vector2((1.0 - p.y / L()) * size.x, p.x / DB.W * size.y)
+		return Vector2((1.0 - p.y / L()) * size.x, p.x / Wd() * size.y)
 	func L() -> float:
 		return view.camp.lane(view.sel) if view.camp != null else DB.H0
+	func Wd() -> float:
+		return view.camp.lane_w(view.sel) if view.camp != null else DB.W0
 	func inv(q: Vector2) -> Vector2:
-		return Vector2(q.y / size.y * DB.W, (1.0 - q.x / size.x) * L())
+		return Vector2(q.y / size.y * Wd(), (1.0 - q.x / size.x) * L())
 	func _gui_input(ev: InputEvent) -> void:
 		var q := Vector2.INF
 		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
@@ -49,7 +51,7 @@ class SectorPick extends Control:
 		if q == Vector2.INF or view.camp == null or not view.camp.can_jump(view.sel):
 			return
 		var w := inv(q)
-		view.arrive = Vector2(clampf(w.x, 40.0, DB.W - 40.0), clampf(w.y, 160.0, L() - 140.0) / L())
+		view.arrive = Vector2(clampf(w.x, 60.0, Wd() - 60.0) / Wd(), clampf(w.y, 160.0, L() - 140.0) / L())
 		Audio.ui("tap")
 		accept_event()
 		view.refresh()
@@ -79,17 +81,17 @@ class SectorPick extends Control:
 				else:
 					var sl: Array = Sim.SLOTS[Sim.CAMP_SLOTS[ks[side] % Sim.CAMP_SLOTS.size()]]
 					var yb: float = L() - (DB.H0 - float(sl[1]))
-					wp = Vector2(sl[0], yb if side == "blue" else L() - yb)
+					wp = Vector2(float(sl[0]) / DB.W0 * Wd(), yb if side == "blue" else L() - yb)
 					ks[side] += 1
 				draw_rect(Rect2(m(wp) - Vector2(3, 3), Vector2(6, 6)), Color("#ffe27a") if st.id == "flagship" else (Color("#ff4d5a") if side == "red" else Color("#4fb3ff")))
 			if n.kind == "home":
-				draw_rect(Rect2(m(Vector2(DB.CX, L() - 88.0)) - Vector2(5, 4), Vector2(10, 8)), Color("#4fb3ff"))
+				draw_rect(Rect2(m(Vector2(Wd() / 2.0, L() - 88.0)) - Vector2(5, 4), Vector2(10, 8)), Color("#4fb3ff"))
 			for team2 in ["ally", "enemy"]:
 				var cnt := 0
 				for f in c.ships_at(team2, view.sel):
 					cnt += f.ships.size()
 				for j in mini(cnt, 8):
-					var wp2 := Vector2(DB.CX + (j - mini(cnt, 8) / 2.0) * 30.0, L() * (0.72 if team2 == "ally" else 0.29))
+					var wp2 := Vector2(Wd() / 2.0 + (j - mini(cnt, 8) / 2.0) * 50.0, L() * (0.72 if team2 == "ally" else 0.29))
 					var q := m(wp2)
 					var fc := Color("#4fb3ff") if team2 == "ally" else Color("#ff4d5a")
 					var d := 1.0 if team2 == "ally" else -1.0
@@ -282,7 +284,7 @@ func _gui_input(ev: InputEvent) -> void:
 				warp.emit(n.id, arrive_world())
 				return
 			if sel != n.id:
-				arrive = Vector2(DB.CX, 0.81)
+				arrive = Vector2(0.5, 0.81)
 			sel = n.id
 			Audio.ui("tap")
 			refresh()
@@ -298,7 +300,7 @@ func _unhandled_key_input(ev: InputEvent) -> void:
 		opts.sort()
 		var i := opts.find(sel)
 		sel = opts[(i + 1) % opts.size()]
-		arrive = Vector2(DB.CX, 0.81)
+		arrive = Vector2(0.5, 0.81)
 		refresh()
 		get_viewport().set_input_as_handled()
 	elif ev is InputEventKey and (ev.physical_keycode == KEY_ENTER or ev.physical_keycode == KEY_KP_ENTER) and camp.can_jump(sel):
@@ -420,6 +422,8 @@ func _draw() -> void:
 			draw_rect(Rect2(q - Vector2(3, 3), Vector2(6, 6)), GOLD if sid == "flagship" else scol.lightened(0.3))
 		if patrol:
 			draw_string(font, p + Vector2(-40, r + 22), "PATROL", HORIZONTAL_ALIGNMENT_CENTER, 80, 9, Color(ENEMY, 0.9))
+		if n.get("colony", false):
+			draw_string(font, p + Vector2(-40, r + 32), "COLONY", HORIZONTAL_ALIGNMENT_CENTER, 80, 9, DB.TEAMS.civ.t)
 		if n.get("hideout", false):
 			draw_arc(p, r + 9.0, 0, TAU, 32, Color(DB.TEAMS.pirate.t, 0.9), 2.0, true)
 			draw_string(font, p + Vector2(-40, r + 32), "HIDEOUT", HORIZONTAL_ALIGNMENT_CENTER, 80, 9, DB.TEAMS.pirate.t)

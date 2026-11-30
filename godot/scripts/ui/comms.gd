@@ -71,7 +71,7 @@ func _ready() -> void:
 
 ## kind: a LINES key; side: red / blue / pirate / home; ship: hull id for the portrait; data: {ace, ship, node}.
 func say(kind: String, side: String, ship: String, data := {}) -> void:
-	if not LINES.has(kind):
+	if not LINES.has(kind) or not Settings.comms_on or (kind.begins_with("chatter") and not Settings.chatter):
 		return
 	if kind.begins_with("chatter") and (visible or not queue.is_empty()):
 		return   # battle chatter never crowds out a real message

@@ -29,7 +29,7 @@ const CAPTAIN_FIRE := 240.0
 const ARMADA_EVERY := 7          # turns between enemy armadas (the pressure clock)
 const FINAL_PUSH := 21           # from this turn armadas go straight for the other side's core
 const KIND_NAMES := {"home": "Home", "capital": "Enemy Capital", "cluster": "Station cluster", "resource": "Resource field",
-	"derelict": "Derelict", "hideout": "Clan hideout", "rift": "Terror rift", "corrupted": "Corrupted", "nebula": "Nebula", "empty": "Open space", "outpost": "Outpost"}
+	"derelict": "Derelict", "hideout": "Clan hideout", "rift": "Terror rift", "corrupted": "Corrupted", "colony": "Civilian colony", "nebula": "Nebula", "empty": "Open space", "outpost": "Outpost"}
 
 var rng := RandomNumberGenerator.new()
 var nodes: Array = []            # {id, name, pos, kind, owner, structs:[{id, hp}], links:[], queue:[], ready:[], siege}
@@ -169,6 +169,12 @@ func _generate() -> void:
 	for id in hide.slice(0, 2):
 		nodes[id]["hideout"] = true
 		nodes[id].kind = "hideout"
+	# civilian colonies in a few open sectors: friendly, raided by everyone else
+	var col_c: Array = nodes.filter(func(n): return n.owner == "neutral" and not n.get("hideout", false) and n.col >= 1 and n.col <= cols.size() - 2)
+	col_c.shuffle()
+	for n in col_c.slice(0, 3):
+		n["colony"] = true
+		n.kind = "colony"
 	# enemy patrols hold some open sectors (more of them toward the capital); a few allied pickets too
 	var patrol_pool := ["wasp", "lancer", "aegis", "falchion", "hornet", "vanguard"]
 	for c in range(2, cols.size() - 1):
@@ -237,6 +243,9 @@ func fleet_power(f: Dictionary) -> float:
 ## Battle size: sectors with structures are full siege lanes; open space with only fleets is a small arena.
 const LANE_SIEGE := 1440.0
 const LANE_ARENA := 1050.0
+func lane_w(id: int) -> float:
+	return 1150.0 if not nodes[id].structs.is_empty() else 1000.0
+
 func lane(id: int) -> float:
 	return LANE_SIEGE if not nodes[id].structs.is_empty() else LANE_ARENA
 

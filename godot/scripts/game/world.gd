@@ -131,6 +131,15 @@ func focus(p: Vector2) -> void:
 	cam_goal = p
 	cam_vel = Vector2.ZERO
 
+var _last_cine := -99.0
+## Big moment somewhere on the map: pan there for a few seconds, then go back to following your ship.
+func cine(p: Vector2, hold := 2.6) -> void:
+	if not Settings.cam_pans or time - _last_cine < 8.0:
+		return
+	_last_cine = time
+	cam_goal = p
+	manual_t = hold
+
 func focus_front() -> void:
 	var gap: float = sim.F.red.ay - sim.F.blue.ay
 	var y: float = sim.front if absf(gap) < 480 else sim.F.blue.ay - 120.0

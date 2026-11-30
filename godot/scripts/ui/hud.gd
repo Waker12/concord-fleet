@@ -867,6 +867,33 @@ func _build_fleet() -> void:
 			var cardn := _ship_card(psid, "Warp in · %d minerals" % pcost, buy, sim.credits >= pcost, "")
 			sheet_rows.move_child(cardn, 0)
 
+## A civilian colony: trade, or ask for a volunteer ship (once per visit, only when it's safe).
+var volunteer_turn := -1
+func _colony_card() -> void:
+	var n: Dictionary = camp.nodes[camp.player.node]
+	var trade := func():
+		if sim.salvage < 60:
+			show_toast("Not enough salvage")
+			return
+		sim.salvage -= 60
+		camp.salvage = sim.salvage
+		sim.credits += 120
+		camp.credits = int(sim.credits)
+		banner("TRADED: +120 MINERALS", DB.TEAMS.civ.t)
+	var ask := func():
+		var unsafe: bool = sim.units.any(func(u): return u.alive and (u.team == "red" or u.team == "pirate" or u.team == "old"))
+		if unsafe or volunteer_turn == camp.turn:
+			show_toast("They won't send anyone while raiders are here" if unsafe else "No more volunteers this turn")
+			return
+		volunteer_turn = camp.turn
+		var sid: String = ["lancer", "aegis", "wasp"][randi() % 3]
+		camp.player.wing.append({"id": sid, "dmg": 0.0})
+		if sim.captain != null:
+			sim.spawn_group("blue", [{"id": sid, "dmg": 0.0}], sim.captain.pos.y, true, true)
+		banner("COLONY VOLUNTEER: %s JOINS YOU" % DB.ships[sid].name.to_upper(), DB.TEAMS.civ.t)
+	show_event("Colony of %s" % n.name, "Civilian habitats and miners. Raiders, pirates and Old Ones prey on them; keep them safe and they'll help you.",
+		[["Trade 60 salvage for 120 minerals", trade], ["Ask for a volunteer", ask], ["Leave", func(): pass]])
+
 ## Rust Clan: pay them to fight for you this battle, or order an attack.
 func _bribe_card(u: Ent.Unit) -> void:
 	var n := 0
@@ -1301,6 +1328,8 @@ func on_tap(p: Vector2) -> void:
 			sim.order_attack(it.ent)
 		elif it.act == "bribe":
 			_bribe_card(it.ent)
+		elif it.act == "colony":
+			_colony_card()
 		elif it.act == "recruit":
 			recruit_unit = it.ent
 			open_sheet("recruit_one")
@@ -1351,6 +1380,9 @@ func interact_at(p: Vector2) -> Dictionary:
 	if camp != null and fb.alive and fb.pos.distance_to(p) < 60.0:
 		return {"act": "tech", "ent": fb, "pos": fb.pos, "r": 70.0, "txt": "Research", "col": UI.SHIELD}
 	if camp != null:
+		for st in sim.stations:
+			if st.alive and st.team == "civ" and st.pos.distance_to(p) < sim.footprint(st.sid):
+				return {"act": "colony", "ent": st, "pos": st.pos, "r": sim.footprint(st.sid) + 6.0, "txt": "Colony", "col": DB.TEAMS.civ.t}
 		for u in sim.units:
 			if u.alive and u.wing and u.ship == "concordia" and u.pos.distance_to(p) < u.rad + 8.0:
 				return {"act": "deploy", "ent": u, "pos": u.pos, "r": u.rad + 12.0, "txt": "Deploy", "col": Color("#1fd4c8")}
@@ -1376,6 +1408,10 @@ func _process(dt: float) -> void:
 		toast_l.modulate.a = clampf(_toast_t * 3.0, 0, 1)
 		if _toast_t <= 0:
 			toast_l.visible = false
+	var mh: float = clampf(300.0 * DB.W / DB.H, 64.0, 200.0)
+	if absf(minimap.size.y - mh) > 1.0:
+		minimap.size = Vector2(300, mh)
+		side.position.y = minimap.position.y + mh + 8.0
 	if banner_p.visible:
 		_banner_t -= dt
 		banner_p.modulate.a = clampf(_banner_t / 0.35, 0.0, 1.0)

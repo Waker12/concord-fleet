@@ -174,6 +174,9 @@ func show_settings(back: String) -> void:
 	if Settings.is_desktop():
 		checks += [["Fullscreen", "fullscreen"], ["V-Sync", "vsync"], ["Edge panning", "edge_pan"]]
 	checks.append(["Show FPS", "show_fps"])
+	checks.append(["Cinematic camera pans", "cam_pans"])
+	checks.append(["Comms dialogue", "comms_on"])
+	checks.append(["Battle chatter", "chatter"])
 	for spec in checks:
 		var c = CheckButton.new()
 		c.text = spec[0]

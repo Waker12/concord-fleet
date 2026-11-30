@@ -563,3 +563,19 @@ Next: node variety (siege / defend / assist / intercept framing, missions like B
   structures (never the two capitals), tears them down (900/turn) and leaves it "corrupted". In battle it goes
   for structures first (`Director._old_ai`); rift sectors have a `rift` station; destroying it closes the rift.
 - New SFX `old_roar`. Tests: campaign_live_test escalation and Old One checks; campaign_test 4 W / 19 L / 7 unf.
+
+## Square sectors, camera pans, colonies, bigger small ships (done 2026-11-30)
+- Map width is per battle too (`DB.W`/`DB.CX` are vars; `DB.set_lane(h, w)`); campaign sectors are near-square
+  (`Campaign.lane_w`: 1150 with structures, 1000 open; skirmish keeps 520). Base slots spread with the width and
+  get a node-seeded offset (`Sim.slot_pos`); warp-ins, pirate raids and Old Ones pick random spots across the map.
+  Zoom-out limit `DB.ZMIN` 0.5; the minimap follows the map's shape.
+- Cinematic camera (`World.cine`, `Sim.cinematic`): pans to large/capital warp-ins, pirate raids and Old Ones
+  (at most once per 8 s), then returns to your ship.
+- Settings: "Cinematic camera pans", "Comms dialogue", "Battle chatter" (`Settings.cam_pans/comms_on/chatter`).
+- Civilian colonies (team `civ`, 3 open sectors, "COLONY" on the starmap): habitats, a mining station and two
+  freighters, friendly to you and prey for enemies, pirates and Old Ones. Click a colony structure: trade 60
+  salvage for 120 minerals, or a volunteer ship once per turn when it's safe. Driving raiders off a threatened
+  colony pays 150 salvage and 1 RP.
+- Lancer redesigned (broad armored gunboat, side sponsons); Wasp, Aegis and Lancer scaled up so no small ship is
+  under ~half a Falchion's footprint.
+- campaign_test 3 W / 25 L / 2 unfinished (bot only).

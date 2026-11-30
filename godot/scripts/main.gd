@@ -106,6 +106,7 @@ func _enter_node(arrive := Vector2.INF) -> void:
 	sim.announce.connect(func(t, c): hud.banner(t, c))
 	sim.slowmo.connect(_slowmo)
 	sim.comms.connect(func(k, sd, sh, d): hud.comms_box.say(k, sd, sh, d))
+	sim.cinematic.connect(func(p): world.cine(p))
 	world.set_backdrop(camp.nodes[camp.player.node].name)
 	world.start(sim)
 	hud.camp = camp
@@ -158,7 +159,7 @@ func _warp_to(to: int, at := Vector2.INF) -> void:
 	if not camp.can_jump(to):
 		return
 	jump_to = to
-	jump_at = at if at != Vector2.INF else Vector2(DB.CX, camp.lane(to) * 0.81)
+	jump_at = at if at != Vector2.INF else Vector2(camp.lane_w(to) * 0.5, camp.lane(to) * 0.81)
 	show_starmap(false)
 	if in_combat():
 		jump_t = 4.5 if Engineering.has(camp.eng, "jump") else JUMP_CHARGE

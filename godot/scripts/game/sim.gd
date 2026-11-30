@@ -9,6 +9,7 @@ signal toast(text: String)
 signal game_over(winner: String)
 signal announce(text: String, col: Color)   # big banner from the battle director
 signal slowmo                               # a capital ship died on screen
+signal cinematic(pos: Vector2)              # a big moment the camera should look at
 signal comms(kind: String, side: String, ship: String, data: Dictionary)   # someone talks to you (dialogue box)
 
 ## Your fleet formation around your ship, in your ship's frame (x right, -y forward): 3 front, 2 flanks, 3 rear.
@@ -33,6 +34,7 @@ var salvage := 0                   # campaign: salvage from wrecks (modules, upg
 var aces_down: Array = []          # names of aces destroyed this battle (bounty missions)
 var rift_closed := false           # the sector's terror rift was destroyed
 var old_killed := false            # an Old One died here
+var colony_saved := false          # you cleared the raiders off a civilian colony
 var convoy_in := 0                 # escort mission: freighters that made it across / were lost
 var convoy_lost := 0
 
@@ -109,14 +111,14 @@ func _init(difficulty := "normal", with_captain := true, config := {}) -> void:
 	cfg = config
 	campaign = not config.is_empty()
 	eng = config.get("eng", {})
-	for xt in ["pirate", "old"]:
+	for xt in ["pirate", "old", "civ"]:
 		ups[xt] = {}
 		F[xt] = {"ay": 0.0, "out": false, "momentum": 0.0}
 		wcd[xt] = {}
 		cap[xt] = 99
 		tier[xt] = 3
 		pending[xt] = false
-	DB.set_lane(float(config.get("lane", DB.H0)))
+	DB.set_lane(float(config.get("lane", DB.H0)), float(config.get("width", DB.W0)))
 	diff = DIFF.get(difficulty, DIFF.normal)
 	cap.red = diff.cap
 	for w in [[125.0, "wraith"]]:
@@ -172,6 +174,12 @@ func _init(difficulty := "normal", with_captain := true, config := {}) -> void:
 	of.alive = false
 	of.pos = Vector2(DB.CX, -9999.0)
 	flag["old"] = of
+	var cf = Ent.Flag.new()
+	cf.kind = Ent.FLAG
+	cf.team = "civ"
+	cf.alive = false
+	cf.pos = Vector2(DB.CX, -9999.0)
+	flag["civ"] = cf
 	if use_captain and not cfg.has("arrive"):
 		_spawn_captain()
 	if campaign:
@@ -179,6 +187,8 @@ func _init(difficulty := "normal", with_captain := true, config := {}) -> void:
 		director.phase = int(cfg.get("phase", 0))
 		if cfg.get("rift", false):
 			director.setup_rift()
+		if cfg.get("colony", false):
+			director.setup_colony()
 		if cfg.get("hideout", false):
 			director.setup_hideout()
 		if cfg.get("convoy", false):
@@ -217,7 +227,14 @@ func fwd_of(t2: String) -> float:
 
 func slot_pos(team: String, i: int) -> Vector2:
 	var s: Array = SLOTS[i]
-	return Vector2(s[0], DB.by(s[1]) if team == "blue" else DB.H - DB.by(s[1]))
+	var x: float = DB.CX + (float(s[0]) - DB.W0 / 2.0) * minf(DB.W / DB.W0, 1.6)
+	var y: float = DB.by(s[1])
+	if campaign:
+		# each sector lays its bases out differently (seeded by the node, so it's the same every visit)
+		var seed_v: float = float(cfg.get("node", 0)) * 7.31 + i * 3.7 + (0.0 if team == "blue" else 11.0)
+		x += sin(seed_v) * 90.0 * (DB.W / DB.W0 - 1.0)
+		y += cos(seed_v * 1.3) * 60.0
+	return Vector2(clampf(x, 70.0, DB.W - 70.0), y if team == "blue" else DB.H - y)
 
 func add_station(team: String, slot_id: String, id: String, ship: String, built: float, p: Vector2) -> Ent.Station:
 	var st = Ent.Station.new()
@@ -295,6 +312,8 @@ func hostile(a: String, b: String) -> bool:
 	if a == b:
 		return false
 	if pirates_hired and ((a == "pirate" and b == "blue") or (a == "blue" and b == "pirate")):
+		return false
+	if (a == "civ" and b == "blue") or (a == "blue" and b == "civ"):
 		return false
 	return true
 
@@ -964,14 +983,14 @@ func warp_group(team: String, ships: Array, mode := "") -> String:
 	var c: Vector2
 	match mode:
 		"midst":
-			c = Vector2(DB.CX + randf_range(-110.0, 110.0), front)
+			c = Vector2(DB.CX + randf_range(-0.3, 0.3) * DB.W, front + randf_range(-80.0, 80.0))
 		"flank":
 			var side := 1.0 if randf() < 0.5 else -1.0
-			c = Vector2(DB.CX + side * DB.W * 0.36, theirs.ay)
+			c = Vector2(DB.CX + side * DB.W * randf_range(0.3, 0.4), theirs.ay + randf_range(-120.0, 120.0))
 		"behind":
-			c = Vector2(DB.CX + randf_range(-90.0, 90.0), theirs.ay - fwd_of(foe) * 190.0)
+			c = Vector2(DB.CX + randf_range(-0.3, 0.3) * DB.W, theirs.ay - fwd_of(foe) * randf_range(150.0, 260.0))
 		_:
-			c = Vector2(DB.CX + randf_range(-60.0, 60.0), mine.ay - fw * 70.0)
+			c = Vector2(DB.CX + randf_range(-0.15, 0.15) * DB.W, mine.ay - fw * 70.0)
 	c.y = clampf(c.y, 70.0, DB.H - 70.0)
 	var col: Color = DB.TEAMS[team].e
 	var big := 0
@@ -1001,6 +1020,7 @@ func warp_group(team: String, ships: Array, mode := "") -> String:
 			Audio.play("alert")
 		if big >= 2:
 			Audio.play("warp_in")
+			cinematic.emit(c)
 		callout(c, col)
 	return mode
 

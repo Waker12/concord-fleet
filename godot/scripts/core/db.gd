@@ -2,7 +2,8 @@ extends Node
 ## Game data: hulls, stations, upgrades and rules, exported from the HTML prototype by
 ## tools/export_data.js. Also holds the shared palettes and turret constants.
 
-const W := 520.0          # world width (lane)
+const W0 := 520.0         # skirmish lane width
+var W := 520.0            # this battle's map width (campaign sectors are near-square)
 const H0 := 1800.0        # full lane length (skirmish)
 var H := 1800.0           # this battle's lane length (campaign: siege sectors 1440, fleet-only arenas 1050)
 const WAVE := 20.0        # seconds per round: every dock launches together at the start of a round
@@ -10,9 +11,9 @@ const OT_ROUND := 8        # overtime: from this round on, structures and flagsh
 const OT_STEP := 0.2       # +20% per round past OT_ROUND
 const PLAN := 5.0         # seconds before each launch that the planning card is shown (time keeps running)
 const FORT := 0.5         # building armor: non-siege damage to structures and flagships
-const CX := W / 2.0
+var CX := 260.0
 const CAP_BUILD := 54.0
-const ZMIN := 0.7
+const ZMIN := 0.5
 const ZMAX := 2.4
 
 var ships: Dictionary = {}      # id -> hull dict (parts, turrets, engines, bounds, ...)
@@ -51,8 +52,10 @@ func ship_class(id: String) -> String:
 func class_name_of(id: String) -> String:
 	return CLASS_NAME[ship_class(id)]
 
-func set_lane(h: float) -> void:
+func set_lane(h: float, w := W0) -> void:
 	H = h
+	W = w
+	CX = w / 2.0
 	var k := h / H0
 	LINES = LINES0.duplicate(true)
 	for team in LINES.keys():
@@ -61,6 +64,9 @@ func set_lane(h: float) -> void:
 	FIELDS = FIELDS0.duplicate(true)
 	for f in FIELDS:
 		f.y = float(f.y) * k
+		f.x = CX + (float(f.x) - W0 / 2.0) * w / W0
+		for r in f.rocks:
+			r.x = CX + (float(r.x) - W0 / 2.0) * w / W0
 		for r in f.rocks:
 			r.y = float(r.y) * k
 
@@ -74,6 +80,7 @@ const TEAMS := {
 	"blue": {"t": Color("#4fb3ff"), "l": Color("#b5e2ff"), "d": Color("#17558c"), "e": Color("#7cc8ff")},
 	"red": {"t": Color("#ff5d4d"), "l": Color("#ffbcb2"), "d": Color("#8a1f17"), "e": Color("#ffa06a")},
 	"pirate": {"t": Color("#c6d84a"), "l": Color("#eef7b0"), "d": Color("#4d5a12"), "e": Color("#d8ff6a")},
+	"civ": {"t": Color("#e8dcb0"), "l": Color("#fff8e0"), "d": Color("#6a6044"), "e": Color("#ffe8a0")},
 	"old": {"t": Color("#b040ff"), "l": Color("#e6b3ff"), "d": Color("#3a1050"), "e": Color("#d070ff")},
 }
 ## Rust Clan hulls: grimy gunmetal and rust brown instead of clean grey.
