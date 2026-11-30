@@ -536,3 +536,13 @@ Next: node variety (siege / defend / assist / intercept framing, missions like B
   (`fighter`, `bombercraft`); every ship shows scorch below 66% hull and breaches/fires below 33%.
 - No orange ring around your ship; refit any time; new start menu.
 - Tests: all three pass. campaign_test 8 W / 20 L / 2 unfinished (bot ignores missions, MCVs and research).
+
+## Menu and UI polish (done 2026-11-30)
+- Banners now time out every frame (they used to linger ~10x too long: the timer only ran on the 0.1 s tick)
+  and fade; default 2.4 s.
+- Tapping/clicking the world while a menu sheet is open just closes the sheet.
+- Research (click an allied Citadel/HQ) is a readable list: picture, name, which ship and class (or
+  fleet-wide), what it does, whether the enemy has it, and a Research button with the RP cost.
+- Ship cards (`Hud._ship_card`): picture, name, class and role, flavour text, hull/shields/armor/speed/range
+  and armaments coloured by damage type, with an action button. Used by the Fleet panel (tap a slot, tap a
+  hull -> its card at the top -> "Warp in") and by recruiting (click an allied ship -> its card -> "Recruit").

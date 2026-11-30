@@ -18,6 +18,8 @@ var eng_b: Button
 var fleet_b: Button
 var comms_box: Comms
 var pick_slot := -1                # fleet panel: the empty slot you're buying a ship for
+var pick_ship := ""                # fleet panel: the hull being looked at before warping it in
+var recruit_unit: Ent.Unit = null  # an allied ship you clicked: its card, with a Recruit button
 var front_b: Button
 var tech_chip: PanelContainer
 var tech_l: Label
@@ -424,10 +426,11 @@ func _toggle_sound() -> void:
 		Audio.stop_all()
 	sound_b.modulate = Color.WHITE if Audio.enabled else Color(1, 1, 1, 0.4)
 
-func banner(text: String, col: Color, dur := 2.8) -> void:
+func banner(text: String, col: Color, dur := 2.4) -> void:
 	banner_l.text = text
 	banner_p.add_theme_stylebox_override("panel", UI.box(Color(col, 0.85), col.lightened(0.2), 4))
 	banner_p.visible = true
+	banner_p.modulate.a = 1.0
 	_banner_t = dur
 
 ## Jump drive countdown (t < 0 hides it). Click to cancel.
@@ -599,6 +602,8 @@ func open_sheet(kind: String) -> void:
 			_build_fleet()
 		"tech":
 			_build_tech()
+		"recruit_one":
+			_build_recruit_one()
 		"retool":
 			sheet_title.text = "Retool " + retool_dock.d.name
 			sheet_note.text = "Switch what this dock builds for 60 credits. The ship in the bay is scrapped and a new one starts."
@@ -624,6 +629,49 @@ const DT_COL := {"kinetic": Color("#ff7a2e"), "laser": Color("#6ee7ff"), "photon
 ## Research at an allied Citadel: spend research points (mission rewards) on refits for you and your allies.
 func _build_tech() -> void:
 	sheet_title.text = "Research"
+	_build_tech_list()
+
+func _build_tech_list() -> void:
+	var known: int = camp.enemy_ups.size() - 1
+	sheet_note.text = "You have %d research points (earned from missions). Upgrades refit every ship of that class: yours, your wingmen and your allies. The enemy has %d upgrades; its next one lands in about %d turns." % [camp.rp, known, maxi(1, camp.enemy_tech_t)]
+	var rows: Array = DB.upgrades.filter(func(x): return x.id != "t3")
+	rows.sort_custom(func(a, b): return int(camp.ups.has(a.id)) < int(camp.ups.has(b.id)))
+	for u in rows:
+		var key = "st:capyard:blue"
+		if u.ship != null:
+			key = "ship:%s+%s:blue" % [u.ship, u.id]
+		elif u.id == "logistics":
+			key = "st:miningdock:blue"
+		var have: bool = camp.ups.has(u.id)
+		var cost := Campaign.rp_cost(u.id)
+		var uid: String = u.id
+		var buy := func():
+			var msg: String = camp.research(uid)
+			if msg != "":
+				show_toast(msg)
+				Audio.ui("error")
+				return
+			sim.finish_research({"team": "blue", "id": uid})
+			Audio.play("mission_ok")
+			banner("RESEARCH COMPLETE: " + str(DB.upg[uid].name).to_upper(), UI.HEAL)
+			open_sheet("tech")
+		var who: String = ("%s · %s" % [DB.ships[u.ship].name, DB.class_name_of(u.ship)]) if u.ship != null else "Fleet-wide"
+		var tags: Array = [who]
+		if camp.enemy_ups.has(u.id):
+			tags.append("the enemy already has this")
+		var b: Button
+		if have:
+			b = UI.button("Researched", func(): pass, 40)
+			b.disabled = true
+		else:
+			b = UI.button("Research\n%d RP" % cost, buy, 48)
+			b.disabled = camp.rp < cost
+		b.custom_minimum_size.x = 96
+		b.add_theme_font_size_override("font_size", 12)
+		_row(key, str(u.name), " · ".join(tags) + "\n" + str(u.desc), [b])
+	return
+
+func _build_tech_icons() -> void:
 	var known: int = camp.enemy_ups.size() - 1
 	sheet_note.text = "%d research points · enemy has %d upgrades, next in ~%d turns" % [camp.rp, known, maxi(1, camp.enemy_tech_t)]
 	var f := _flow()
@@ -648,6 +696,74 @@ func _build_tech() -> void:
 		var enemy_has: bool = camp.enemy_ups.has(u.id)
 		var tip: String = "%s%s: %s%s" % [u.name, (" · " + DB.ships[u.ship].name) if u.ship != null else "", u.desc, " (the enemy has this)" if enemy_has else ""]
 		f.add_child(_tile(Art.icon(key), "done" if have else "%d RP" % cost, tip, buy, UI.HEAL if have else (UI.RED if enemy_has else UI.SHIELD), have or camp.rp < cost))
+
+## A ship's card: picture, name and class, flavour, armaments and stats, plus an action button.
+func _ship_card(sid: String, action: String, cb: Callable, can: bool, note: String) -> Control:
+	var d: Dictionary = DB.ships[sid]
+	var u: Dictionary = DB.U.get(sid, {})
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", UI.box(Color(0.05, 0.07, 0.1, 0.95), Color(UI.BLUE_L, 0.4), 10))
+	var v := UI.vbox(8)
+	var head_row := UI.hbox(12)
+	var pic := TextureRect.new()
+	pic.texture = Art.icon("ship:%s:blue" % sid)
+	pic.custom_minimum_size = Vector2(84, 84)
+	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	head_row.add_child(pic)
+	var tv := UI.vbox(2)
+	tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tv.add_child(UI.label(str(d.name), 20, UI.FG, UI.display_bold))
+	tv.add_child(UI.label("%s · %s" % [DB.class_name_of(sid), str(d.get("cls", ""))], 12, UI.ACCENT, UI.mono))
+	var fl := UI.label(str(d.get("role", "")), 12, UI.MUTED)
+	fl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	tv.add_child(fl)
+	head_row.add_child(tv)
+	v.add_child(head_row)
+	# stats
+	var grid := GridContainer.new()
+	grid.columns = 5
+	grid.add_theme_constant_override("h_separation", 14)
+	for st in [["HULL", str(int(u.get("hp", d.get("hu", 0)))), UI.HEAL], ["SHIELDS", str(int(u.get("sh", d.get("sh", 0)))), UI.SHIELD],
+			["ARMOR", str(int(d.get("ar", 0))), UI.MUTED], ["SPEED", str(d.get("spd", "")), UI.FG], ["RANGE", "%s (%d)" % [str(d.get("rng", "")), int(u.get("rng", 0))], UI.ACCENT]]:
+		var c := UI.vbox(0)
+		c.add_child(UI.label(st[0], 10, UI.MUTED, UI.mono))
+		c.add_child(UI.label(st[1], 14, st[2], UI.mono))
+		grid.add_child(c)
+	v.add_child(grid)
+	# armaments, coloured by damage type
+	v.add_child(UI.label("ARMAMENTS", 10, UI.MUTED, UI.mono))
+	for w in d.get("wpn", []):
+		var h := UI.hbox(6)
+		var dot := ColorRect.new()
+		dot.color = DB.WC.get(str(w[1]), UI.FG)
+		dot.custom_minimum_size = Vector2(8, 8)
+		dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h.add_child(dot)
+		h.add_child(UI.label("%s  ·  %s" % [str(w[0]), str(w[1])], 13, UI.FG))
+		v.add_child(h)
+	if note != "":
+		v.add_child(UI.label(note, 12, UI.ORE, UI.mono))
+	var b := UI.accent_button(action, cb)
+	b.disabled = not can
+	v.add_child(b)
+	card.add_child(v)
+	sheet_rows.add_child(card)
+	return card
+
+func _build_recruit_one() -> void:
+	var u: Ent.Unit = recruit_unit
+	if u == null or not u.alive:
+		close_sheet()
+		return
+	var cost := recruit_cost(u.ship)
+	sheet_title.text = "Recruit"
+	sheet_note.text = "An allied ship in this sector. It joins your fleet at once and follows you between sectors."
+	var go := func():
+		_recruit(u)
+		close_sheet()
+	_ship_card(u.ship, "Recruit · %d minerals" % cost if cost > 0 else "Recruit · free", go, sim.credits >= cost,
+		"Hull %d%%%s" % [roundi(100.0 * u.hp / maxf(1.0, u.maxhp)), "  ·  ace: " + u.ace if u.ace != "" else ""])
 
 ## Recruiting: an allied ship already in this sector joins your fleet at once, for half its price in minerals.
 func recruit_cost(sid: String) -> int:
@@ -710,6 +826,7 @@ func _build_fleet() -> void:
 				var sel: bool = pick_slot == kk
 				var cb := func():
 					pick_slot = kk
+					pick_ship = ""
 					open_sheet("fleet")
 				grid.add_child(_tile(null, "", "Empty slot (%s)" % ["front", "front", "front", "flank", "flank", "rear", "rear", "rear"][kk], cb, Color("#ffe27a") if sel else UI.MUTED, not sel, "+"))
 	sheet_rows.add_child(grid)
@@ -719,7 +836,16 @@ func _build_fleet() -> void:
 		for sid in _slot_ships(pick_slot):
 			var cost := warp_cost(sid)
 			var ssid: String = sid
+			var look := func():
+				pick_ship = ssid
+				open_sheet("fleet")
+			f.add_child(_tile(Art.icon("ship:%s:blue" % sid), "%d" % cost, "%s (%s)" % [DB.ships[sid].name, DB.class_name_of(sid)], look, Color("#ffe27a") if pick_ship == sid else UI.ORE, sim.credits < cost))
+		if pick_ship != "" and _slot_ships(pick_slot).has(pick_ship):
+			var psid: String = pick_ship
+			var pcost := warp_cost(psid)
 			var buy := func():
+				var ssid: String = psid
+				var cost: int = pcost
 				if sim.credits < cost:
 					show_toast("Not enough minerals (%d)" % cost)
 					Audio.ui("error")
@@ -735,9 +861,11 @@ func _build_fleet() -> void:
 					sim.fx.warp_in(at, u.rot, u.length, DB.TEAMS.blue.e, 1.0)
 				camp.player.wing.append({"id": ssid, "dmg": 0.0, "slot": pick_slot})
 				pick_slot = -1
+				pick_ship = ""
 				Audio.ui("build")
 				open_sheet("fleet")
-			f.add_child(_tile(Art.icon("ship:%s:blue" % sid), "%d" % cost, "%s (%s)" % [DB.ships[sid].name, DB.class_name_of(sid)], buy, UI.ORE, sim.credits < cost))
+			var cardn := _ship_card(psid, "Warp in · %d minerals" % pcost, buy, sim.credits >= pcost, "")
+			sheet_rows.move_child(cardn, 0)
 
 ## Rust Clan: pay them to fight for you this battle, or order an attack.
 func _bribe_card(u: Ent.Unit) -> void:
@@ -1162,6 +1290,10 @@ func on_tap(p: Vector2) -> void:
 		if desktop:
 			confirm_place()
 		return
+	if sheet.visible:
+		close_sheet()
+		Audio.ui("tap")
+		return
 	var it := interact_at(p)
 	if not it.is_empty():
 		if it.act == "attack":
@@ -1170,7 +1302,8 @@ func on_tap(p: Vector2) -> void:
 		elif it.act == "bribe":
 			_bribe_card(it.ent)
 		elif it.act == "recruit":
-			_recruit(it.ent)
+			recruit_unit = it.ent
+			open_sheet("recruit_one")
 		elif it.act == "deploy":
 			var why: String = sim.can_deploy()
 			if why != "":
@@ -1243,6 +1376,11 @@ func _process(dt: float) -> void:
 		toast_l.modulate.a = clampf(_toast_t * 3.0, 0, 1)
 		if _toast_t <= 0:
 			toast_l.visible = false
+	if banner_p.visible:
+		_banner_t -= dt
+		banner_p.modulate.a = clampf(_banner_t / 0.35, 0.0, 1.0)
+		if _banner_t <= 0.0:
+			banner_p.visible = false
 	var placing = not sim.place.is_empty()
 	placebar.visible = placing
 	bottom.visible = not placing
@@ -1264,9 +1402,6 @@ func _process(dt: float) -> void:
 	tech_l.text = str(sim.tech)
 	salv_l.text = str(sim.salvage)
 	salv_chip.visible = camp != null
-	_banner_t -= dt
-	if _banner_t <= 0.0:
-		banner_p.visible = false
 	income_l.visible = camp == null
 	var cp: Ent.Unit = sim.captain
 	if cp != null and cp.alive:
