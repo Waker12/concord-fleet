@@ -286,16 +286,7 @@ func pick_target(u: Ent.Unit) -> Ent.Body:
 		var d = u.pos.distance_to(e.pos)
 		if d >= rng:
 			continue
-		var ar: float = DB.ships.get(e.ship, {}).get("ar", 0)
-		var shieldy: bool = e.sh > e.maxsh * 0.3
-		var big: bool = e.size == "l"
-		var ctr = 0.0
-		match u.ship:
-			"lancer", "minotaur": ctr = 1.0 if big else (0.6 if ar >= 3 else 0.0)
-			"wasp", "prism", "heimdall": ctr = 0.8 if shieldy else 0.0
-			"hornet", "wraith": ctr = 0.5 if e.size == "m" or big else 0.0
-			"aegis": ctr = 0.6 if e.size == "s" else 0.0
-		var sc: float = d / rng * 0.6 + (e.hp + e.sh) / (e.maxhp + e.maxsh) * 0.6 - ctr * 0.5 + (-0.2 if u.tgt == e else 0.0)
+		var sc: float = d / rng * 0.6 + (e.hp + e.sh) / (e.maxhp + e.maxsh) * 0.6 + (-0.2 if u.tgt == e else 0.0)
 		if sc < bs:
 			bs = sc
 			best = e
@@ -2194,8 +2185,8 @@ func can_research(team: String, id: String) -> bool:
 	for r in research:
 		if r.team == team and r.id == id:
 			return false
-	if u.tier and tier[team] < u.tier:
-		return false
+	if id == "t3":
+		return false   # no tiers any more
 	return researching(team).size() < labs(team)
 
 func start_research(team: String, id: String) -> void:

@@ -33,6 +33,22 @@ var FIELDS0: Array = []
 
 ## Set this battle's lane length: fleet lines and asteroid fields scale with it; bases keep their distance
 ## from their own end (use `by()` for positions measured from the blue end).
+## Ship classes (replace the old T1/T2/T3 tiers): light, medium, large, capital (the experimentals).
+const CLASS := {
+	"wasp": "light", "lancer": "light", "aegis": "light", "warden": "light", "wraith": "light",
+	"hornet": "medium", "prism": "medium", "mender": "medium", "falchion": "medium", "vanguard": "medium",
+	"herald": "medium", "auger": "medium", "bombard": "medium", "breacher": "medium",
+	"bastion": "large", "hive": "large", "leviathan": "large", "paladin": "large", "anvil": "large", "condor": "large",
+	"heimdall": "capital", "minotaur": "capital", "dominion": "capital", "tyrant": "capital", "halo": "capital",
+}
+const CLASS_NAME := {"light": "Light", "medium": "Medium", "large": "Large", "capital": "Capital"}
+
+func ship_class(id: String) -> String:
+	return CLASS.get(id, "medium")
+
+func class_name_of(id: String) -> String:
+	return CLASS_NAME[ship_class(id)]
+
 func set_lane(h: float) -> void:
 	H = h
 	var k := h / H0

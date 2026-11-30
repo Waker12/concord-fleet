@@ -3,10 +3,10 @@ extends Node
 ## disconnected maps, wrong build times or runs that never finish.
 func _ready() -> void:
 	var fails := 0
-	# build times scale with ship strength
-	var bt := [Campaign.build_turns("wasp"), Campaign.build_turns("prism"), Campaign.build_turns("vanguard"), Campaign.build_turns("paladin"), Campaign.build_turns("tyrant")]
-	print("build turns T1/T2/T3/capital/exp: ", bt)
-	if bt != [1, 2, 3, 4, 6]:
+	# build times scale with ship class
+	var bt := [Campaign.build_turns("wasp"), Campaign.build_turns("prism"), Campaign.build_turns("paladin"), Campaign.build_turns("tyrant")]
+	print("build turns light/medium/large/capital: ", bt)
+	if bt != [1, 2, 3, 6]:
 		fails += 1
 	var wins := 0
 	var losses := 0

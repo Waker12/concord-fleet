@@ -465,3 +465,14 @@ Next: node variety (siege / defend / assist / intercept framing, missions like B
   F4 = cycle the sector hazard.
 - Not done: wrecks that block shots (wreck pieces are visual only), broadside duels, fighters streaking past the
   camera. Tests: campaign_live_test director/morale/hazard checks; campaign_test 10 W / 18 L / 2 unfinished.
+
+## Ship classes replace tiers; no hard counters (done 2026-11-30)
+- `DB.CLASS` / `DB.ship_class(id)` / `DB.class_name_of(id)`: light (wasp, lancer, aegis, warden, wraith), medium
+  (hornet, prism, mender, falchion, vanguard, herald, auger, bombard, breacher), large (bastion, hive, leviathan,
+  paladin, anvil, condor), capital = the experimentals. Shipyard turns by class: 1/2/3/6.
+- Removed: the T1/T2/T3 tiers (the "t3" research is hidden and can't be researched, research tier locks, HUD T3
+  chip), the hard-counter target bias in `Sim.pick_target`, and "loses to" hints. Damage types stay.
+- The captain's Engineering levels read "Mk I-V". `art/ships.js` still carries the old tier fields.
+- campaign_test now 7 W / 19 L / 4 unfinished (large ships build in 3 turns instead of 4).
+- Pending user review: Rust Clans pirate ships (Gnat, Jackal, Magpie, Torch, Scrap Mother, The Maw; bribe,
+  hideouts) and the mission list (escort, hold the line, bounty, sabotage, rescue, recon, clan war, salvage).

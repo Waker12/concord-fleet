@@ -287,7 +287,7 @@ func _build() -> void:
 	bottom.add_child(od_b)
 	warp_b = _icon_btn("warp", Color("#8fb8ff"), "Warp in reinforcements (G)", func(): open_sheet("warp"))
 	bottom.add_child(warp_b)
-	eng_b = _icon_btn("refit", UI.HEAL, "Refit: hull tier, hardpoints, cargo, shop (K)", func(): toggle_sheet("eng"))
+	eng_b = _icon_btn("refit", UI.HEAL, "Refit: hull Mk, hardpoints, cargo, shop (K)", func(): toggle_sheet("eng"))
 	bottom.add_child(eng_b)
 	distress_b = _icon_btn("distress", Color("#ff8a5c"), "Distress call: allies next door jump in, nearby enemies may too. Once per turn (E)", func(): distress_pressed.emit())
 	bottom.add_child(distress_b)
@@ -509,7 +509,7 @@ func open_sheet(kind: String) -> void:
 			sheet_title.text = "Research"
 			sheet_note.text = ""
 			var rf := _flow()
-			for u in DB.upgrades:
+			for u in DB.upgrades.filter(func(x): return x.id != "t3"):
 				var key = "st:capyard:blue"
 				if u.ship != null:
 					key = "ship:%s+%s:blue" % [u.ship, u.id]
@@ -565,7 +565,7 @@ func open_sheet(kind: String) -> void:
 					else:
 						Audio.ui("build")
 						open_sheet("recruit")
-				var tip2: String = "%s · %s: %s (%d scrap, %d turn%s)" % [DB.ships[sid].name, DB.ships[sid].get("cls", ""), DB.ships[sid].get("role", ""), cost, turns, "" if turns == 1 else "s"]
+				var tip2: String = "%s · %s: %s (%d scrap, %d turn%s)" % [DB.ships[sid].name, DB.class_name_of(sid), DB.ships[sid].get("role", ""), cost, turns, "" if turns == 1 else "s"]
 				var t := _tile(Art.icon("ship:%s:blue" % sid), "%d·%dt" % [cost, turns], tip2, do_rec, Color("#ffc861"), not q.is_empty() or sim.credits < cost)
 				cf2.add_child(t)
 		"eng":
@@ -582,7 +582,7 @@ func open_sheet(kind: String) -> void:
 					else:
 						Audio.ui("error"))
 				b.disabled = cur
-				_row("ship:%s:blue" % sim.hull_for("blue", sid).id, DB.ships[sid].name + "  ·  " + DB.ships[sid].get("cls", ""), DB.ships[sid].get("role", ""), [b])
+				_row("ship:%s:blue" % sim.hull_for("blue", sid).id, DB.ships[sid].name + "  ·  " + DB.class_name_of(sid), DB.ships[sid].get("role", ""), [b])
 	sheet.visible = true
 	_refresh_sheet()
 
@@ -698,10 +698,10 @@ func _build_eng() -> void:
 	var dp := Engineering.dps(d)
 	for k in dp.keys():
 		st.add_child(_stat(str(DT_ICON.get(k, "tur:battery:top:blue")).split(":")[1], "%.1f" % dp[k], DT_COL.get(k, UI.FG), "%s damage per second" % str(k).capitalize()))
-	_head("HULL  T%d/%d" % [e.tier, Engineering.MAX_TIER])
+	_head("HULL  MK %d/%d" % [e.tier, Engineering.MAX_TIER])
 	var tf := _flow()
 	var cost := Engineering.next_cost(e)
-	tf.add_child(_tile(Art.icon("ship:falchion:blue"), "T%d" % e.tier, "Hull tier %d" % e.tier, func(): pass, UI.BLUE_L))
+	tf.add_child(_tile(Art.icon("ship:falchion:blue"), "Mk %d" % e.tier, "Hull Mk %d" % e.tier, func(): pass, UI.BLUE_L))
 	if cost >= 0:
 		var do_up := func():
 			if sim.tech < cost:
@@ -716,7 +716,7 @@ func _build_eng() -> void:
 			extra = ", +1 weapon slot"
 		elif e.tier + 1 == 5:
 			extra = ", +1 utility slot"
-		tf.add_child(_tile(null, "%d tech" % cost, "Upgrade to T%d: +12%% hull and shield, bigger frame%s" % [e.tier + 1, extra], do_up, UI.HEAL, sim.tech < cost, "▲"))
+		tf.add_child(_tile(null, "%d tech" % cost, "Upgrade to Mk %d: +12%% hull and shield, bigger frame%s" % [e.tier + 1, extra], do_up, UI.HEAL, sim.tech < cost, "▲"))
 	for kind in ["w", "u"]:
 		_head("WEAPONS" if kind == "w" else "UTILITY")
 		var f := _flow()
@@ -851,7 +851,6 @@ func _refresh_sheet() -> void:
 			var txt = "%d" % u.cost
 			if sim.ups.blue.has(id): txt = "done"
 			elif r != null: txt = "%d%%" % int(r.t / r.dur * 100)
-			elif u.tier and sim.tier.blue < u.tier: txt = "T3"
 			elif sim.labs("blue") == 0: txt = "no lab"
 			elif sim.researching("blue").size() >= sim.labs("blue"): txt = "busy"
 			l.text = txt
@@ -909,10 +908,8 @@ func _update_plan() -> void:
 	for id in foe.keys():
 		if n >= 3:
 			break
-		var loses: String = DB.ships[id].get("loses", "")
-		if loses != "":
-			lines.append("   %s loses to %s" % [DB.ships[id].name, loses])
-			n += 1
+		lines.append("   %s (%s)" % [DB.ships[id].name, DB.class_name_of(id)])
+		n += 1
 	lines.append("You launch:  " + _short(mine))
 	lines.append("Retool a dock, research or switch stance now.")
 	plan_body.text = "\n".join(lines)
@@ -1054,7 +1051,8 @@ func _process(dt: float) -> void:
 	wave_bar.visible = camp == null
 	timer_l.text = "0:%02d" % ceili(sim.wave_t)
 	wave_bar.value = 1.0 - sim.wave_t / DB.WAVE
-	tier_l.text = "T%d" % sim.tier.blue
+	tier_l.text = ""
+	tier_l.visible = false
 	var mine = sim.researching("blue")
 	if mine.size() > 0:
 		var r: Dictionary = mine[0]

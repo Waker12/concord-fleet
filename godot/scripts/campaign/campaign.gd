@@ -185,14 +185,9 @@ static func ship_hp(id: String) -> float:
 static func ship_fire(id: String) -> float:
 	return float(DB.COST.get(id, 150)) * 0.35
 
-## Turns a shipyard needs: stronger ships take longer (T1 1, T2 2, T3 3, capital 4, experimental 6).
+## Turns a shipyard needs, by class: light 1, medium 2, large 3, capital 6.
 static func build_turns(id: String) -> int:
-	var u: Dictionary = DB.U.get(id, {})
-	if u.get("exp", 0):
-		return 6
-	if u.get("cap", 0):
-		return 4
-	return {"T1": 1, "T2": 2, "T3": 3}.get(DB.ships.get(id, {}).get("tier", "T2"), 2)
+	return {"light": 1, "medium": 2, "large": 3, "capital": 6}[DB.ship_class(id)]
 
 func fleet_power(f: Dictionary) -> float:
 	var p := 0.0
