@@ -101,6 +101,8 @@ class Unit extends Body:
 	var sp_k := 1.0            # speed factor (crippled engines, immobile derelicts)
 	var wdis: Array = []       # weapon indices knocked out
 	var slow_t := 0.0          # harpooned: slowed while > 0
+	var hold_t := 0.0          # forming up: holds at hold_p while > 0 (director's clash, siege fleets)
+	var hold_p := Vector2.ZERO
 	var fire_t := 0.0          # burning (plasma flamer): hull damage over time while > 0
 	var convoy := false        # escort-mission freighter (not part of any formation)
 	var wslot := -1            # wingman: its slot in your fleet formation (Sim.WING_SLOTS)

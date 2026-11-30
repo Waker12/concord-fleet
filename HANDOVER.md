@@ -665,3 +665,11 @@ Next: node variety (siege / defend / assist / intercept framing, missions like B
   Warhead Silo (max 1), Lance Spire death ray (max 1).
 - `tests/arsenal_test.tscn` checks every new weapon type fires (`sim.shots_by`) and refit gating/upgrades apply.
 - Scratchpad gotcha: never name an edit script `types.py` (it shadows Python's stdlib `types` via `import re`).
+
+### Director set pieces: siege fleets and clashes (2026-11-30)
+- `Director._ev_siege_fleet`: a named commander ("Commodore/Admiral/... <ace name>", an ace) warps in at the enemy's
+  map edge with a large flagship and guard, then two more siege waves (Bombards/Breachers/Anvils + escorts) 7 s apart.
+- `Director._ev_clash`: a big allied army and a slightly bigger enemy one warp in at opposite edges (`warp_group` mode
+  "edge"), hold for 14 s (`Unit.hold_t/hold_p`, set from a ship dict's "hold"), then advance into each other.
+- Both join the director's event pool once 150 s have passed since the last set piece (`big_t`); weights grow with phase.
+  Debug keys: F7 siege fleet, F8 clash. Banners widen to fit long text.

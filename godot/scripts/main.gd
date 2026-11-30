@@ -511,6 +511,10 @@ func _unhandled_input(ev: InputEvent) -> void:
 	elif ev is InputEventKey and ev.physical_keycode == KEY_F9 and OS.is_debug_build() and sim.director != null:
 		sim.t = maxf(sim.t, 16.0)   # debug: the director acts now
 		sim.director._event()
+	elif ev is InputEventKey and ev.pressed and ev.physical_keycode == KEY_F7 and OS.is_debug_build() and sim.director != null:
+		sim.director._ev_siege_fleet()   # debug: a named commander's siege fleet
+	elif ev is InputEventKey and ev.pressed and ev.physical_keycode == KEY_F8 and OS.is_debug_build() and sim.director != null:
+		sim.director._ev_clash()   # debug: two armies clash edge to edge
 	elif ev is InputEventKey and ev.physical_keycode == KEY_F6 and OS.is_debug_build() and sim.director != null:
 		sim.director.spawn_old([{"id": "kraken"}])   # debug: an Old One appears
 	elif ev is InputEventKey and ev.physical_keycode == KEY_F4 and OS.is_debug_build() and sim.director != null:

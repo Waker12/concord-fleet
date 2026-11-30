@@ -364,5 +364,32 @@ func _ready() -> void:
 	print("old one check: kraken spawned, rift station %d, lash+pulse hit=%s, rift closed=%s" % [rift_st.size(), vic2.hp + vic2.sh < hp2, not kc.nodes[kc.player.node].get("rift", false)])
 	if rift_st.size() != 1 or vic2.hp + vic2.sh >= hp2 or kc.nodes[kc.player.node].get("rift", false):
 		fails += 1
+	# director set pieces: a named commander's siege fleet in back-to-back waves, and an edge-to-edge clash
+	var bc := Campaign.new(9)
+	var bs: Sim = CampaignBridge.make_sim(bc, "normal")
+	var reds0: int = bs.units.filter(func(u): return u.alive and u.team == "red").size()
+	bs.director._ev_siege_fleet()
+	var counts: Array = []
+	for k in 3:
+		for i in 30 * 8:
+			bs.update(1.0 / 30.0)
+		counts.append(bs.units.filter(func(u): return u.team == "red").size() - reds0)
+	var commander: Array = bs.units.filter(func(u): return u.team == "red" and str(u.ace).split(" ").size() >= 2 and Director.COMMANDER_RANKS.any(func(r): return str(u.ace).begins_with(r)))
+	var edge_ok: bool = bs.units.filter(func(u): return u.team == "red").any(func(u): return u.pos.y < DB.H * 0.35)
+	var cc := Campaign.new(10)
+	var cs2: Sim = CampaignBridge.make_sim(cc, "normal")
+	cs2.director._ev_clash()
+	for i in 30 * 7:
+		cs2.update(1.0 / 30.0)
+	var holders: Array = cs2.units.filter(func(u): return u.alive and u.hold_t > 0.0)
+	var held_still: bool = not holders.is_empty() and holders.all(func(u): return u.pos.distance_to(u.hold_p) < 60.0)
+	var hb: int = holders.filter(func(u): return u.team == "blue").size()
+	var hr: int = holders.filter(func(u): return u.team == "red").size()
+	for i in 30 * 16:
+		cs2.update(1.0 / 30.0)
+	var advanced: int = holders.filter(func(u): return u.alive and u.pos.distance_to(u.hold_p) > 80.0).size()
+	print("set pieces: siege waves %s (commander %s, from the edge %s), clash formed up blue %d / red %d held=%s, advanced %d" % [counts, commander.map(func(u): return u.ace), edge_ok, hb, hr, held_still, advanced])
+	if not (counts[0] >= 3 and counts[2] > counts[0] and not commander.is_empty() and edge_ok and hb >= 5 and hr > hb and held_still and advanced >= 4):
+		fails += 1
 	print("RESULT ", "FAIL" if fails else "PASS")
 	get_tree().quit(1 if fails else 0)

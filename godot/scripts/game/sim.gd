@@ -994,6 +994,8 @@ func warp_group(team: String, ships: Array, mode := "", tag := -1) -> String:
 			c = Vector2(DB.CX + side * DB.W * randf_range(0.3, 0.4), theirs.ay + randf_range(-120.0, 120.0))
 		"behind":
 			c = Vector2(DB.CX + randf_range(-0.3, 0.3) * DB.W, theirs.ay - fwd_of(foe) * randf_range(150.0, 260.0))
+		"edge":
+			c = Vector2(DB.CX + randf_range(-0.2, 0.2) * DB.W, DB.H - 110.0 if fw < 0.0 else 110.0)
 		_:
 			c = Vector2(DB.CX + randf_range(-0.15, 0.15) * DB.W, mine.ay - fw * 70.0)
 	c.y = clampf(c.y, 70.0, DB.H - 70.0)
@@ -1077,6 +1079,9 @@ func _update_warps(dt: float) -> void:
 		for u in us:
 			u.pos = w.pos
 			u.vel = Vector2(0, -60) if w.team == "blue" else Vector2(0, 60)
+			if float(w.ship.get("hold", 0.0)) > 0.0:
+				u.hold_t = float(w.ship.hold)
+				u.hold_p = w.pos
 			if int(w.get("tag", -1)) >= 0:
 				u.fleet_tag = int(w.tag)   # an allied task group / support fleet: computer-controlled, green accents
 				if Art.has("ship:%s:green" % u.ship):
@@ -2957,6 +2962,10 @@ func _update_unit(u: Ent.Unit, dt: float) -> void:
 		tg = _siege_target(u)  # siege ships ignore enemy ships entirely
 	if u.captain and cap_focus != null and cap_focus.alive and u.pos.distance_to(cap_focus.pos) < def.rng + 30.0:
 		tg = cap_focus   # the player's focus-fire order
+	if u.hold_t > 0.0:
+		u.hold_t -= dt
+		u.slot = u.hold_p   # forming up: hold the line until the order to advance
+		u.has_slot = true
 	steer_ship(u, dt, tg)
 	if def.get("pd", 0) and not (u.stun_t > 0):
 		pd_update(u, dt)

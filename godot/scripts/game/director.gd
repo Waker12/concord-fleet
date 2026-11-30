@@ -46,6 +46,9 @@ func _init(s, hz := "") -> void:
 	if hazard == "nebula":
 		sim.range_k = 0.82
 
+var big_t := -999.0   # last siege fleet / clash (they need room to breathe)
+const COMMANDER_RANKS := ["Commodore", "Admiral", "Fleet Marshal", "Vice Admiral"]
+
 func quiet_for() -> float:
 	return sim.t - last_event
 
@@ -108,6 +111,10 @@ func _event() -> void:
 		if reds.filter(func(u): return u.size == "m").size() >= 3:
 			opts.append(["defector", 0.6])
 		opts.append(["capital", 0.4])
+	# the big set pieces: a named commander's siege fleet, or two armies meeting edge to edge
+	if sim.t - big_t > 150.0:
+		opts.append(["siege_fleet", 0.25 + 0.25 * phase + (0.4 if ratio > 1.2 else 0.0)])
+		opts.append(["clash", 0.3 + 0.2 * phase + (0.3 if reds.size() <= 2 else 0.0)])
 	var tot := 0.0
 	for o in opts:
 		tot += o[1]
@@ -345,6 +352,64 @@ func _ev_capital() -> void:
 	Audio.play("klaxon")
 	Audio.play("warp_heavy")
 	sim.announce.emit("LARGE ENEMY WARP SIGNATURE%s!" % (" ON THE FLANK" if mode == "flank" else ""), Color("#d8323c"))
+
+## A huge siege fleet warps in at the enemy's map edge in back-to-back waves, led by a named commander.
+func _ev_siege_fleet() -> void:
+	big_t = sim.t
+	var nm: String = "%s %s" % [COMMANDER_RANKS[randi() % COMMANDER_RANKS.size()], Sim.ACE_NAMES[randi() % Sim.ACE_NAMES.size()]]
+	var flag_id: String = ["leviathan", "paladin", "bastion"][randi() % 3] if phase < 2 or randf() < 0.6 else ["minotaur", "dominion", "tyrant"][randi() % 3]
+	Audio.play("klaxon")
+	Audio.play("warp_heavy")
+	sim.announce.emit("MASSIVE WARP SIGNATURE AT THE MAP EDGE: %s'S SIEGE FLEET" % nm.to_upper(), Color("#d8323c"))
+	# wave 1: the commander's flagship and its guard
+	sim.warp_group("red", [{"id": flag_id, "ace": nm}, {"id": "aegis"}, {"id": "vanguard"}, {"id": "pike"}], "edge")
+	sim.comms.emit("enemy_capital", "red", flag_id, {})
+	# waves 2 and 3: siege ships and escorts, back to back
+	var siege := ["bombard", "breacher", "bombard"] + (["anvil"] if phase >= 1 else [])
+	for k in 2:
+		var kk: int = k
+		sim.fx.at(7.0 + 7.0 * k, func():
+			if sim.over != "":
+				return
+			var wave: Array = []
+			for i in 2 + kk:
+				wave.append({"id": siege[randi() % siege.size()]})
+			wave.append_array(mixed("red", 2 + phase))
+			sim.warp_group("red", wave, "edge")
+			Audio.play("klaxon")
+			sim.announce.emit("SIEGE WAVE %d WARPING IN BEHIND %s" % [kk + 2, nm.to_upper()], Color("#d8323c")))
+
+## Clash: a big allied army and a bigger enemy one warp in at opposite edges, form up, then charge each other.
+## Your fleet can tip the scales.
+func _ev_clash() -> void:
+	big_t = sim.t
+	var n: int = 5 + phase * 2
+	var blue_army: Array = mixed("blue", n)
+	blue_army.append({"id": ["paladin", "bastion", "leviathan"][randi() % 3]})
+	var red_army: Array = mixed("red", n + 1)
+	red_army.append({"id": ["paladin", "bastion", "leviathan"][randi() % 3]})
+	if phase >= 2:
+		red_army.append({"id": ["minotaur", "dominion", "tyrant", "halo"][randi() % 4]})
+	var hold := 14.0
+	for s in blue_army:
+		s["hold"] = hold
+	for s in red_army:
+		s["hold"] = hold
+	sim.warp_group("blue", blue_army, "edge")
+	sim.warp_group("red", red_army, "edge")
+	Audio.play("warp_heavy")
+	Audio.play("alert")
+	sim.cinematic.emit(Vector2(DB.CX, DB.H * 0.5))
+	sim.announce.emit("TWO FLEETS FORMING UP AT OPPOSITE EDGES: CLASH IMMINENT", Color("#ffc861"))
+	sim.comms.emit("ally_warp", "blue", blue_army[0].id, {})
+	sim.fx.at(hold * 0.55, func():
+		if sim.over == "":
+			sim.comms.emit("enemy_taunt", "red", red_army[0].id, {}))
+	sim.fx.at(hold + 1.0, func():
+		if sim.over != "":
+			return
+		Audio.play("klaxon")
+		sim.announce.emit("CLASH! THE LINES ADVANCE: JOIN THE FIGHT AND TIP THE SCALES", Color("#ffc861")))
 
 func _ev_dogfight() -> void:
 	sim.warp_group("blue", [{"id": "wasp"}, {"id": "wasp"}, {"id": "wasp"}], "midst")

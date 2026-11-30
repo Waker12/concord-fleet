@@ -441,6 +441,13 @@ func _toggle_sound() -> void:
 
 func banner(text: String, col: Color, dur := 2.4) -> void:
 	banner_l.text = text
+	# long callouts (named commanders, clashes) widen the banner instead of spilling out of it
+	var tw: float = UI.display_bold.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x + 48.0
+	var bw: float = clampf(tw, 460.0, size.x - 40.0)
+	banner_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if tw > size.x - 40.0 else TextServer.AUTOWRAP_OFF
+	banner_p.custom_minimum_size = Vector2(bw, 0)
+	banner_p.size = Vector2(bw, 0)
+	banner_p.position.x = size.x * 0.5 - bw * 0.5
 	banner_p.add_theme_stylebox_override("panel", UI.box(Color(col, 0.85), col.lightened(0.2), 4))
 	banner_p.visible = true
 	banner_p.modulate.a = 1.0
