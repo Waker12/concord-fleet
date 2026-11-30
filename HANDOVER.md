@@ -416,3 +416,22 @@ Next: node variety (siege / defend / assist / intercept framing, missions like B
   shop tiles with prices. Names, descriptions and the fit preview are in tooltips. Refit is locked in combat.
 - The captain now spawns at the first clear spot just behind the allied formation (`Sim._clear_spot`).
 - campaign_live_test: engineering check. The auto-resolve still uses a flat CAPTAIN_FIRE (refit not counted).
+
+## Icon-first HUD, click-to-interact, chaotic warp-ins (done 2026-11-30)
+- `scripts/ui/glyph.gd` (class `Glyph`): drawn vector icons (front, boost, warp, refit, distress, recruit,
+  starmap, research, build, push/hold/retreat, scrap, tech, fleet, ship, relay). `Hud._icon_btn` = glyph button
+  with a tiny caption (hotkey on PC or a live value: cooldown, "sent", "2 ready"); names live in tooltips.
+- Top chips use glyphs (no words). Build/Research/Warp/Recruit sheets are tile grids (icon + price/state).
+  Starmap side panel: structure icons, fleet rows (glyph + count + ship icons + next hop), resources as glyphs.
+- Battlevoid-style interaction (`Hud.interact_at`): click your ship = Refit, an allied dock = Recruit (campaign)
+  / Retool (skirmish), a lab = Research, any other allied structure or your flagship = Refit shop, an enemy =
+  attack (`Sim.order_attack` / `cap_focus`: your ship closes to 80% range and focuses it; clicking space
+  clears it). PC hover shows a ring + one-word hint (`World.hover`).
+- Campaign bottom bar is just Build (left) and Overdrive, Distress, Starmap (right). Stances, Front, Warp,
+  Research and Recruit buttons only show in skirmish (hotkeys still work). The orange front line is hidden in
+  the campaign.
+- `Sim.warp_group(team, ships, mode)`: mid-battle arrivals drop by situation: own line when losing, otherwise
+  midst / flank / behind the enemy line. Used by distress, Wait arrivals and live reinforcements
+  (`Main._live_reinforcements`: every ~40 s of combat, enemies next door 35%, allies 20%, via
+  `Campaign.pull_neighbor`). Banner names the drop ("ENEMY REINFORCEMENTS ON THE FLANK!").
+- campaign_live_test adds drop and focus checks.

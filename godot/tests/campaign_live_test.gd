@@ -138,5 +138,37 @@ func _ready() -> void:
 	print("engineering check: weapons %d -> %d, turrets %d -> %d, hull %.0f -> %.0f, T1 third weapon refused='%s', T3 fit='%s', cds %d, salvage in hold=%s" % [w0, cpt.def.w.size(), t0, cpt.d.turrets.size(), hp0, cpt.maxhp, full, third, cpt.cds.size(), ec.eng.cargo.has("pd")])
 	if cpt.def.w.size() != w0 + 3 or cpt.d.turrets.size() < t0 + 4 or cpt.maxhp <= hp0 or full == "" or third != "" or cpt.cds.size() != cpt.def.w.size() or not ec.eng.cargo.has("pd"):
 		fails += 1
+	# chaotic drops: mid-battle reinforcements can land on a flank or behind the enemy line
+	var rc := Campaign.new(8)
+	var rs: Sim = CampaignBridge.make_sim(rc, "normal")
+	rs.spawn_group("red", [{"id": "vanguard"}, {"id": "lancer"}], DB.LINES.red.start)
+	for i in 30:
+		rs.update(1.0 / 30.0)
+	var modes := {}
+	var far_ok := true
+	for m in ["flank", "behind", "midst"]:
+		var before_n: int = rs.units.size()
+		modes[m] = rs.warp_group("red", [{"id": "wasp"}], m)
+		var nu: Ent.Unit = rs.units[before_n]
+		if m == "behind" and nu.pos.y < rs.F.blue.ay:
+			far_ok = false   # red "behind" = behind the blue line (larger y)
+	var mc := Campaign.new(8)
+	var nb2: int = mc.nodes[mc.home].links[0]
+	mc._add_fleet(Campaign.TEAM_ENEMY, nb2, ["wasp", "lancer"])
+	var pulled: Array = mc.pull_neighbor(Campaign.TEAM_ENEMY)
+	print("drop check: modes %s, behind lands past our line=%s, neighbour pulled %d ships" % [modes.values(), far_ok, pulled.size()])
+	if not far_ok or pulled.size() < 2:
+		fails += 1
+	# clicking: an enemy under the cursor becomes the captain's focus target
+	var ks: Sim = CampaignBridge.make_sim(Campaign.new(2), "normal")
+	var foe2: Ent.Unit = ks.spawn("red", "vanguard", ks.captain.pos + Vector2(0, -400), PI)[0]
+	var hit = ks.enemy_at(foe2.pos + Vector2(3, 3))
+	ks.order_attack(hit)
+	for i in 30 * 6:
+		ks.update(1.0 / 30.0)
+	var dist: float = ks.captain.pos.distance_to(foe2.pos)
+	print("focus check: picked=%s, captain closed to %.0f px (range %.0f), focus kept=%s" % [hit == foe2, dist, ks.captain.def.rng, ks.cap_focus == foe2 or not foe2.alive])
+	if hit != foe2 or dist > ks.captain.def.rng + 40.0:
+		fails += 1
 	print("RESULT ", "FAIL" if fails else "PASS")
 	get_tree().quit(1 if fails else 0)

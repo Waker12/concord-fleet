@@ -15,6 +15,7 @@ var starmap_b: Button
 var recruit_b: Button
 var distress_b: Button
 var eng_b: Button
+var front_b: Button
 var tech_chip: PanelContainer
 var tech_l: Label
 var banner_p: PanelContainer
@@ -103,56 +104,85 @@ func _bar(col: Color) -> ProgressBar:
 	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return b
 
+## Icon button: a drawn glyph with a tiny caption (hotkey on PC, or a live value). Name in the tooltip.
+func _icon_btn(glyph: String, col: Color, tip: String, cb: Callable, w := 54.0) -> Button:
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(w, 46)
+	b.tooltip_text = tip
+	b.focus_mode = Control.FOCUS_NONE
+	b.add_theme_stylebox_override("normal", UI.box(UI.PANEL, Color(col, 0.35), 10))
+	b.add_theme_stylebox_override("hover", UI.box(Color(0.08, 0.11, 0.16, 0.95), Color(col, 0.8), 10))
+	b.add_theme_stylebox_override("pressed", UI.box(Color(col, 0.85), Color(col, 1.0), 10))
+	b.add_theme_stylebox_override("hover_pressed", UI.box(Color(col, 0.85), Color(col, 1.0), 10))
+	b.add_theme_stylebox_override("disabled", UI.box(Color(0.03, 0.04, 0.06, 0.8), Color(col, 0.12), 10))
+	b.pressed.connect(cb)
+	var g := Glyph.make(glyph, col)
+	g.set_anchors_preset(Control.PRESET_FULL_RECT)
+	g.offset_top = 4
+	g.offset_bottom = -13
+	b.add_child(g)
+	b.set_meta("glyph", g)
+	var cap := UI.label("", 10, Color(col, 0.9), UI.mono)
+	cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cap.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	cap.offset_top = -14
+	cap.offset_bottom = -1
+	cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(cap)
+	b.set_meta("cap", cap)
+	return b
+
+static func _cap(b: Button, txt: String) -> void:
+	(b.get_meta("cap") as Label).text = txt
+	b.modulate.a = 0.45 if b.disabled else 1.0
+
 func _build() -> void:
 	# top bar
 	top = UI.hbox(6)
 	add_child(top)
 	var c1 = _chip()
 	var h1 = UI.hbox(6)
-	var dot = ColorRect.new()
-	dot.color = UI.ORE
-	dot.custom_minimum_size = Vector2(9, 9)
-	dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	h1.add_child(dot)
+	h1.add_child(Glyph.make("scrap", UI.ORE, 18))
 	credits_l = UI.label("1,240", 17, UI.FG, UI.mono)
 	h1.add_child(credits_l)
 	income_l = UI.label("+8/s", 11, UI.MUTED, UI.mono)
 	income_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h1.add_child(income_l)
 	c1.add_child(h1)
+	c1.tooltip_text = "Scrap"
+	c1.mouse_filter = Control.MOUSE_FILTER_PASS
 	top.add_child(c1)
 	tech_chip = _chip()
+	tech_chip.mouse_filter = Control.MOUSE_FILTER_PASS
 	var ht = UI.hbox(6)
-	var tdot = ColorRect.new()
-	tdot.color = Color("#6dff9e")
-	tdot.custom_minimum_size = Vector2(9, 9)
-	tdot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	ht.add_child(tdot)
+	ht.add_child(Glyph.make("tech", Color("#6dff9e"), 18))
 	tech_l = UI.label("0", 17, UI.FG, UI.mono)
 	ht.add_child(tech_l)
-	ht.add_child(UI.label("tech", 11, UI.MUTED))
 	tech_chip.add_child(ht)
 	tech_chip.tooltip_text = "Tech points from salvage crates (for Engineering upgrades)"
 	top.add_child(tech_chip)
 	var c2 = _chip()
+	c2.mouse_filter = Control.MOUSE_FILTER_PASS
 	var h2 = UI.hbox(6)
-	h2.add_child(UI.label("Fleet", 11, UI.MUTED))
+	h2.add_child(Glyph.make("fleet", UI.BLUE_L, 18))
 	fleet_l = UI.label("0/8", 15, UI.FG, UI.mono)
 	h2.add_child(fleet_l)
 	c2.add_child(h2)
 	c2.tooltip_text = "Ships in your fleet / fleet cap"
 	top.add_child(c2)
 	var c5 = _chip()
+	c5.mouse_filter = Control.MOUSE_FILTER_PASS
 	var h5 = UI.hbox(6)
-	h5.add_child(UI.label("Your ship", 11, UI.MUTED))
+	h5.add_child(Glyph.make("ship", Color("#ffc861"), 18))
 	ship_l = UI.label("100%", 15, UI.FG, UI.mono)
 	h5.add_child(ship_l)
 	c5.add_child(h5)
 	c5.tooltip_text = "Your ship's hull. Click / tap empty space to move it; it fires on its own."
 	top.add_child(c5)
 	var c4 = _chip()
+	c4.mouse_filter = Control.MOUSE_FILTER_PASS
 	var h4 = UI.hbox(6)
-	h4.add_child(UI.label("Relays", 11, UI.MUTED))
+	h4.add_child(Glyph.make("relay", UI.SHIELD, 18))
 	relay_l = UI.label("0/3", 15, UI.FG, UI.mono)
 	h4.add_child(relay_l)
 	c4.add_child(h4)
@@ -242,15 +272,8 @@ func _build() -> void:
 	add_child(bottom)
 	var stance_box = UI.hbox(0)
 	for s in ["push", "hold", "retreat"]:
-		var b = UI.button(s.capitalize(), _set_stance.bind(s), 44)
+		var b := _icon_btn(s, UI.BLUE_L, {"push": "Push: advance on the enemy (1)", "hold": "Hold the line (2)", "retreat": "Retreat and repair (3)"}[s], _set_stance.bind(s), 50)
 		b.toggle_mode = true
-		b.custom_minimum_size.x = 58
-		b.add_theme_stylebox_override("normal", UI.box(UI.PANEL, UI.LINE, 0))
-		b.add_theme_stylebox_override("pressed", UI.box(UI.BLUE, UI.BLUE, 0))
-		b.add_theme_stylebox_override("hover_pressed", UI.box(UI.BLUE, UI.BLUE, 0))
-		b.add_theme_color_override("font_color", UI.MUTED)
-		b.add_theme_color_override("font_pressed_color", Color("#04121f"))
-		b.add_theme_color_override("font_hover_pressed_color", Color("#04121f"))
 		stance_b[s] = b
 		stance_box.add_child(b)
 	bottom.add_child(stance_box)
@@ -258,42 +281,23 @@ func _build() -> void:
 	sp3.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sp3.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bottom.add_child(sp3)
-	var front_b = UI.button("Front", func(): world.focus_front(); Audio.ui("tap"), 44)
-	front_b.tooltip_text = "Jump the camera to the fighting (F)"
-	front_b.add_theme_color_override("font_color", UI.ACCENT)
+	front_b = _icon_btn("front", UI.ACCENT, "Camera to the fighting (F)", func(): world.focus_front(); Audio.ui("tap"))
 	bottom.add_child(front_b)
-	od_b = UI.button("Overdrive", func(): use_overdrive(), 44)
-	od_b.tooltip_text = "Your ship fires 70% faster and surges its shields for 6 s (Q)"
-	od_b.add_theme_color_override("font_color", Color("#ffc861"))
+	od_b = _icon_btn("boost", Color("#ffc861"), "Overdrive: fire 70% faster, shield surge for 6 s (Q)", func(): use_overdrive())
 	bottom.add_child(od_b)
-	warp_b = UI.button("Warp", func(): open_sheet("warp"), 44)
-	warp_b.tooltip_text = "Warp in reinforcements (G)"
-	warp_b.add_theme_color_override("font_color", Color("#8fb8ff"))
+	warp_b = _icon_btn("warp", Color("#8fb8ff"), "Warp in reinforcements (G)", func(): open_sheet("warp"))
 	bottom.add_child(warp_b)
-	eng_b = UI.button("Refit", func(): toggle_sheet("eng"), 44)
-	eng_b.tooltip_text = "Engineering: hull tier, hardpoints, cargo, shop (K)"
-	eng_b.add_theme_color_override("font_color", UI.HEAL)
+	eng_b = _icon_btn("refit", UI.HEAL, "Refit: hull tier, hardpoints, cargo, shop (K)", func(): toggle_sheet("eng"))
 	bottom.add_child(eng_b)
-	distress_b = UI.button("Distress", func(): distress_pressed.emit(), 44)
-	distress_b.tooltip_text = "Call allied fleets from neighbouring sectors (E). Nearby enemies may hear it too. Once per turn."
-	distress_b.add_theme_color_override("font_color", Color("#ff8a5c"))
+	distress_b = _icon_btn("distress", Color("#ff8a5c"), "Distress call: allies next door jump in, nearby enemies may too. Once per turn (E)", func(): distress_pressed.emit())
 	bottom.add_child(distress_b)
-	recruit_b = UI.button("Recruit", func(): open_sheet("recruit"), 44)
-	recruit_b.tooltip_text = "Recruit wingmen at this node's allied shipyards (built over turns)"
-	recruit_b.add_theme_color_override("font_color", Color("#ffc861"))
+	recruit_b = _icon_btn("recruit", Color("#ffc861"), "Recruit wingmen at allied shipyards here", func(): open_sheet("recruit"))
 	bottom.add_child(recruit_b)
-	starmap_b = UI.button("Starmap Tab", func(): starmap_pressed.emit(), 44)
-	starmap_b.tooltip_text = "Open the starmap (pauses the battle). Warp or wait = 1 turn."
-	starmap_b.add_theme_color_override("font_color", Color("#1fd4c8"))
+	starmap_b = _icon_btn("starmap", Color("#1fd4c8"), "Starmap: warp or wait = 1 turn (Tab)", func(): starmap_pressed.emit())
 	bottom.add_child(starmap_b)
-	research_b = UI.button("Research", func(): open_sheet("research"), 44)
-	research_b.tooltip_text = "Research upgrades (R)"
-	research_b.add_theme_color_override("font_color", UI.SHIELD)
+	research_b = _icon_btn("research", UI.SHIELD, "Research (R)", func(): open_sheet("research"))
 	bottom.add_child(research_b)
-	build_b = UI.button("+ Build", func(): open_sheet("build"), 40)
-	build_b.tooltip_text = "Build a station (B)"
-	build_b.add_theme_color_override("font_color", UI.BLUE_L)
-	build_b.add_theme_stylebox_override("normal", UI.box(UI.PANEL, Color(UI.BLUE, 0.45), 10))
+	build_b = _icon_btn("build", UI.BLUE_L, "Build a station (B)", func(): open_sheet("build"))
 	add_child(build_b)
 	# placement bar
 	placebar = UI.hbox(8)
@@ -375,10 +379,7 @@ func _layout() -> void:
 	sheet.position = Vector2(vs.x - w - m, 132)
 	sheet.size = Vector2(w - 54, vs.y - 132 - 64)
 	for s in stance_b:
-		var label: String = s.capitalize()
-		if desktop:
-			label += " " + {"push": "1", "hold": "2", "retreat": "3"}[s]
-		stance_b[s].text = label
+		_cap(stance_b[s], {"push": "1", "hold": "2", "retreat": "3"}[s] if desktop else "")
 
 # ------------------------------------------------------------------ actions
 func _set_stance(s: String) -> void:
@@ -394,6 +395,9 @@ func set_stance(s: String) -> void:
 func _set_stance_buttons() -> void:
 	for k in stance_b:
 		stance_b[k].set_pressed_no_signal(sim != null and sim.stance == k)
+		var g: Glyph = stance_b[k].get_meta("glyph")
+		g.col = Color("#04121f") if stance_b[k].button_pressed else UI.BLUE_L
+		g.queue_redraw()
 
 func _toggle_sound() -> void:
 	Audio.enabled = not Audio.enabled
@@ -437,8 +441,9 @@ func open_sheet(kind: String) -> void:
 		c.queue_free()
 	match kind:
 		"build":
-			sheet_title.text = "Build station"
-			sheet_note.text = "Place it anywhere inside your field of control. Outposts are built by a Constructor ship and grow your field."
+			sheet_title.text = "Build"
+			sheet_note.text = ""
+			var bf := _flow()
 			for id in DB.stations.keys():
 				var d: Dictionary = DB.stations[id]
 				if d.get("nobuild", 0):
@@ -450,56 +455,76 @@ func open_sheet(kind: String) -> void:
 				else:
 					for sid in list:
 						opts.append([DB.ships[sid].name, id, sid])
-				var btns: Array = []
 				for o in opts:
 					var cost: int = DB.COST.get(o[2] if o[2] != "" else o[1], 0)
-					var b = _row_button("%s\n%d" % [o[0], cost], begin_place.bind(o[1], o[2], cost))
+					var tip: String = d.name + (" (builds %s)" % o[0] if o[2] != "" else "") + (" · max %d" % Sim.LIMIT[id] if Sim.LIMIT.has(id) else "")
+					var key: String = "ship:%s:blue" % o[2] if o[2] != "" else "st:%s:blue" % id
+					var t := _tile(Art.icon(key), "%d" % cost, tip, begin_place.bind(o[1], o[2], cost), UI.BLUE_L)
+					var b: Button = t.get_child(0)
 					b.set_meta("cost", cost)
 					b.set_meta("station", o[1])
-					btns.append(b)
-				var sub = ""
-				if id == "outpost":
-					sub = "Built by a Constructor · expands your field of control"
-				elif Sim.LIMIT.has(id):
-					sub = "Max %d" % Sim.LIMIT[id]
-				_row("st:%s:blue" % id, d.name, sub, btns)
+					if o[2] != "":
+						var st_ic := TextureRect.new()
+						st_ic.texture = Art.icon("st:%s:blue" % id)
+						st_ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+						st_ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+						st_ic.custom_minimum_size = Vector2(22, 22)
+						st_ic.position = Vector2(2, 2)
+						st_ic.size = Vector2(22, 22)
+						st_ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+						b.add_child(st_ic)
+					bf.add_child(t)
 		"research":
 			sheet_title.text = "Research"
-			sheet_note.text = "Each finished project refits every ship of that class on the spot, new parts included."
+			sheet_note.text = ""
+			var rf := _flow()
 			for u in DB.upgrades:
 				var key = "st:capyard:blue"
 				if u.ship != null:
 					key = "ship:%s+%s:blue" % [u.ship, u.id]
 				elif u.id == "logistics":
 					key = "st:miningdock:blue"
-				var b = _row_button("Research\n%d · %ds" % [u.cost, u.time], func(): if sim.buy_research(u.id): Audio.ui("build"); _refresh_sheet())
+				var tip: String = u.name + (" · " + DB.ships[u.ship].name if u.ship != null else "") + ": " + u.desc + " (%d, %ds)" % [u.cost, u.time]
+				var uid: String = u.id
+				var do_res := func():
+					if sim.buy_research(uid):
+						Audio.ui("build")
+					_refresh_sheet()
+				var t := _tile(Art.icon(key), "%d" % u.cost, tip, do_res, UI.SHIELD)
+				var b: Button = t.get_child(0)
 				b.set_meta("research", u.id)
-				var title: String = u.name + ("  ·  " + DB.ships[u.ship].name if u.ship != null else "")
-				_row(key, title, u.desc, [b], "rstate:" + u.id)
+				b.set_meta("cost_txt", "%d" % u.cost)
+				t.get_child(1).name = "rstate_" + u.id
+				rf.add_child(t)
 		"warp":
-			sheet_title.text = "Warp in reinforcements"
-			sheet_note.text = "Needs a Warp Relay. Ships drop out of hyperspace just behind your formation."
+			sheet_title.text = "Warp in"
+			sheet_note.text = ""
+			var wf := _flow()
 			for o in DB.WARP:
-				var b = _row_button("Warp in\n%d · %ds" % [o.cost, o.cd], func():
+				var do_warp := func():
 					var p = sim.buy_warp(o.id)
 					if p != Vector2.INF:
 						close_sheet()
-						world.focus(p))
-				b.set_meta("warp", o.id)
+						world.focus(p)
 				var nm: String = DB.ships[o.id].name + (" ×%d" % o.n if o.n > 1 else "")
-				_row("ship:%s:blue" % o.id, nm + "  ·  " + DB.ships[o.id].get("cls", ""), _warp_text(o), [b], "wstate:" + o.id)
+				var t := _tile(Art.icon("ship:%s:blue" % o.id), "%d" % o.cost, "%s: %s (%d, cooldown %ds)" % [nm, _warp_text(o), o.cost, o.cd], do_warp, Color("#8fb8ff"))
+				var b: Button = t.get_child(0)
+				b.set_meta("warp", o.id)
+				t.get_child(1).name = "wstate_" + o.id
+				wf.add_child(t)
 		"recruit":
 			var n: Dictionary = camp.nodes[camp.player.node]
 			sheet_title.text = "Recruit at " + n.name
 			var q: Array = n.queue.filter(func(x): return x.for == "player")
-			sheet_note.text = ("Building for you: %s, %d turn%s left. " % [DB.ships[q[0].ship].name, q[0].left, "" if q[0].left == 1 else "s"] if not q.is_empty() else "") + "Ships join your private fleet when finished. Stronger ships take more turns (each warp or wait is a turn)."
+			sheet_note.text = ("In the yard: %s · %d turn%s" % [DB.ships[q[0].ship].name, q[0].left, "" if q[0].left == 1 else "s"]) if not q.is_empty() else ""
 			var builds: Array = camp.dock_builds(n) if n.owner == "ally" else []
 			if builds.is_empty():
-				sheet_note.text = "No allied shipyard here. Build a Light or Heavy Dock, or recruit at another allied node."
+				sheet_note.text = "No allied shipyard here"
+			var cf2 := _flow()
 			for sid in builds:
 				var cost: int = DB.COST.get(sid, 150)
 				var turns: int = Campaign.build_turns(sid)
-				var b = _row_button("Recruit\n%d · %dt" % [cost, turns], func():
+				var do_rec := func():
 					camp.credits = int(sim.credits)
 					var msg: String = camp.recruit(sid)
 					sim.credits = camp.credits
@@ -508,9 +533,10 @@ func open_sheet(kind: String) -> void:
 						Audio.ui("error")
 					else:
 						Audio.ui("build")
-						open_sheet("recruit"))
-				b.disabled = not q.is_empty() or sim.credits < cost
-				_row("ship:%s:blue" % sid, DB.ships[sid].name + "  ·  " + DB.ships[sid].get("cls", ""), DB.ships[sid].get("role", ""), [b])
+						open_sheet("recruit")
+				var tip2: String = "%s · %s: %s (%d scrap, %d turn%s)" % [DB.ships[sid].name, DB.ships[sid].get("cls", ""), DB.ships[sid].get("role", ""), cost, turns, "" if turns == 1 else "s"]
+				var t := _tile(Art.icon("ship:%s:blue" % sid), "%d·%dt" % [cost, turns], tip2, do_rec, Color("#ffc861"), not q.is_empty() or sim.credits < cost)
+				cf2.add_child(t)
 		"eng":
 			_build_eng()
 		"retool":
@@ -780,7 +806,7 @@ func _refresh_sheet() -> void:
 			elif b.has_meta("research"):
 				var id: String = b.get_meta("research")
 				b.disabled = not sim.can_research("blue", id) or sim.credits < DB.upg[id].cost
-				b.visible = not sim.ups.blue.has(id)
+				b.modulate.a = 0.4 if b.disabled else 1.0
 			elif b.has_meta("warp"):
 				var o = DB.warp_of(b.get_meta("warp"))
 				b.disabled = sim.warp_state("blue", o) != "" or sim.credits < o.cost
@@ -791,17 +817,21 @@ func _refresh_sheet() -> void:
 			for x in sim.research:
 				if x.team == "blue" and x.id == id:
 					r = x
-			var txt = ""
-			if sim.ups.blue.has(id): txt = "Installed"
-			elif r != null: txt = "Researching %d%%" % int(r.t / r.dur * 100)
-			elif u.tier and sim.tier.blue < u.tier: txt = "Needs Tier 3"
-			elif sim.labs("blue") == 0: txt = "Build a Research Lab"
-			elif sim.researching("blue").size() >= sim.labs("blue"): txt = "All labs busy"
+			var txt = "%d" % u.cost
+			if sim.ups.blue.has(id): txt = "done"
+			elif r != null: txt = "%d%%" % int(r.t / r.dur * 100)
+			elif u.tier and sim.tier.blue < u.tier: txt = "T3"
+			elif sim.labs("blue") == 0: txt = "no lab"
+			elif sim.researching("blue").size() >= sim.labs("blue"): txt = "busy"
 			l.text = txt
 		for l in row.find_children("wstate_*", "Label", true, false):
 			var o = DB.warp_of(l.name.substr(7))
 			var st = sim.warp_state("blue", o)
-			l.text = st if st != "" else ("Not enough credits" if sim.credits < o.cost else "Ready")
+			var short := "%d" % o.cost
+			if st.begins_with("Build"): short = "no relay"
+			elif st.begins_with("Recharging"): short = st.substr(11)
+			elif st == "Fleet full": short = "full"
+			l.text = short
 
 # ------------------------------------------------------------------ placement
 func begin_place(id: String, ship: String, cost: int) -> void:
@@ -862,6 +892,17 @@ func use_overdrive() -> void:
 	else:
 		Audio.ui("error")
 
+func _update_hover() -> void:
+	world.hover = {}
+	if not desktop or sim == null or not sim.place.is_empty() or sim.over != "":
+		return
+	var mp := get_viewport().get_mouse_position()
+	if get_viewport().gui_get_hovered_control() != null and get_viewport().gui_get_hovered_control() != self:
+		return
+	var it := interact_at(world.screen_to_world(mp))
+	if not it.is_empty():
+		world.hover = {"pos": it.ent.pos, "r": it.r, "col": it.col, "txt": it.txt}
+
 ## World tap: place (PC click), open research at a lab, or retool a dock.
 func on_tap(p: Vector2) -> void:
 	if sim == null or sim.over != "":
@@ -872,18 +913,47 @@ func on_tap(p: Vector2) -> void:
 		if desktop:
 			confirm_place()
 		return
-	for s in sim.stations:
-		if s.team != "blue" or s.build < 1:
-			continue
-		if s.sid == "lab" and s.pos.distance_to(p) < 34:
-			open_sheet("research")
-			return
-		if ["lightdock", "heavydock", "capyard"].has(s.sid) and s.pos.distance_to(p) < (60.0 if s.sid == "capyard" else 34.0):
-			retool_dock = s
+	var it := interact_at(p)
+	if not it.is_empty():
+		if it.act == "attack":
+			close_sheet()
+			sim.order_attack(it.ent)
+		elif it.act == "retool":
+			retool_dock = it.ent
 			open_sheet("recruit" if camp != null else "retool")
-			return
+		else:
+			open_sheet(it.act)
+		Audio.ui("tap")
+		return
 	close_sheet()
 	sim.order_move(p)
+
+## What clicking at world point p does (Battlevoid style: interact by clicking things, not buttons).
+## {act, ent, pos, r, txt, col} or {} for "move here".
+func interact_at(p: Vector2) -> Dictionary:
+	var cp = sim.captain
+	if camp != null and cp != null and cp.alive and cp.pos.distance_to(p) < cp.rad + 8.0:
+		return {"act": "eng", "ent": cp, "pos": cp.pos, "r": cp.rad + 14.0, "txt": "Refit", "col": UI.HEAL}
+	for s in sim.stations:
+		if s.team != "blue" or s.build < 1 or not s.alive:
+			continue
+		var r: float = sim.footprint(s.sid)
+		if s.pos.distance_to(p) > r:
+			continue
+		if s.sid == "lab":
+			return {"act": "research", "ent": s, "pos": s.pos, "r": r + 6.0, "txt": "Research", "col": UI.SHIELD}
+		if ["lightdock", "heavydock", "capyard"].has(s.sid):
+			return {"act": "retool", "ent": s, "pos": s.pos, "r": r + 6.0, "txt": "Recruit" if camp != null else "Retool", "col": Color("#ffc861")}
+		if camp != null:
+			return {"act": "eng", "ent": s, "pos": s.pos, "r": r + 6.0, "txt": "Shop", "col": UI.ORE}
+	var fb: Ent.Flag = sim.flag.blue
+	if camp != null and fb.alive and fb.pos.distance_to(p) < 60.0:
+		return {"act": "eng", "ent": fb, "pos": fb.pos, "r": 70.0, "txt": "Shop", "col": UI.ORE}
+	var e = sim.enemy_at(p)
+	if e != null and cp != null and cp.alive:
+		var er: float = (e.rad + 8.0) if e is Ent.Unit else (60.0 if e is Ent.Flag else sim.footprint(e.sid) + 6.0)
+		return {"act": "attack", "ent": e, "pos": e.pos, "r": er, "txt": "Attack", "col": UI.RED}
+	return {}
 
 # ------------------------------------------------------------------ per-frame
 func _process(dt: float) -> void:
@@ -925,7 +995,10 @@ func _process(dt: float) -> void:
 		ship_l.text = "warping in" if sim.campaign and sim.over == "" else "destroyed"
 		ship_l.add_theme_color_override("font_color", UI.RED)
 	od_b.disabled = sim.od_cd > 0.0 or cp == null or not cp.alive
-	od_b.text = ("Overdrive" if sim.od_cd <= 0.0 else "Overdrive %ds" % ceili(sim.od_cd)) + (" Q" if desktop else "")
+	_cap(od_b, ("%ds" % ceili(sim.od_cd)) if sim.od_cd > 0.0 else ("Q" if desktop else ""))
+	_cap(front_b, "F" if desktop else "")
+	_cap(starmap_b, "Tab" if desktop else "")
+	_cap(recruit_b, "")
 	if camp != null:
 		var cn: Dictionary = camp.nodes[camp.player.node]
 		wave_l.text = "Turn %d · %s" % [camp.turn, cn.name]
@@ -934,11 +1007,18 @@ func _process(dt: float) -> void:
 	starmap_b.visible = camp != null
 	recruit_b.visible = camp != null
 	distress_b.visible = camp != null
-	eng_b.visible = camp != null
-	eng_b.text = "Refit" + (" K" if desktop else "")
+	eng_b.visible = false
+	recruit_b.visible = false
+	front_b.visible = camp == null
+	warp_b.visible = camp == null
+	research_b.visible = camp == null
+	for k in stance_b:
+		stance_b[k].visible = camp == null
+	_update_hover()
+	_cap(eng_b, "K" if desktop else "")
 	if camp != null:
 		distress_b.disabled = camp.distress_turn == camp.turn
-		distress_b.text = ("Distress" if not distress_b.disabled else "Signal sent") + (" E" if desktop else "")
+		_cap(distress_b, "sent" if distress_b.disabled else ("E" if desktop else ""))
 	timer_l.visible = camp == null
 	wave_bar.visible = camp == null
 	timer_l.text = "0:%02d" % ceili(sim.wave_t)
@@ -960,7 +1040,7 @@ func _process(dt: float) -> void:
 		if sim.warp_state("blue", o) == "" and sim.credits >= o.cost:
 			ready_w += 1
 	var hints: bool = desktop
-	warp_b.text = ("Warp" if ready_w == 0 else "Warp •%d" % ready_w) + (" G" if hints else "")
-	research_b.text = "Research" + (" %d/%d" % [mine.size(), sim.labs("blue")] if mine.size() > 0 else "") + (" R" if hints else "")
-	build_b.text = "+ Build" + (" B" if hints else "")
+	_cap(warp_b, ("%d ready" % ready_w) if ready_w > 0 else ("G" if hints else ""))
+	_cap(research_b, ("%d/%d" % [mine.size(), sim.labs("blue")]) if mine.size() > 0 else ("R" if hints else ""))
+	_cap(build_b, "B" if hints else "")
 	_refresh_sheet()

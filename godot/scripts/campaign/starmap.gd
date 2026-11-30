@@ -129,7 +129,9 @@ func _ready() -> void:
 	info_l = UI.label("", 12, UI.MUTED)
 	info_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(info_l)
-	v.add_child(UI.label("ARRIVAL POINT (click to choose)", 10, TEAL, UI.mono))
+	info_box = UI.vbox(6)
+	v.add_child(info_box)
+	v.add_child(UI.label("ARRIVAL", 10, TEAL, UI.mono))
 	picker = SectorPick.new()
 	picker.view = self
 	picker.custom_minimum_size = Vector2(296, 104)
@@ -137,7 +139,7 @@ func _ready() -> void:
 	v.add_child(picker)
 	warp_b = UI.accent_button("Warp here (1 turn)", func(): warp.emit(sel, arrive_world()))
 	v.add_child(warp_b)
-	wait_b = UI.button("Wait (1 turn)", func(): wait_turn.emit(), 40)
+	wait_b = UI.button("Wait 1 turn", func(): wait_turn.emit(), 40)
 	v.add_child(wait_b)
 	var row := UI.hbox(8)
 	var leg := UI.button("Legend", func(): legend_l.visible = not legend_l.visible, 36)
@@ -159,6 +161,66 @@ func _ready() -> void:
 	side.add_child(v)
 	add_child(side)
 
+var info_box: VBoxContainer
+
+static func _ic(key: String, px: float, tip: String) -> TextureRect:
+	var rect := TextureRect.new()
+	rect.texture = Art.icon(key)
+	rect.custom_minimum_size = Vector2(px, px)
+	rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	rect.tooltip_text = tip
+	return rect
+
+static func _gl(glyph: String, c: Color, txt: String, tip: String) -> HBoxContainer:
+	var h := UI.hbox(4)
+	h.tooltip_text = tip
+	h.add_child(Glyph.make(glyph, c, 18))
+	h.add_child(UI.label(txt, 13, c, UI.mono))
+	return h
+
+func _info_icons(n: Dictionary) -> void:
+	for ch in info_box.get_children():
+		ch.queue_free()
+	var flow := HFlowContainer.new()
+	flow.add_theme_constant_override("h_separation", 4)
+	flow.add_theme_constant_override("v_separation", 4)
+	for st in n.structs:
+		var side: String = "red" if st.get("team", n.owner) == "enemy" else "blue"
+		if st.id == "flagship":
+			flow.add_child(_ic("ship:concordia:%s" % side, 34, "Flagship"))
+		elif DB.stations.has(st.id):
+			flow.add_child(_ic("st:%s:%s" % [st.id, side], 30, DB.stations[st.id].name))
+	if flow.get_child_count() > 0:
+		info_box.add_child(flow)
+	for team in ["ally", "enemy"]:
+		for f in camp.ships_at(team, sel):
+			var h := UI.hbox(4)
+			var c: Color = ALLY if team == "ally" else ENEMY
+			h.add_child(_gl("fleet", c, "%d" % f.ships.size(), "%s fleet" % ("Allied" if team == "ally" else "Enemy")))
+			var seen := {}
+			for sh in f.ships:
+				if not seen.has(sh.id) and seen.size() < 5:
+					seen[sh.id] = true
+					h.add_child(_ic("ship:%s:%s" % [sh.id, "blue" if team == "ally" else "red"], 24, DB.ships[sh.id].name))
+			if not f.path.is_empty():
+				h.add_child(UI.label("> " + camp.node_name(f.path[0]), 11, Color(c, 0.8), UI.mono))
+			info_box.add_child(h)
+	if not n.queue.is_empty():
+		var q: Dictionary = n.queue[0]
+		var hq := UI.hbox(4)
+		hq.add_child(_ic("ship:%s:blue" % q.ship, 24, "In the shipyard: " + DB.ships[q.ship].name + (" (yours)" if q.for == "player" else "")))
+		hq.add_child(UI.label("%dt" % q.left, 12, Color("#ffc861") if q.for == "player" else UI.MUTED, UI.mono))
+		info_box.add_child(hq)
+	if n.siege > 0:
+		info_box.add_child(UI.label("UNDER SIEGE", 12, Color(1, 0.55, 0.2), UI.mono))
+	var res := UI.hbox(10)
+	res.add_child(UI.label("T%d" % camp.turn, 13, TEAL, UI.mono))
+	res.add_child(_gl("scrap", UI.ORE, "%d" % camp.credits, "Scrap"))
+	res.add_child(_gl("tech", Color("#6dff9e"), "%d" % camp.tech, "Tech"))
+	res.add_child(_gl("fleet", UI.BLUE_L, "%d" % camp.player.wing.size(), "Your wingmen"))
+	info_box.add_child(res)
+
 func P(id: int) -> Vector2:
 	var p: Vector2 = camp.nodes[id].pos
 	var u := (p - _box.position) / Vector2(maxf(_box.size.x, 1.0), maxf(_box.size.y, 1.0))
@@ -170,35 +232,21 @@ func refresh() -> void:
 	var n: Dictionary = camp.nodes[sel]
 	title_l.text = n.name + ("  (you are here)" if sel == camp.player.node else "")
 	if not camp.is_known(sel):
-		info_l.text = "Unexplored sector.\nJump closer, or take ground nearby, to scout it." + ("\nIntelligence marks the enemy capital here." if sel == camp.capital else "")
+		info_l.text = "Unexplored" + (" · enemy capital" if sel == camp.capital else "")
+		for ch in info_box.get_children():
+			ch.queue_free()
 		warp_b.disabled = true
-		warp_b.text = "Out of jump range"
-		log_l.text = "\n".join(camp.log_lines.slice(maxi(0, camp.log_lines.size() - 6)))
+		warp_b.text = "Out of range"
+		log_l.text = "\n".join(camp.log_lines.slice(maxi(0, camp.log_lines.size() - 4)))
 		queue_redraw()
 		return
-	var lines: Array = ["%s · %s" % [Campaign.KIND_NAMES.get(n.kind, n.kind), {"ally": "Allied", "enemy": "Hostile", "neutral": "Unclaimed"}[n.owner]]]
-	if not n.structs.is_empty():
-		var st: Array = []
-		for s in n.structs:
-			st.append("Flagship" if s.id == "flagship" else DB.stations[s.id].name)
-		lines.append("Structures: " + ", ".join(st))
-	for team in ["ally", "enemy"]:
-		for f in camp.ships_at(team, sel):
-			var where := ""
-			if not f.path.is_empty():
-				where = ", heading to " + camp.node_name(f.path[0])
-			lines.append("%s fleet: %d ship%s%s" % ["Allied" if team == "ally" else "Enemy", f.ships.size(), "" if f.ships.size() == 1 else "s", where])
-	if not n.queue.is_empty():
-		var q: Dictionary = n.queue[0]
-		lines.append("Shipyard: %s, %d turn%s left%s" % [DB.ships[q.ship].name, q.left, "" if q.left == 1 else "s", " (for you)" if q.for == "player" else ""])
-	if n.siege > 0:
-		lines.append("UNDER SIEGE")
-	lines.append("\nTurn %d · Scrap %d · Tech %d · Wingmen %d" % [camp.turn, camp.credits, camp.tech, camp.player.wing.size()])
-	info_l.text = "\n".join(lines)
+	var patrol: bool = n.owner == "neutral" and camp.hostile_at(n.id) > 0
+	info_l.text = "%s · %s" % [Campaign.KIND_NAMES.get(n.kind, n.kind), "Patrol" if patrol else {"ally": "Allied", "enemy": "Hostile", "neutral": "Open"}[n.owner]]
+	_info_icons(n)
 	warp_b.disabled = not camp.can_jump(sel)
-	warp_b.text = "Charge jump to %s (1 turn)" % n.name if camp.can_jump(sel) else "Select a teal-ringed node"
+	warp_b.text = "Jump to %s" % n.name if camp.can_jump(sel) else "Out of range"
 	wait_b.disabled = camp.over != ""
-	log_l.text = "\n".join(camp.log_lines.slice(maxi(0, camp.log_lines.size() - 6)))
+	log_l.text = "\n".join(camp.log_lines.slice(maxi(0, camp.log_lines.size() - 4)))
 	picker.queue_redraw()
 	queue_redraw()
 

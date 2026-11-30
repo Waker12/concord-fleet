@@ -80,7 +80,7 @@ func show_start() -> void:
 		"Research refits ships with new parts. Hold Derelict Relays in the lane for extra fleet cap and income.",
 	]
 	if Settings.is_desktop():
-		tips.append("PC: click to move your ship, Q Overdrive, Space recentres, Tab starmap. WASD / edges / right-drag pan, wheel zooms. 1/2/3 stance, B build, R research, G warp, Esc pause.")
+		tips.append("Click space to fly, click an enemy to attack it, click your ship to refit, click a dock to recruit. Q Overdrive, E distress, Tab starmap, B build.")
 	else:
 		tips.append("Drag to pan, pinch to zoom, tap the minimap to jump.")
 	for t in tips:

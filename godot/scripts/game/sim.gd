@@ -24,6 +24,7 @@ var wave_t = 8.0
 var plan_skip = -1
 var captain: Ent.Unit = null       # the player's ship (milestone A)
 var cap_goal := Vector2.INF        # where the player ordered it to go
+var cap_focus = null               # enemy ship or structure the player clicked: fly into range and focus it
 var cap_respawn := 0.0
 var use_captain := true
 var campaign := false              # node battle inside a campaign run (no waves, no base AI, no relays)
@@ -785,6 +786,49 @@ func _place_in_formation(team: String, fresh: Array) -> void:
 			u.pos = u.slot
 			u.vel = Vector2.ZERO
 
+## Mid-battle reinforcements drop out of hyperspace where the situation puts them: behind their own line
+## when their side is losing, otherwise often in the midst of the fight, on a flank, or behind the enemy line
+## (on top of its support ships). Returns the drop mode: "line", "midst", "flank" or "behind".
+func warp_group(team: String, ships: Array, mode := "") -> String:
+	var fw: float = fwd_of(team)
+	var foe := other(team)
+	var mine: Dictionary = F[team]
+	var theirs: Dictionary = F[foe]
+	var hot: bool = not enemies_of(team).is_empty() and units.any(func(x): return x.alive and x.team == team)
+	var ratio: float = power(team) / maxf(1.0, power(foe))
+	if mode == "":
+		mode = "line"
+		if hot:
+			var r := randf()
+			if ratio < 0.6:
+				mode = "line" if r < 0.6 else "flank"
+			else:
+				mode = ["midst", "flank", "flank", "behind", "line"][randi() % 5]
+	var c: Vector2
+	match mode:
+		"midst":
+			c = Vector2(DB.CX + randf_range(-110.0, 110.0), front)
+		"flank":
+			var side := 1.0 if randf() < 0.5 else -1.0
+			c = Vector2(DB.CX + side * DB.W * 0.36, theirs.ay)
+		"behind":
+			c = Vector2(DB.CX + randf_range(-90.0, 90.0), theirs.ay - fwd_of(foe) * 190.0)
+		_:
+			c = Vector2(DB.CX + randf_range(-60.0, 60.0), mine.ay - fw * 70.0)
+	c.y = clampf(c.y, 70.0, DB.H - 70.0)
+	var out := spawn_group(team, ships, c.y, false, true)
+	var col: Color = DB.TEAMS[team].e
+	for i in out.size():
+		var u: Ent.Unit = out[i]
+		var row: int = int(i / 3.0)
+		var p := c + Vector2((i % 3 - 1) * 40.0, -fw * row * 42.0)
+		u.pos = Vector2(clampf(p.x, 24.0, DB.W - 24.0), clampf(p.y, 40.0, DB.H - 40.0))
+		u.vel = Vector2.ZERO
+		fx.warp_in(u.pos, u.rot, u.length, col, 1.0)
+	if not out.is_empty():
+		fx.snd("horn_ally" if team == "blue" else "horn_foe", c)
+	return mode
+
 ## Wrecks leave salvage: a scrap crate (credits) and sometimes a tech crate (tech points).
 func _drop_loot(u: Ent.Unit) -> void:
 	var scrap: int = maxi(10, roundi(DB.COST.get(u.ship, 100) / float(u.def.get("n", 1)) * 0.25))
@@ -825,7 +869,26 @@ func _update_loot(dt: float) -> void:
 ## Player order: fly here (weapons keep firing at anything in range).
 func order_move(p: Vector2) -> void:
 	if captain != null and captain.alive:
+		cap_focus = null
 		cap_goal = Vector2(clampf(p.x, 16.0, DB.W - 16.0), clampf(p.y, 16.0, DB.H - 16.0))
+
+## Player order: attack this enemy (your ship closes to weapon range and focuses it).
+func order_attack(e) -> void:
+	if captain != null and captain.alive and e != null and e.alive:
+		cap_focus = e
+		fx.ring(e.pos, 10, 30, Color("#ff5d4d"), 0.4)
+
+## The enemy (ship, structure or flagship) under a world point, if any.
+func enemy_at(p: Vector2):
+	for u in units:
+		if u.alive and u.team == "red" and u.pos.distance_to(p) < maxf(14.0, u.rad + 6.0):
+			return u
+	for st in stations:
+		if st.alive and st.team == "red" and st.pos.distance_to(p) < footprint(st.sid):
+			return st
+	if flag.red.alive and flag.red.pos.distance_to(p) < 60.0:
+		return flag.red
+	return null
 
 ## Overdrive: faster fire and a shield surge for a few seconds.
 func overdrive() -> bool:
@@ -844,6 +907,14 @@ func _update_captain(dt: float) -> void:
 	if captain != null and captain.alive and captain.def.get("rep", 0.0) > 0.0 and t - captain.last_hit > 4.0:
 		captain.hp = minf(captain.maxhp, captain.hp + captain.maxhp * float(captain.def.rep) * dt)
 	# permadeath: losing your ship ends the run
+	if captain != null and captain.alive and cap_focus != null:
+		if not cap_focus.alive:
+			cap_focus = null
+		else:
+			var d: float = captain.pos.distance_to(cap_focus.pos)
+			var want: float = captain.def.rng * 0.8
+			if d > captain.def.rng * 0.92:
+				cap_goal = cap_focus.pos + (captain.pos - cap_focus.pos).normalized() * want
 	if captain == null or captain.alive or over != "":
 		return
 	over = "red"
@@ -2272,6 +2343,8 @@ func _update_unit(u: Ent.Unit, dt: float) -> void:
 			tg = ef
 	if def.get("siege", 0):
 		tg = _siege_target(u)  # siege ships ignore enemy ships entirely
+	if u.captain and cap_focus != null and cap_focus.alive and u.pos.distance_to(cap_focus.pos) < def.rng + 30.0:
+		tg = cap_focus   # the player's focus-fire order
 	steer_ship(u, dt, tg)
 	if def.get("pd", 0) and not (u.stun_t > 0):
 		pd_update(u, dt)

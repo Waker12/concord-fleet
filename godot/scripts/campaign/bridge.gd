@@ -165,7 +165,10 @@ static func sync(camp: Campaign, sim: Sim) -> void:
 			for i in maxi(0, want[k] - have.get(k, 0)):
 				add.append({"id": k, "dmg": 0.0})
 		if not add.is_empty():
-			sim.spawn_group(spec[1], add, spec[3], spec[2], true)
+			if spec[2]:
+				sim.spawn_group(spec[1], add, spec[3], spec[2], true)
+			else:
+				sim.warp_group(spec[1], add)
 		for k in have.keys():
 			var extra: int = have[k] - want.get(k, 0)
 			for i in maxi(0, extra):

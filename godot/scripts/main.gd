@@ -9,6 +9,7 @@ var transit: TransitView
 var jump_to := -1                  # sector the jump drive is charging for (-1 = none)
 var jump_at := Vector2.INF         # where in that sector to drop out of hyperspace
 var jump_t := 0.0
+var reinf_t := 40.0               # live battle: every so often a fleet next door may jump in
 const JUMP_CHARGE := 8.0           # seconds of charge, fighting on, before the jump
 var had_hostiles := false
 var cleared_shown := false
@@ -98,6 +99,7 @@ func _start_campaign() -> void:
 func _enter_node(arrive := Vector2.INF) -> void:
 	Audio.stop_all()
 	Audio.enabled = true
+	reinf_t = 40.0
 	sim = CampaignBridge.make_sim(camp, Settings.difficulty, arrive)
 	sim.game_over.connect(_on_over)
 	world.set_backdrop(camp.nodes[camp.player.node].name)
@@ -155,9 +157,9 @@ func _distress() -> void:
 		hud.banner("DISTRESS ALREADY SENT THIS TURN", Color("#8a94a3"))
 		return
 	for ships in res.ally:
-		sim.spawn_group("blue", ships, DB.LINES.blue.start, false, true)
+		sim.warp_group("blue", ships)
 	for ships in res.enemy:
-		sim.spawn_group("red", ships, DB.LINES.red.start, false, true)
+		sim.warp_group("red", ships)
 	if not res.enemy.is_empty():
 		had_hostiles = true
 		cleared_shown = false
@@ -169,6 +171,28 @@ func _distress() -> void:
 	else:
 		hud.banner("DISTRESS: %d ALLIED FLEET%s INBOUND%s" % [na, "" if na == 1 else "S", " · %d ENEMY!" % ne if ne > 0 else ""],
 			Color("#d8323c") if ne > 0 else Color("#1fd4c8"))
+
+const DROP_TXT := {"midst": "INTO THE FIGHT", "flank": "ON THE FLANK", "behind": "BEHIND THE LINES", "line": ""}
+
+## While you fight, neighbouring fleets may join: enemies 35% and allies 20% every ~40 s of combat.
+func _live_reinforcements(dt: float) -> void:
+	if sim.over != "" or not in_combat():
+		return
+	reinf_t -= dt
+	if reinf_t > 0.0:
+		return
+	reinf_t = randf_range(32.0, 50.0)
+	if randf() < 0.35:
+		var ships: Array = camp.pull_neighbor(Campaign.TEAM_ENEMY)
+		if not ships.is_empty():
+			var mode := sim.warp_group("red", ships)
+			hud.banner("ENEMY REINFORCEMENTS" + (" " + DROP_TXT[mode] if DROP_TXT[mode] != "" else "") + "!", Color("#d8323c"))
+			return
+	if randf() < 0.2:
+		var aships: Array = camp.pull_neighbor(Campaign.TEAM_ALLY)
+		if not aships.is_empty():
+			var amode := sim.warp_group("blue", aships)
+			hud.banner("ALLIES ARRIVE" + (" " + DROP_TXT[amode] if DROP_TXT[amode] != "" else ""), Color("#1fd4c8"))
 
 ## In combat = enemy ships in the sector, or your ship took fire in the last few seconds.
 func in_combat() -> bool:
@@ -287,6 +311,7 @@ func _physics_process(dt: float) -> void:
 				return
 		else:
 			hud.set_jump(-1.0, "")
+		_live_reinforcements(dt)
 		if had_hostiles and not cleared_shown and sim.units.filter(func(u): return u.team == "red" and u.alive).is_empty() and sim.structures_left("red") == 0 and not sim.flag.red.alive:
 			cleared_shown = true
 			hud.banner("SECTOR CLEARED!", Color("#2fa86a"))

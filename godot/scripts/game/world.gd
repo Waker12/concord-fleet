@@ -17,6 +17,7 @@ var cam: Camera2D
 var zoom_k = 1.0                  # player zoom multiplier (DB.ZMIN..DB.ZMAX)
 var base_zoom = 1.0
 var cam_goal = Vector2.INF
+var hover := {}                    # interactable under the mouse: {pos, r, col, txt}
 var backdrop := {"planet": "Neptune", "tint": Color(0.2, 0.3, 0.7), "sun": 0.35}
 var follow_on := true          # camera follows the player's ship
 var manual_t := 0.0            # seconds left before following resumes after the player pans
@@ -500,7 +501,8 @@ func _draw_ground(g: CanvasItem) -> void:
 	if sim == null:
 		return
 	# front line glow and hold line
-	g.draw_line(Vector2(40, sim.front), Vector2(DB.W - 40, sim.front), Color(0.94, 0.71, 0.3, 0.14), 1.0)
+	if not sim.campaign:
+		g.draw_line(Vector2(40, sim.front), Vector2(DB.W - 40, sim.front), Color(0.94, 0.71, 0.3, 0.14), 1.0)
 	if sim.stance == "hold":
 		g.draw_dashed_line(Vector2(40, DB.LINES.blue.hold - 8), Vector2(DB.W - 40, DB.LINES.blue.hold - 8), Color(0.31, 0.7, 1, 0.35), 1.0, 6.0)
 	if not sim.place.is_empty():
@@ -799,6 +801,16 @@ func _draw_top(g: CanvasItem) -> void:
 			g.draw_dashed_line(cp.pos, sim.cap_goal, Color(gold, 0.45), 1.0, 5.0)
 			g.draw_arc(sim.cap_goal, 7.0, 0, TAU, 20, Color(gold, 0.8), 1.2, true)
 			g.draw_circle(sim.cap_goal, 1.6, gold)
+	if sim.cap_focus != null and sim.cap_focus.alive:
+		var fr: float = maxf(16.0, sim.cap_focus.rad + 8.0) if sim.cap_focus is Ent.Unit else 46.0
+		for k in 4:
+			var a0: float = time * 1.5 + k * PI / 2.0
+			g.draw_arc(sim.cap_focus.pos, fr, a0, a0 + 0.9, 8, Color("#ff5d4d"), 1.6, true)
+	if hover.has("pos"):
+		g.draw_arc(hover.pos, hover.r, 0, TAU, 40, Color(hover.col, 0.85), 1.4, true)
+		g.draw_set_transform(hover.pos + Vector2(0, -hover.r - 10).rotated(cam.rotation), _screen_rot())
+		g.draw_string(UI.mono, Vector2(-40, 0), hover.txt, HORIZONTAL_ALIGNMENT_CENTER, 80, 11, hover.col)
+		g.draw_set_transform(Vector2.ZERO)
 	sim.fx.draw_top(g, _screen_rot())
 	for u in sim.units:
 		if not _vis(u.pos, u.length):

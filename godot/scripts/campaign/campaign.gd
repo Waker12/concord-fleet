@@ -253,6 +253,27 @@ func distress() -> Dictionary:
 		+ (" %d enemy fleet%s picked it up!" % [ne, "" if ne == 1 else "s"] if ne > 0 else ""))
 	return out
 
+## During a live battle a fleet next door may jump in on its own (enemies hunting you, allies helping).
+## Moves one fleet to your sector and returns its ships, or [].
+func pull_neighbor(team: String) -> Array:
+	var here: int = player.node
+	var cands: Array = []
+	for l in nodes[here].links:
+		for f in ships_at(team, l):
+			# a base's only garrison stays home
+			if f.garrison and not side_structs(nodes[l], team).is_empty() and f.ships.size() < 3:
+				continue
+			cands.append(f)
+	if cands.is_empty():
+		return []
+	var f: Dictionary = cands[rng.randi() % cands.size()]
+	var g := _add_fleet(team, here, [])
+	g.ships = f.ships
+	f.ships = []
+	fleets = fleets.filter(func(x): return not x.ships.is_empty())
+	_log("%s fleet (%d ships) jumps into %s from next door." % ["An allied" if team == TEAM_ALLY else "An enemy", g.ships.size(), nodes[here].name])
+	return g.ships
+
 ## Allied bases sell modules.
 func shop_here() -> bool:
 	return not side_structs(nodes[player.node], TEAM_ALLY).is_empty()
