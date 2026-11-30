@@ -275,3 +275,30 @@ bombers (anti-capital, armored vs PD), 10 more research refits with `mods` / `wa
 - Sim test now compile-checks every game script (a HUD parse error once slipped past the headless sims).
 Next: milestone B (starmap prototype). Open question for the user: which hull classes to unlock in the
 roguelite, and what perks/abilities.
+
+## Battle-layer changes (2026-11-30)
+- Ships stand firm: no idle bobbing, forward creep capped at 14 px, station-keeping damps drift at the slot.
+- Research is the player's again (ally AI only retools docks). Both sides start with a small base; the enemy
+  grows one structure about every 55 s from `Sim.AI_PLAN`.
+
+## Milestone B: starmap prototype (done 2026-11-30)
+`scripts/campaign/campaign.gd` (class `Campaign`, pure rules) + `scripts/campaign/starmap.gd` / `scenes/starmap.tscn`
+(view). Start menu: "Campaign (starmap prototype)"; "Skirmish battle" is the old mode.
+- Seeded 15-node graph in 7 columns: your Home (left), the enemy Capital (right, flagship + 5 structures).
+  Allied and enemy station clusters and outposts are scattered through the middle (enemy odds rise toward
+  the capital), plus resource, derelict, nebula and empty nodes.
+- One jump or hold = one turn. Then: AI orders → border reinforcement → fleets move one node → battles →
+  production → economy. Fleets show their next move as arrows.
+- Production by turns (`build_turns`): T1 1, T2 2, T3 3, capital 4, experimental 6. AI shipyards build into
+  garrisons; you recruit wingmen at allied shipyards (credits); ships finished while you're away wait there.
+- AI: garrisons of 4+ send all but one ship to the nearest enemy node; enemy armada every 7 turns (grows);
+  allied task force every 7 turns (offset); from turn 21 both strike the other's core. Each side fortifies
+  the node an enemy fleet is heading for (defense platform every 3 turns, max 4) and pulls spare ships from
+  safe garrisons to it.
+- Battles auto-resolve (3 exchange rounds per turn, so strong bases hold for several turns = sieges).
+  Captain: 2400 hull, armored (half damage), repairs 25%/turn at a quiet allied node; permadeath. Wingmen
+  repair 30%/turn there; lost wingmen are gone. Salvage = 25% of enemy ship value when you fought.
+- Win: capital levelled. Lose: home falls or captain dies.
+- `tests/campaign_test.tscn`: 30 seeded runs with a scripted captain; current 10 wins / 13 losses /
+  7 unfinished at 80 turns, average 65 turns. Too long; tune once a human has played (target 30–45).
+Next: milestone C, entering a node starts a real battle (defend, siege, assist, intercept) instead of auto-resolve.

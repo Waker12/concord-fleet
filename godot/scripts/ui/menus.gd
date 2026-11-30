@@ -98,7 +98,9 @@ func show_start() -> void:
 		b.button_pressed = Settings.difficulty == d[0]
 		row.add_child(b)
 	box.add_child(row)
-	var go = UI.accent_button("Start battle", func(): start_game.emit(Settings.difficulty))
+	var camp_b = UI.accent_button("Campaign (starmap prototype)", func(): get_tree().change_scene_to_file("res://scenes/starmap.tscn"))
+	box.add_child(camp_b)
+	var go = UI.button("Skirmish battle", func(): start_game.emit(Settings.difficulty))
 	box.add_child(go)
 	var row2 = UI.hbox(8)
 	var s = UI.button("Settings", func(): show_settings("start"))

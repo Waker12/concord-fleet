@@ -1,0 +1,561 @@
+class_name Campaign
+extends RefCounted
+## Starmap campaign model (milestone B): a seeded node graph from your home (left) to the enemy capital
+## (right), turns, allied and enemy fleets that move one node per turn with telegraphed intent,
+## shipyards that build ships over several turns, auto-resolved battles and sieges, and the player's own
+## captain + private fleet of recruited wingmen. Pure data + rules; drawn by Starmap.
+
+signal logged(text: String)
+
+const TEAM_ALLY := "ally"
+const TEAM_ENEMY := "enemy"
+const DOCKS := ["lightdock", "heavydock", "capyard"]
+## structure "hit points" and firepower in auto-resolve
+const S_HP := {"flagship": 3000, "capyard": 900, "heavydock": 600, "lightdock": 450, "defense": 700, "artillery": 650,
+	"miningdock": 350, "lab": 350, "relay": 400, "outpost": 300}
+const S_FIRE := {"flagship": 220, "defense": 120, "artillery": 150, "outpost": 30}
+const CAPTAIN_HP := 2400.0
+const CAPTAIN_FIRE := 240.0
+const ARMADA_EVERY := 7          # turns between enemy armadas (the pressure clock)
+const FINAL_PUSH := 21           # from this turn armadas go straight for the other side's core
+const KIND_NAMES := {"home": "Home", "capital": "Enemy Capital", "cluster": "Station cluster", "resource": "Resource field",
+	"derelict": "Derelict", "nebula": "Nebula", "empty": "Open space", "outpost": "Outpost"}
+
+var rng := RandomNumberGenerator.new()
+var nodes: Array = []            # {id, name, pos, kind, owner, structs:[{id, hp}], links:[], queue:[], ready:[], siege}
+var fleets: Array = []           # {id, team, node, ships:[{id, dmg}], path:[], goal, garrison}
+var home := 0
+var capital := 0
+var turn := 1
+var credits := 300
+var player := {"node": 0, "hp": CAPTAIN_HP, "wing": []}   # wing: [{id, dmg}]
+var log_lines: Array = []
+var over := ""                   # "" | "win" | "lose"
+var lost_by := ""
+var next_fleet := 1
+
+# ------------------------------------------------------------------ setup
+func _init(seed_value := 0) -> void:
+	rng.seed = seed_value if seed_value != 0 else Time.get_ticks_usec()
+	_generate()
+	_log("Turn 1. Your ship waits at %s. Recruit wingmen at allied shipyards and break the enemy capital." % nodes[home].name)
+
+func _generate() -> void:
+	var cols := [1, 2, 3, 3, 3, 2, 1]
+	var names := ["Aster", "Brann", "Cova", "Delos", "Erin", "Faro", "Gael", "Hollis", "Ivar", "Juno", "Kepler", "Lorne",
+		"Mira", "Nadir", "Orin", "Pell", "Quill", "Rho", "Sable", "Tarn"]
+	names.shuffle()
+	var by_col: Array = []
+	for c in cols.size():
+		var ids: Array = []
+		for k in cols[c]:
+			var x := 90.0 + c * (1100.0 / (cols.size() - 1))
+			var y: float = 330.0 + (k - (cols[c] - 1) / 2.0) * 170.0 + rng.randf_range(-35, 35)
+			if cols[c] > 1:
+				x += rng.randf_range(-40, 40)
+			var n := {"id": nodes.size(), "name": names[nodes.size() % names.size()], "pos": Vector2(x, y), "kind": "empty",
+				"owner": "neutral", "structs": [], "links": [], "queue": [], "ready": [], "siege": 0, "col": c}
+			nodes.append(n)
+			ids.append(n.id)
+		by_col.append(ids)
+	# links: each node to the nearest 1-2 nodes of the next column, plus some vertical links
+	for c in by_col.size() - 1:
+		for a in by_col[c]:
+			var nxt: Array = by_col[c + 1].duplicate()
+			nxt.sort_custom(func(p, q): return nodes[a].pos.distance_to(nodes[p].pos) < nodes[a].pos.distance_to(nodes[q].pos))
+			_link(a, nxt[0])
+			if nxt.size() > 1 and rng.randf() < 0.45:
+				_link(a, nxt[1])
+		for b in by_col[c + 1]:
+			if nodes[b].links.filter(func(l): return nodes[l].col == c).is_empty():
+				var prv: Array = by_col[c].duplicate()
+				prv.sort_custom(func(p, q): return nodes[b].pos.distance_to(nodes[p].pos) < nodes[b].pos.distance_to(nodes[q].pos))
+				_link(b, prv[0])
+	for c in by_col.size():
+		var col: Array = by_col[c]
+		for k in col.size() - 1:
+			if rng.randf() < 0.35:
+				_link(col[k], col[k + 1])
+	home = by_col[0][0]
+	capital = by_col[cols.size() - 1][0]
+	player.node = home
+	# kinds, owners, structures (bases start small)
+	_setup(home, "home", TEAM_ALLY, ["lightdock", "miningdock", "defense"])
+	_setup(capital, "capital", TEAM_ENEMY, ["flagship", "capyard", "heavydock", "defense", "defense", "artillery"])
+	for c in range(1, cols.size() - 1):
+		for id in by_col[c]:
+			var r := rng.randf()
+			# chance a node belongs to the enemy grows toward the capital; bases and outposts are scattered
+			var enemy_bias := float(c) / (cols.size() - 1)
+			var team := TEAM_ENEMY if rng.randf() < enemy_bias else TEAM_ALLY
+			if c == 1:
+				_setup(id, "cluster", TEAM_ALLY, ["lightdock", "defense"] if r < 0.5 else ["heavydock", "miningdock"])
+			elif c == cols.size() - 2:
+				_setup(id, "cluster", TEAM_ENEMY, ["lightdock", "defense", "artillery"] if r < 0.5 else ["heavydock", "defense"])
+			elif r < 0.3:
+				_setup(id, "cluster", team, ["lightdock", "defense"] if rng.randf() < 0.6 else ["heavydock", "defense"])
+			elif r < 0.55:
+				_setup(id, "outpost", team, ["outpost", "defense"])
+			elif r < 0.7:
+				_setup(id, "resource", "neutral", [])
+			elif r < 0.88:
+				_setup(id, "derelict", "neutral", [])
+			elif r < 0.95:
+				_setup(id, "nebula", "neutral", [])
+			else:
+				_setup(id, "empty", "neutral", [])
+	# opening fleets: a small allied patrol at home, an enemy raid group near the front
+	_add_fleet(TEAM_ALLY, home, ["lancer", "aegis"], true)
+	_add_fleet(TEAM_ENEMY, by_col[cols.size() - 2][0], ["wasp", "lancer", "aegis"], true)
+	_add_fleet(TEAM_ENEMY, capital, ["vanguard", "prism", "aegis"], true)
+
+func _link(a: int, b: int) -> void:
+	if a == b or nodes[a].links.has(b):
+		return
+	nodes[a].links.append(b)
+	nodes[b].links.append(a)
+
+func _setup(id: int, kind: String, owner: String, structs: Array) -> void:
+	var n: Dictionary = nodes[id]
+	n.kind = kind
+	n.owner = owner
+	n.structs = []
+	for s in structs:
+		n.structs.append({"id": s, "hp": float(S_HP.get(s, 400))})
+
+func _add_fleet(team: String, node: int, ships: Array, garrison := false) -> Dictionary:
+	var f := {"id": next_fleet, "team": team, "node": node, "ships": [], "path": [], "goal": -1, "garrison": garrison}
+	next_fleet += 1
+	for s in ships:
+		f.ships.append({"id": s, "dmg": 0.0})
+	fleets.append(f)
+	return f
+
+# ------------------------------------------------------------------ ship data helpers
+static func ship_hp(id: String) -> float:
+	var u: Dictionary = DB.U.get(id, {})
+	return float(u.get("hp", 300)) + float(u.get("sh", 0))
+
+static func ship_fire(id: String) -> float:
+	return float(DB.COST.get(id, 150)) * 0.35
+
+## Turns a shipyard needs: stronger ships take longer (T1 1, T2 2, T3 3, capital 4, experimental 6).
+static func build_turns(id: String) -> int:
+	var u: Dictionary = DB.U.get(id, {})
+	if u.get("exp", 0):
+		return 6
+	if u.get("cap", 0):
+		return 4
+	return {"T1": 1, "T2": 2, "T3": 3}.get(DB.ships.get(id, {}).get("tier", "T2"), 2)
+
+func fleet_power(f: Dictionary) -> float:
+	var p := 0.0
+	for s in f.ships:
+		p += ship_fire(s.id)
+	return p
+
+func node_name(id: int) -> String:
+	return nodes[id].name
+
+func ships_at(team: String, node: int) -> Array:
+	return fleets.filter(func(f): return f.team == team and f.node == node and not f.ships.is_empty())
+
+func dock_builds(n: Dictionary) -> Array:
+	var out: Array = []
+	for st in n.structs:
+		if DOCKS.has(st.id):
+			for b in DB.stations[st.id].get("builds", []):
+				if DB.U.has(b) and not out.has(b) and not DB.U[b].get("exp", 0):
+					out.append(b)
+	return out
+
+func _log(t: String) -> void:
+	log_lines.append(t)
+	if log_lines.size() > 40:
+		log_lines.pop_front()
+	logged.emit(t)
+
+func _path(from: int, to: int) -> Array:
+	# BFS shortest path; returns nodes after `from` up to `to` (empty if unreachable)
+	var prev := {from: -1}
+	var q := [from]
+	while not q.is_empty():
+		var c: int = q.pop_front()
+		if c == to:
+			break
+		for l in nodes[c].links:
+			if not prev.has(l):
+				prev[l] = c
+				q.append(l)
+	if not prev.has(to):
+		return []
+	var path: Array = []
+	var c2: int = to
+	while c2 != from:
+		path.push_front(c2)
+		c2 = prev[c2]
+	return path
+
+# ------------------------------------------------------------------ player actions
+func can_jump(to: int) -> bool:
+	return over == "" and nodes[player.node].links.has(to)
+
+func jump(to: int) -> void:
+	if not can_jump(to):
+		return
+	player.node = to
+	_log("You jump to %s." % nodes[to].name)
+	end_turn()
+
+func wait() -> void:
+	if over == "":
+		_log("You hold position at %s." % nodes[player.node].name)
+		end_turn()
+
+## Recruit a wingman at an allied shipyard where you are: costs credits, takes build_turns turns.
+func recruit(ship: String) -> String:
+	var n: Dictionary = nodes[player.node]
+	if n.owner != TEAM_ALLY or not dock_builds(n).has(ship):
+		return "No allied shipyard here builds that"
+	if n.queue.any(func(q): return q.for == "player"):
+		return "This shipyard is already building a ship for you"
+	var cost: int = DB.COST.get(ship, 150)
+	if credits < cost:
+		return "Not enough credits"
+	credits -= cost
+	n.queue.push_front({"ship": ship, "left": build_turns(ship), "for": "player"})
+	_log("Ordered a %s at %s: ready in %d turn%s." % [DB.ships[ship].name, n.name, build_turns(ship), "" if build_turns(ship) == 1 else "s"])
+	return ""
+
+## Build a structure at a node you hold (the ally AI then uses it).
+func build(sid: String) -> String:
+	var n: Dictionary = nodes[player.node]
+	if n.owner != TEAM_ALLY:
+		return "You can only build at allied nodes"
+	if n.structs.size() >= 6:
+		return "No room for more structures here"
+	var cost: int = int(DB.COST.get(sid, 250)) if typeof(DB.COST.get(sid, 250)) != TYPE_STRING else 250
+	if credits < cost:
+		return "Not enough credits"
+	credits -= cost
+	n.structs.append({"id": sid, "hp": float(S_HP.get(sid, 400))})
+	_log("Built a %s at %s." % [DB.stations[sid].name, n.name])
+	return ""
+
+# ------------------------------------------------------------------ turn resolution
+func end_turn() -> void:
+	if over != "":
+		return
+	_ai_orders()
+	_reinforce_borders()
+	_move_fleets()
+	_battles()
+	_production()
+	_economy()
+	_check_end()
+	turn += 1
+	if over == "" and (turn % ARMADA_EVERY) == ARMADA_EVERY - 1:
+		_log("Warning: an enemy armada musters at the capital. It sails next turn.")
+	if over == "" and turn == FINAL_PUSH - 1:
+		_log("Both sides prepare a final push: from next turn, armadas strike the enemy core directly.")
+
+func _ai_orders() -> void:
+	# garrisons strong enough go on the attack: enemies hit the nearest allied node, allies besiege the
+	# nearest enemy node. An armada leaves the capital every ARMADA_EVERY turns.
+	if turn % ARMADA_EVERY == 0 and nodes[capital].owner == TEAM_ENEMY:
+		var pool := ["vanguard", "falchion", "prism", "aegis", "hornet", "bombard", "leviathan"]
+		var ships: Array = []
+		for i in 3 + int(turn / float(ARMADA_EVERY)):
+			ships.append(pool[rng.randi() % pool.size()])
+		var a := _add_fleet(TEAM_ENEMY, capital, ships)
+		var late := turn >= FINAL_PUSH
+		_send(a, home if late else _nearest(capital, TEAM_ALLY))
+		_log("The enemy armada sails from the capital (%d ships)%s." % [ships.size(), " straight for your home" if late else ""])
+	# allied counter-offensive, a little smaller than the enemy armada, so both sides keep pressing
+	if turn % ARMADA_EVERY == 3 and nodes[home].owner == TEAM_ALLY:
+		var apool := ["vanguard", "falchion", "lancer", "aegis", "hornet", "bombard"]
+		var aships: Array = []
+		for i in 2 + int(turn / float(ARMADA_EVERY)):
+			aships.append(apool[rng.randi() % apool.size()])
+		var tgt := capital if turn >= FINAL_PUSH else _nearest(home, TEAM_ENEMY)
+		if tgt >= 0:
+			var af := _add_fleet(TEAM_ALLY, home, aships)
+			_send(af, tgt)
+			_log("An allied task force (%d ships) launches from home toward %s." % [aships.size(), nodes[tgt].name])
+	for f in fleets:
+		if not f.garrison or f.ships.size() < 4:
+			continue
+		var foe := TEAM_ALLY if f.team == TEAM_ENEMY else TEAM_ENEMY
+		var target := _nearest(f.node, foe)
+		if target < 0:
+			continue
+		var keep: Array = [f.ships[0]]
+		var go := _add_fleet(f.team, f.node, [])
+		go.ships = f.ships.slice(1)
+		f.ships = keep
+		_send(go, target)
+		if f.team == TEAM_ALLY:
+			_log("Allied fleet (%d ships) sets out to besiege %s." % [go.ships.size(), nodes[target].name])
+		else:
+			_log("Enemy fleet (%d ships) moves on %s." % [go.ships.size(), nodes[target].name])
+
+## Border reinforcement: each side finds its most threatened node (an enemy fleet headed there, or bordering
+## enemy ground) and every other turn fortifies it with a defense platform and sends spare garrison ships.
+func _reinforce_borders() -> void:
+	for team in [TEAM_ALLY, TEAM_ENEMY]:
+		var foe := TEAM_ENEMY if team == TEAM_ALLY else TEAM_ALLY
+		var best := -1
+		var bs := 0.0
+		for n in nodes:
+			if n.owner != team:
+				continue
+			var threat := 0.0
+			for f in fleets:
+				if f.team == foe and (f.goal == n.id or (not f.path.is_empty() and f.path[0] == n.id)):
+					threat += fleet_power(f) * 2.0
+			if threat > bs:
+				bs = threat
+				best = n.id
+		if best < 0:
+			continue
+		var b: Dictionary = nodes[best]
+		if turn % 3 == 0 and b.structs.size() < 4:
+			b.structs.append({"id": "defense", "hp": float(S_HP.defense)})
+			if team == TEAM_ALLY:
+				_log("Allies fortify %s with a defense platform." % b.name)
+		# spare garrison ships from safe nodes move to the threatened border
+		for f in fleets:
+			if f.team != team or not f.garrison or f.node == best or f.ships.size() < 3:
+				continue
+			var safe := true
+			for l in nodes[f.node].links:
+				if nodes[l].owner == foe:
+					safe = false
+			if not safe:
+				continue
+			var go := _add_fleet(team, f.node, [])
+			go.ships = f.ships.slice(1)
+			f.ships = [f.ships[0]]
+			_send(go, best)
+			if team == TEAM_ALLY:
+				_log("Allied reinforcements (%d ships) head for %s." % [go.ships.size(), b.name])
+			break
+
+func _nearest(from: int, owner: String) -> int:
+	var best := -1
+	var bl := 999
+	for n in nodes:
+		if n.owner == owner and n.id != from:
+			var p := _path(from, n.id)
+			if not p.is_empty() and p.size() < bl:
+				bl = p.size()
+				best = n.id
+	return best
+
+func _send(f: Dictionary, target: int) -> void:
+	f.goal = target
+	f.path = _path(f.node, target)
+	f.garrison = false
+
+func _move_fleets() -> void:
+	for f in fleets:
+		if f.garrison or f.path.is_empty():
+			continue
+		# a fleet besieging a node stays until it falls
+		var here: Dictionary = nodes[f.node]
+		var foe := TEAM_ALLY if f.team == TEAM_ENEMY else TEAM_ENEMY
+		if here.owner == foe and not here.structs.is_empty():
+			continue
+		f.node = f.path.pop_front()
+	# fleets that reached their goal and took it become its garrison
+	for f in fleets:
+		if not f.garrison and f.path.is_empty() and nodes[f.node].owner == f.team:
+			f.garrison = true
+	# merge garrisons of the same team on the same node
+	for f in fleets:
+		if f.ships.is_empty() or not f.garrison:
+			continue
+		for g in fleets:
+			if g != f and g.garrison and g.team == f.team and g.node == f.node and not g.ships.is_empty():
+				f.ships.append_array(g.ships)
+				g.ships = []
+	fleets = fleets.filter(func(f): return not f.ships.is_empty())
+
+func _battles() -> void:
+	for n in nodes:
+		n.siege = maxi(0, n.siege - 1)
+		var ally_f: Array = ships_at(TEAM_ALLY, n.id)
+		var enemy_f: Array = ships_at(TEAM_ENEMY, n.id)
+		var you: bool = player.node == n.id
+		var ally_here: bool = not ally_f.is_empty() or you or (n.owner == TEAM_ALLY and not n.structs.is_empty())
+		var enemy_here: bool = not enemy_f.is_empty() or (n.owner == TEAM_ENEMY and not n.structs.is_empty())
+		if not (ally_here and enemy_here):
+			continue
+		if ally_f.is_empty() and not you and n.owner == TEAM_ENEMY:
+			continue
+		if enemy_f.is_empty() and n.owner == TEAM_ALLY:
+			continue
+		_fight(n, ally_f, enemy_f, you)
+
+## Three exchange rounds per turn: a strong base can hold out for several turns (a siege).
+func _fight(n: Dictionary, ally_f: Array, enemy_f: Array, you: bool) -> void:
+	var a_st: Array = n.structs if n.owner == TEAM_ALLY else []
+	var e_st: Array = n.structs if n.owner == TEAM_ENEMY else []
+	var killed_value := 0.0
+	var lost: Array = []
+	for round_i in 3:
+		var a_fire := _side_fire(ally_f, a_st) + (CAPTAIN_FIRE + _wing_fire() if you else 0.0)
+		var e_fire := _side_fire(enemy_f, e_st)
+		if a_fire <= 0.0 or e_fire <= 0.0:
+			break
+		killed_value += _deal(e_fire * rng.randf_range(0.85, 1.15), enemy_f, e_st, false, [])
+		_deal(a_fire * rng.randf_range(0.85, 1.15), ally_f, a_st, you, lost)
+		if over != "":
+			return
+	n.siege = 2
+	var tag := " (you fought here)" if you else ""
+	if not a_st.is_empty() or not e_st.is_empty():
+		_log("Siege at %s%s: %d structure%s standing." % [n.name, tag, n.structs.size(), "" if n.structs.size() == 1 else "s"])
+	else:
+		_log("Battle at %s%s." % [n.name, tag])
+	if you and killed_value > 0.0:
+		var salvage := int(killed_value * 0.25)
+		credits += salvage
+		_log("Salvage recovered: +%d credits." % salvage)
+	for w in lost:
+		_log("Your %s was destroyed." % DB.ships[w].name)
+	# a node whose structures are gone changes hands
+	if n.structs.is_empty() and n.owner != "neutral":
+		var winner := TEAM_ENEMY if n.owner == TEAM_ALLY else TEAM_ALLY
+		var has_winner: bool = (not ships_at(winner, n.id).is_empty()) or (winner == TEAM_ALLY and you)
+		if has_winner:
+			n.owner = winner
+			n.queue = []
+			_log("%s falls to the %s." % [n.name, "enemy" if winner == TEAM_ENEMY else "alliance"])
+	elif n.structs.is_empty() and n.owner == "neutral":
+		pass
+
+func _side_fire(fs: Array, structs: Array) -> float:
+	var p := 0.0
+	for f in fs:
+		p += fleet_power(f)
+	for s in structs:
+		p += S_FIRE.get(s.id, 20)
+	return p
+
+func _wing_fire() -> float:
+	var p := 0.0
+	for w in player.wing:
+		p += ship_fire(w.id)
+	return p
+
+## Spread `amount` damage over a side: ships first (and the player's ship + wingmen if present), then structures.
+## Returns the value (cost) of ships destroyed.
+func _deal(amount: float, fs: Array, structs: Array, you: bool, lost: Array) -> float:
+	var targets: Array = []
+	for f in fs:
+		for s in f.ships:
+			targets.append({"f": f, "s": s})
+	if you:
+		targets.append({"captain": true})
+		for w in player.wing:
+			targets.append({"wing": w})
+	var value := 0.0
+	if not targets.is_empty():
+		var share: float = amount / targets.size()
+		for t in targets:
+			if t.has("captain"):
+				player.hp -= share * 0.5  # the captain's ship is heavily armored
+				if player.hp <= 0.0:
+					player.hp = 0.0
+					over = "lose"
+					lost_by = "captain"
+					_log("Your ship is destroyed. The run is over.")
+					return value
+			elif t.has("wing"):
+				t.wing.dmg += share
+				if t.wing.dmg >= ship_hp(t.wing.id):
+					player.wing.erase(t.wing)
+					lost.append(t.wing.id)
+			else:
+				t.s.dmg += share
+				if t.s.dmg >= ship_hp(t.s.id):
+					t.f.ships.erase(t.s)
+					value += DB.COST.get(t.s.id, 150)
+		fleets = fleets.filter(func(f): return not f.ships.is_empty())
+		return value
+	# no ships left: the structures take it
+	for s in structs.duplicate():
+		if amount <= 0.0:
+			break
+		var take: float = minf(amount, s.hp)
+		s.hp -= take
+		amount -= take
+		if s.hp <= 0.0:
+			structs.erase(s)
+	return value
+
+func _production() -> void:
+	for n in nodes:
+		if n.owner == "neutral":
+			continue
+		var builds := dock_builds(n)
+		if builds.is_empty():
+			n.queue = []
+			continue
+		if n.queue.is_empty() and n.siege == 0:
+			# the side's AI keeps its shipyard busy
+			var pick: String = builds[rng.randi() % builds.size()]
+			n.queue.append({"ship": pick, "left": build_turns(pick), "for": n.owner})
+		if n.queue.is_empty():
+			continue
+		var q: Dictionary = n.queue[0]
+		q.left -= 1
+		if q.left > 0:
+			continue
+		n.queue.pop_front()
+		if q.for == "player":
+			if player.node == n.id:
+				player.wing.append({"id": q.ship, "dmg": 0.0})
+				_log("Your new %s joins your fleet at %s." % [DB.ships[q.ship].name, n.name])
+			else:
+				n.ready.append(q.ship)
+				_log("Your %s is ready at %s. Go there to pick it up." % [DB.ships[q.ship].name, n.name])
+		else:
+			var g: Array = fleets.filter(func(f): return f.team == n.owner and f.node == n.id and f.garrison)
+			if g.is_empty():
+				_add_fleet(n.owner, n.id, [q.ship], true)
+			else:
+				g[0].ships.append({"id": q.ship, "dmg": 0.0})
+
+func _economy() -> void:
+	var n: Dictionary = nodes[player.node]
+	# pick up finished wingmen
+	if not n.ready.is_empty() and n.owner == TEAM_ALLY:
+		for s in n.ready:
+			player.wing.append({"id": s, "dmg": 0.0})
+			_log("You pick up your %s at %s." % [DB.ships[s].name, n.name])
+		n.ready = []
+	var income := 40
+	for m in nodes:
+		if m.owner == TEAM_ALLY and m.structs.any(func(s): return s.id == "miningdock"):
+			income += 30
+		if m.owner == TEAM_ALLY and m.kind == "resource":
+			income += 30
+	credits += income
+	# repair at an allied node that saw no fighting this turn
+	if n.owner == TEAM_ALLY and n.siege == 0:
+		player.hp = minf(CAPTAIN_HP, player.hp + CAPTAIN_HP * 0.25)
+		for w in player.wing:
+			w.dmg = maxf(0.0, w.dmg - ship_hp(w.id) * 0.3)
+
+func _check_end() -> void:
+	if over != "":
+		return
+	if nodes[capital].owner != TEAM_ENEMY or nodes[capital].structs.is_empty():
+		over = "win"
+		_log("The enemy capital is broken. Victory!")
+	elif nodes[home].owner != TEAM_ALLY:
+		over = "lose"
+		lost_by = "home"
+		_log("Your home has fallen. The run is over.")
