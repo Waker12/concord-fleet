@@ -5,8 +5,12 @@ extends Control
 ## on PC only.
 
 signal pause_pressed
+signal starmap_pressed
 
 var sim: Sim
+var camp: Campaign = null
+var starmap_b: Button
+var recruit_b: Button
 var world: World
 var desktop = true
 
@@ -231,6 +235,14 @@ func _build() -> void:
 	warp_b.tooltip_text = "Warp in reinforcements (G)"
 	warp_b.add_theme_color_override("font_color", Color("#8fb8ff"))
 	bottom.add_child(warp_b)
+	recruit_b = UI.button("Recruit", func(): open_sheet("recruit"), 44)
+	recruit_b.tooltip_text = "Recruit wingmen at this node's allied shipyards (built over turns)"
+	recruit_b.add_theme_color_override("font_color", Color("#ffc861"))
+	bottom.add_child(recruit_b)
+	starmap_b = UI.button("Starmap Tab", func(): starmap_pressed.emit(), 44)
+	starmap_b.tooltip_text = "Open the starmap (pauses the battle). Warp or wait = 1 turn."
+	starmap_b.add_theme_color_override("font_color", Color("#1fd4c8"))
+	bottom.add_child(starmap_b)
 	research_b = UI.button("Research", func(): open_sheet("research"), 44)
 	research_b.tooltip_text = "Research upgrades (R)"
 	research_b.add_theme_color_override("font_color", UI.SHIELD)
@@ -365,6 +377,11 @@ func open_sheet(kind: String) -> void:
 		c.queue_free()
 	match kind:
 		"build":
+			if camp != null and camp.nodes[camp.player.node].owner == "enemy":
+				sheet_title.text = "Build station"
+				sheet_note.text = "You can't build at an enemy-held node. Destroy its structures first."
+				sheet.visible = true
+				return
 			sheet_title.text = "Build station"
 			sheet_note.text = "Place it anywhere inside your field of control. Outposts are built by a Constructor ship and grow your field."
 			for id in DB.stations.keys():
@@ -416,6 +433,29 @@ func open_sheet(kind: String) -> void:
 				b.set_meta("warp", o.id)
 				var nm: String = DB.ships[o.id].name + (" ×%d" % o.n if o.n > 1 else "")
 				_row("ship:%s:blue" % o.id, nm + "  ·  " + DB.ships[o.id].get("cls", ""), _warp_text(o), [b], "wstate:" + o.id)
+		"recruit":
+			var n: Dictionary = camp.nodes[camp.player.node]
+			sheet_title.text = "Recruit at " + n.name
+			var q: Array = n.queue.filter(func(x): return x.for == "player")
+			sheet_note.text = ("Building for you: %s, %d turn%s left. " % [DB.ships[q[0].ship].name, q[0].left, "" if q[0].left == 1 else "s"] if not q.is_empty() else "") + "Ships join your private fleet when finished. Stronger ships take more turns (each warp or wait is a turn)."
+			var builds: Array = camp.dock_builds(n) if n.owner == "ally" else []
+			if builds.is_empty():
+				sheet_note.text = "No allied shipyard here. Build a Light or Heavy Dock, or recruit at another allied node."
+			for sid in builds:
+				var cost: int = DB.COST.get(sid, 150)
+				var turns: int = Campaign.build_turns(sid)
+				var b = _row_button("Recruit\n%d · %dt" % [cost, turns], func():
+					camp.credits = int(sim.credits)
+					var msg: String = camp.recruit(sid)
+					sim.credits = camp.credits
+					if msg != "":
+						show_toast(msg)
+						Audio.ui("error")
+					else:
+						Audio.ui("build")
+						open_sheet("recruit"))
+				b.disabled = not q.is_empty() or sim.credits < cost
+				_row("ship:%s:blue" % sid, DB.ships[sid].name + "  ·  " + DB.ships[sid].get("cls", ""), DB.ships[sid].get("role", ""), [b])
 		"retool":
 			sheet_title.text = "Retool " + retool_dock.d.name
 			sheet_note.text = "Switch what this dock builds for 60 credits. The ship in the bay is scrapped and a new one starts."
@@ -519,7 +559,7 @@ func begin_place(id: String, ship: String, cost: int) -> void:
 	close_sheet()
 	var c = world.cam.position
 	var f: Ent.Flag = sim.flag.blue
-	var start = c if sim.in_field("blue", c, 40) else f.pos + Vector2(0, -150)
+	var start = c if sim.in_field("blue", c, 40) else (f.pos + Vector2(0, -150) if f.alive else Vector2(DB.CX, 1450.0))
 	var p = sim.find_spot("blue", id, start)
 	sim.place = {"id": id, "ship": ship, "cost": cost, "pos": p, "msg": sim.can_place("blue", id, p)}
 	world.focus(p)
@@ -591,7 +631,7 @@ func on_tap(p: Vector2) -> void:
 			return
 		if ["lightdock", "heavydock", "capyard"].has(s.sid) and s.pos.distance_to(p) < (60.0 if s.sid == "capyard" else 34.0):
 			retool_dock = s
-			open_sheet("retool")
+			open_sheet("recruit" if camp != null else "retool")
 			return
 	close_sheet()
 	sim.order_move(p)
@@ -621,6 +661,8 @@ func _process(dt: float) -> void:
 	income_l.text = "+%d/s" % int(sim.income)
 	fleet_l.text = "%d/%d" % [sim.fleet_count("blue"), sim.cap_of("blue")]
 	relay_l.text = "%d/%d" % [sim.relays_held("blue"), sim.relays.size()]
+	relay_l.get_parent().get_parent().visible = camp == null
+	income_l.visible = camp == null
 	var cp: Ent.Unit = sim.captain
 	if cp != null and cp.alive:
 		ship_l.text = "%d%%" % roundi(cp.hp / cp.maxhp * 100.0)
@@ -630,7 +672,15 @@ func _process(dt: float) -> void:
 		ship_l.add_theme_color_override("font_color", UI.RED)
 	od_b.disabled = sim.od_cd > 0.0 or cp == null or not cp.alive
 	od_b.text = ("Overdrive" if sim.od_cd <= 0.0 else "Overdrive %ds" % ceili(sim.od_cd)) + (" Q" if desktop else "")
-	wave_l.text = "Round %d" % (sim.wave + 1) + ("  ·  Overtime +%d%%" % roundi((sim.overtime() - 1.0) * 100) if sim.overtime() > 1.0 else "")
+	if camp != null:
+		var cn: Dictionary = camp.nodes[camp.player.node]
+		wave_l.text = "Turn %d · %s" % [camp.turn, cn.name]
+	else:
+		wave_l.text = "Round %d" % (sim.wave + 1) + ("  ·  Overtime +%d%%" % roundi((sim.overtime() - 1.0) * 100) if sim.overtime() > 1.0 else "")
+	starmap_b.visible = camp != null
+	recruit_b.visible = camp != null
+	timer_l.visible = camp == null
+	wave_bar.visible = camp == null
 	timer_l.text = "0:%02d" % ceili(sim.wave_t)
 	wave_bar.value = 1.0 - sim.wave_t / DB.WAVE
 	tier_l.text = "T%d" % sim.tier.blue

@@ -1,0 +1,50 @@
+extends Node
+## Live campaign test: node battles are real Sims; warp and wait move state between campaign and battle.
+func _ready() -> void:
+	var fails := 0
+	for seed_i in [3, 7, 11]:
+		var c := Campaign.new(seed_i)
+		var sim: Sim = CampaignBridge.make_sim(c, "normal")
+		var home_structs: int = c.nodes[c.home].structs.size()
+		var blue_st := sim.stations.filter(func(s): return s.team == "blue").size()
+		if blue_st != home_structs or not sim.flag.blue.alive or sim.flag.red.alive or sim.captain == null:
+			printerr("seed %d: home node built wrong (structs %d vs %d)" % [seed_i, blue_st, home_structs])
+			fails += 1
+		# recruit a wingman at home and wait for it
+		sim.credits += 500
+		c.credits = int(sim.credits)
+		var b: Array = c.dock_builds(c.nodes[c.home])
+		var msg: String = c.recruit(b[0])
+		sim.credits = c.credits
+		for i in 30 * 10:
+			sim.update(1.0 / 30.0)
+		CampaignBridge.write_back(c, sim)
+		c.wait()
+		CampaignBridge.sync(c, sim)
+		var wing := sim.units.filter(func(u): return u.wing and u.alive).size()
+		# warp along the path toward the capital for a few turns, fighting each node live for 40 s
+		var visited: Array = []
+		for hop in 4:
+			var path: Array = c._path(c.player.node, c.capital)
+			if path.is_empty() or c.over != "":
+				break
+			CampaignBridge.write_back(c, sim)
+			c.jump(path[0])
+			if c.over != "":
+				break
+			sim = CampaignBridge.make_sim(c, "normal")
+			var n: Dictionary = c.nodes[c.player.node]
+			var red_here := sim.units.filter(func(u): return u.team == "red").size()
+			for i in 30 * 40:
+				sim.update(1.0 / 30.0)
+				if sim.over != "":
+					break
+			visited.append("%s(%s, red ships %d)" % [n.name, n.owner, red_here])
+			if sim.over != "":
+				break
+		CampaignBridge.write_back(c, sim)
+		print("seed %d: recruit '%s' -> wing %d after wait; visited %s; turn %d, hull %.0f, wing %d, over '%s'" % [seed_i, msg, wing, visited, c.turn, c.player.hp, c.player.wing.size(), c.over])
+		if msg != "" or wing < 1:
+			fails += 1
+	print("RESULT ", "FAIL" if fails else "PASS")
+	get_tree().quit(1 if fails else 0)

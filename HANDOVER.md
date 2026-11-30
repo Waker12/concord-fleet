@@ -302,3 +302,27 @@ roguelite, and what perks/abilities.
 - `tests/campaign_test.tscn`: 30 seeded runs with a scripted captain; current 10 wins / 13 losses /
   7 unfinished at 80 turns, average 65 turns. Too long; tune once a human has played (target 30–45).
 Next: milestone C, entering a node starts a real battle (defend, siege, assist, intercept) instead of auto-resolve.
+
+## Campaign restructure, Battlevoid-style loop (done 2026-11-30)
+Researched Battlevoid: Harbinger (store gallery + Steam page): the starmap is an overlay opened from the battle
+(STARMAP tab, Wait / Legend / Close); every jump drops you into a real-time battle in that node; reinforcements
+and upgrades are bought inside the node; each jump is a turn for the galaxy; hostile fleets move with arrows.
+Now in the game:
+- Start menu "Campaign" starts a run at your home node, played live (`CampaignBridge.make_sim`): the node's real
+  structures, flagships only where they exist (yours at home, the enemy's at the capital), allied and enemy
+  fleets there, your captain and wingmen. `Sim.campaign` mode: no timed waves (shipyards build on turns),
+  no base AI, no relays/overtime, build anywhere on your half (not at enemy-held nodes).
+- In the node: Build, Research, Recruit (HUD button or click an allied dock: queues a wingman in that shipyard,
+  1/2/3/4/6 turns by strength). Wingmen fly in formation around the captain (`Unit.wing`).
+- Starmap overlay (`StarmapView`, Tab or the Starmap button; pauses the battle): teal hex grid, dotted lanes,
+  node pads, fleets with next-move arrows, sieges. Warp to a neighbour = 1 turn: the battle state is written
+  back (`write_back`: survivors with damage, structures, ownership, credits, research), the galaxy advances
+  (your departed node auto-resolves; your new node is skipped because you play it live: `Campaign.live`), and
+  the new node's battle is built. Wait = 1 turn in place; `sync` warps in finished ships and arriving fleets
+  and removes ones that left, without reloading.
+- Win: level the capital live (or via the campaign). Lose: captain dies (permadeath) or home falls.
+- Skirmish (old mode) unchanged; the standalone starmap scene was removed.
+- Tests: `campaign_live_test.tscn` (real node battles, recruit + wait, 4 warps, 3 seeds), plus sim_test and
+  campaign_test. Hotkeys: Tab starmap (M stays mute).
+Next: node variety (siege / defend / assist / intercept framing, missions like Battlevoid's), Engineering
+(ship upgrades with salvage), pacing pass after the user plays.

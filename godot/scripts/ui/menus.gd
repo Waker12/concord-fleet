@@ -3,6 +3,7 @@ extends Control
 ## Overlay screens: loading, start, pause, settings and game over.
 
 signal start_game(difficulty: String)
+signal start_campaign
 signal resume
 signal restart
 signal to_menu
@@ -79,7 +80,7 @@ func show_start() -> void:
 		"Research refits ships with new parts. Hold Derelict Relays in the lane for extra fleet cap and income.",
 	]
 	if Settings.is_desktop():
-		tips.append("PC: click to move your ship, Q Overdrive, Space recentres. WASD / edges / right-drag pan, wheel zooms. 1/2/3 stance, B build, R research, G warp, Esc pause.")
+		tips.append("PC: click to move your ship, Q Overdrive, Space recentres, Tab starmap. WASD / edges / right-drag pan, wheel zooms. 1/2/3 stance, B build, R research, G warp, Esc pause.")
 	else:
 		tips.append("Drag to pan, pinch to zoom, tap the minimap to jump.")
 	for t in tips:
@@ -98,7 +99,7 @@ func show_start() -> void:
 		b.button_pressed = Settings.difficulty == d[0]
 		row.add_child(b)
 	box.add_child(row)
-	var camp_b = UI.accent_button("Campaign (starmap prototype)", func(): get_tree().change_scene_to_file("res://scenes/starmap.tscn"))
+	var camp_b = UI.accent_button("Campaign", func(): start_campaign.emit())
 	box.add_child(camp_b)
 	var go = UI.button("Skirmish battle", func(): start_game.emit(Settings.difficulty))
 	box.add_child(go)

@@ -1,0 +1,159 @@
+class_name CampaignBridge
+extends RefCounted
+## Moves state between the Campaign (starmap, turns) and the live battle Sim of the node you are in.
+## make_sim: build the node's battle (its structures, flagships, fleets, your captain and wingmen).
+## write_back: what survived goes back into the campaign (ships, damage, structures, ownership, credits).
+## sync: after a Wait turn, warp in arrivals / finished ships and add new structures without a reload.
+
+static func make_cfg(camp: Campaign) -> Dictionary:
+	var n: Dictionary = camp.nodes[camp.player.node]
+	var blue: Array = []
+	var red: Array = []
+	var red_flag := false
+	var red_flag_hp := 1.0
+	for s in n.structs:
+		var frac: float = s.hp / float(Campaign.S_HP.get(s.id, 400))
+		if s.id == "flagship":
+			red_flag = n.owner == Campaign.TEAM_ENEMY
+			red_flag_hp = frac
+			continue
+		if not DB.stations.has(s.id):
+			continue
+		if n.owner == Campaign.TEAM_ENEMY:
+			red.append({"id": s.id, "frac": frac})
+		else:
+			blue.append({"id": s.id, "frac": frac})
+	return {"blue": blue, "red": red, "blue_flag": n.kind == "home" and n.owner == Campaign.TEAM_ALLY, "red_flag": red_flag,
+		"red_flag_hp": red_flag_hp, "cap_hp": camp.player.hp / Campaign.CAPTAIN_HP, "node": n.id}
+
+static func make_sim(camp: Campaign, diff: String) -> Sim:
+	camp.live = true
+	var sim := Sim.new(diff, true, make_cfg(camp))
+	sim.credits = camp.credits
+	sim.ups.blue = camp.ups.duplicate()
+	sim.spawn_group("blue", camp.player.wing, 0.0, true, true)
+	for f in camp.ships_at(Campaign.TEAM_ALLY, camp.player.node):
+		sim.spawn_group("blue", f.ships, 1290.0)
+	for f in camp.ships_at(Campaign.TEAM_ENEMY, camp.player.node):
+		sim.spawn_group("red", f.ships, 520.0)
+	sim.stance = "push"
+	return sim
+
+static func _unit_dmg(u: Ent.Unit) -> float:
+	return Campaign.ship_hp(u.ship) * (1.0 - u.hp / maxf(1.0, u.maxhp))
+
+static func write_back(camp: Campaign, sim: Sim) -> void:
+	var n: Dictionary = camp.nodes[camp.player.node]
+	camp.credits = int(sim.credits)
+	camp.ups = sim.ups.blue.duplicate()
+	if sim.captain != null and sim.captain.alive:
+		camp.player.hp = Campaign.CAPTAIN_HP * sim.captain.hp / maxf(1.0, sim.captain.maxhp)
+	camp.player.wing = []
+	var ally: Array = []
+	var enemy: Array = []
+	for u in sim.units:
+		if not u.alive or u.captain:
+			continue
+		var e := {"id": u.ship, "dmg": _unit_dmg(u)}
+		if u.wing:
+			camp.player.wing.append(e)
+		elif u.team == "blue":
+			ally.append(e)
+		else:
+			enemy.append(e)
+	# replace the node's fleets with what is actually there now, keeping where they were headed
+	var keep := {}
+	for f in camp.fleets:
+		if f.node == n.id and not keep.has(f.team):
+			keep[f.team] = {"goal": f.goal, "path": f.path.duplicate(), "garrison": f.garrison}
+	camp.fleets = camp.fleets.filter(func(f): return f.node != n.id)
+	for pair in [[Campaign.TEAM_ALLY, ally], [Campaign.TEAM_ENEMY, enemy]]:
+		if pair[1].is_empty():
+			continue
+		var f := camp._add_fleet(pair[0], n.id, [])
+		f.ships = pair[1]
+		var k: Dictionary = keep.get(pair[0], {})
+		f.goal = k.get("goal", -1)
+		f.path = k.get("path", [])
+		f.garrison = k.get("garrison", true)
+	# structures and ownership
+	var blue_s: Array = []
+	var red_s: Array = []
+	for st in sim.stations:
+		if not st.alive:
+			continue
+		var e2 := {"id": st.sid, "hp": float(Campaign.S_HP.get(st.sid, 400)) * st.hp / maxf(1.0, st.maxhp)}
+		if st.team == "blue":
+			blue_s.append(e2)
+		else:
+			red_s.append(e2)
+	if sim.flag.red.alive:
+		red_s.push_front({"id": "flagship", "hp": float(Campaign.S_HP.flagship) * sim.flag.red.hp / sim.flag.red.maxhp})
+	if not red_s.is_empty():
+		n.owner = Campaign.TEAM_ENEMY
+		n.structs = red_s
+	elif not blue_s.is_empty() or sim.flag.blue.alive:
+		n.owner = Campaign.TEAM_ALLY
+		n.structs = blue_s
+	else:
+		if n.owner != "neutral":
+			camp._log("%s lies in ruins." % n.name)
+		n.owner = "neutral"
+		n.structs = []
+	if n.kind == "home" and not sim.flag.blue.alive and blue_s.is_empty():
+		n.owner = Campaign.TEAM_ENEMY if not enemy.is_empty() else "neutral"
+
+static func _count(list: Array) -> Dictionary:
+	var c := {}
+	for e in list:
+		c[e.id] = c.get(e.id, 0) + 1
+	return c
+
+## After a Wait turn the player stays: warp in what arrived or finished, remove what left, add new structures.
+static func sync(camp: Campaign, sim: Sim) -> void:
+	var n: Dictionary = camp.nodes[camp.player.node]
+	sim.credits = camp.credits
+	if sim.captain != null and sim.captain.alive:
+		sim.captain.hp = maxf(sim.captain.hp, sim.captain.maxhp * camp.player.hp / Campaign.CAPTAIN_HP)
+	var want_wing := _count(camp.player.wing)
+	var want_ally := {}
+	var want_enemy := {}
+	for f in camp.ships_at(Campaign.TEAM_ALLY, n.id):
+		for k in _count(f.ships).keys():
+			want_ally[k] = want_ally.get(k, 0) + _count(f.ships)[k]
+	for f in camp.ships_at(Campaign.TEAM_ENEMY, n.id):
+		for k in _count(f.ships).keys():
+			want_enemy[k] = want_enemy.get(k, 0) + _count(f.ships)[k]
+	for spec in [[want_wing, "blue", true, 0.0], [want_ally, "blue", false, 1290.0], [want_enemy, "red", false, 520.0]]:
+		var want: Dictionary = spec[0]
+		var have := {}
+		var by_id := {}
+		for u in sim.units:
+			if u.alive and not u.captain and u.team == spec[1] and u.wing == spec[2]:
+				have[u.ship] = have.get(u.ship, 0) + 1
+				if not by_id.has(u.ship):
+					by_id[u.ship] = []
+				by_id[u.ship].append(u)
+		var add: Array = []
+		for k in want.keys():
+			for i in maxi(0, want[k] - have.get(k, 0)):
+				add.append({"id": k, "dmg": 0.0})
+		if not add.is_empty():
+			sim.spawn_group(spec[1], add, spec[3], spec[2], true)
+		for k in have.keys():
+			var extra: int = have[k] - want.get(k, 0)
+			for i in maxi(0, extra):
+				var u: Ent.Unit = by_id[k][i]
+				u.alive = false   # jumped away this turn
+				sim.fx.flash(u.pos, 8, DB.TEAMS[u.team].e, 0.3)
+	# structures the campaign added here (e.g. allied fortification)
+	var team := "blue" if n.owner == Campaign.TEAM_ALLY else "red"
+	var have_s := 0
+	for st in sim.stations:
+		if st.team == team and st.alive:
+			have_s += 1
+	var want_s: Array = n.structs.filter(func(s): return s.id != "flagship" and DB.stations.has(s.id))
+	for i in range(have_s, mini(want_s.size(), Sim.CAMP_SLOTS.size())):
+		sim.add_station(team, "c%d" % i, want_s[i].id, sim._default_ship(want_s[i].id), 0.0, sim.slot_pos(team, Sim.CAMP_SLOTS[i]))
+	sim.units = sim.units.filter(func(u): return u.alive)
+	sim._cache.clear()

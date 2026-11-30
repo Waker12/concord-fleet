@@ -3,6 +3,8 @@ extends Node
 ## simulation and routes hotkeys. Landscape on every platform.
 
 var world: World
+var camp: Campaign = null          # set while a campaign run is active
+var starmap: StarmapView
 var hud: Hud
 var menus: Menus
 var sim: Sim
@@ -27,8 +29,16 @@ func _ready() -> void:
 	ui.add_child(fps)
 	hud.pause_pressed.connect(func(): set_paused(true))
 	menus.start_game.connect(_on_start)
+	menus.start_campaign.connect(_start_campaign)
+	starmap = StarmapView.new()
+	starmap.visible = false
+	ui.add_child(starmap)
+	starmap.warp.connect(_warp_to)
+	starmap.wait_turn.connect(_wait_turn)
+	starmap.closed.connect(func(): show_starmap(false))
+	hud.starmap_pressed.connect(func(): show_starmap(true))
 	menus.resume.connect(func(): set_paused(false))
-	menus.restart.connect(func(): _on_start(Settings.difficulty))
+	menus.restart.connect(_restart)
 	menus.to_menu.connect(_to_menu)
 	world.tapped.connect(func(p): if playing and not paused: hud.on_tap(p))
 	get_window().size_changed.connect(_fit)
@@ -59,7 +69,74 @@ func _attract() -> void:
 	playing = false
 	hud.visible = false
 
+func _restart() -> void:
+	if camp != null:
+		_start_campaign()
+	else:
+		_on_start(Settings.difficulty)
+
+# ------------------------------------------------------------------ campaign
+func _start_campaign() -> void:
+	camp = Campaign.new()
+	_enter_node()
+	show_starmap(false)
+
+## Build and play the battle of the node the player is in.
+func _enter_node() -> void:
+	Audio.stop_all()
+	Audio.enabled = true
+	sim = CampaignBridge.make_sim(camp, Settings.difficulty)
+	sim.game_over.connect(_on_over)
+	world.start(sim)
+	hud.camp = camp
+	hud.setup(sim, world)
+	hud.visible = true
+	menus.visible = false
+	playing = true
+	set_paused(false)
+	var n: Dictionary = camp.nodes[camp.player.node]
+	hud.show_toast("Turn %d · %s (%s)" % [camp.turn, n.name, Campaign.KIND_NAMES.get(n.kind, n.kind)])
+
+func show_starmap(on: bool) -> void:
+	if camp == null or (on and not playing):
+		return
+	if on:
+		CampaignBridge.write_back(camp, sim)
+		starmap.setup(camp)
+	starmap.visible = on
+	paused = on
+	get_tree().paused = on
+
+func _warp_to(to: int) -> void:
+	CampaignBridge.write_back(camp, sim)
+	camp.jump(to)
+	starmap.visible = false
+	if _campaign_over():
+		return
+	_enter_node()
+
+func _wait_turn() -> void:
+	CampaignBridge.write_back(camp, sim)
+	camp.wait()
+	CampaignBridge.sync(camp, sim)
+	starmap.refresh()
+	_campaign_over()
+
+func _campaign_over() -> bool:
+	if camp.over == "":
+		return false
+	starmap.visible = false
+	playing = false
+	paused = false
+	get_tree().paused = false
+	var win := camp.over == "win"
+	var why := "The enemy capital is broken." if win else ("Your ship was destroyed." if camp.lost_by == "captain" else "Your home has fallen.")
+	menus.show_over(win, "%s\nTurn %d · wingmen %d · credits %d" % [why, camp.turn, camp.player.wing.size(), camp.credits])
+	return true
+
 func _on_start(diff: String) -> void:
+	camp = null
+	hud.camp = null
 	Audio.stop_all()
 	Audio.enabled = true
 	sim = Sim.new(diff)
@@ -72,12 +149,21 @@ func _on_start(diff: String) -> void:
 	set_paused(false)
 
 func _to_menu() -> void:
+	camp = null
+	hud.camp = null
+	starmap.visible = false
 	paused = false
 	get_tree().paused = false
 	_attract()
 	menus.show_start()
 
 func _on_over(winner: String) -> void:
+	if camp != null:
+		if sim.lost_by == "captain":
+			camp.over = "lose"
+			camp.lost_by = "captain"
+		_campaign_over()
+		return
 	var win := winner == "blue"
 	var mins := int(sim.t / 60.0)
 	var secs := int(fmod(sim.t, 60.0))
@@ -109,6 +195,11 @@ func _physics_process(dt: float) -> void:
 	if paused:
 		return
 	sim.update(dt)
+	# campaign: levelling the enemy capital live wins the run
+	if camp != null and camp.player.node == camp.capital and sim.over == "" and not sim.flag.red.alive and sim.structures_left("red") == 0:
+		CampaignBridge.write_back(camp, sim)
+		camp._check_end()
+		_campaign_over()
 	if Settings.show_fps:
 		fps.text = "%d fps · %d ships · %d fx" % [Engine.get_frames_per_second(), sim.units.size(), sim.fx.bolts.size() + sim.fx.parts.size()]
 	else:
@@ -116,6 +207,14 @@ func _physics_process(dt: float) -> void:
 
 func _unhandled_input(ev: InputEvent) -> void:
 	if not ev.is_pressed() or ev.is_echo():
+		return
+	if camp != null and starmap.visible and ev is InputEventKey and (ev.physical_keycode == KEY_TAB or ev.physical_keycode == KEY_ESCAPE):
+		show_starmap(false)
+		get_viewport().set_input_as_handled()
+		return
+	if camp != null and playing and not paused and ev is InputEventKey and ev.physical_keycode == KEY_TAB:
+		show_starmap(true)
+		get_viewport().set_input_as_handled()
 		return
 	if ev.is_action("pause"):
 		if menus.screen() == "settings":
@@ -146,6 +245,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 	elif ev.is_action("toggle_mute"): hud._toggle_sound()
 	elif ev.is_action("confirm_place"): hud.confirm_place()
 	elif ev is InputEventKey and ev.physical_keycode == KEY_Q: hud.use_overdrive()
+	elif ev is InputEventKey and ev.physical_keycode == KEY_TAB: show_starmap(true)
 	elif ev is InputEventKey and ev.physical_keycode == KEY_SPACE:
 		world.manual_t = 0.0
 		world.cam_goal = Vector2.INF

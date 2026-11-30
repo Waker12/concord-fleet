@@ -33,6 +33,8 @@ var log_lines: Array = []
 var over := ""                   # "" | "win" | "lose"
 var lost_by := ""
 var next_fleet := 1
+var live := false                # the player's node is played as a real battle (not auto-resolved)
+var ups := {"t3": true}          # the player's finished research (carries across nodes)
 
 # ------------------------------------------------------------------ setup
 func _init(seed_value := 0) -> void:
@@ -384,6 +386,8 @@ func _move_fleets() -> void:
 func _battles() -> void:
 	for n in nodes:
 		n.siege = maxi(0, n.siege - 1)
+		if live and n.id == player.node:
+			continue
 		var ally_f: Array = ships_at(TEAM_ALLY, n.id)
 		var enemy_f: Array = ships_at(TEAM_ENEMY, n.id)
 		var you: bool = player.node == n.id

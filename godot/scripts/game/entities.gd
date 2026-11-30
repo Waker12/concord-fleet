@@ -92,6 +92,7 @@ class Unit extends Body:
 	var bursts := 0
 	var seen := false
 	var captain := false       # the player's own ship
+	var wing := false          # one of the captain's recruited wingmen (flies with the captain)
 	var od_t := 0.0            # Overdrive time left
 	var escort_of = null       # siege ship this unit is guarding
 	var size := "m"

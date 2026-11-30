@@ -25,7 +25,10 @@ var plan_skip = -1
 var captain: Ent.Unit = null       # the player's ship (milestone A)
 var cap_goal := Vector2.INF        # where the player ordered it to go
 var cap_respawn := 0.0
-var use_captain := true            # false for the menu's background battle
+var use_captain := true
+var campaign := false              # node battle inside a campaign run (no waves, no base AI, no relays)
+var cfg := {}
+const CAMP_SLOTS := [10, 0, 5, 1, 6, 2, 7, 3, 8, 4, 9, 11]            # false for the menu's background battle
 var lost_by := ""                  # why a side lost: "captain" when the player's ship died
 var od_cd := 0.0                   # Overdrive cooldown
 const OD_DUR := 6.0
@@ -68,8 +71,10 @@ var place: Dictionary = {}         # active placement ghost {id, ship, cost, pos
 var stats = {"kills": 0, "lost": 0, "built": 0}
 
 # ------------------------------------------------------------------ setup
-func _init(difficulty := "normal", with_captain := true) -> void:
+func _init(difficulty := "normal", with_captain := true, config := {}) -> void:
 	use_captain = with_captain
+	cfg = config
+	campaign = not config.is_empty()
 	diff = DIFF.get(difficulty, DIFF.normal)
 	cap.red = diff.cap
 	for w in [[125.0, "wraith"]]:
@@ -96,6 +101,16 @@ func _init(difficulty := "normal", with_captain := true) -> void:
 		fl.length = 100.0
 		fl.setup_turrets(-PI / 2 if team == "blue" else PI / 2)
 		flag[team] = fl
+		if campaign:
+			# a campaign node: only the structures that stand there, flagships only where they exist
+			fl.alive = cfg.get(team + "_flag", false)
+			if fl.alive:
+				fl.hp = fl.maxhp * float(cfg.get(team + "_flag_hp", 1.0))
+			var sl: Array = cfg.get(team, [])
+			for i in mini(sl.size(), CAMP_SLOTS.size()):
+				var st0 := add_station(team, str(i), sl[i].id, _default_ship(sl[i].id), 1.0, slot_pos(team, CAMP_SLOTS[i]))
+				st0.hp = st0.maxhp * clampf(float(sl[i].get("frac", 1.0)), 0.05, 1.0)
+			continue
 		var layout: Array = DB.LAYOUT[team]
 		for i in layout.size():
 			var l: Array = layout[i]
@@ -105,13 +120,15 @@ func _init(difficulty := "normal", with_captain := true) -> void:
 			st.prog = 1.0
 	if use_captain:
 		_spawn_captain()
-	for sp in RELAY_SPOTS:
+	for sp in ([] if campaign else RELAY_SPOTS):
 		relays.append({"pos": Vector2(sp[0], sp[1]), "prog": 0.0, "owner": "", "contested": false})
 	for team in ["blue", "red"]:
 		var dock: Ent.Station = null
 		for s in stations:
 			if s.team == team and s.sid == "miningdock":
 				dock = s
+		if dock == null:
+			continue
 		for j in 2:
 			var m = Ent.Miner.new()
 			m.kind = Ent.MINER
@@ -563,6 +580,8 @@ func _update_relays(dt: float) -> void:
 
 ## Overtime: bases weaken every round past DB.OT_ROUND so a match always ends.
 func overtime() -> float:
+	if campaign:
+		return 1.0
 	return 1.0 + DB.OT_STEP * maxf(0.0, wave - DB.OT_ROUND)
 
 ## Planning beat: the last DB.PLAN sim-seconds before a round launches (Main slows time while it runs).
@@ -585,7 +604,7 @@ func structures_left(team: String) -> int:
 	return stations.filter(func(s): return s.team == team and s.alive).size()
 
 func _check_elim(team: String) -> void:
-	if over != "" or flag[team].alive or structures_left(team) > 0:
+	if campaign or over != "" or flag[team].alive or structures_left(team) > 0:
 		return
 	over = other(team)
 	var w: String = over
@@ -626,7 +645,7 @@ func _captain_def() -> Dictionary:
 	return d
 
 func _spawn_captain() -> void:
-	var home: Vector2 = flag.blue.pos if flag.blue.alive else Vector2.INF
+	var home: Vector2 = flag.blue.pos if flag.blue.alive else (Vector2(DB.CX, 1600.0) if campaign else Vector2.INF)
 	if home == Vector2.INF:
 		for s in stations:
 			if s.team == "blue" and s.alive:
@@ -635,16 +654,50 @@ func _spawn_captain() -> void:
 	if home == Vector2.INF:
 		return
 	var p: Vector2 = home + Vector2(0, -150)
+	if campaign:
+		p = Vector2(DB.CX, 1460.0)
 	var u: Ent.Unit = spawn("blue", "falchion", p, 0.0)[0]
 	u.captain = true
 	u.def = _captain_def()
 	u.hp = u.def.hp; u.maxhp = u.def.hp; u.sh = u.def.sh; u.maxsh = u.def.sh
 	u.s = u.def.sc * 1.15
 	set_def(u, hull_for("blue", "falchion"))
+	if campaign:
+		u.hp = u.maxhp * clampf(float(cfg.get("cap_hp", 1.0)), 0.05, 1.0)
+		u.arrive = 1.0
+		u.warp_t = 1.2
 	captain = u
 	cap_goal = p
 	if vis(p):
 		fx.ring(p, 8, 50, Color("#ffc861"), 0.6)
+
+func _default_ship(sid: String) -> String:
+	var b: Array = DB.stations.get(sid, {}).get("builds", [])
+	return b[0] if not b.is_empty() and sid != "gantry" else ""
+
+## Campaign: put ships into the node. `ships` = [{id, dmg}]; arriving ones warp in.
+func spawn_group(team: String, ships: Array, y: float, wing := false, warp := false) -> Array:
+	var out: Array = []
+	var n := ships.size()
+	for i in n:
+		var sid: String = ships[i].id
+		if not DB.U.has(sid):
+			continue
+		var x: float = DB.CX + (i - (n - 1) / 2.0) * 38.0
+		var p := Vector2(clampf(x, 30.0, DB.W - 30.0), y + (i % 2) * 26.0 * fwd_of(team) * -1.0)
+		if wing and captain != null:
+			p = captain.pos + Vector2((i - (n - 1) / 2.0) * 30.0, 50.0)
+		var us: Array = spawn(team, sid, p, 0.0 if team == "blue" else PI)
+		for u in us:
+			u.hp = maxf(u.maxhp * 0.1, u.maxhp - float(ships[i].get("dmg", 0.0)))
+			u.wing = wing
+			if warp:
+				u.arrive = 1.0
+				u.warp_t = 1.2
+				if vis(u.pos):
+					fx.flash(u.pos, 10, DB.TEAMS[team].e, 0.3)
+			out.append(u)
+	return out
 
 ## Player order: fly here (weapons keep firing at anything in range).
 func order_move(p: Vector2) -> void:
@@ -795,6 +848,9 @@ func flag_down(f: Ent.Flag) -> void:
 	var s = f.s
 	var r = f.rot
 	fx.at(0.7, func(): fx.break_ship(key, d, p + Vector2(0, -30), s * 0.8, r + 0.3))
+	if campaign:
+		toast.emit("Enemy flagship destroyed!" if f.team == "red" else "The allied flagship is lost!")
+		return
 	if f.team == "red":
 		toast.emit("Enemy flagship destroyed! Level their remaining structures to win")
 	else:
@@ -1453,7 +1509,7 @@ func formation(team: String, dt: float) -> void:
 	var Fm: Dictionary = F[team]
 	var fw = fwd_of(team)
 	var Lp: Dictionary = DB.LINES[team]
-	var all = units.filter(func(u): return u.team == team and not u.captain)
+	var all = units.filter(func(u): return u.team == team and not u.captain and not u.wing)
 	for u in all:
 		if u.fall:
 			u.slot = Vector2(u.pos.x + (DB.CX - u.pos.x) * 0.2, Fm.ay - fw * (260.0 + u.length))
@@ -1574,7 +1630,7 @@ func steer_ship(u: Ent.Unit, dt: float, has_target) -> void:
 			if e.pos.distance_to(u.pos) < def.rng + 130:
 				near = true
 				break
-	u.adv = 0.0 if u.captain else clampf(u.adv + (10.0 if near else -18.0) * dt, 0, 14)
+	u.adv = 0.0 if u.captain or u.wing else clampf(u.adv + (10.0 if near else -18.0) * dt, 0, 14)
 	var target = Vector2(slot.x, slot.y + fw * u.adv)
 	var dv = target - u.pos
 	var d = maxf(dv.length(), 0.001)
@@ -1632,7 +1688,7 @@ func relay_of(team: String) -> bool:
 func fleet_count(team: String) -> int:
 	var n = 0
 	for u in units:
-		if u.team == team and not u.def.get("cap", 0) and not u.captain:
+		if u.team == team and not u.def.get("cap", 0) and not u.captain and not u.wing:
 			n += 1
 	return n
 
@@ -1690,6 +1746,8 @@ func field_circles(team: String, extra: Array = []) -> Array:
 	return c
 
 func in_field(team: String, p: Vector2, m := 0.0) -> bool:
+	if campaign and team == "blue":
+		return p.y > DB.H * 0.45 + m   # in a campaign node you may build anywhere on your half
 	for c in field_circles(team):
 		if p.distance_to(c[0]) <= c[1] - m:
 			return true
@@ -1877,12 +1935,14 @@ func update(dt: float) -> void:
 		return
 	t += dt
 	_cache.clear()
-	credits += income * dt
+	if not campaign:
+		credits += income * dt
 	for tm in ["blue", "red"]:
 		for k in wcd[tm].keys():
 			wcd[tm][k] -= dt
-	_ai(dt)
-	_ally_ai(dt)
+	if not campaign:
+		_ai(dt)
+		_ally_ai(dt)
 	_update_captain(dt)
 	for r in research:
 		r.t += dt
@@ -1905,8 +1965,8 @@ func update(dt: float) -> void:
 				fx.snd("build", st.pos)
 			continue
 		st.tick_turrets(dt)
-		if st.ship == "" or not DB.U.has(st.ship):
-			continue
+		if campaign or st.ship == "" or not DB.U.has(st.ship):
+			continue  # campaign shipyards build on turns, not in real time
 		var def: Dictionary = DB.U[st.ship]
 		if def.get("cap", 0):
 			var free: bool = (not exp_alive(st.team)) if def.get("exp", 0) else not cap_alive(st.team, st.ship)
@@ -2029,7 +2089,20 @@ func _update_unit(u: Ent.Unit, dt: float) -> void:
 	# damaged ships fall back to repair, then rejoin
 	var hf = u.hp / u.maxhp
 	var th = 0.2 if def.get("cap", 0) else 0.3
-	if u.captain:
+	if u.wing:
+		# wingmen hold stations around the captain and fight whatever comes in range
+		var mates: Array = units.filter(func(x): return x.wing and x.team == u.team)
+		var k: int = mates.find(u)
+		if captain != null and captain.alive:
+			var a: float = PI * 0.62 + (k % 6) * 0.55 * (1.0 if k % 2 == 0 else -1.0)
+			var r: float = captain.rad + u.rad + 26.0 + int(k / 6.0) * 30.0
+			u.slot = captain.pos + Vector2(cos(a + captain.rot - PI / 2.0), sin(a + captain.rot - PI / 2.0)) * r
+		else:
+			u.slot = u.pos
+		u.has_slot = true
+		u.adv = 0.0
+		u.fall = false
+	elif u.captain:
 		u.od_t = maxf(0.0, u.od_t - dt)
 		u.slot = cap_goal if cap_goal != Vector2.INF else u.pos
 		u.has_slot = true
@@ -2398,6 +2471,8 @@ func _intel(txt: String) -> void:
 func intel_line() -> String:
 	if t - intel_note.t < 8:
 		return intel_note.txt
+	if campaign:
+		return ""
 	if not flag.red.alive:
 		return "Enemy flagship down · %d enemy structures left" % structures_left("red")
 	if not flag.blue.alive:
