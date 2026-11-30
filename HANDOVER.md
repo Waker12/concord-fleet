@@ -673,3 +673,14 @@ Next: node variety (siege / defend / assist / intercept framing, missions like B
   "edge"), hold for 14 s (`Unit.hold_t/hold_p`, set from a ship dict's "hold"), then advance into each other.
 - Both join the director's event pool once 150 s have passed since the last set piece (`big_t`); weights grow with phase.
   Debug keys: F7 siege fleet, F8 clash. Banners widen to fit long text.
+
+### Battle lines, named allies, HUD trims (2026-11-30)
+- Battle lines (`Sim.new_line` / `warp_line` / `_update_lines`, `Unit.line/line_off`): set-piece fleets warp in spread
+  across the lane's full width in rows (large/capital ships at the back), hold, then advance as one at the slowest
+  ship's pace (12-18 px/s), stop when the enemy is in range, wait for stragglers, and dissolve on reaching the far
+  side. The clash is two lines edge to edge; the siege fleet is one line whose later waves fill the rear rows.
+- Named allies: `Sim.ALLY_NAMES/ALLY_RANKS/ally_name()`. Allied capitals, half of allied squads, clash flagships,
+  Concordia task groups, requested fleets and strike/heavy support squads are led by named officers (aces, blue name
+  tags, "ally_ace" comms; hails use their name).
+- HUD: the fleet-cap chip is hidden; the minimap toggles with the MAP side button or N (`Settings.minimap_on`, saved).
+- Test gotcha: a parse error in a test script makes headless Godot sit idle instead of failing; check the log.

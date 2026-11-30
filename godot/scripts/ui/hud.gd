@@ -18,6 +18,12 @@ var eng_b: Button
 var fleet_b: Button
 var comms_box: Comms
 var mm_w := 300.0   # minimap width (smaller on phones)
+var map_b: Button
+
+func toggle_minimap() -> void:
+	Settings.minimap_on = not Settings.minimap_on
+	Settings.save()
+	Audio.ui("tap")
 var support_ready_t := 0.0   # sim time when the next paid warp-in squad may jump
 var pick_slot := -1                # fleet panel: the empty slot you're buying a ship for
 var pick_ship := ""                # fleet panel: the hull being looked at before warping it in
@@ -190,6 +196,7 @@ func _build() -> void:
 	c2.add_child(h2)
 	c2.tooltip_text = "Ships in your fleet / fleet cap"
 	top.add_child(c2)
+	c2.visible = false   # no fleet-cap readout in the campaign HUD
 	var c5 = _chip()
 	c5.mouse_filter = Control.MOUSE_FILTER_PASS
 	var h5 = UI.hbox(6)
@@ -283,6 +290,11 @@ func _build() -> void:
 		b.tooltip_text = spec[2]
 		b.add_theme_font_size_override("font_size", 18)
 		side.add_child(b)
+	map_b = UI.button("MAP", toggle_minimap, 36)
+	map_b.custom_minimum_size.x = 44
+	map_b.add_theme_font_size_override("font_size", 11)
+	map_b.tooltip_text = "Minimap on / off (N)"
+	side.add_child(map_b)
 	sound_b = UI.button("♪", _toggle_sound, 36)
 	sound_b.custom_minimum_size.x = 44
 	sound_b.tooltip_text = "Sound on / off (M)"
@@ -958,8 +970,8 @@ func _hail(u: Ent.Unit) -> void:
 		line += "Keep the sector clear and we'll unfold the Citadel." if f.path.is_empty() else "Stay close, captain. We can't take a fight alone."
 	else:
 		line += "Good to have you with us."
-	comms_box.say("ally_warp", "blue", u.ship)
-	show_event("Allied task group", line, [["Understood", func(): pass]])
+	comms_box.say("ally_warp", "blue", u.ship, {"ace": u.ace} if u.ace != "" else {})
+	show_event(u.ace if u.ace != "" else "Allied task group", line, [["Understood", func(): pass]])
 
 ## A civilian colony: trade, or ask for a volunteer ship (once per visit, only when it's safe).
 var volunteer_turn := -1
@@ -1887,9 +1899,11 @@ func _process(dt: float) -> void:
 		if _toast_t <= 0:
 			toast_l.visible = false
 	var mh: float = clampf(mm_w * DB.W / DB.H, 48.0, minf(200.0, size.y * 0.24))
+	minimap.visible = Settings.minimap_on
+	map_b.modulate = Color.WHITE if Settings.minimap_on else Color(1, 1, 1, 0.45)
 	if absf(minimap.size.y - mh) > 1.0:
 		minimap.size = Vector2(mm_w, mh)
-		side.position.y = minimap.position.y + mh + 8.0
+	side.position.y = (minimap.position.y + mh + 8.0) if Settings.minimap_on else minimap.position.y
 	if sheet.visible:
 		# wide content must never push the sheet off the right edge (or under the side buttons)
 		var max_x: float = size.x - 44.0 - 26.0 - sheet.size.x

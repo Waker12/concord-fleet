@@ -103,6 +103,8 @@ class Unit extends Body:
 	var slow_t := 0.0          # harpooned: slowed while > 0
 	var hold_t := 0.0          # forming up: holds at hold_p while > 0 (director's clash, siege fleets)
 	var hold_p := Vector2.ZERO
+	var line := -1             # battle line this ship holds formation in (director set pieces)
+	var line_off := Vector2.ZERO   # x across the lane, y = rows back from the line's front
 	var fire_t := 0.0          # burning (plasma flamer): hull damage over time while > 0
 	var convoy := false        # escort-mission freighter (not part of any formation)
 	var wslot := -1            # wingman: its slot in your fleet formation (Sim.WING_SLOTS)

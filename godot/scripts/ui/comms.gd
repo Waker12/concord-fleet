@@ -26,6 +26,8 @@ const LINES := {
 	"deploy": ["Concordia deploying. Give us cover while we unfold.", "Citadel online. This sector is ours."],
 	"convoy": ["Convoy here. Keep them off us and we'll make it across.", "Freighters moving. Don't let them through."],
 	"mcv": ["A new Concordia is ready, captain. It needs an escort."],
+	"ally_ace": ["{ace} on station. Good to fly with you, captain.", "This is {ace}. Form on me and keep the line tight!",
+		"{ace} here. Let's give them a fight they'll remember.", "{ace} reporting. Point me at something and I'll break it."],
 	"chatter_ally": ["Taking fire, shields holding!", "Splash one! Next target.", "Cover me, I'm going in.", "Keep it tight, push them back!",
 		"Reloading, give me five seconds!", "Hull breach, still in the fight!", "Big one on the left, watch it!"],
 	"chatter_enemy": ["Break their line!", "Focus their escorts!", "They're faltering, push!", "Reinforcements inbound, hold!",

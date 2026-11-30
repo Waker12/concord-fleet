@@ -932,7 +932,7 @@ func _draw_chaos(g: CanvasItem) -> void:
 		if u.ace != "" and _vis(u.pos, u.length):
 			var tp: Vector2 = _bar_offset(u, 6) - Vector2(0, 1).rotated(cam.rotation) * (u.length + 24.0)
 			g.draw_set_transform(tp, _screen_rot())
-			g.draw_string(UI.mono, Vector2(-60, 0), u.ace.to_upper(), HORIZONTAL_ALIGNMENT_CENTER, 120, 10, Color("#ffc861") if u.team == "red" else DB.TEAMS.pirate.l)
+			g.draw_string(UI.mono, Vector2(-120, 0), u.ace.to_upper(), HORIZONTAL_ALIGNMENT_CENTER, 240, 10, Color("#ffc861") if u.team == "red" else (DB.TEAMS.blue.l if u.team == "blue" else DB.TEAMS.pirate.l))
 			g.draw_set_transform(Vector2.ZERO)
 	# arrows to off-screen arrivals
 	var inner := vr.grow(-40.0 / cam.zoom.x)

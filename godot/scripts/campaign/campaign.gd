@@ -605,6 +605,7 @@ func expansion_done() -> void:
 func launch_concordia(target: int) -> Dictionary:
 	var tg := _add_fleet(TEAM_ALLY, home, ["concordia", "aegis", "lancer", "vanguard"])
 	tg["mcv"] = true
+	tg.ships[0]["ace"] = "Commander " + Sim.ALLY_NAMES[rng.randi() % Sim.ALLY_NAMES.size()]
 	_send(tg, target)
 	expand_ready = false
 	_log("The Concordia task group launches from %s for %s." % [nodes[home].name, nodes[target].name])
@@ -630,6 +631,7 @@ func request_cooldown(from: int) -> int:
 func request_fleet(from: int, kind: String, target: int) -> Dictionary:
 	var f := _add_fleet(TEAM_ALLY, from, REQUESTS[kind].ships)
 	f["req"] = kind
+	f.ships[0]["ace"] = "Captain " + Sim.ALLY_NAMES[rng.randi() % Sim.ALLY_NAMES.size()]
 	f.goal = target
 	_send(f, target)
 	req_turn[from] = turn
@@ -640,6 +642,8 @@ func request_fleet(from: int, kind: String, target: int) -> Dictionary:
 func request_support(i: int) -> Dictionary:
 	var f := _add_fleet(TEAM_ALLY, player.node, SUPPORT[i].ships)
 	f["support"] = true
+	if i >= 1:
+		f.ships[0]["ace"] = "Captain " + Sim.ALLY_NAMES[rng.randi() % Sim.ALLY_NAMES.size()]
 	return f
 
 ## The enemy researches on its own; each lab it holds speeds that up. Sabotage missions set it back.

@@ -511,6 +511,8 @@ func _unhandled_input(ev: InputEvent) -> void:
 	elif ev is InputEventKey and ev.physical_keycode == KEY_F9 and OS.is_debug_build() and sim.director != null:
 		sim.t = maxf(sim.t, 16.0)   # debug: the director acts now
 		sim.director._event()
+	elif ev is InputEventKey and ev.pressed and not ev.echo and ev.physical_keycode == KEY_N and playing:
+		hud.toggle_minimap()
 	elif ev is InputEventKey and ev.pressed and ev.physical_keycode == KEY_F7 and OS.is_debug_build() and sim.director != null:
 		sim.director._ev_siege_fleet()   # debug: a named commander's siege fleet
 	elif ev is InputEventKey and ev.pressed and ev.physical_keycode == KEY_F8 and OS.is_debug_build() and sim.director != null:

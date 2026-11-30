@@ -16,6 +16,14 @@ signal comms(kind: String, side: String, ship: String, data: Dictionary)   # som
 const WING_SLOTS := [Vector2(-52, -62), Vector2(0, -80), Vector2(52, -62), Vector2(-74, 0), Vector2(74, 0),
 	Vector2(-52, 60), Vector2(0, 78), Vector2(52, 60)]
 const WING_MAX := 8
+## Allied officers who lead squadrons, task groups and battle lines.
+const ALLY_NAMES := ["Mira Solenne", "Tobin Hale", "Ayla Brecht", "Corin Vash", "Nadia Quell", "Rhys Calder",
+	"Senna Mori", "Jalen Okoro", "Petra Lune", "Idris Kael", "Wren Halloway", "Soren Adeyemi"]
+const ALLY_RANKS := ["Captain", "Commander", "Commodore", "Admiral"]
+
+static func ally_name(rank := 0) -> String:
+	return "%s %s" % [ALLY_RANKS[clampi(rank, 0, ALLY_RANKS.size() - 1)], ALLY_NAMES[randi() % ALLY_NAMES.size()]]
+
 const ACE_NAMES := ["Vex Marrow", "Ilsa Corvane", "The Gray Widow", "Halden Rook", "Sable Kiru", "Oren Vast",
 	"Dagny Thorne", "Mako Ves", "Juno Kade", "Riven Ash", "Teodor Vale", "Kesh Arno"]
 var director: Director = null      # campaign only: surprises, hazards, morale
@@ -1061,6 +1069,108 @@ func warp_group(team: String, ships: Array, mode := "", tag := -1) -> String:
 		callout(c, col)
 	return mode
 
+# ------------------------------------------------------------------ battle lines
+## Director set pieces fight as battle lines: ships warp in spread across the lane in rows (big ships at the back),
+## hold, then advance together at the slowest ship's pace, stop when the enemy is in range, and keep formation.
+var lines := {}
+var _line_n := 0
+
+## Create a battle line for `team` at its own map edge. `depth` = how many px of rows it will need behind its front.
+func new_line(team: String, hold: float, depth: float) -> int:
+	var fw := fwd_of(team)
+	var edge: float = DB.H - 90.0 if fw < 0.0 else 90.0
+	_line_n += 1
+	lines[_line_n] = {"team": team, "y": edge + fw * depth, "hold": hold, "units": [], "pending": 0, "rows": 0.0}
+	return _line_n
+
+## Warp `ships` into line `id` as new rows behind the ones already there.
+func warp_line(id: int, ships: Array) -> void:
+	if not lines.has(id):
+		return
+	var L: Dictionary = lines[id]
+	var team: String = L.team
+	var fw := fwd_of(team)
+	var front: Array = []
+	var back: Array = []
+	for s in ships:
+		if not DB.U.has(s.id):
+			continue
+		var cl: String = DB.ship_class(s.id)
+		(back if cl == "large" or cl == "capital" else front).append(s)
+	var per_row: int = maxi(3, int((DB.W - 60.0) / 62.0))
+	var rows: Array = []
+	for i in range(0, front.size(), per_row):
+		rows.append([front.slice(i, i + per_row), 64.0])
+	for i in range(0, back.size(), maxi(2, per_row / 2)):
+		rows.append([back.slice(i, i + maxi(2, per_row / 2)), 110.0])
+	var col: Color = DB.TEAMS[team].e
+	var k := 0
+	var big := 0
+	for r in rows:
+		var row: Array = r[0]
+		var dy: float = float(L.rows) + float(r[1]) * 0.5
+		var n: int = row.size()
+		for i in n:
+			var sid: String = row[i].id
+			var x: float = DB.W * (float(i) + 0.5) / float(n)
+			var p := Vector2(x, clampf(float(L.y) - fw * dy, 50.0, DB.H - 50.0))
+			var cl: String = DB.ship_class(sid)
+			var rot: float = 0.0 if team == "blue" else PI
+			var dur: float = WARP_T[cl] + k * 0.12
+			var ln: float = (DB.ships[sid].bounds.bot - DB.ships[sid].bounds.top) * float(DB.U[sid].sc)
+			fx.warp_in(p, rot, ln, col, dur)
+			pending_warps.append({"team": team, "ship": row[i], "pos": p, "rot": rot, "t": dur, "cls": cl, "tag": -1, "line": id, "lo": Vector2(x, dy)})
+			L.pending += 1
+			big = maxi(big, {"light": 0, "medium": 1, "large": 2, "capital": 3}[cl])
+			k += 1
+		L.rows = float(L.rows) + float(r[1])
+	if k > 0:
+		fx.snd("horn_ally" if team == "blue" else "horn_foe", Vector2(DB.CX, float(L.y)))
+		if big >= 2:
+			Audio.play("warp_in")
+		callout(Vector2(DB.CX, float(L.y)), col)
+
+func _update_lines(dt: float) -> void:
+	for id in lines.keys():
+		var L: Dictionary = lines[id]
+		L.units = L.units.filter(func(u): return u.alive and u.line == id)
+		if L.hold > 0.0:
+			L.hold -= dt
+			continue
+		if L.pending > 0:
+			continue   # waves still warping in: the line waits for them
+		if L.units.size() < 2:
+			for u in L.units:
+				u.line = -1
+			lines.erase(id)
+			continue
+		var fw := fwd_of(L.team)
+		var sp := 1e9
+		var rng := 1e9
+		var lag := false
+		for u in L.units:
+			sp = minf(sp, float(u.def.sp))
+			rng = minf(rng, float(u.def.rng))
+			if u.pos.distance_to(Vector2(u.line_off.x, float(L.y) - fw * u.line_off.y)) > 90.0:
+				lag = true   # wait for stragglers: the line moves as one
+		var engaged := false
+		for e in enemies_of(L.team):
+			if (e.pos.y - float(L.y)) * fw > -40.0 and absf(e.pos.y - float(L.y)) < rng * 0.85:
+				engaged = true
+				break
+		if not engaged:
+			for s in stations:
+				if s.alive and hostile(L.team, s.team) and absf(s.pos.y - float(L.y)) < rng * 0.85:
+					engaged = true
+					break
+		if not engaged and not lag:
+			L.y = float(L.y) + fw * clampf(sp, 12.0, 18.0) * dt   # slowest ship sets the pace (a little help for the heaviest)
+		# reached the far side with nothing left to fight: the line breaks up into the normal fleet
+		if float(L.y) < 140.0 or float(L.y) > DB.H - 140.0:
+			for u in L.units:
+				u.line = -1
+			lines.erase(id)
+
 ## Ships finishing their warp-in: arrival effects grow with the class.
 func _update_warps(dt: float) -> void:
 	if pending_warps.is_empty():
@@ -1074,11 +1184,17 @@ func _update_warps(dt: float) -> void:
 		return
 	pending_warps = pending_warps.filter(func(w): return w.t > 0.0)
 	for w in ready:
+		if w.has("line") and lines.has(int(w.line)):
+			lines[int(w.line)].pending -= 1
 		var us: Array = spawn_group(w.team, [w.ship], w.pos.y, false, true)
 		var col: Color = DB.TEAMS[w.team].e
 		for u in us:
 			u.pos = w.pos
 			u.vel = Vector2(0, -60) if w.team == "blue" else Vector2(0, 60)
+			if w.has("line") and lines.has(int(w.line)):
+				u.line = int(w.line)
+				u.line_off = w.lo
+				lines[u.line].units.append(u)
 			if float(w.ship.get("hold", 0.0)) > 0.0:
 				u.hold_t = float(w.ship.hold)
 				u.hold_p = w.pos
@@ -1117,6 +1233,8 @@ func make_ace(u: Ent.Unit, nm: String) -> void:
 	u.ace = nm
 	if u.team == "red":
 		comms.emit("ace", "red", u.ship, {"ace": nm})
+	elif u.team == "blue" and not u.captain:
+		comms.emit("ally_ace", "blue", u.ship, {"ace": nm})
 	var f: float = u.hp / maxf(1.0, u.maxhp)
 	u.maxhp *= 1.6
 	u.hp = u.maxhp * f
@@ -2785,6 +2903,7 @@ func update(dt: float) -> void:
 			if f.cds[i] <= 0 and tg != null and aimed(f, i, tg) and not f.ts[i].busy:
 				f.cds[i] = 7.8
 				fire_battery(f, i, tg, 60, "", 16)
+	_update_lines(dt)
 	for st in stations.duplicate():
 		st.flash = maxf(0.0, st.flash - dt * 5)
 		if st.sh < st.maxsh and t - st.last_hit > 6:
@@ -2962,7 +3081,12 @@ func _update_unit(u: Ent.Unit, dt: float) -> void:
 		tg = _siege_target(u)  # siege ships ignore enemy ships entirely
 	if u.captain and cap_focus != null and cap_focus.alive and u.pos.distance_to(cap_focus.pos) < def.rng + 30.0:
 		tg = cap_focus   # the player's focus-fire order
-	if u.hold_t > 0.0:
+	if u.line >= 0 and lines.has(u.line):
+		var ln: Dictionary = lines[u.line]
+		u.slot = Vector2(u.line_off.x, float(ln.y) - fwd_of(u.team) * u.line_off.y)   # hold your place in the line
+		u.has_slot = true
+		u.fall = false
+	elif u.hold_t > 0.0:
 		u.hold_t -= dt
 		u.slot = u.hold_p   # forming up: hold the line until the order to advance
 		u.has_slot = true

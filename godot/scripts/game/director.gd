@@ -155,6 +155,8 @@ func _ev_enemy_wave() -> void:
 ## Friendly reinforcements: a squad, or a large or capital ship dropping in to turn the tide.
 func _ev_ally_squad() -> void:
 	var ships: Array = mixed("blue", 3 + phase)
+	if randf() < 0.5:
+		ships[0]["ace"] = Sim.ally_name(0)   # a named squadron leader
 	var mode: String = ["midst", "line", "flank"][randi() % 3]
 	sim.warp_group("blue", ships, mode)
 	sim.comms.emit("ally_warp", "blue", ships[0].id, {})
@@ -162,7 +164,7 @@ func _ev_ally_squad() -> void:
 
 func _ev_ally_capital() -> void:
 	var big: String = ["paladin", "bastion", "leviathan", "hive"][randi() % 4] if randf() < 0.8 else ["minotaur", "halo", "dominion"][randi() % 3]
-	sim.warp_group("blue", [{"id": big}, {"id": "aegis"}], ["midst", "line"][randi() % 2])
+	sim.warp_group("blue", [{"id": big, "ace": Sim.ally_name(2 if DB.ship_class(big) == "capital" else 1)}, {"id": "aegis"}], ["midst", "line"][randi() % 2])
 	sim.announce.emit("FRIENDLY CAPITAL SIGNATURE: %s INBOUND" % DB.ships[big].name.to_upper(), Color("#1fd4c8"))
 	sim.comms.emit("ally_capital", "blue", big, {"ship": DB.ships[big].name})
 	Audio.play("warp_heavy")
@@ -361,8 +363,9 @@ func _ev_siege_fleet() -> void:
 	Audio.play("klaxon")
 	Audio.play("warp_heavy")
 	sim.announce.emit("MASSIVE WARP SIGNATURE AT THE MAP EDGE: %s'S SIEGE FLEET" % nm.to_upper(), Color("#d8323c"))
-	# wave 1: the commander's flagship and its guard
-	sim.warp_group("red", [{"id": flag_id, "ace": nm}, {"id": "aegis"}, {"id": "vanguard"}, {"id": "pike"}], "edge")
+	# one battle line: the commander's flagship and guard first, siege waves fill in the rows behind
+	var lid: int = sim.new_line("red", 20.0, 470.0)
+	sim.warp_line(lid, [{"id": flag_id, "ace": nm}, {"id": "aegis"}, {"id": "vanguard"}, {"id": "pike"}, {"id": "aegis"}])
 	sim.comms.emit("enemy_capital", "red", flag_id, {})
 	# waves 2 and 3: siege ships and escorts, back to back
 	var siege := ["bombard", "breacher", "bombard"] + (["anvil"] if phase >= 1 else [])
@@ -375,7 +378,7 @@ func _ev_siege_fleet() -> void:
 			for i in 2 + kk:
 				wave.append({"id": siege[randi() % siege.size()]})
 			wave.append_array(mixed("red", 2 + phase))
-			sim.warp_group("red", wave, "edge")
+			sim.warp_line(lid, wave)
 			Audio.play("klaxon")
 			sim.announce.emit("SIEGE WAVE %d WARPING IN BEHIND %s" % [kk + 2, nm.to_upper()], Color("#d8323c")))
 
@@ -385,18 +388,16 @@ func _ev_clash() -> void:
 	big_t = sim.t
 	var n: int = 5 + phase * 2
 	var blue_army: Array = mixed("blue", n)
-	blue_army.append({"id": ["paladin", "bastion", "leviathan"][randi() % 3]})
+	blue_army.append({"id": ["paladin", "bastion", "leviathan"][randi() % 3], "ace": Sim.ally_name(2 + (1 if phase >= 2 else 0))})
 	var red_army: Array = mixed("red", n + 1)
 	red_army.append({"id": ["paladin", "bastion", "leviathan"][randi() % 3]})
 	if phase >= 2:
 		red_army.append({"id": ["minotaur", "dominion", "tyrant", "halo"][randi() % 4]})
+	red_army.push_front({"id": ["paladin", "bastion", "leviathan"][randi() % 3], "ace": "%s %s" % [COMMANDER_RANKS[randi() % COMMANDER_RANKS.size()], Sim.ACE_NAMES[randi() % Sim.ACE_NAMES.size()]]})
 	var hold := 14.0
-	for s in blue_army:
-		s["hold"] = hold
-	for s in red_army:
-		s["hold"] = hold
-	sim.warp_group("blue", blue_army, "edge")
-	sim.warp_group("red", red_army, "edge")
+	# two battle lines spanning the lane, edge to edge
+	sim.warp_line(sim.new_line("blue", hold, 300.0), blue_army)
+	sim.warp_line(sim.new_line("red", hold, 300.0), red_army)
 	Audio.play("warp_heavy")
 	Audio.play("alert")
 	sim.cinematic.emit(Vector2(DB.CX, DB.H * 0.5))
