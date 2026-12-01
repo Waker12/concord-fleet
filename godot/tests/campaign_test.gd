@@ -26,8 +26,15 @@ func _ready() -> void:
 		fails += 1
 	else:
 		var muster_node: int = muster.node
-		if not strategy.is_known(muster_node) or not muster.path.is_empty():
-			printerr("mustering armada should be visible at its origin before departure")
+		if not strategy.is_known(muster_node) or muster.path.is_empty():
+			printerr("mustering armada should reveal its plotted route before departure")
+		else:
+			var previous: int = muster_node
+			for route_node in muster.path:
+				if not strategy.nodes[previous].links.has(route_node) or not strategy.is_known(route_node):
+					printerr("mustering route should reveal only connected, known nodes")
+					fails += 1
+				previous = route_node
 			fails += 1
 		strategy._move_fleets()
 		if muster.node != muster_node:
