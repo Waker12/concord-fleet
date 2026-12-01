@@ -503,6 +503,12 @@ func _draw() -> void:
 				lp.y -= 11.0 * int(_lbl_seen.get(lk, 0))
 				_lbl_seen[lk] = int(_lbl_seen.get(lk, 0)) + 1
 				draw_string(font, lp + Vector2(-60, 0), lbl, HORIZONTAL_ALIGNMENT_CENTER, 120, 9, Color("#5be08a") if f.get("mcv", false) else ALLY)
+		if f.get("muster_until", -1) >= camp.turn and not f.path.is_empty():
+			# Draw the complete invasion corridor while the armada is still assembling.
+			var route_start: int = f.node
+			for route_node in f.path:
+				_dotted(P(route_start), P(route_node), Color(ENEMY, 0.75))
+				route_start = route_node
 		if not f.path.is_empty():
 			var a := P(f.node)
 			var b := P(f.path[0])
