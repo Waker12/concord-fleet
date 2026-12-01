@@ -62,17 +62,22 @@ func _mark() -> void:
 
 func update(dt: float) -> void:
 	_war_chatter(dt)
-	_assist(dt)
 	_war_ambience(dt)
 	_hazards(dt)
 	_morale()
-	_pirates(dt)
 	_convoy()
-	_dock_squads(dt)
-	_siege_waves(dt)
 	_chatter(dt)
 	_old_ai()
 	_colony()
+	# Campaign reinforcements and clashes must originate from strategic fleets on the starmap.
+	# The tactical director may still run hazards and mission-specific actors, but it must
+	# never invent combat fleets or pull new forces into a sector on a real-time timer.
+	if sim.campaign:
+		return
+	_assist(dt)
+	_pirates(dt)
+	_dock_squads(dt)
+	_siege_waves(dt)
 	if mcv_here:
 		mcv_t -= dt
 		if mcv_t <= 0.0:
@@ -433,14 +438,14 @@ func _ev_clash() -> void:
 	big_t = sim.t
 	var blue_army: Array = army("blue", Sim.ally_name(2 + (1 if phase >= 2 else 0)))
 	var red_army: Array = army("red", "%s %s" % [COMMANDER_RANKS[randi() % COMMANDER_RANKS.size()], Sim.ACE_NAMES[randi() % Sim.ACE_NAMES.size()]], 1)
-	var hold := 14.0
+	var hold := 4.0
 	# two battle lines spanning the lane, edge to edge
 	sim.warp_line(sim.new_line("blue", hold, 220.0 + 60.0 * phase), blue_army)
 	sim.warp_line(sim.new_line("red", hold, 220.0 + 60.0 * phase), red_army)
 	Audio.play("warp_heavy")
 	Audio.play("alert")
 	sim.cinematic.emit(Vector2(DB.CX, DB.H * 0.5))
-	sim.announce.emit("TWO FLEETS FORMING UP AT OPPOSITE EDGES: CLASH IMMINENT", Color("#ffc861"))
+	sim.announce.emit("FLEETS FORMING UP", Color("#ffc861"))
 	sim.comms.emit("ally_warp", "blue", "vanguard", {})
 	sim.fx.at(hold * 0.55, func():
 		if sim.over == "":
@@ -449,7 +454,7 @@ func _ev_clash() -> void:
 		if sim.over != "":
 			return
 		Audio.play("klaxon")
-		sim.announce.emit("CLASH! THE LINES ADVANCE: JOIN THE FIGHT AND TIP THE SCALES", Color("#ffc861")))
+		sim.announce.emit("FLEETS ENGAGE", Color("#ffc861")))
 
 ## You drop into a war already raging: two battle lines locked together mid-sector, distant fighting beyond the
 ## lane, and Fleet Command glad to see you. You're one more ship in someone else's battle.
