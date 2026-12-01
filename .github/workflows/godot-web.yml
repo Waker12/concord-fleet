@@ -7,7 +7,7 @@ on:
       - "godot/**"
       - ".github/workflows/godot-web.yml"
   push:
-    branches: [main]
+    branches: [main, "fix/mobile-webgl-context-loss"]
     paths:
       - "godot/**"
       - ".github/workflows/godot-web.yml"
@@ -81,7 +81,7 @@ jobs:
   deploy:
     name: Publish to GitHub Pages
     needs: build
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-24.04
     steps:
       - name: Download exported Web build
@@ -89,6 +89,9 @@ jobs:
         with:
           name: concord-fleet-godot-web
           path: public
+
+      - name: Preserve GitHub Pages configuration
+        run: touch public/.nojekyll
 
       - name: Deploy to gh-pages
         uses: peaceiris/actions-gh-pages@v4
