@@ -3,7 +3,6 @@ import fs from "node:fs";
 
 const out = "qa-artifacts";
 fs.mkdirSync(out, { recursive: true });
-
 const browser = await chromium.launch({
   headless: true,
   args: ["--enable-webgl", "--use-gl=angle", "--use-angle=swiftshader", "--disable-dev-shm-usage"]
@@ -12,61 +11,84 @@ const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, dev
 const consoleErrors = [];
 const pageErrors = [];
 const failedRequests = [];
-
-page.on("console", msg => {
-  if (msg.type() === "error") consoleErrors.push(msg.text());
-});
+page.on("console", msg => { if (msg.type() === "error") consoleErrors.push(msg.text()); });
 page.on("pageerror", error => pageErrors.push(String(error)));
 page.on("requestfailed", request => failedRequests.push({
-  url: request.url(),
-  error: request.failure()?.errorText ?? "unknown"
+  url: request.url(), error: request.failure()?.errorText ?? "unknown"
 }));
 
 const report = {
   startedAt: new Date().toISOString(),
   url: "http://127.0.0.1:4173/",
   checkpoints: [],
-  consoleErrors,
-  pageErrors,
-  failedRequests
+  consoleErrors, pageErrors, failedRequests
 };
-
+const snap = async name => {
+  await page.waitForTimeout(1800);
+  await page.screenshot({ path: `${out}/${name}.png`, fullPage: true });
+};
 try {
   await page.goto(report.url, { waitUntil: "domcontentloaded", timeout: 120000 });
-  await page.locator("canvas").waitFor({ state: "visible", timeout: 120000 });
-  await page.waitForTimeout(45000); // allow Godot startup and procedural art baking
-  await page.screenshot({ path: `${out}/01-main-menu.png`, fullPage: true });
-  report.checkpoints.push({
-    name: "main-menu",
-    canvasCount: await page.locator("canvas").count(),
-    canvasBox: await page.locator("canvas").first().boundingBox()
-  });
+  const canvas = page.locator("canvas");
+  await canvas.waitFor({ state: "visible", timeout: 120000 });
+  await page.waitForTimeout(45000);
+  await snap("01-main-menu");
+  report.checkpoints.push({ name: "main-menu", canvasCount: await canvas.count(), canvasBox: await canvas.first().boundingBox() });
 
-  // The start screen gives keyboard focus to "New campaign".
+  // Start a normal campaign.
   await page.keyboard.press("Enter");
-  await page.waitForTimeout(12000);
-  await page.screenshot({ path: `${out}/02-campaign-battle.png`, fullPage: true });
-  report.checkpoints.push({
-    name: "campaign-battle",
-    canvasCount: await page.locator("canvas").count()
-  });
+  await page.waitForTimeout(10000);
+  await snap("02-campaign-battle");
+  report.checkpoints.push({ name: "campaign-started" });
 
-  // Open the strategic map using the documented Tab shortcut.
-  await page.keyboard.press("Tab");
-  await page.waitForTimeout(2500);
-  await page.screenshot({ path: `${out}/03-starmap.png`, fullPage: true });
-  report.checkpoints.push({ name: "starmap-open-attempt" });
+  // Test direct flagship movement and captain active abilities.
+  await page.mouse.click(690, 390);
+  await page.keyboard.press("q");
+  await page.keyboard.press("e");
+  await page.waitForTimeout(4000);
+  await snap("03-movement-and-abilities");
+  report.checkpoints.push({ name: "movement-overdrive-distress-inputs-sent" });
 
-  // Return to the battle and leave it running to expose delayed runtime errors.
+  // Open engineering, capture the actual panel, then close it.
+  await page.keyboard.press("k");
+  await page.waitForTimeout(1200);
+  await snap("04-engineering-panel");
+  report.checkpoints.push({ name: "engineering-opened" });
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(700);
+
+  // Open fleet management and capture its UI.
+  await page.keyboard.press("v");
+  await page.waitForTimeout(1200);
+  await snap("05-fleet-panel");
+  report.checkpoints.push({ name: "fleet-management-opened" });
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(700);
+
+  // Navigate to an adjacent sector using the game's documented N + Enter map controls.
   await page.keyboard.press("Tab");
-  await page.waitForTimeout(20000);
-  await page.screenshot({ path: `${out}/04-battle-after-observation.png`, fullPage: true });
-  report.checkpoints.push({ name: "battle-observed-20s" });
+  await page.waitForTimeout(1800);
+  await snap("06-starmap-before-jump");
+  await page.keyboard.press("n");
+  await page.waitForTimeout(500);
+  await snap("07-starmap-neighbour-selected");
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(18000);
+  await snap("08-after-sector-jump");
+  report.checkpoints.push({ name: "neighbour-selection-and-jump-inputs-sent" });
+
+  // Reopen the map to record the resulting sector and campaign turn.
+  await page.keyboard.press("Tab");
+  await page.waitForTimeout(1500);
+  await snap("09-starmap-after-jump");
+  report.checkpoints.push({ name: "post-jump-starmap-opened" });
+  await page.keyboard.press("Tab");
+  await page.waitForTimeout(15000);
+  await snap("10-battle-after-observation");
+  report.checkpoints.push({ name: "post-jump-battle-observed-15s" });
 } catch (error) {
   report.failure = String(error?.stack ?? error);
-  try {
-    await page.screenshot({ path: `${out}/failure.png`, fullPage: true });
-  } catch {}
+  try { await page.screenshot({ path: `${out}/failure.png`, fullPage: true }); } catch {}
 } finally {
   report.finishedAt = new Date().toISOString();
   report.consoleErrors = consoleErrors;
@@ -75,5 +97,4 @@ try {
   fs.writeFileSync(`${out}/report.json`, JSON.stringify(report, null, 2));
   await browser.close();
 }
-
 if (report.failure || pageErrors.length > 0) process.exit(1);
