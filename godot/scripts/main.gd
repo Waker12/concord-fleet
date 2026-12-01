@@ -270,10 +270,11 @@ func _distress() -> void:
 	var na: int = res.ally.size()
 	var ne: int = res.enemy.size()
 	var ordered: int = int(res.get("ordered", 0))
-	if ordered > 0:
-		hud.banner("DISTRESS RECEIVED: %d ALLIED FLEET%s MOVING HERE" % [ordered, "" if ordered == 1 else "S"], Color("#1fd4c8"))
-	else:
-		hud.banner("DISTRESS SENT: NO ALLIED FLEETS IN RANGE", Color("#8a94a3"))
+	if camp != null:
+		if ordered > 0:
+			hud.banner("DISTRESS RECEIVED: %d ALLIED FLEET%s MOVING HERE" % [ordered, "" if ordered == 1 else "S"], Color("#1fd4c8"))
+		else:
+			hud.banner("DISTRESS SENT: NO ALLIED FLEETS IN RANGE", Color("#8a94a3"))
 	elif na == 0 and ne == 0:
 		hud.banner("DISTRESS SENT: NO FLEETS IN RANGE", Color("#8a94a3"))
 	else:
