@@ -538,7 +538,7 @@ func _physics_process(dt: float) -> void:
 		camp._check_end()
 		_campaign_over()
 	if OS.has_feature("web"):
-		_web_diag_elapsed += get_process_delta_time()
+		_web_diag_elapsed += dt
 		if _web_diag_elapsed >= 15.0:
 			_web_diag_elapsed = 0.0
 			var art_stats: Dictionary = Art.get_stats()
