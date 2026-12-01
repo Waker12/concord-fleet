@@ -1015,7 +1015,8 @@ func _move_fleets() -> void:
 		f.node = f.path.pop_front()
 	# fleets that reached their goal and took it become its garrison
 	for f in fleets:
-		if not f.garrison and f.path.is_empty() and nodes[f.node].owner == f.team and not f.get("mcv", false):
+		# A task force assembling at its origin is not a garrison; keep it eligible to depart.
+		if not f.garrison and int(f.get("muster_until", -1)) < 0 and f.path.is_empty() and nodes[f.node].owner == f.team and not f.get("mcv", false):
 			f.garrison = true
 	# merge garrisons of the same team on the same node
 	for f in fleets:
