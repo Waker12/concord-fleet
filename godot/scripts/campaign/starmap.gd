@@ -221,7 +221,9 @@ func _info_icons(n: Dictionary) -> void:
 				if not seen.has(sh.id) and seen.size() < 5:
 					seen[sh.id] = true
 					h.add_child(_ic("ship:%s:%s" % [sh.id, "blue" if team == "ally" else "red"], 24, DB.ships[sh.id].name))
-			if not f.path.is_empty():
+			if f.get("muster_until", -1) >= camp.turn:
+				h.add_child(UI.label("MUSTER → " + camp.node_name(f.goal), 11, Color(c, 0.95), UI.mono))
+			elif not f.path.is_empty():
 				h.add_child(UI.label("> " + camp.node_name(f.path[0]), 11, Color(c, 0.8), UI.mono))
 			info_box.add_child(h)
 	if not n.queue.is_empty():
