@@ -703,3 +703,12 @@ Next: node variety (siege / defend / assist / intercept framing, missions like B
   (or Esc) opens the game menu. The attack hover is now a quiet corner bracket with no label.
 - Bigger ships sooner: campaign phases at turns 6 / 14; director squads mix in medium/large ships from the start.
 - Hulls never sit on structures (slots move to the footprint edge, ships are pushed out).
+
+### Squad battle lines; phone loader fix (2026-12-01)
+- `Director.army(team, lead, extra)`: phase-aware armies for clashes, war zones and siege fleets. Early war: thin
+  lines of single ships; later: squads (medium + 2 lights, light trios, heavy pairs), large ships with their guard,
+  late capitals. `Sim.warp_line` takes ship dicts or {"squad": [...]} items; squads fly as a wedge (`SQUAD_OFF`) in
+  one place in the line; rows are packed by width.
+- Web: "Maximum call stack size exceeded" reported on a phone. The page no longer replaces window.fetch: pack_web.py
+  patches Godot's `loadFetch` to call `cfFetch` (which unpacks engine.wasm / pack.wasm with its own native fetch).
+  If it persists on iPhone it is likely WebKit's WebAssembly stack limit (see WebKit bugs 201028 / 284752).

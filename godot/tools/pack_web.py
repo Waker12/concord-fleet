@@ -17,15 +17,16 @@ window.cfSafe = function () {
   return { l: parseFloat(p.paddingLeft) || 0, t: parseFloat(p.paddingTop) || 0, r: parseFloat(p.paddingRight) || 0,
     b: parseFloat(p.paddingBottom) || 0, w: window.innerWidth, h: window.innerHeight };
 };
-// The engine and game pack ship gzipped (engine.wasm, pack.wasm); unpack them in the browser when the game asks.
+// The engine and game pack ship gzipped (engine.wasm, pack.wasm). Godot's loader is patched to call cfFetch
+// instead of fetch; window.fetch itself is never replaced, so nothing else on the page can loop through us.
 (function () {
-  var orig = window.fetch.bind(window);
-  window.fetch = function (input, init) {
-    var url = typeof input === 'string' ? input : (input && input.url) || '';
+  var nativeFetch = window.fetch.bind(window);
+  window.cfFetch = function (file) {
+    var url = String(file);
     var map = /index\.wasm(\?|$)/.test(url) ? 'engine.wasm' : (/index\.pck(\?|$)/.test(url) ? 'pack.wasm' : null);
-    if (!map) return orig(input, init);
+    if (!map) return nativeFetch(file);
     var type = map === 'engine.wasm' ? 'application/wasm' : 'application/octet-stream';
-    return orig(map, init).then(function (r) {
+    return nativeFetch(map).then(function (r) {
       if (!r.ok) return r;
       return r.arrayBuffer().then(function (ab) {
         var u = new Uint8Array(ab);
@@ -54,6 +55,9 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     src = open(os.path.join(SRC, "index.html"), encoding="utf-8").read()
     js = open(os.path.join(SRC, "index.js"), encoding="utf-8").read()
+    hook = "return fetch(file).then(function (response) {"
+    assert js.count(hook) == 1, "Godot loader changed: update the cfFetch hook"
+    js = js.replace(hook, "return cfFetch(file).then(function (response) {")
     style = re.search(r"<style>(.*?)</style>", src, re.S).group(1)
     body = re.search(r"<body>(.*?)</body>", src, re.S).group(1).replace('<script src="index.js"></script>', "")
     cfg = re.search(r"<script>(.*?)</script>", body, re.S).group(0)

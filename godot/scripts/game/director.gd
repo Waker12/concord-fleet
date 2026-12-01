@@ -153,6 +153,41 @@ func mixed(team: String, n: int) -> Array:
 		out.append({"id": caps[randi() % caps.size()]})
 	return out
 
+## A battle-line army for this phase of the war. Early wars are thin lines of single ships; later wars field
+## squads (a medium ship with two light escorts, light trios, heavy pairs), more of them, plus large ships with
+## their guard and, late on, capitals. `lead` names the officer on the first large ship.
+func army(team: String, lead: String, extra := 0) -> Array:
+	var lights: Array = ["wasp", "lancer", "aegis", "hornet"] if team != "blue" else ["lancer", "aegis", "hornet", "wasp"]
+	var meds := ["vanguard", "falchion", "tempest", "cinder", "pike", "harrier", "prism", "warden"]
+	var bigs := ["paladin", "bastion", "leviathan", "condor"]
+	var caps := ["minotaur", "dominion", "tyrant", "halo", "heimdall"]
+	var pick := func(a: Array) -> Dictionary: return {"id": a[randi() % a.size()]}
+	var out: Array = []
+	var n: int = [6, 7, 8][phase] + extra
+	for i in n:
+		var r := randf()
+		if phase == 0 and r < 0.55:
+			out.append(pick.call(lights if randf() < 0.6 else meds))        # early war: a thin line of single ships
+		elif r < 0.45:
+			out.append({"squad": [pick.call(meds), pick.call(lights), pick.call(lights)]})   # medium lead + escorts
+		elif r < 0.75:
+			out.append({"squad": [pick.call(lights), pick.call(lights)] + ([pick.call(lights)] if phase >= 1 else [])})
+		else:
+			out.append({"squad": [pick.call(meds), pick.call(meds)] + ([{"id": "aegis"}] if phase >= 1 else [])})
+	for i in [1, 2, 3][phase]:
+		var sq: Array = [{"id": bigs[randi() % bigs.size()]}, {"id": "aegis"}, {"id": "aegis"}]
+		if phase >= 2:
+			sq.append(pick.call(meds))
+		out.append({"squad": sq})
+	if phase >= 2 or (phase == 1 and randf() < 0.3):
+		out.append({"squad": [{"id": caps[randi() % caps.size()]}, {"id": "aegis"}, {"id": "aegis"}, pick.call(meds)]})
+	# the named officer leads from the biggest ship
+	for it in out:
+		if it.has("squad") and DB.ship_class(it.squad[0].id) != "light" and DB.ship_class(it.squad[0].id) != "medium":
+			it.squad[0]["ace"] = lead
+			break
+	return out
+
 func _ev_enemy_wave() -> void:
 	var ships: Array = mixed("red", 3 + phase + randi() % 2)
 	var mode: String = ["behind", "behind", "midst", "flank"][randi() % 4]
@@ -374,7 +409,8 @@ func _ev_siege_fleet() -> void:
 	sim.announce.emit("MASSIVE WARP SIGNATURE AT THE MAP EDGE: %s'S SIEGE FLEET" % nm.to_upper(), Color("#d8323c"))
 	# one battle line: the commander's flagship and guard first, siege waves fill in the rows behind
 	var lid: int = sim.new_line("red", 20.0, 470.0)
-	sim.warp_line(lid, [{"id": flag_id, "ace": nm}, {"id": "aegis"}, {"id": "vanguard"}, {"id": "pike"}, {"id": "aegis"}])
+	sim.warp_line(lid, [{"squad": [{"id": flag_id, "ace": nm}, {"id": "aegis"}, {"id": "aegis"}, {"id": "vanguard"}]},
+		{"squad": [{"id": "pike"}, {"id": "lancer"}, {"id": "lancer"}]}, {"squad": [{"id": "vanguard"}, {"id": "wasp"}, {"id": "wasp"}]}])
 	sim.comms.emit("enemy_capital", "red", flag_id, {})
 	# waves 2 and 3: siege ships and escorts, back to back
 	var siege := ["bombard", "breacher", "bombard"] + (["anvil"] if phase >= 1 else [])
@@ -384,9 +420,9 @@ func _ev_siege_fleet() -> void:
 			if sim.over != "":
 				return
 			var wave: Array = []
-			for i in 2 + kk:
-				wave.append({"id": siege[randi() % siege.size()]})
-			wave.append_array(mixed("red", 2 + phase))
+			for i in 2 + kk + phase:
+				wave.append({"squad": [{"id": siege[randi() % siege.size()]}, {"id": siege[randi() % siege.size()]}, {"id": "aegis"}]})
+			wave.append({"squad": [{"id": "falchion"}, {"id": "lancer"}, {"id": "lancer"}]})
 			sim.warp_line(lid, wave)
 			Audio.play("klaxon")
 			sim.announce.emit("SIEGE WAVE %d WARPING IN BEHIND %s" % [kk + 2, nm.to_upper()], Color("#d8323c")))
@@ -395,26 +431,20 @@ func _ev_siege_fleet() -> void:
 ## Your fleet can tip the scales.
 func _ev_clash() -> void:
 	big_t = sim.t
-	var n: int = 5 + phase * 2
-	var blue_army: Array = mixed("blue", n)
-	blue_army.append({"id": ["paladin", "bastion", "leviathan"][randi() % 3], "ace": Sim.ally_name(2 + (1 if phase >= 2 else 0))})
-	var red_army: Array = mixed("red", n + 1)
-	red_army.append({"id": ["paladin", "bastion", "leviathan"][randi() % 3]})
-	if phase >= 2:
-		red_army.append({"id": ["minotaur", "dominion", "tyrant", "halo"][randi() % 4]})
-	red_army.push_front({"id": ["paladin", "bastion", "leviathan"][randi() % 3], "ace": "%s %s" % [COMMANDER_RANKS[randi() % COMMANDER_RANKS.size()], Sim.ACE_NAMES[randi() % Sim.ACE_NAMES.size()]]})
+	var blue_army: Array = army("blue", Sim.ally_name(2 + (1 if phase >= 2 else 0)))
+	var red_army: Array = army("red", "%s %s" % [COMMANDER_RANKS[randi() % COMMANDER_RANKS.size()], Sim.ACE_NAMES[randi() % Sim.ACE_NAMES.size()]], 1)
 	var hold := 14.0
 	# two battle lines spanning the lane, edge to edge
-	sim.warp_line(sim.new_line("blue", hold, 300.0), blue_army)
-	sim.warp_line(sim.new_line("red", hold, 300.0), red_army)
+	sim.warp_line(sim.new_line("blue", hold, 220.0 + 60.0 * phase), blue_army)
+	sim.warp_line(sim.new_line("red", hold, 220.0 + 60.0 * phase), red_army)
 	Audio.play("warp_heavy")
 	Audio.play("alert")
 	sim.cinematic.emit(Vector2(DB.CX, DB.H * 0.5))
 	sim.announce.emit("TWO FLEETS FORMING UP AT OPPOSITE EDGES: CLASH IMMINENT", Color("#ffc861"))
-	sim.comms.emit("ally_warp", "blue", blue_army[0].id, {})
+	sim.comms.emit("ally_warp", "blue", "vanguard", {})
 	sim.fx.at(hold * 0.55, func():
 		if sim.over == "":
-			sim.comms.emit("enemy_taunt", "red", red_army[0].id, {}))
+			sim.comms.emit("enemy_taunt", "red", "vanguard", {}))
 	sim.fx.at(hold + 1.0, func():
 		if sim.over != "":
 			return
@@ -427,11 +457,8 @@ func _ev_warzone() -> void:
 	big_t = sim.t
 	war_t = 120.0
 	var mid: float = DB.H * 0.5
-	var n: int = 6 + phase * 2
-	var ba: Array = mixed("blue", n)
-	ba.append({"id": ["paladin", "bastion", "leviathan"][randi() % 3], "ace": Sim.ally_name(2)})
-	var ra: Array = mixed("red", n + 1)
-	ra.append({"id": ["paladin", "bastion", "leviathan"][randi() % 3], "ace": "%s %s" % [COMMANDER_RANKS[randi() % COMMANDER_RANKS.size()], Sim.ACE_NAMES[randi() % Sim.ACE_NAMES.size()]]})
+	var ba: Array = army("blue", Sim.ally_name(2))
+	var ra: Array = army("red", "%s %s" % [COMMANDER_RANKS[randi() % COMMANDER_RANKS.size()], Sim.ACE_NAMES[randi() % Sim.ACE_NAMES.size()]], 1)
 	sim.warp_line(sim.new_line("blue", 0.0, 0.0, mid + 150.0), ba, true)
 	sim.warp_line(sim.new_line("red", 0.0, 0.0, mid - 150.0), ra, true)
 	# both sides are already bloodied

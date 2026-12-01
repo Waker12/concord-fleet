@@ -1087,7 +1087,12 @@ func new_line(team: String, hold: float, depth: float, at_y := INF) -> int:
 	return _line_n
 
 ## Warp `ships` into line `id` as new rows behind the ones already there.
-func warp_line(id: int, ships: Array, instant := false) -> void:
+## Squad wedge: leader first, then wingmates beside and behind (x across, y rows back), scaled by the leader's size.
+const SQUAD_OFF := [Vector2(0, 0), Vector2(-28, 18), Vector2(28, 18), Vector2(0, 36), Vector2(-54, 34), Vector2(54, 34)]
+
+## Warp `items` into line `id` as new rows behind the ones already there. An item is a ship dict, or
+## {"squad": [ship dicts]} for a group that flies as a wedge in one place in the line (leader first).
+func warp_line(id: int, items: Array, instant := false) -> void:
 	if not lines.has(id):
 		return
 	var L: Dictionary = lines[id]
@@ -1095,45 +1100,65 @@ func warp_line(id: int, ships: Array, instant := false) -> void:
 	var fw := fwd_of(team)
 	var front: Array = []
 	var back: Array = []
-	for s in ships:
-		if not DB.U.has(s.id):
+	for it in items:
+		var sq: Array = (it.squad if it.has("squad") else [it]).filter(func(x): return DB.U.has(x.id))
+		if sq.is_empty():
 			continue
-		var cl: String = DB.ship_class(s.id)
-		(back if cl == "large" or cl == "capital" else front).append(s)
-	var per_row: int = maxi(3, int((DB.W - 60.0) / 62.0))
+		var cl0: String = DB.ship_class(sq[0].id)
+		(back if cl0 == "large" or cl0 == "capital" else front).append(sq)
+	# pack squads into rows by width: a lone ship needs ~62 px of line, every wingmate ~34 more
 	var rows: Array = []
-	for i in range(0, front.size(), per_row):
-		rows.append([front.slice(i, i + per_row), 64.0])
-	for i in range(0, back.size(), maxi(2, per_row / 2)):
-		rows.append([back.slice(i, i + maxi(2, per_row / 2)), 110.0])
+	for group in [[front, 64.0], [back, 112.0]]:
+		var row: Array = []
+		var used := 0.0
+		var deepest := 0.0
+		for sq in group[0]:
+			var w: float = 62.0 + 34.0 * float(mini(sq.size() - 1, 2))
+			if not row.is_empty() and used + w > DB.W - 40.0:
+				rows.append([row, float(group[1]) + deepest])
+				row = []
+				used = 0.0
+				deepest = 0.0
+			row.append(sq)
+			used += w
+			deepest = maxf(deepest, 0.0 if sq.size() == 1 else (18.0 if sq.size() <= 3 else 36.0) * (1.5 if group[0] == back else 1.0))
+		if not row.is_empty():
+			rows.append([row, float(group[1]) + deepest])
 	var col: Color = DB.TEAMS[team].e
 	var k := 0
 	var big := 0
+	var rot: float = 0.0 if team == "blue" else PI
 	for r in rows:
 		var row: Array = r[0]
-		var dy: float = float(L.rows) + float(r[1]) * 0.5
+		var dy: float = float(L.rows) + 32.0
 		var n: int = row.size()
 		for i in n:
-			var sid: String = row[i].id
+			var sq: Array = row[i]
 			var x: float = DB.W * (float(i) + 0.5) / float(n)
-			var p := Vector2(x, clampf(float(L.y) - fw * dy, 50.0, DB.H - 50.0))
-			var cl: String = DB.ship_class(sid)
-			var rot: float = 0.0 if team == "blue" else PI
-			var dur: float = WARP_T[cl] + k * 0.12
-			var ln: float = (DB.ships[sid].bounds.bot - DB.ships[sid].bounds.top) * float(DB.U[sid].sc)
-			if instant:
-				for u in spawn_group(team, [row[i]], p.y, false, false):
-					u.pos = p
-					u.rot = rot
-					u.line = id
-					u.line_off = Vector2(x, dy)
-					L.units.append(u)
-			else:
-				fx.warp_in(p, rot, ln, col, dur)
-				pending_warps.append({"team": team, "ship": row[i], "pos": p, "rot": rot, "t": dur, "cls": cl, "tag": -1, "line": id, "lo": Vector2(x, dy)})
-				L.pending += 1
-			big = maxi(big, {"light": 0, "medium": 1, "large": 2, "capital": 3}[cl])
-			k += 1
+			var lead_cl: String = DB.ship_class(sq[0].id)
+			var sk: float = 1.5 if lead_cl == "large" or lead_cl == "capital" else 1.0
+			for j in sq.size():
+				var ship: Dictionary = sq[j]
+				var sid: String = ship.id
+				var o: Vector2 = SQUAD_OFF[mini(j, SQUAD_OFF.size() - 1)] * sk
+				var lo := Vector2(clampf(x + o.x, 20.0, DB.W - 20.0), dy + o.y)
+				var p := Vector2(lo.x, clampf(float(L.y) - fw * lo.y, 50.0, DB.H - 50.0))
+				var cl: String = DB.ship_class(sid)
+				var dur: float = WARP_T[cl] + k * 0.1
+				var ln: float = (DB.ships[sid].bounds.bot - DB.ships[sid].bounds.top) * float(DB.U[sid].sc)
+				if instant:
+					for u in spawn_group(team, [ship], p.y, false, false):
+						u.pos = p
+						u.rot = rot
+						u.line = id
+						u.line_off = lo
+						L.units.append(u)
+				else:
+					fx.warp_in(p, rot, ln, col, dur)
+					pending_warps.append({"team": team, "ship": ship, "pos": p, "rot": rot, "t": dur, "cls": cl, "tag": -1, "line": id, "lo": lo})
+					L.pending += 1
+				big = maxi(big, {"light": 0, "medium": 1, "large": 2, "capital": 3}[cl])
+				k += 1
 		L.rows = float(L.rows) + float(r[1])
 	if k > 0:
 		fx.snd("horn_ally" if team == "blue" else "horn_foe", Vector2(DB.CX, float(L.y)))
