@@ -86,6 +86,33 @@ try {
   await page.waitForTimeout(15000);
   await snap("10-battle-after-observation");
   report.checkpoints.push({ name: "post-jump-battle-observed-15s" });
+
+  // Advance the campaign clock once from Phobos and verify the turn changes.
+  await page.keyboard.press("Tab");
+  await page.waitForTimeout(1200);
+  await page.mouse.click(1090, 441); // Wait 1 turn button in the starmap sidebar.
+  await page.waitForTimeout(12000);
+  await snap("11-after-waiting-one-turn");
+  report.checkpoints.push({ name: "wait-one-turn-input-sent" });
+
+  // Select Luna on the map and attempt a second adjacent-sector jump.
+  await page.mouse.click(226, 355);
+  await page.waitForTimeout(1000);
+  await snap("12-luna-selected");
+  await page.mouse.click(1090, 385); // Jump button when a reachable sector is selected.
+  await page.waitForTimeout(18000);
+  await snap("13-second-sector-jump");
+  report.checkpoints.push({ name: "second-sector-jump-input-sent" });
+
+  // Confirm the current sector on the map, then observe another battle window.
+  await page.keyboard.press("Tab");
+  await page.waitForTimeout(1500);
+  await snap("14-starmap-after-second-jump");
+  report.checkpoints.push({ name: "second-jump-map-opened" });
+  await page.keyboard.press("Tab");
+  await page.waitForTimeout(20000);
+  await snap("15-second-battle-observation");
+  report.checkpoints.push({ name: "second-battle-observed-20s" });
 } catch (error) {
   report.failure = String(error?.stack ?? error);
   try { await page.screenshot({ path: `${out}/failure.png`, fullPage: true }); } catch {}
