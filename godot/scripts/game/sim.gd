@@ -37,7 +37,7 @@ const WARP_T := {"light": 1.2, "medium": 1.8, "large": 3.0, "capital": 4.5}
 var fled: Array = []               # ships that warped out this battle: {team, id, dmg, ace}
 var wrecks: Array = []             # hulks of destroyed ships (pirates salvage them): {pos, key, s, rot, t, size}
 var pirates_hired := false         # bribed: the clan fights on your side for this battle
-var wing_free := true              # wingmen may break formation to engage (Fleet panel toggle)
+var wing_free := false             # wingmen hold formation unless the player enables free engagement
 var maw_killed := false            # a clan hideout's boss went down
 var blackboxes := 0                # salvage-mission black boxes picked up this battle
 var salvage := 0                   # campaign: salvage from wrecks (modules, upgrades, bribes)
@@ -1200,7 +1200,7 @@ func _update_lines(dt: float) -> void:
 					engaged = true
 					break
 		if not engaged and not lag:
-			L.y = float(L.y) + fw * clampf(sp, 12.0, 18.0) * dt   # slowest ship sets the pace (a little help for the heaviest)
+			L.y = float(L.y) + fw * clampf(sp * 1.5, 22.0, 30.0) * dt   # slowest ship sets the pace (a little help for the heaviest)
 		# reached the far side with nothing left to fight: the line breaks up into the normal fleet
 		if float(L.y) < 140.0 or float(L.y) > DB.H - 140.0:
 			for u in L.units:
