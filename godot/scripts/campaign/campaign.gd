@@ -514,6 +514,8 @@ func _ai_orders() -> void:
 		var target := home if late else _nearest(capital, TEAM_ALLY)
 		if target >= 0:
 			a.goal = target
+			# Plot the full route immediately so allied sensors can reveal the invasion corridor.
+			a.path = _path(capital, target)
 			a["muster_until"] = turn + 1
 			known[capital] = true
 			_log("Enemy armada assembling at %s: %d ships. Sensors track its intended route toward %s; departure in one turn." % [nodes[capital].name, ships.size(), nodes[target].name])
