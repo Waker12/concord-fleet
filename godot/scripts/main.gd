@@ -23,6 +23,7 @@ var paused := false
 var tac_pause := false   # tactical pause: the battle freezes, the camera and taps still work (tap ships for details)
 var _last_pan := 0
 var relief_t := 15.0
+var _web_diag_elapsed := 0.0
 
 func time_since_pan() -> float:
 	return (Time.get_ticks_msec() - _last_pan) / 1000.0
@@ -536,6 +537,12 @@ func _physics_process(dt: float) -> void:
 		CampaignBridge.write_back(camp, sim)
 		camp._check_end()
 		_campaign_over()
+	if OS.has_feature("web"):
+		_web_diag_elapsed += get_process_delta_time()
+		if _web_diag_elapsed >= 15.0:
+			_web_diag_elapsed = 0.0
+			var art_stats: Dictionary = Art.get_stats()
+			print("[CF_DIAG] fps=%d ships=%d bolts=%d particles=%d flashes=%d texture_mem_mb=%.1f art=%s" % [Engine.get_frames_per_second(), sim.units.size(), sim.fx.bolts.size(), sim.fx.parts.size(), sim.fx.flashes.size(), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED) / 1048576.0, str(art_stats)])
 	if Settings.show_fps:
 		fps.text = "%d fps · %d ships · %d fx" % [Engine.get_frames_per_second(), sim.units.size(), sim.fx.bolts.size() + sim.fx.parts.size()]
 	else:
