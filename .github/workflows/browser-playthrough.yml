@@ -1,0 +1,89 @@
+name: Browser Playthrough
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "godot/**"
+      - "qa/**"
+      - ".github/workflows/browser-playthrough.yml"
+  workflow_dispatch:
+  push:
+    branches: [qa/automated-playthrough]
+    paths:
+      - "godot/**"
+      - "qa/**"
+      - ".github/workflows/browser-playthrough.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: browser-playthrough-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  browser-playthrough:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install Godot 4.7.2 and Web templates
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="4.7.2"
+          mkdir -p "${RUNNER_TEMP}/godot" "${HOME}/.local/share/godot/export_templates/${version}.stable"
+          curl --fail --location --retry 3 "https://github.com/godotengine/godot/releases/download/${version}-stable/Godot_v${version}-stable_linux.x86_64.zip" -o "${RUNNER_TEMP}/godot/godot.zip"
+          unzip -q "${RUNNER_TEMP}/godot/godot.zip" -d "${RUNNER_TEMP}/godot"
+          bin="$(find "${RUNNER_TEMP}/godot" -maxdepth 1 -type f -name 'Godot*' -print -quit)"
+          test -n "${bin}"
+          chmod +x "${bin}"
+          sudo mv "${bin}" /usr/local/bin/godot
+          godot --version | grep -F "${version}.stable"
+          curl --fail --location --retry 3 "https://github.com/godotengine/godot/releases/download/${version}-stable/Godot_v${version}-stable_export_templates.tpz" -o "${RUNNER_TEMP}/godot/templates.tpz"
+          unzip -q "${RUNNER_TEMP}/godot/templates.tpz" -d "${RUNNER_TEMP}/godot/templates"
+          cp -a "${RUNNER_TEMP}/godot/templates/templates/." "${HOME}/.local/share/godot/export_templates/${version}.stable/"
+
+      - name: Import and export Web build
+        env:
+          GODOT_SILENCE_ROOT_WARNING: "1"
+        run: |
+          set -euo pipefail
+          godot --headless --editor --path godot --import --quit
+          mkdir -p godot/build/web
+          godot --headless --path godot --export-release "Web" build/web/index.html
+          test -s godot/build/web/index.html
+
+      - name: Install Playwright
+        run: |
+          npm init -y
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+
+      - name: Run browser playthrough
+        env:
+          CI: "1"
+        run: |
+          set -euo pipefail
+          mkdir -p qa-artifacts
+          python3 -m http.server 4173 --directory godot/build/web > /tmp/concord-http.log 2>&1 &
+          echo $! > /tmp/concord-http.pid
+          for i in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:4173/ >/dev/null; then break; fi
+            sleep 1
+          done
+          node qa/browser-playthrough.mjs
+
+      - name: Upload playthrough evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: concord-fleet-browser-playthrough
+          path: |
+            qa-artifacts/
+            /tmp/concord-http.log
+          if-no-files-found: warn
+          retention-days: 14
