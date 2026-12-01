@@ -269,7 +269,11 @@ func _distress() -> void:
 	Audio.ui("tap")
 	var na: int = res.ally.size()
 	var ne: int = res.enemy.size()
-	if na == 0 and ne == 0:
+	var ordered: int = int(res.get("ordered", 0))
+	if camp != null:
+		hud.banner("DISTRESS RECEIVED: %d ALLIED FLEET%s MOVING HERE" % [ordered, "" if ordered == 1 else "S"] if ordered > 0 else "DISTRESS SENT: NO ALLIED FLEETS IN RANGE",
+			Color("#1fd4c8") if ordered > 0 else Color("#8a94a3"))
+	elif na == 0 and ne == 0:
 		hud.banner("DISTRESS SENT: NO FLEETS IN RANGE", Color("#8a94a3"))
 	else:
 		hud.banner("DISTRESS: %d ALLIED FLEET%s INBOUND%s" % [na, "" if na == 1 else "S", " · %d ENEMY!" % ne if ne > 0 else ""],
