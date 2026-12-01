@@ -249,7 +249,7 @@ func _warp_to(to: int, at := Vector2.INF) -> void:
 		jump_t = 0.0   # out of combat the jump is instant
 		_do_jump()
 
-## Distress signal: allies from neighbouring sectors warp straight into formation; enemies may follow.
+## Distress signal: nearby allied fleets receive an order to travel here on the next campaign turn.
 func _distress() -> void:
 	if camp == null or not playing or sim == null or sim.over != "":
 		return
@@ -270,9 +270,10 @@ func _distress() -> void:
 	var na: int = res.ally.size()
 	var ne: int = res.enemy.size()
 	var ordered: int = int(res.get("ordered", 0))
-	if camp != null:
-		hud.banner("DISTRESS RECEIVED: %d ALLIED FLEET%s MOVING HERE" % [ordered, "" if ordered == 1 else "S"] if ordered > 0 else "DISTRESS SENT: NO ALLIED FLEETS IN RANGE",
-			Color("#1fd4c8") if ordered > 0 else Color("#8a94a3"))
+	if ordered > 0:
+		hud.banner("DISTRESS RECEIVED: %d ALLIED FLEET%s MOVING HERE" % [ordered, "" if ordered == 1 else "S"], Color("#1fd4c8"))
+	else:
+		hud.banner("DISTRESS SENT: NO ALLIED FLEETS IN RANGE", Color("#8a94a3"))
 	elif na == 0 and ne == 0:
 		hud.banner("DISTRESS SENT: NO FLEETS IN RANGE", Color("#8a94a3"))
 	else:
