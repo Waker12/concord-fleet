@@ -279,6 +279,9 @@ const DROP_TXT := {"midst": "INTO THE FIGHT", "flank": "ON THE FLANK", "behind":
 
 ## While you fight, neighbouring fleets may join: enemies 35% and allies 20% every ~40 s of combat.
 func _live_reinforcements(dt: float) -> void:
+	# Campaign fleets only enter a sector by advancing along the starmap on a turn.
+	if camp != null:
+		return
 	if sim.over != "" or not in_combat():
 		return
 	if sim.director != null and sim.director.quiet_for() < 15.0:
