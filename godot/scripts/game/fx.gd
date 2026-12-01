@@ -614,6 +614,16 @@ func update(dt: float) -> void:
 	novas = novas.filter(func(n): return n.life > 0)
 	shake *= pow(0.0009, dt)
 
+	# Visual-only arrays are bounded so long battles cannot accumulate an unbounded
+	# tail of particles/fragments on mobile. Combat projectiles and callback-driven
+	# effects are deliberately not capped because they can carry gameplay outcomes.
+	if parts.size() > 900:
+		parts = parts.slice(parts.size() - 900)
+	if flashes.size() > 360:
+		flashes = flashes.slice(flashes.size() - 360)
+	if chunks.size() > 180:
+		chunks = chunks.slice(chunks.size() - 180)
+
 func shake_offset() -> Vector2:
 	return Vector2(rnd(-shake, shake), rnd(-shake, shake)) if shake > 0.1 else Vector2.ZERO
 
