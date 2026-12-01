@@ -39,7 +39,7 @@ const S_HP := {"flagship": 3000, "capyard": 900, "heavydock": 600, "lightdock": 
 const S_FIRE := {"torpedo": 140, "plasmabat": 150, "silo": 180, "raytower": 170, "citadel": 150, "flagship": 220, "defense": 120, "artillery": 150, "outpost": 30}
 const CAPTAIN_HP := 2400.0
 const CAPTAIN_FIRE := 240.0
-const ARMADA_EVERY := 7          # turns between enemy armadas (the pressure clock)
+const ARMADA_EVERY := 5          # turns between enemy armadas (the pressure clock)
 const FINAL_PUSH := 21           # from this turn armadas go straight for the other side's core
 const KIND_NAMES := {"home": "Home", "capital": "Enemy Capital", "cluster": "Station cluster", "resource": "Resource field",
 	"derelict": "Derelict", "hideout": "Clan hideout", "rift": "Terror rift", "corrupted": "Corrupted", "colony": "Civilian colony", "nebula": "Nebula", "empty": "Open space", "outpost": "Outpost"}
@@ -399,7 +399,18 @@ func _reveal() -> void:
 
 ## Fog of war: you see sectors you have visited, their neighbours, and anything your allies hold.
 func is_known(id: int) -> bool:
-	return known.has(id) or nodes[id].owner == TEAM_ALLY
+	if known.has(id) or nodes[id].owner == TEAM_ALLY:
+		return true
+	# Strategic intel reveals enemy fleets that are mustering for, or travelling toward,
+	# an allied-held sector. Their route is visible before they arrive.
+	for f in fleets:
+		if f.team != TEAM_ENEMY or int(f.get("goal", -1)) < 0:
+			continue
+		if nodes[int(f.goal)].owner != TEAM_ALLY:
+			continue
+		if id == f.node or id == f.goal or f.path.has(id):
+			return true
+	return false
 
 ## You can jump one sector (1 turn) or two sectors away (2 turns).
 func can_jump(to: int) -> bool:
@@ -500,8 +511,13 @@ func _ai_orders() -> void:
 			ships.append(pool[rng.randi() % pool.size()])
 		var a := _add_fleet(TEAM_ENEMY, capital, ships)
 		var late := turn >= FINAL_PUSH
-		_send(a, home if late else _nearest(capital, TEAM_ALLY))
-		_log("The enemy armada sails from the capital (%d ships)%s." % [ships.size(), " straight for your home" if late else ""])
+		var target := home if late else _nearest(capital, TEAM_ALLY)
+		if target >= 0:
+			a.goal = target
+			a["muster_until"] = turn + 1
+			known[capital] = true
+			_log("Enemy armada assembling at %s: %d ships. Sensors track its intended route toward %s; departure in one turn." % [nodes[capital].name, ships.size(), nodes[target].name])
+			news.append(["ENEMY ARMADA MUSTERING AT %s · %d SHIPS" % [nodes[capital].name.to_upper(), ships.size()], Color("#d8323c")])
 	# allied counter-offensive, a little smaller than the enemy armada, so both sides keep pressing
 	if turn % ARMADA_EVERY == 3 and nodes[home].owner == TEAM_ALLY:
 		var apool := ["vanguard", "falchion", "lancer", "aegis", "hornet", "bombard"]
@@ -978,7 +994,15 @@ func _send(f: Dictionary, target: int) -> void:
 
 func _move_fleets() -> void:
 	for f in fleets:
-		if f.garrison or f.path.is_empty():
+		if f.garrison:
+			continue
+		# Mustering fleets are visible on the starmap before they begin their node-to-node march.
+		if int(f.get("muster_until", -1)) > turn:
+			continue
+		if f.path.is_empty() and int(f.get("goal", -1)) >= 0 and int(f.get("muster_until", -1)) >= 0:
+			f.path = _path(f.node, f.goal)
+			f.erase("muster_until")
+		if f.path.is_empty():
 			continue
 		# a fleet besieging a node stays until it falls
 		var here: Dictionary = nodes[f.node]
