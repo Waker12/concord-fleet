@@ -148,7 +148,6 @@ func _render_page(jobs: Array, size: Vector2i) -> Texture2D:
 	vp.queue_free()
 	img.fix_alpha_edges()
 	if not low_memory_target:
-		if not low_memory_target:
 		img.generate_mipmaps()
 	return ImageTexture.create_from_image(img)
 
@@ -170,7 +169,8 @@ func _render_nebula() -> Texture2D:
 	await RenderingServer.frame_post_draw
 	var img := vp.get_texture().get_image()
 	vp.queue_free()
-	img.generate_mipmaps()
+	if not low_memory_target:
+		img.generate_mipmaps()
 	return ImageTexture.create_from_image(img)
 
 ## Draw a baked region on canvas `ci` centred on the item's origin, at `s` world px per unit.
