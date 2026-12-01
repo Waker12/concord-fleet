@@ -301,7 +301,7 @@ func distress() -> Dictionary:
 	else:
 		_log("Distress call from %s: no allied fleets are close enough to respond." % nodes[here].name)
 	# Reinforcements remain strategic fleets. Nothing is teleported into the live battle.
-	return {"ally": [], "enemy": []}
+	return {"ally": [], "enemy": [], "ordered": ordered}
 
 ## During a live battle a fleet next door may jump in on its own (enemies hunting you, allies helping).
 ## Moves one fleet to your sector and returns its ships, or [].
@@ -707,6 +707,8 @@ func _grow_bases() -> void:
 
 ## A fleet's intent in a few words: deploying, sieging, attacking, reinforcing, hunting, holding.
 func intent(f: Dictionary) -> String:
+	if int(f.get("muster_until", -1)) >= turn:
+		return "muster"
 	if f.get("mcv", false):
 		return "deploy" if f.path.is_empty() else "escort"
 	if f.get("nemesis", false):
@@ -726,6 +728,7 @@ func intent_text(f: Dictionary) -> String:
 	var nm: String = nodes[goal].name
 	var turns: int = f.path.size()
 	match intent(f):
+		"muster": return "Assembling at %s for an advance toward %s (departs next turn)" % [nodes[f.node].name, nm]
 		"deploy": return "Deploying a Citadel at %s" % nodes[f.node].name
 		"escort": return "Taking the Concordia to %s (%d turn%s)" % [nm, turns, "" if turns == 1 else "s"]
 		"siege": return "Besieging %s (%d turn%s away)" % [nm, turns, "" if turns == 1 else "s"]
