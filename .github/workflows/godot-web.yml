@@ -60,6 +60,11 @@ jobs:
           GODOT_SILENCE_ROOT_WARNING: "1"
         run: godot --headless --editor --path godot --import --quit
 
+      - name: Run campaign simulation tests
+        env:
+          GODOT_SILENCE_ROOT_WARNING: "1"
+        run: godot --headless --path godot --scene res://tests/campaign_test.tscn
+
       - name: Export Web build
         env:
           GODOT_SILENCE_ROOT_WARNING: "1"
