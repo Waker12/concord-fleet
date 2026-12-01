@@ -58,5 +58,5 @@ godot --path . --resolution 450x975  tests/shot.tscn -- phone
 
 - Web/mobile uses a lower-density ship/turret/asteroid bake and a half-resolution nebula; mipmaps are skipped for these textures to reduce GPU memory.
 - The visual-only particle, flash and debris arrays are capped during long battles. Combat projectiles and callback-driven effects are not discarded by these caps.
-- Web builds print `[CF_ART]` after baking and `[CF_DIAG]` every 15 seconds during gameplay. These lines include estimated atlas memory, renderer-reported texture memory, FPS and live effect counts; use them when comparing devices.
+- Append `?debug=1` to the published game URL to show an on-screen diagnostics overlay with atlas estimates, renderer-reported texture memory, FPS, ships and effect counts. Remove the query or use `?debug=0` to hide it. The same metrics are printed to the Web console every 15 seconds while the overlay is enabled.
 - `RenderingServer` memory reporting is an estimate supplied by the active renderer. It does not reveal the browser's total GPU budget or managed-device policies.
