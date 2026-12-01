@@ -8,6 +8,36 @@ func _ready() -> void:
 	print("build turns light/medium/large/capital: ", bt)
 	if bt != [1, 2, 3, 6]:
 		fails += 1
+	# Strategic-war rules: wingmen hold formation by default; an enemy armada is
+	# visible while mustering, then advances exactly one connected node per turn.
+	var strategy := Campaign.new(9001)
+	if strategy.wing_free:
+		printerr("wingmen should default to holding formation")
+		fails += 1
+	strategy.turn = Campaign.ARMADA_EVERY
+	strategy._ai_orders()
+	var muster: Dictionary = {}
+	for fleet in strategy.fleets:
+		if fleet.team == Campaign.TEAM_ENEMY and fleet.has("muster_until"):
+			muster = fleet
+			break
+	if muster.is_empty():
+		printerr("enemy armada did not enter a visible mustering state")
+		fails += 1
+	else:
+		var muster_node: int = muster.node
+		if not strategy.is_known(muster_node) or not muster.path.is_empty():
+			printerr("mustering armada should be visible at its origin before departure")
+			fails += 1
+		strategy._move_fleets()
+		if muster.node != muster_node:
+			printerr("mustering armada moved before its departure turn")
+			fails += 1
+		strategy.turn += 1
+		strategy._move_fleets()
+		if muster.node == muster_node or not strategy.nodes[muster_node].links.has(muster.node):
+			printerr("armada did not advance exactly one connected node")
+			fails += 1
 	var wins := 0
 	var losses := 0
 	var unfinished := 0
