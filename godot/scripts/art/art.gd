@@ -4,10 +4,15 @@ extends Node
 
 signal baked
 
-const K_HULL := 3.0     # atlas px per world unit for hulls (mipmapped for zoom-out)
-const K_TUR := 14.0     # atlas px per turret radius
-const K_ROCK := 3.0
-const PAGE := 4096
+# Desktop keeps the high-detail bake. Web/mobile use smaller atlases.
+var k_hull := 3.0
+var k_tur := 14.0
+var k_rock := 3.0
+var page_size := 4096
+var low_memory_target := false
+var atlas_page_count := 0
+var atlas_estimated_bytes := 0
+var nebula_size := Vector2i.ZERO
 const PAD_UNITS := 4.0
 
 ## key -> {tex, rect (atlas px), off (top-left in units), k}
@@ -17,6 +22,14 @@ var nebula: Texture2D
 var is_ready := false
 
 func _ready() -> void:
+	low_memory_target = OS.has_feature("web") or OS.has_feature("mobile")
+	if low_memory_target:
+		# Lower bake density cuts total atlas pixels substantially on Web/mobile.
+		# Keep hulls sharper than the nebula; ships are the main gameplay read.
+		k_hull = 1.4
+		k_tur = 6.0
+		k_rock = 1.4
+		page_size = 2048
 	var g := Gradient.new()
 	g.set_color(0, Color(1, 1, 1, 1))
 	g.set_color(1, Color(1, 1, 1, 0))
@@ -60,12 +73,12 @@ func bake_all() -> void:
 			jobs.append(_hull_job("st:" + id + ":" + team, DB.stations[id], team))
 		for t in DB.TL.keys():
 			for layer in ["barrels", "top"]:
-				jobs.append({"key": "tur:%s:%s:%s" % [t, layer, team], "kind": layer, "type": t, "team": team, "k": K_TUR,
-					"w": 4.9 * K_TUR, "h": 2.8 * K_TUR, "o": Vector2(1.4, 1.4) * K_TUR, "off": Vector2(-1.4, -1.4)})
+				jobs.append({"key": "tur:%s:%s:%s" % [t, layer, team], "kind": layer, "type": t, "team": team, "k": k_tur,
+					"w": 4.9 * k_tur, "h": 2.8 * k_tur, "o": Vector2(1.4, 1.4) * k_tur, "off": Vector2(-1.4, -1.4)})
 	for f in DB.FIELDS:
 		for r in f.rocks:
-			var sz: float = r.r * 2.8 * K_ROCK
-			jobs.append({"key": "rock:%d" % int(r.seed), "kind": "rock", "seed": int(r.seed), "r": r.r, "ore": r.ore, "k": K_ROCK,
+			var sz: float = r.r * 2.8 * k_rock
+			jobs.append({"key": "rock:%d" % int(r.seed), "kind": "rock", "seed": int(r.seed), "r": r.r, "ore": r.ore, "k": k_rock,
 				"w": sz, "h": sz, "o": Vector2(sz, sz) / 2.0, "off": -Vector2(r.r, r.r) * 1.4})
 	# shelf-pack into pages
 	jobs.sort_custom(func(a, b): return a.h > b.h)
@@ -76,11 +89,11 @@ func bake_all() -> void:
 	for j in jobs:
 		var w := ceilf(j.w) + 2.0
 		var h := ceilf(j.h) + 2.0
-		if x + w > PAGE:
+		if x + w > page_size:
 			x = 0.0
 			y += shelf
 			shelf = 0.0
-		if y + h > PAGE:
+		if y + h > page_size:
 			pages.append([])
 			x = 0.0
 			y = 0.0
@@ -91,23 +104,28 @@ func bake_all() -> void:
 		x += w
 		shelf = maxf(shelf, h)
 	var page_tex: Array = []
+	atlas_page_count = pages.size()
+	atlas_estimated_bytes = 0
 	for pi in pages.size():
 		var used := Vector2.ZERO
 		for j in pages[pi]:
 			used = used.max(j.pos + Vector2(j.w, j.h) + Vector2(2, 2))
-		page_tex.append(await _render_page(pages[pi], Vector2i(ceili(used.x), ceili(used.y))))
+		var page_dimensions := Vector2i(ceili(used.x), ceili(used.y))
+		atlas_estimated_bytes += page_dimensions.x * page_dimensions.y * 4
+		page_tex.append(await _render_page(pages[pi], page_dimensions))
 	for j in jobs:
 		regions[j.key] = {"tex": page_tex[j.page], "rect": Rect2(j.pos, Vector2(j.w, j.h)), "off": j.off, "k": j.k}
 	nebula = await _render_nebula()
+	print("[CF_ART] low_memory=%s atlas_pages=%d atlas_estimated_mb=%.1f nebula=%s" % [low_memory_target, atlas_page_count, atlas_estimated_bytes / 1048576.0, str(nebula_size)])
 	is_ready = true
 	baked.emit()
 
 func _hull_job(key: String, d: Dictionary, team: String) -> Dictionary:
 	var b: Dictionary = d.bounds
-	var w: float = (b.hw * 2.0 + PAD_UNITS * 2.0) * K_HULL
-	var h: float = (b.bot - b.top + PAD_UNITS * 2.0) * K_HULL
-	return {"key": key, "kind": "hull", "def": d, "team": team, "k": K_HULL, "w": w, "h": h,
-		"o": Vector2(b.hw + PAD_UNITS, -b.top + PAD_UNITS) * K_HULL, "off": Vector2(-b.hw - PAD_UNITS, b.top - PAD_UNITS)}
+	var w: float = (b.hw * 2.0 + PAD_UNITS * 2.0) * k_hull
+	var h: float = (b.bot - b.top + PAD_UNITS * 2.0) * k_hull
+	return {"key": key, "kind": "hull", "def": d, "team": team, "k": k_hull, "w": w, "h": h,
+		"o": Vector2(b.hw + PAD_UNITS, -b.top + PAD_UNITS) * k_hull, "off": Vector2(-b.hw - PAD_UNITS, b.top - PAD_UNITS)}
 
 func _render_page(jobs: Array, size: Vector2i) -> Texture2D:
 	if headless():
@@ -129,15 +147,18 @@ func _render_page(jobs: Array, size: Vector2i) -> Texture2D:
 	var img := vp.get_texture().get_image()
 	vp.queue_free()
 	img.fix_alpha_edges()
-	img.generate_mipmaps()
+	if not low_memory_target:
+		img.generate_mipmaps()
 	return ImageTexture.create_from_image(img)
 
 func _render_nebula() -> Texture2D:
 	if headless():
 		return null
 	var vp := SubViewport.new()
-	var k := 1.0
-	vp.size = Vector2i(int(DB.W * k), int(DB.H * k))
+	# Nebula detail is low-frequency; half-resolution is visually adequate on phones.
+	var k := 0.5 if low_memory_target else 1.0
+	nebula_size = Vector2i(int(DB.W * k), int(DB.H * k))
+	vp.size = nebula_size
 	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 	vp.disable_3d = true
 	var n := NebulaPainter.new()
@@ -148,7 +169,8 @@ func _render_nebula() -> Texture2D:
 	await RenderingServer.frame_post_draw
 	var img := vp.get_texture().get_image()
 	vp.queue_free()
-	img.generate_mipmaps()
+	if not low_memory_target:
+		img.generate_mipmaps()
 	return ImageTexture.create_from_image(img)
 
 ## Draw a baked region on canvas `ci` centred on the item's origin, at `s` world px per unit.
@@ -178,3 +200,9 @@ func icon(key: String) -> Texture2D:
 
 func has(key: String) -> bool:
 	return regions.has(key)
+
+## Lightweight diagnostics for mobile/WebGPU-memory investigations.
+func get_stats() -> Dictionary:
+	return {"low_memory": low_memory_target, "atlas_pages": atlas_page_count,
+		"atlas_estimated_bytes": atlas_estimated_bytes, "nebula_size": nebula_size,
+		"region_count": regions.size()}

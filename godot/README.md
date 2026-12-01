@@ -53,3 +53,10 @@ godot --path . --resolution 450x975  tests/shot.tscn -- phone
 ## Export
 `export_presets.cfg` has Windows Desktop and Android (arm64) presets. Install the 4.7.2 export templates
 (Editor → Manage Export Templates), and for Android set your keystore and package name before exporting.
+
+### Web/mobile rendering safeguards
+
+- Web/mobile uses a lower-density ship/turret/asteroid bake and a half-resolution nebula; mipmaps are skipped for these textures to reduce GPU memory.
+- The visual-only particle, flash and debris arrays are capped during long battles. Combat projectiles and callback-driven effects are not discarded by these caps.
+- Append `?debug=1` to the published game URL to show an on-screen diagnostics overlay with atlas estimates, renderer-reported texture memory, FPS, ships and effect counts. Remove the query or use `?debug=0` to hide it. The same metrics are printed to the Web console every 15 seconds while the overlay is enabled.
+- `RenderingServer` memory reporting is an estimate supplied by the active renderer. It does not reveal the browser's total GPU budget or managed-device policies.

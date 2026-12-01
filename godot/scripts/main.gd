@@ -23,6 +23,8 @@ var paused := false
 var tac_pause := false   # tactical pause: the battle freezes, the camera and taps still work (tap ships for details)
 var _last_pan := 0
 var relief_t := 15.0
+var _web_diag_elapsed := 0.0
+var web_diag_enabled := false
 
 func time_since_pan() -> float:
 	return (Time.get_ticks_msec() - _last_pan) / 1000.0
@@ -98,6 +100,8 @@ func _ready() -> void:
 	fps = UI.label("", 11, UI.MUTED, UI.mono)
 	fps.position = Vector2(10, 84)
 	ui.add_child(fps)
+	if OS.has_feature("web"):
+		web_diag_enabled = str(JavaScriptBridge.eval("new URLSearchParams(window.location.search).get('debug') || ''", true)) == "1"
 	hud.pause_pressed.connect(toggle_tac_pause)
 	hud.menu_pressed.connect(func(): set_paused(true))
 	menus.start_game.connect(_on_start)
@@ -536,7 +540,17 @@ func _physics_process(dt: float) -> void:
 		CampaignBridge.write_back(camp, sim)
 		camp._check_end()
 		_campaign_over()
-	if Settings.show_fps:
+	if web_diag_enabled:
+		_web_diag_elapsed += dt
+		if _web_diag_elapsed >= 15.0:
+			_web_diag_elapsed = 0.0
+			var art_stats: Dictionary = Art.get_stats()
+			print("[CF_DIAG] fps=%d ships=%d bolts=%d particles=%d flashes=%d texture_mem_mb=%.1f art=%s" % [Engine.get_frames_per_second(), sim.units.size(), sim.fx.bolts.size(), sim.fx.parts.size(), sim.fx.flashes.size(), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED) / 1048576.0, str(art_stats)])
+	if web_diag_enabled:
+		var art_stats: Dictionary = Art.get_stats()
+		var texture_mb: float = RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED) / 1048576.0
+		fps.text = "CF DIAGNOSTICS\n%d FPS · %d ships\n%d bolts · %d particles · %d flashes\nTexture memory: %.1f MB\nAtlas: %.1f MB · %d pages\nURL: ?debug=0 to hide" % [Engine.get_frames_per_second(), sim.units.size(), sim.fx.bolts.size(), sim.fx.parts.size(), sim.fx.flashes.size(), texture_mb, art_stats.atlas_estimated_bytes / 1048576.0, art_stats.atlas_pages]
+	elif Settings.show_fps:
 		fps.text = "%d fps · %d ships · %d fx" % [Engine.get_frames_per_second(), sim.units.size(), sim.fx.bolts.size() + sim.fx.parts.size()]
 	else:
 		fps.text = ""
