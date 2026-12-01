@@ -507,7 +507,7 @@ func _ai_orders() -> void:
 	elif turn % ARMADA_EVERY == 0 and nodes[capital].owner == TEAM_ENEMY:
 		var pool := ["vanguard", "falchion", "prism", "aegis", "hornet", "bombard", "leviathan"]
 		var ships: Array = []
-		for i in 3 + int(turn / float(ARMADA_EVERY)):
+		for i in 5 + int(turn / float(ARMADA_EVERY)):
 			ships.append(pool[rng.randi() % pool.size()])
 		var a := _add_fleet(TEAM_ENEMY, capital, ships)
 		var late := turn >= FINAL_PUSH
