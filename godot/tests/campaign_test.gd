@@ -36,7 +36,7 @@ func _ready() -> void:
 		strategy.turn += 1
 		strategy._move_fleets()
 		if muster.node == muster_node or not strategy.nodes[muster_node].links.has(muster.node):
-			printerr("armada did not advance exactly one connected node")
+			printerr("armada did not advance exactly one connected node: start=%d now=%d goal=%d path=%s turn=%d muster_until=%s" % [muster_node, muster.node, muster.goal, str(muster.path), strategy.turn, str(muster.get("muster_until", "cleared"))])
 			fails += 1
 	var wins := 0
 	var losses := 0
