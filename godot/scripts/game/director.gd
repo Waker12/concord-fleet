@@ -72,12 +72,11 @@ func update(dt: float) -> void:
 	# Campaign reinforcements and clashes must originate from strategic fleets on the starmap.
 	# The tactical director may still run hazards and mission-specific actors, but it must
 	# never invent combat fleets or pull new forces into a sector on a real-time timer.
-	if sim.campaign:
-		return
-	_assist(dt)
-	_pirates(dt)
-	_dock_squads(dt)
-	_siege_waves(dt)
+	if not sim.campaign:
+		_assist(dt)
+		_pirates(dt)
+		_dock_squads(dt)
+		_siege_waves(dt)
 	if mcv_here:
 		mcv_t -= dt
 		if mcv_t <= 0.0:
@@ -87,6 +86,8 @@ func update(dt: float) -> void:
 					sim.deploy_mcv(u)
 					mcv_here = false
 					break
+	if sim.campaign:
+		return
 	if ambush_t > 0.0:
 		ambush_t -= dt
 		if ambush_t <= 0.0:
