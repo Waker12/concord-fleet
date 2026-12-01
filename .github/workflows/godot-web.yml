@@ -75,6 +75,37 @@ jobs:
           test -s godot/build/web/index.html
           find godot/build/web -maxdepth 1 -type f -printf '%f %s bytes\\n' | sort
 
+      - name: Install Playwright
+        run: |
+          npm init -y
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+
+      - name: Run browser playthrough
+        env:
+          CI: "1"
+        run: |
+          set -euo pipefail
+          mkdir -p qa-artifacts
+          python3 -m http.server 4173 --directory godot/build/web > /tmp/concord-http.log 2>&1 &
+          echo $! > /tmp/concord-http.pid
+          for i in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:4173/ >/dev/null; then break; fi
+            sleep 1
+          done
+          node qa/browser-playthrough.mjs
+
+      - name: Upload browser playthrough evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: concord-fleet-browser-playthrough
+          path: |
+            qa-artifacts/
+            /tmp/concord-http.log
+          if-no-files-found: warn
+          retention-days: 14
+
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
