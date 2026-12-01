@@ -9,7 +9,7 @@ signal logged(text: String)
 
 const TEAM_ALLY := "ally"
 const TEAM_ENEMY := "enemy"
-var wing_free := true   # wingmen may break formation (Fleet panel toggle)
+var wing_free := false  # wingmen keep formation by default; free engagement is an explicit player choice
 var expand_ready := true   # the home station has an expansion (Concordia) mission on its board
 var req_turn := {}         # station node -> turn it last sent a requested fleet
 const REQUESTS := {
@@ -280,35 +280,28 @@ func distress() -> Dictionary:
 		return {}
 	distress_turn = turn
 	var here: int = player.node
-	var out := {"ally": [], "enemy": []}
+	var ordered := 0
 	for l in nodes[here].links:
-		for f in fleets.duplicate():
-			if f.node != l or f.ships.is_empty():
+		for f in fleets:
+			if f.team != TEAM_ALLY or f.node != l or f.ships.is_empty() or not f.path.is_empty():
 				continue
-			var come: Array = []
-			if f.team == TEAM_ALLY:
-				if f.garrison and nodes[l].owner == TEAM_ALLY and not side_structs(nodes[l], TEAM_ALLY).is_empty():
-					if f.ships.size() < 2:
-						continue
-					come = f.ships.slice(1)
-					f.ships = f.ships.slice(0, 1)
-				else:
-					come = f.ships
-					f.ships = []
-			elif rng.randf() < (0.35 if f.garrison else 0.6):
-				come = f.ships
-				f.ships = []
-			if come.is_empty():
-				continue
-			var g := _add_fleet(f.team, here, [])
-			g.ships = come
-			out["ally" if f.team == TEAM_ALLY else "enemy"].append(come)
-	fleets = fleets.filter(func(f): return not f.ships.is_empty())
-	var na: int = out.ally.size()
-	var ne: int = out.enemy.size()
-	_log("Distress call from %s: %d allied fleet%s answer%s." % [nodes[here].name, na, "" if na == 1 else "s", "s" if na == 1 else ""]
-		+ (" %d enemy fleet%s picked it up!" % [ne, "" if ne == 1 else "s"] if ne > 0 else ""))
-	return out
+			# Keep at least one ship defending a friendly garrison.
+			if f.garrison and nodes[l].owner == TEAM_ALLY and not side_structs(nodes[l], TEAM_ALLY).is_empty():
+				if f.ships.size() < 2:
+					continue
+				var response := _add_fleet(TEAM_ALLY, l, [])
+				response.ships = f.ships.slice(1)
+				f.ships = f.ships.slice(0, 1)
+				_send(response, here)
+			else:
+				_send(f, here)
+			ordered += 1
+	if ordered > 0:
+		_log("Distress call from %s: %d allied fleet%s ordered to move here. They will arrive by node on the next campaign turn." % [nodes[here].name, ordered, "" if ordered == 1 else "s"])
+	else:
+		_log("Distress call from %s: no allied fleets are close enough to respond." % nodes[here].name)
+	# Reinforcements remain strategic fleets. Nothing is teleported into the live battle.
+	return {"ally": [], "enemy": []}
 
 ## During a live battle a fleet next door may jump in on its own (enemies hunting you, allies helping).
 ## Moves one fleet to your sector and returns its ships, or [].
