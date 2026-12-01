@@ -412,7 +412,7 @@ function createGame(root,opts={}){const DIFF={easy:{cap:6,warp:1.5,res:1.5,dmg:.
 
   /* ---- render ---- */
   function render(){
-    const k=S.k,Z=k*cam.z;R2.res=Math.pow(2,Math.round(Math.log2(Z)*2)/2);
+    const k=S.k,Z=k*cam.z;R2.res=Math.min(R2.maxRes,Math.pow(2,Math.round(Math.log2(Z)*2)/2));
     g.setTransform(DPR*k,0,0,DPR*k,0,0);g.fillStyle='#04060b';g.fillRect(0,0,VW,VH);
     g.setTransform(DPR*Z,0,0,DPR*Z,0,0);g.drawImage(bakeNebula(W,H,11,{planet:1}).cv,-cam.x,-cam.y,W,H);
     g.setTransform(DPR*k,0,0,DPR*k,0,0);g.fillStyle='rgba(210,225,255,.45)';for(let i=0;i<46;i++){const px=((i*137.7-cam.x*.4*cam.z)%VW+VW)%VW,py=((i*97.3-cam.y*.4*cam.z)%VH+VH)%VH;g.fillRect(px,py,1,1);}
