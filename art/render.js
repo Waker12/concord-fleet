@@ -2,14 +2,37 @@
    panel seams, greebles and rim light (Godot: a baked PNG on a Sprite2D). Turrets, engine flames
    and nav lights stay live (Godot: child nodes / particles). */
 "use strict";
-const DPR=Math.min(window.devicePixelRatio||1,2);
+// Mobile GPUs have tight per-tab canvas/GPU budgets. Keep backing stores modest.
+const IS_MOBILE=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||((navigator.maxTouchPoints||0)>1&&Math.min(screen.width,screen.height)<900);
+const DPR=Math.min(window.devicePixelRatio||1,IS_MOBILE?1.25:1.5);
 const TEAMS={blue:{t:'#4fb3ff',l:'#b5e2ff',d:'#17558c',e:'#7cc8ff',o:'red'},red:{t:'#ff5d4d',l:'#ffbcb2',d:'#8a1f17',e:'#ffa06a',o:'blue'}};
 const SHADE={H:['#e3e9f0','#a9b4c2','#525e6e'],D:['#717c8c','#4a5563','#232a34'],P:['#b6c0cc','#7d8999','#434e5e'],V:['#080b10','#030508','#010203']};
 const GLOWC={ion:'#6f9cff',mine:'#ff7050',hammer:'#ffb04a',wave:'#c4d4ff',plasma:'#b38cff',warp:'#8fb8ff',glass:'#7fc4ef',mtip:'#ff9a3c',W:'#e6f5ff',crystal:'#ff5ad1',heal:'#6dff9e',rail:'#ffb070',spinal:'#ffe08a',ore:'#ffb347',shield:'#7fe3ff',lanceC:'#8ff0ff'};
 const WC={hammer:'#ffb04a',wave:'#c4d4ff',plasma:'#b38cff',ion:'#5c8cff',warp:'#8fb8ff',laser:'#6ee7ff',pulse:'#6ee7ff',kinetic:'#ff7a2e',rail:'#ff7a2e',flak:'#b9c0ca',pd:'#ffc861',missile:'#ff9a3c',beam:'#ff5ad1',heal:'#6dff9e',ore:'#ffb347',spinal:'#ffe08a',lance:'#8ff0ff',shield:'#7fe3ff'};
 const LIGHT=(()=>{const x=-.42,y=-.9,l=Math.hypot(x,y);return [x/l,y/l];})();
 const TL={quad:{len:2.9,rate:.9},pod:{len:1.2,rate:1.6},ion:{len:2.2,rate:1.2},artillery:{len:3.3,rate:.6},cannon:{len:2.9,rate:1.7},battery:{len:3,rate:1.1},lance:{len:2.8,rate:1.8},prism:{len:2,rate:2.2},dish:{len:1,rate:1},rail:{len:2.3,rate:2.4},laser:{len:2,rate:4.5},flak:{len:1.5,rate:3.2},pd:{len:1.9,rate:10},heal:{len:.2,rate:3}};
-const CACHE=new Map();const cacheSet=(k,v)=>{if(CACHE.size>700)CACHE.clear();CACHE.set(k,v);};
+// Bound cached offscreen canvases by estimated RGBA backing-store bytes.
+const CACHE=new Map();
+const CACHE_BUDGET=IS_MOBILE?24*1024*1024:64*1024*1024;
+let cacheBytes=0;
+function canvasBytes(v){
+  if(!v||typeof v!=='object')return 0;
+  let n=0;
+  for(const k of ['cv','sh','wh']){const c=v[k];if(c&&typeof c.width==='number'&&typeof c.height==='number')n+=c.width*c.height*4;}
+  return n;
+}
+function cacheSet(k,v){
+  if(CACHE.has(k)){const old=CACHE.get(k);cacheBytes-=old._cacheBytes||0;CACHE.delete(k);}
+  const bytes=canvasBytes(v);
+  if(bytes>CACHE_BUDGET)return v;
+  while(cacheBytes+bytes>CACHE_BUDGET&&CACHE.size){
+    const first=CACHE.keys().next().value,old=CACHE.get(first);
+    CACHE.delete(first);cacheBytes-=old._cacheBytes||0;
+    for(const key of ['cv','sh','wh'])if(old[key]){old[key].width=1;old[key].height=1;}
+  }
+  v._cacheBytes=bytes;CACHE.set(k,v);cacheBytes+=bytes;return v;
+}
+function cacheGet(k){const v=CACHE.get(k);if(!v)return null;CACHE.delete(k);CACHE.set(k,v);return v;}
 const mkCanvas=(w,h)=>{const c=document.createElement('canvas');c.width=Math.max(1,w);c.height=Math.max(1,h);return c;};
 function seeded(seed){let s=seed>>>0||1;return()=>{s^=s<<13;s^=s>>>17;s^=s<<5;return ((s>>>0)%100000)/100000;};}
 function hash(str){let h=2166136261;for(let i=0;i<str.length;i++){h^=str.charCodeAt(i);h=Math.imul(h,16777619);}return h>>>0;}
@@ -49,7 +72,7 @@ function navLights(d){
 /* Bake a hull (no turrets, no flames). sb = device px per unit. */
 function bake(d,team,sb){
   const key=d.id+'|'+team+'|'+Math.round(sb*16);
-  if(CACHE.has(key))return CACHE.get(key);
+  const hit=cacheGet(key);if(hit)return hit;
   const b=bounds(d),pad=4,w=Math.ceil((b.hw*2+pad*2)*sb),h=Math.ceil((b.bot-b.top+pad*2)*sb);
   const cv=mkCanvas(w,h),g=cv.getContext('2d'),sh=mkCanvas(w,h),gs=sh.getContext('2d');
   const tf=c=>{c.setTransform(sb,0,0,sb,w/2,(-b.top+pad)*sb);};
@@ -222,7 +245,7 @@ function drawShip(g,d,team,x,y,s,rot=0,angs=null,time=0,o={}){
 
 /* ---------- asteroids ---------- */
 function bakeRock(seed,r,ore){
-  const RS=DPR*(window.R2&&window.R2.res||1);const key='rock|'+seed+'|'+Math.round(r*RS)+'|'+ore;if(CACHE.has(key))return CACHE.get(key);
+  const RS=DPR*(window.R2&&window.R2.res||1);const key='rock|'+seed+'|'+Math.round(r*RS)+'|'+ore;const hit=cacheGet(key);if(hit)return hit;
   const sz=Math.ceil(r*2.6*RS),cv=mkCanvas(sz,sz),g=cv.getContext('2d'),rng=seeded(seed*7919+3);
   g.setTransform(RS,0,0,RS,sz/2,sz/2);
   const n=9+(rng()*5|0),pts=[];for(let i=0;i<n;i++){const a=i/n*Math.PI*2,rr=r*(.72+rng()*.34);pts.push([Math.cos(a)*rr,Math.sin(a)*rr*(.8+rng()*.2)]);}
@@ -233,13 +256,13 @@ function bakeRock(seed,r,ore){
   for(let i=0;i<4+r/3;i++){const cx=(rng()-.5)*r*1.4,cy=(rng()-.5)*r*1.2,cr=r*(.1+rng()*.18);g.fillStyle='rgba(0,0,0,.28)';g.beginPath();g.arc(cx,cy,cr,0,7);g.fill();g.strokeStyle='rgba(255,240,220,.16)';g.lineWidth=.7;g.beginPath();g.arc(cx+.4,cy+.4,cr,Math.PI*.1,Math.PI*.9);g.stroke();}
   if(ore){g.globalCompositeOperation='lighter';for(let i=0;i<3+r/4;i++){const cx=(rng()-.5)*r*1.3,cy=(rng()-.5)*r*1.1,len=r*(.2+rng()*.35),a=rng()*Math.PI;g.strokeStyle='rgba(255,179,71,.85)';g.lineWidth=.9+rng();g.beginPath();g.moveTo(cx,cy);g.lineTo(cx+Math.cos(a)*len,cy+Math.sin(a)*len);g.stroke();g.fillStyle='rgba(255,200,120,.9)';g.beginPath();g.arc(cx,cy,.9+rng()*.9,0,7);g.fill();}}
   g.restore();g.lineWidth=1.6;g.strokeStyle='rgba(0,0,0,.35)';path();g.stroke();
-  const out={cv,r,sz:sz/RS};cacheSet(key,out);return out;
+  const out={cv,r,sz:sz/RS};return cacheSet(key,out);
 }
 function drawRock(g,seed,x,y,r,ore,rot){const rk=bakeRock(seed,r,ore);g.save();g.translate(x,y);g.rotate(rot||0);g.drawImage(rk.cv,-rk.sz/2,-rk.sz/2,rk.sz,rk.sz);g.restore();}
 
 /* ---------- backdrop ---------- */
 function bakeNebula(w,h,seed=7,o={}){
-  const key='neb|'+w+'|'+h+'|'+seed+'|'+(o.planet?1:0);if(CACHE.has(key))return CACHE.get(key);
+  const key='neb|'+w+'|'+h+'|'+seed+'|'+(o.planet?1:0);const hit=cacheGet(key);if(hit)return hit;
   const cv=mkCanvas(Math.ceil(w*DPR),Math.ceil(h*DPR)),g=cv.getContext('2d'),rng=seeded(seed);g.setTransform(DPR,0,0,DPR,0,0);
   g.fillStyle='#04060b';g.fillRect(0,0,w,h);
   const blobs=[['48,24,110',.5],['14,64,92',.45],['92,26,84',.3],['30,40,120',.35],['10,80,90',.25]];
@@ -255,6 +278,6 @@ function bakeNebula(w,h,seed=7,o={}){
     g.save();g.beginPath();g.arc(px,py,pr,0,7);g.clip();g.globalAlpha=.14;for(let i=0;i<9;i++){g.fillStyle=i%2?'#3a4d70':'#1e2a40';g.fillRect(px-pr,py-pr+i*pr*.22+rng()*6,pr*2,pr*.08);}g.restore();
     g.strokeStyle='rgba(120,170,255,.16)';g.lineWidth=1.5;g.beginPath();g.arc(px,py,pr+1,Math.PI*.62,Math.PI*1.38);g.stroke();}
   const vg=g.createRadialGradient(w/2,h/2,Math.min(w,h)*.3,w/2,h/2,Math.max(w,h)*.75);vg.addColorStop(0,'rgba(0,0,0,0)');vg.addColorStop(1,'rgba(0,0,0,.55)');g.fillStyle=vg;g.fillRect(0,0,w,h);
-  const out={cv,w,h};CACHE.set(key,out);return out;
+  const out={cv,w,h};return cacheSet(key,out);
 }
-window.R2={res:1,drawOrb,drawAssembly,tickTurrets,DPR,TEAMS,WC,TL,bounds,bake,drawShip,drawTurret,drawRock,bakeNebula,seeded,hash,rnd,mkCanvas};
+window.R2={res:1,maxRes:IS_MOBILE?1.25:1.75,drawOrb,drawAssembly,tickTurrets,DPR,TEAMS,WC,TL,bounds,bake,drawShip,drawTurret,drawRock,bakeNebula,seeded,hash,rnd,mkCanvas};
