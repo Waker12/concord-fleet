@@ -549,7 +549,7 @@ func _physics_process(dt: float) -> void:
 	if web_diag_enabled:
 		var art_stats: Dictionary = Art.get_stats()
 		var texture_mb: float = RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED) / 1048576.0
-		fps.text = "CF DIAGNOSTICS\\n%d FPS · %d ships\\n%d bolts · %d particles · %d flashes\\nTexture memory: %.1f MB\\nAtlas: %.1f MB · %d pages\\nURL: ?debug=0 to hide" % [Engine.get_frames_per_second(), sim.units.size(), sim.fx.bolts.size(), sim.fx.parts.size(), sim.fx.flashes.size(), texture_mb, art_stats.atlas_estimated_bytes / 1048576.0, art_stats.atlas_pages]
+		fps.text = "CF DIAGNOSTICS\n%d FPS · %d ships\n%d bolts · %d particles · %d flashes\nTexture memory: %.1f MB\nAtlas: %.1f MB · %d pages\nURL: ?debug=0 to hide" % [Engine.get_frames_per_second(), sim.units.size(), sim.fx.bolts.size(), sim.fx.parts.size(), sim.fx.flashes.size(), texture_mb, art_stats.atlas_estimated_bytes / 1048576.0, art_stats.atlas_pages]
 	elif Settings.show_fps:
 		fps.text = "%d fps · %d ships · %d fx" % [Engine.get_frames_per_second(), sim.units.size(), sim.fx.bolts.size() + sim.fx.parts.size()]
 	else:
