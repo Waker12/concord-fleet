@@ -742,3 +742,12 @@ Next: node variety (siege / defend / assist / intercept framing, missions like B
 - CampaignBridge stores engagement type and both point totals on Sim. Main asks Director to announce either a patrol skirmish or a major clash. Major clashes use the existing formation/engagement presentation, but never call the random army generator or add/teleport ships.
 - Strategic auto-resolved fleet battles are logged as either patrol skirmishes or major clashes using the same 15-FP-per-side rule. Siege battles against structures remain separate.
 - Campaign.engagement_type() is the shared threshold source. Tests cover 14-vs-15, 15-vs-15, asymmetric and one-sided cases.
+
+
+### Campaign save, load and recovery checkpoints (2026-12-02)
+- SaveManager is an autoload and stores campaign data under user://saves using Godot Variant serialization, preserving native Vector2 / Color values and nested dictionaries without JSON lossy conversion.
+- Three manual campaign slots are separate from the rolling recovery history. The autosave is refreshed at sector arrival, after each strategic turn / jump, when returning to the main menu, and when a mobile app is backgrounded.
+- Three rotating checkpoints provide rollback points. The newest checkpoint is first in the restore screen. Checkpoints are campaign-safe snapshots: the current tactical battle is written back into strategic ship / structure health before saving; loading reconstructs the current sector battle from that strategic state rather than attempting to serialize live physics objects.
+- The campaign serializer stores every persistent campaign field plus the RNG state, so a loaded campaign continues with the same map, fleets, missions, refit, resources, fog of war and deterministic random stream. The live Sim is deliberately rebuilt on load.
+- Start menu exposes Continue when an autosave exists. Pause menu exposes manual Save / Load, Save checkpoint and Restore checkpoint. Skirmish runs are not included in this campaign save system.
+- Automated campaign tests cover in-memory round-trip, disk round-trip, player progression, map/fleet preservation and RNG continuation. Re-run the Godot Web workflow and browser playthrough before merging.
