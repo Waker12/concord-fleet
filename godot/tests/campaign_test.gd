@@ -17,6 +17,17 @@ func _ready() -> void:
 	# Doctrine templates must land inside their named point bands and never detach
 	# a capital or large hull from its minimum escort complement.
 	var doctrine := Campaign.new(9020)
+	if doctrine.fleet_points(["wasp", "vanguard", "paladin", "dominion"]) != 28:
+		printerr("ship point weights should be 1 / 3 / 9 / 15")
+		fails += 1
+	for boundary in [[1, "Light Patrol"], [6, "Light Patrol"], [7, "Patrol Squad"], [14, "Patrol Squad"],
+		[15, "Small Fleet"], [29, "Small Fleet"], [30, "Medium Fleet"], [49, "Medium Fleet"],
+		[50, "Large Fleet"], [79, "Large Fleet"], [80, "Extremely Large Fleet"]]:
+		var sample_lights: Array = []
+		for i in int(boundary[0]): sample_lights.append("wasp")
+		if doctrine.fleet_classification(sample_lights) != boundary[1]:
+			printerr("fleet point boundary %d should classify as %s" % [boundary[0], boundary[1]])
+			fails += 1
 	for tier in Campaign.FLEET_TIERS.keys():
 		for sample in 12:
 			doctrine.rng.seed = 9020 + sample * 97 + str(tier).length()
