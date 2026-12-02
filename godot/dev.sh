@@ -6,7 +6,7 @@ set -Eeuo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 GODOT_BIN="${GODOT_BIN:-godot}"
 TIMEOUT_BIN="${TIMEOUT_BIN:-timeout}"
-LOG_DIR="${QA_LOG_DIR:-$ROOT/.qa-logs}"
+LOG_DIR="${QA_LOG_DIR:-${TMPDIR:-/tmp}/concord-fleet-qa-logs}"
 mkdir -p "$LOG_DIR"
 export GODOT_SILENCE_ROOT_WARNING=1
 
@@ -41,7 +41,8 @@ if ! command -v "$TIMEOUT_BIN" >/dev/null 2>&1; then
 fi
 
 run_logged() {
-  local label="$1" seconds="$2" log="$LOG_DIR/$(date -u +%Y%m%dT%H%M%SZ)-${label//[^a-zA-Z0-9_-]/_}.log"
+  local label="$1" seconds="$2" log
+  log="$LOG_DIR/$(date -u +%Y%m%dT%H%M%SZ)-${label//[^a-zA-Z0-9_-]/_}.log"
   shift 2
   echo
   echo "===== $label (timeout: ${seconds}s) ====="
@@ -61,6 +62,7 @@ run_logged() {
 }
 
 check() {
+  run_logged "Shell script syntax" 30 bash -n "$ROOT/dev.sh" "$ROOT/run_qa.sh"
   run_logged "Import project resources" 180 "$GODOT_BIN" --headless --editor --path "$ROOT" --import --quit
   run_logged "GDScript parse smoke test" 120 "$GODOT_BIN" --headless --path "$ROOT" --script res://tests/script_parse_smoke.gd
 }
@@ -85,7 +87,7 @@ test_suites() {
 
 build_web() {
   mkdir -p "$ROOT/build/web"
-  run_logged "Web export" 600 "$GODOT_BIN" --headless --path "$ROOT" --export-release "Web" build/web/index.html
+  (cd "$ROOT" && run_logged "Web export" 600 "$GODOT_BIN" --headless --path "$ROOT" --export-release "Web" build/web/index.html)
   [[ -s "$ROOT/build/web/index.html" ]] || die "Web export did not produce build/web/index.html"
   echo "Web build ready: $ROOT/build/web/index.html"
 }

@@ -181,13 +181,13 @@ func _generate() -> void:
 		for id in by_col[c]:
 			if nodes[id].owner == "neutral":
 				hide.append(id)
-	hide.shuffle()
+	_shuffle_seeded(hide)
 	for id in hide.slice(0, 2):
 		nodes[id]["hideout"] = true
 		nodes[id].kind = "hideout"
 	# civilian colonies in a few open sectors: friendly, raided by everyone else
 	var col_c: Array = nodes.filter(func(n): return n.owner == "neutral" and not n.get("hideout", false) and n.col >= 1 and n.col <= cols.size() - 2)
-	col_c.shuffle()
+	_shuffle_seeded(col_c)
 	for n in col_c.slice(0, 3):
 		n["colony"] = true
 		n.kind = "colony"
@@ -213,6 +213,15 @@ func _generate() -> void:
 	_add_fleet(TEAM_ALLY, home, ["lancer", "aegis", "vanguard"], true)
 	_add_fleet(TEAM_ENEMY, by_col[cols.size() - 2][0], ["wasp", "lancer", "aegis"], true)
 	_add_fleet(TEAM_ENEMY, capital, ["vanguard", "prism", "aegis"], true)
+
+## In-place Fisher-Yates shuffle using this campaign's private seeded RNG.
+## Never use Array.shuffle() here: it consumes the process-global RNG and breaks replayability.
+func _shuffle_seeded(values: Array) -> void:
+	for i in range(values.size() - 1, 0, -1):
+		var j: int = rng.randi_range(0, i)
+		var swap = values[i]
+		values[i] = values[j]
+		values[j] = swap
 
 func _link(a: int, b: int) -> void:
 	if a == b or nodes[a].links.has(b):

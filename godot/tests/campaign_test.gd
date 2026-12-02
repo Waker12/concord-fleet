@@ -8,6 +8,19 @@ func _ready() -> void:
 	print("build turns light/medium/large/capital: ", bt)
 	if bt != [1, 2, 3, 6]:
 		fails += 1
+	# A campaign seed must fully determine map generation, including hideouts and colonies.
+	var replay_a := Campaign.new(90210)
+	var replay_b := Campaign.new(90210)
+	var signature_a: Array = []
+	var signature_b: Array = []
+	for node in replay_a.nodes:
+		signature_a.append(str([node.name, node.pos, node.kind, node.owner, node.links, node.structs, node.get("hideout", false), node.get("colony", false)]))
+	for node in replay_b.nodes:
+		signature_b.append(str([node.name, node.pos, node.kind, node.owner, node.links, node.structs, node.get("hideout", false), node.get("colony", false)]))
+	var seeded_map_replayable: bool = signature_a == signature_b
+	print("campaign map generation: identical seed produces identical map=%s" % seeded_map_replayable)
+	if not seeded_map_replayable:
+		fails += 1
 	var wins := 0
 	var losses := 0
 	var unfinished := 0
