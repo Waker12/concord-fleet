@@ -24,6 +24,8 @@ var is_mobile_runtime := false
 var quality_level := LEVEL_HIGH
 var frame_time_avg_ms := 0.0
 var frame_time_p95_ms := 0.0
+var sim_update_avg_ms := 0.0
+var sim_update_peak_ms := 0.0
 var fx_counts := {"parts": 0, "flashes": 0, "chunks": 0, "bolts": 0, "missiles": 0, "beams": 0}
 var _frame_window: Array[float] = []
 var _window_elapsed := 0.0
@@ -112,6 +114,11 @@ func report_fx(fx: RefCounted) -> void:
 		"bolts": fx.bolts.size(), "missiles": fx.missiles.size(), "beams": fx.beams.size()
 	}
 
+func record_simulation_usec(elapsed_usec: int) -> void:
+	var elapsed_ms := float(elapsed_usec) / 1000.0
+	sim_update_avg_ms = lerpf(sim_update_avg_ms, elapsed_ms, 0.12)
+	sim_update_peak_ms = maxf(sim_update_peak_ms * 0.96, elapsed_ms)
+
 func audio_voice_limit() -> int:
 	return MOBILE_AUDIO_VOICES if is_mobile_runtime else DESKTOP_AUDIO_VOICES
 
@@ -122,6 +129,8 @@ func diagnostics() -> Dictionary:
 		"quality_name": ["LOW", "BALANCED", "HIGH"][quality_level],
 		"frame_avg_ms": snappedf(frame_time_avg_ms, 0.1),
 		"frame_p95_ms": snappedf(frame_time_p95_ms, 0.1),
+		"sim_update_avg_ms": snappedf(sim_update_avg_ms, 0.1),
+		"sim_update_peak_ms": snappedf(sim_update_peak_ms, 0.1),
 		"fx_counts": fx_counts.duplicate(true),
 		"audio_voice_limit": audio_voice_limit(),
 		"last_quality_reason": _last_reason
