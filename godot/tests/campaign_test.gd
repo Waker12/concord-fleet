@@ -37,41 +37,60 @@ func _ready() -> void:
 	visibility_probe.fleets.clear()
 	for node in visibility_probe.nodes:
 		node.owner = "neutral"
-	visibility_probe.nodes[visibility_probe.home].owner = Campaign.TEAM_ALLY
+		node.structs.clear()
+	var player_node: int = visibility_probe.player.node
+	var one_hop := -1
 	var far_node := -1
 	for node in visibility_probe.nodes:
-		if visibility_probe._path(visibility_probe.home, node.id).size() > 1:
+		var distance: int = visibility_probe._path(player_node, node.id).size()
+		if distance == 1 and one_hop < 0:
+			one_hop = node.id
+		if distance >= 3 and far_node < 0:
 			far_node = node.id
-			break
-	if far_node < 0:
-		printerr("visibility test could not find a node beyond one jump")
+	if one_hop < 0 or far_node < 0:
+		printerr("visibility test could not find one-hop and distant nodes")
 		fails += 1
 	else:
+		if not visibility_probe.is_visible(player_node) or not visibility_probe.is_visible(one_hop):
+			printerr("the player should reveal their node and exactly one connected hop")
+			fails += 1
 		visibility_probe.known[far_node] = true
 		if visibility_probe.is_visible(far_node):
 			printerr("historically visited nodes must not stay visible outside current sensor range")
 			fails += 1
-		var ally_fleet := visibility_probe._add_fleet(Campaign.TEAM_ALLY, far_node, ["lancer"], true)
+		visibility_probe._add_fleet(Campaign.TEAM_ALLY, far_node, ["lancer"], true)
 		if not visibility_probe.is_visible(far_node):
 			printerr("an allied fleet must reveal its own node")
 			fails += 1
-		var adjacent_visible := false
 		for neighbour in visibility_probe.nodes[far_node].links:
-			if visibility_probe.is_visible(neighbour):
-				adjacent_visible = true
-				break
-		if not adjacent_visible:
-			printerr("an allied fleet must reveal one jump around its node")
-			fails += 1
+			if not visibility_probe.is_visible(neighbour):
+				printerr("an allied fleet must reveal every directly connected node")
+				fails += 1
+			for second_hop in visibility_probe.nodes[neighbour].links:
+				if second_hop != far_node and not visibility_probe.nodes[far_node].links.has(second_hop) and second_hop != player_node and not visibility_probe.nodes[player_node].links.has(second_hop):
+					if visibility_probe.is_visible(second_hop):
+						printerr("sensor coverage must not chain beyond one hop from an allied fleet")
+						fails += 1
+						break
 	# Reserve purchase, save persistence and conversion into a destination fleet.
 	var reserve_probe := Campaign.new(9914)
-	reserve_probe.nodes[reserve_probe.home].owner = Campaign.TEAM_ALLY
-	reserve_probe.nodes[reserve_probe.home].structs.append({"id": "lightdock", "hp": float(Campaign.S_HP.lightdock)})
 	reserve_probe.credits = 1000
+	if reserve_probe.buy_reserve_squad(0) == "":
+		printerr("reserve squadrons must not be purchasable without an allied shipyard")
+		fails += 1
+	reserve_probe.nodes[reserve_probe.home].owner = Campaign.TEAM_ALLY
+	reserve_probe.nodes[reserve_probe.home].structs.append({"id": "lightdock", "hp": float(Campaign.S_HP.lightdock), "team": Campaign.TEAM_ALLY})
+	var starting_credits: int = reserve_probe.credits
 	if reserve_probe.buy_reserve_squad(0) != "" or reserve_probe.reserve_squad.is_empty():
 		printerr("allied shipyard should sell a staged reserve squadron")
 		fails += 1
 	else:
+		if reserve_probe.credits != starting_credits - int(Campaign.RESERVE_SQUADRONS[0].cost):
+			printerr("reserve purchase should deduct its listed credit cost")
+			fails += 1
+		if reserve_probe.buy_reserve_squad(1) == "":
+			printerr("only one reserve squadron should be staged at a time")
+			fails += 1
 		var reserve_saved := Campaign.from_save_data(reserve_probe.to_save_data())
 		if reserve_saved.reserve_squad != reserve_probe.reserve_squad:
 			printerr("campaign save/load lost the staged reserve squadron")
