@@ -167,7 +167,8 @@ func _process(delta: float) -> void:
 	elapsed += delta
 	var measuring := elapsed >= WARMUP_SECONDS
 	if measuring and not raf_sampling_started:
-		# Align browser RAF samples with the post-warmup Godot measurement window.
+		# Align browser RAF and simulation CPU samples with the post-warmup window.
+		sim_update_cpu_samples.clear()
 		_reset_browser_probe()
 		raf_sampling_started = true
 	if measuring:
