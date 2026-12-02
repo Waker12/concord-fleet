@@ -2,7 +2,35 @@ extends Node
 ## Headless campaign test: many seeded runs with a simple scripted captain. Fails on script errors,
 ## disconnected maps, wrong build times or runs that never finish.
 func _ready() -> void:
-	var fails := 0
+		var fails := 0
+	# Save/load must preserve the generated map, strategic state and exact RNG stream.
+	var save_probe := Campaign.new(9912)
+	save_probe.rng.randi()
+	save_probe.turn = 9
+	save_probe.credits = 1234
+	save_probe.player.hp = 1777.0
+	save_probe.player.wing.append({"id": "vanguard", "dmg": 42.0, "slot": 2})
+	var restored_probe := Campaign.from_save_data(save_probe.to_save_data())
+	if restored_probe.nodes != save_probe.nodes or restored_probe.fleets != save_probe.fleets or restored_probe.player != save_probe.player:
+		printerr("campaign save round-trip lost map, fleet or player state")
+		fails += 1
+	if restored_probe.turn != save_probe.turn or restored_probe.credits != save_probe.credits or restored_probe.eng != save_probe.eng:
+		printerr("campaign save round-trip lost progression or refit state")
+		fails += 1
+	var expected_rng := RandomNumberGenerator.new()
+	expected_rng.state = save_probe.rng.state
+	if restored_probe.rng.randi() != expected_rng.randi():
+		printerr("campaign save round-trip did not preserve RNG continuation")
+		fails += 1
+	if not SaveManager.save_campaign(save_probe, "campaign_test_slot", "Automated test"):
+		printerr("save manager could not write a test save")
+		fails += 1
+	else:
+		var disk_probe: Campaign = SaveManager.load_campaign("campaign_test_slot")
+		if disk_probe == null or disk_probe.nodes != save_probe.nodes or disk_probe.player != save_probe.player:
+			printerr("disk save/load round-trip failed")
+			fails += 1
+		SaveManager.delete_slot("campaign_test_slot")
 	# build times scale with ship class
 	var bt := [Campaign.build_turns("wasp"), Campaign.build_turns("prism"), Campaign.build_turns("paladin"), Campaign.build_turns("tyrant")]
 	print("build turns light/medium/large/capital: ", bt)
