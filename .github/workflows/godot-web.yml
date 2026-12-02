@@ -78,6 +78,7 @@ jobs:
           run_test "Combat simulation regression" 600 res://tests/sim_test.tscn
           run_test "Campaign progression and seeded runs" 300 res://tests/campaign_test.tscn
           run_test "Live campaign integration and strategic war" 240 res://tests/campaign_live_test.tscn
+          run_test "Complete prologue flow" 120 res://tests/prologue_flow_test.tscn
           run_test "Bestiary UI and roster smoke test" 120 res://tests/bestiary_ui_smoke.tscn
 
       - name: Export Web build
