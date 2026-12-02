@@ -731,3 +731,10 @@ Next: node variety (siege / defend / assist / intercept framing, missions like B
   The render benchmark reports starting/ending ship counts, peak active FX, spark segments/batches, and fails
   if the profiles no longer combine spark segments into fewer draw operations.
 - No gameplay, roster, weapon, campaign, or balance data changed. Real phone/browser measurements remain required.
+
+### Fleet refit UI polish (2026-12-02)
+- Refit now labels installed equipment, available cargo and resulting stats separately; cargo selection previews stay visible with module names, descriptions and stat effects.
+- Hardpoint hit targets are 56 logical pixels, selected modules highlight only compatible mounts, and successful fit/swap/unfit actions show a confirmation toast. Failed tier checks keep the module selected.
+- Removed nested cargo scrolling in favor of the sheet's single scroll surface. Refit panels stack on compact viewports and return to a two-column workstation on wide viewports.
+- Allied station module offers show names, category, tier, effect, description and salvage price without relying on hover tooltips. Purchase rules and equipment data remain unchanged.
+- Added `./godot/dev.sh test refit`; its headless UI smoke test covers fit state, compatibility, confirmation, and the station-shop cargo flow. Xvfb screenshots were inspected at 1280×720, scaled 852×393 landscape, and compact 720×360 (stacked layout); actual-device touch/scroll feel, safe-area behavior and desktop mouse interaction remain manual checks.
