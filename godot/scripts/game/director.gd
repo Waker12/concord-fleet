@@ -173,8 +173,8 @@ func mixed(team: String, n: int) -> Array:
 	for i in n:
 		var pool: Array = mid if randf() < [0.35, 0.5, 0.6][phase] else small
 		out.append({"id": pool[randi() % pool.size()]})
-	var include_large := randf() < [0.3, 0.6, 0.75][phase]
-	var include_capital := phase >= 1 and randf() < [0.0, 0.2, 0.4][phase]
+	var include_large: bool = randf() < float([0.3, 0.6, 0.75][phase])
+	var include_capital: bool = phase >= 1 and randf() < float([0.0, 0.2, 0.4][phase])
 	# Keep each heavy escort group aligned to a fresh three-ship warp row.
 	if include_large or include_capital:
 		while out.size() % 3 != 0:
