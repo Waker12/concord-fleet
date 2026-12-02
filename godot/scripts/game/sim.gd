@@ -1392,13 +1392,13 @@ func vacuum_loot() -> Dictionary:
 	for item in loot:
 		match str(item.get("kind", "")):
 			"scrap":
-				var amount := int(item.get("amt", 0))
-				salvage += amount
-				total.scrap += amount
+				var scrap_amount := int(item.get("amt", 0))
+				salvage += scrap_amount
+				total.scrap += scrap_amount
 			"tech":
-				var amount := int(item.get("amt", 0))
-				tech += amount
-				total.tech += amount
+				var tech_amount := int(item.get("amt", 0))
+				tech += tech_amount
+				total.tech += tech_amount
 			"module":
 				if Engineering.MODULES.has(item.get("mod", "")):
 					found.append(item.mod)

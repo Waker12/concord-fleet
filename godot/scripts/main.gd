@@ -691,7 +691,6 @@ func _unhandled_input(ev: InputEvent) -> void:
 	elif ev is InputEventKey and ev.physical_keycode == KEY_E and camp != null: _distress()
 	elif ev is InputEventKey and ev.physical_keycode == KEY_K and camp != null: hud.toggle_sheet("eng")
 	elif ev is InputEventKey and ev.physical_keycode == KEY_V and camp != null:
-		hud.pick_slot = -1
 		hud.toggle_sheet("fleet")
 	elif ev is InputEventKey and ev.physical_keycode == KEY_F9 and OS.is_debug_build() and sim.director != null:
 		sim.t = maxf(sim.t, 16.0)   # debug: the director acts now
