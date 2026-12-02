@@ -1436,7 +1436,7 @@ func _update_loot(dt: float) -> void:
 				fx.snd("pop", l.pos)
 				break
 		l.pos += l.vel * dt
-	loot = loot.filter(func(l): return l.t < 45.0)
+	loot = loot.filter(func(l): return campaign or l.t < 45.0)
 
 ## Player order: fly here (weapons keep firing at anything in range).
 func order_move(p: Vector2) -> void:

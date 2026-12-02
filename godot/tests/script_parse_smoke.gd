@@ -9,8 +9,8 @@ func _initialize() -> void:
 		"res://scripts/main.gd"
 	]:
 		var resource = load(path)
-		if resource == null:
-			push_error("SCRIPT_PARSE_SMOKE failed to load: " + path)
+		if resource == null or not resource.can_instantiate():
+			push_error("SCRIPT_PARSE_SMOKE failed to compile: " + path)
 			failed = true
 	if failed:
 		quit(1)

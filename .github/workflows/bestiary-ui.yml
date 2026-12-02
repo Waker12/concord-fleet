@@ -61,7 +61,10 @@ jobs:
         run: |
           set -euo pipefail
           godot --headless --editor --path godot --import --quit 2>&1 | tee "${RUNNER_TEMP}/godot-import.log"
-          echo "Project import completed; explicit script-load smoke test follows."
+          if grep -E "SCRIPT ERROR:|Parse Error:|Failed to load script" "${RUNNER_TEMP}/godot-import.log"; then
+            echo "Godot reported script parse/load errors."
+            exit 1
+          fi
 
       - name: Load all changed gameplay scripts
         env:
