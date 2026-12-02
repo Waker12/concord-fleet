@@ -2,7 +2,7 @@ name: Godot Bestiary UI Smoke Test
 
 on:
   push:
-    branches: [feature/ship-bestiary-codex]
+    branches: [feature/ship-bestiary-codex, feature/bridge-hit-lighting]
     paths:
       - "godot/scripts/main.gd"
       - "godot/scripts/game/sim.gd"
