@@ -62,15 +62,14 @@ func _assist(team: String) -> void:
 		return
 	var mode := sim.warp_group(team, ships)
 	var signature := _fleet_signature(ships)
+	var suffix := " " + DROP_TXT[mode] if DROP_TXT[mode] != "" else ""
 	if team == "blue":
 		hud.comms_box.say("assist_come_ally", "blue", ships[0].id, {"pilot": true})
-		hud.banner("FRIENDLY WARP SIGNATURE: %s REINFORCEMENTS INBOUND" % signature, Color("#1fd4c8"))
+		hud.banner("FRIENDLY WARP SIGNATURE: %s REINFORCEMENTS INBOUND%s" % [signature, suffix], Color("#1fd4c8"))
 	else:
 		hud.comms_box.say("assist_come_enemy", "red", ships[0].id, {})
 		Audio.play("klaxon")
-		hud.banner("WARP SIGNATURES DETECTED: %s HOSTILE FLEET INBOUND" % signature, Color("#d8323c"))
-	if DROP_TXT[mode] != "":
-		hud.banner("REINFORCEMENTS " + DROP_TXT[mode], Color("#d8323c") if team == "red" else Color("#1fd4c8"))
+		hud.banner("WARP SIGNATURES DETECTED: %s HOSTILE FLEET INBOUND%s" % [signature, suffix], Color("#d8323c"))
 
 ## When it's quiet here and an allied station nearby is under siege, the local allied squadron jumps out to help.
 func _relief(dt: float) -> void:
@@ -217,8 +216,8 @@ func _enter_node(arrive := Vector2.INF) -> void:
 	had_hostiles = reds > 0 or sim.structures_left("red") > 0 or sim.flag.red.alive
 	cleared_shown = false
 	if reds > 0:
-		hud.banner("HOSTILE FLEET PRESENT!", Color("#d8323c"))
 		var red_u: Array = sim.units.filter(func(u): return u.team == "red")
+		hud.banner("HOSTILE SENSOR CONTACT: %s FLEET PRESENT" % _fleet_signature(red_u.map(func(u): return {"id": u.ship})), Color("#d8323c"))
 		if randf() < 0.6:
 			hud.comms_box.say("enemy_taunt", "red", red_u[0].ship)
 	elif had_hostiles:
