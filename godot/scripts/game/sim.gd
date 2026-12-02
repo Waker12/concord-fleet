@@ -923,6 +923,26 @@ func spawn_group(team: String, ships: Array, y: float, wing := false, warp := fa
 		_place_in_formation(team, out)
 	return out
 
+## Campaign reserve squadron: warp a group into a player-selected tactical position.
+func warp_group_at(team: String, ships: Array, at: Vector2) -> Array:
+	var out := spawn_group(team, ships, at.y, false, false)
+	var count := out.size()
+	var col: Color = DB.TEAMS[team].e
+	var rot := 0.0 if team == "blue" else PI
+	for i in count:
+		var u: Ent.Unit = out[i]
+		var p := at + Vector2((float(i) - float(count - 1) * 0.5) * 54.0, float(i % 2) * 34.0 * (1.0 if team == "blue" else -1.0))
+		p = Vector2(clampf(p.x, 36.0, DB.W - 36.0), clampf(p.y, 55.0, DB.H - 55.0))
+		u.pos = p
+		u.vel = Vector2(0.0, -65.0 if team == "blue" else 65.0)
+		u.arrive = 1.0
+		u.warp_t = 1.2
+		var ln: float = (DB.ships[u.ship].bounds.bot - DB.ships[u.ship].bounds.top) * float(DB.U[u.ship].sc)
+		fx.warp_in(p, rot, ln, col, 1.2)
+	if not out.is_empty():
+		fx.snd("horn_ally" if team == "blue" else "horn_foe", at)
+	return out
+
 ## New arrivals take their formation slot directly (no time lost re-forming after a warp-in).
 func _place_in_formation(team: String, fresh: Array) -> void:
 	formation(team, 0.0)
