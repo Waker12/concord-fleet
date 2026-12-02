@@ -552,7 +552,7 @@ func damage(tg, amt: float, type: String, from: Vector2, cal: String = "m", by =
 		if show:
 			var p = edge(tg, from, 0.55) + Vector2(randf_range(-2, 2), randf_range(-2, 2))
 			var deflect: bool = tg.ar >= 4 and raw < tg.ar * 1.5
-			fx.impact(p, "s" if deflect else cal)
+			fx.impact(p, "s" if deflect else cal, from, type)
 			if deflect:
 				fx.spark(p, 2, Color("#e8eef5"), 110, 0.2)
 	if tg.hp <= 0:

@@ -80,32 +80,51 @@ func shield_hit(e: Callable, a: float, cal := "m") -> void:
 	if cal == "l":
 		kick(1.4)
 
-func impact(p: Vector2, cal := "m") -> void:
+## Directional hull impacts: spark showers follow the incoming shot, making hits
+## readable in crowded battles without adding expensive screen-wide effects.
+func impact(p: Vector2, cal := "m", from := Vector2.INF, weapon_type := "kinetic") -> void:
+	var incoming := (p - from).normalized() if from != Vector2.INF and p.distance_squared_to(from) > 0.01 else Vector2.RIGHT
+	var side := Vector2(-incoming.y, incoming.x)
+	var col := Color("#ffc078")
+	match weapon_type:
+		"laser", "ion", "beam":
+			col = Color("#8feaff")
+		"plasma", "photon":
+			col = Color("#aaa0ff")
+		"ap":
+			col = Color("#fff0c2")
 	if cal == "s":
-		flash(p, 3, Color("#ffe6c0"), 0.08)
-		spark(p, 3, Color("#ffd9a0"), 90, 0.25)
+		flash(p, 3.5, Color("#e9f5ff"), 0.07)
+		for i in 3:
+			var a := incoming.angle() + rnd(-0.9, 0.9)
+			var v := rnd(70, 135)
+			parts.append({"k": "spark", "p": p, "v": Vector2(cos(a), sin(a)) * v, "life": rnd(0.12, 0.24), "max": 0.24, "col": Color("#eaf2fa")})
 		return
 	if cal == "m":
-		flash(p, 7, Color("#fff0d0"), 0.13)
-		flash(p, 2.5, Color.WHITE, 0.045)
-		spark(p, 6, Color("#ffc888"), 135, 0.34)
-		ring(p, 1.5, 9.0, Color("#ffca86"), 0.19, 1.0)
+		flash(p, 7.0, col, 0.11)
+		flash(p, 2.6, Color.WHITE, 0.045)
+		ring(p, 1.5, 9.0, col, 0.18, 0.9)
+		for i in 6:
+			var a := incoming.angle() + rnd(-1.15, 1.15)
+			var v := rnd(95, 175)
+			parts.append({"k": "spark", "p": p, "v": Vector2(cos(a), sin(a)) * v + side * rnd(-24, 24), "life": rnd(0.16, 0.34), "max": 0.34, "col": col})
 		snd("hit_m", p)
 		return
-	# Heavy hits have a sharp white core, a hot expanding shock ring and a brief
-	# camera impulse. Keep the debris count deliberately low for mobile battles.
-	flash(p, 13, Color("#ffd9a8"), 0.19)
-	flash(p, 5, Color.WHITE, 0.055)
-	ring(p, 3, 24, Color("#ffbd75"), 0.34, 1.8)
-	ring(p, 1, 12, Color("#fff0d0"), 0.2, 1.1)
-	spark(p, 12, Color("#ffb060"), 190, 0.48)
-	smoke(p, 2, 5, 0.9)
+	flash(p, 14.0, col, 0.18)
+	flash(p, 4.5, Color.WHITE, 0.065)
+	ring(p, 2.0, 20.0, col, 0.29, 1.45)
+	ring(p, 1.0, 11.0, Color("#fff1d6"), 0.2, 0.85)
+	for i in 11:
+		var a := incoming.angle() + rnd(-1.35, 1.35)
+		var v := rnd(115, 235)
+		parts.append({"k": "spark", "p": p, "v": Vector2(cos(a), sin(a)) * v + side * rnd(-30, 30), "life": rnd(0.2, 0.48), "max": 0.48, "col": col if i % 3 != 0 else Color.WHITE})
+	smoke(p, 2, 4.5, 0.85)
 	kick(2.0)
 	snd("hit_l", p)
 	for i in 3:
-		var a = rnd(0, TAU)
-		var v = rnd(38, 105)
-		chunks.append({"k": "bit", "p": p, "v": Vector2(cos(a), sin(a)) * v, "r": rnd(0, 6), "vr": rnd(-8, 8), "sz": rnd(1.4, 2.8), "life": rnd(0.5, 0.9), "max": 0.9})
+		var a := incoming.angle() + rnd(-1.5, 1.5)
+		var v := rnd(35, 95)
+		chunks.append({"k": "bit", "p": p, "v": Vector2(cos(a), sin(a)) * v, "r": rnd(0, 6), "vr": rnd(-8, 8), "sz": rnd(1.2, 2.8), "life": rnd(0.5, 0.9), "max": 0.9})
 
 func text(p: Vector2, s: String, col: Color) -> void:
 	parts.append({"k": "text", "p": p, "v": Vector2(0, -16), "life": 1.3, "max": 1.3, "str": s, "col": col})
