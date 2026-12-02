@@ -593,7 +593,7 @@ func _ai_orders() -> void:
 			_log("An allied task force assembles at %s for an advance on %s." % [nodes[home].name, nodes[target_ally].name])
 	# Strong garrisons detach escorts to form independent formations.
 	for f in fleets.duplicate():
-		if not f.garrison or f.ships.size() < 4:
+		if turn < 3 or not f.garrison or f.ships.size() < 4:
 			continue
 		var foe := TEAM_ALLY if f.team == TEAM_ENEMY else TEAM_ENEMY
 		var target: int = _nearest(f.node, foe)

@@ -292,6 +292,11 @@ static func sync(camp: Campaign, sim: Sim) -> void:
 	for u in sim.units:
 		if u.alive and not u.wing and u.fleet_tag >= 0 and not local_ids.has(u.fleet_tag):
 			sim.warp_out(u)
+	# A fleet may already have a pending warp animation when a strategic turn completes.
+	# Keep it if its fleet is still here, and count it below to avoid double-spawning it.
+	sim.pending_warps = sim.pending_warps.filter(func(w):
+		var tag: int = int(w.get("tag", -1))
+		return tag < 0 or local_ids.has(tag))
 
 	# Match every fleet by its stable campaign ID; never merge armies just because
 	# they share a faction or happen to contain the same hull types.
@@ -323,6 +328,10 @@ static func sync(camp: Campaign, sim: Sim) -> void:
 					if not by_ship.has(u.ship):
 						by_ship[u.ship] = []
 					by_ship[u.ship].append(u)
+		for w in sim.pending_warps:
+			if int(w.get("tag", -1)) == f.id:
+				var pending_id: String = w.ship.id
+				have[pending_id] = have.get(pending_id, 0) + 1
 		var additions: Array = []
 		for sid in want.keys():
 			for i in maxi(0, want[sid] - have.get(sid, 0)):

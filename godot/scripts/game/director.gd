@@ -693,7 +693,9 @@ func _pirates(dt: float) -> void:
 				sim.mines.append({"pos": u.pos + Vector2(randf_range(-20, 20), randf_range(-20, 20)), "team": "pirate", "life": 60.0, "arm": 1.5, "ph": 0.0, "dmg": 90.0, "owner": u})
 		if d.get("horn", 0) and _t(u, "horn") <= 0.0:
 			_set_t(u, "horn", 40.0)
-			if sim.t > 5.0:
+			# In a campaign the horn is a strategic call for pirate ships, never a local
+			# tactical spawn. The pirate faction's map fleet supplies the actual reinforcements.
+			if sim.t > 5.0 and not sim.cfg.get("strategic_campaign", false):
 				for i in 3:
 					_spawn_pirate(["gnat", "gnat", "jackal"][i], u.pos + Vector2((i - 1) * 50.0, 110.0), 1.0, u.rot)
 				sim.announce.emit("CLAN HORN: MORE RAIDERS", DB.TEAMS.pirate.t)
