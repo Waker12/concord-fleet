@@ -207,6 +207,7 @@ func _start_prologue() -> void:
 	set_paused(false)
 	prologue.begin(sim, hud)
 
+## Tear down temporary UI and pause state before any mode handoff.
 func _clear_prologue() -> void:
 	if prologue != null:
 		prologue.dispose()
