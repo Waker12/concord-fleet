@@ -53,6 +53,7 @@ h1{font:700 clamp(34px,5vw,62px)/.98 var(--display);letter-spacing:.015em;margin
 .rosterEntry:hover{background:#142130;border-color:#2d4154}
 .rosterEntry[aria-current="true"]{background:linear-gradient(90deg,rgba(232,184,91,.12),rgba(20,33,48,.8));border-color:rgba(232,184,91,.55)}
 .thumb{height:66px;width:82px;background:#060b11;border:1px solid #1a2a39;display:block;object-fit:contain;padding:3px}
+.thumb.missing{opacity:.12}
 .entryText{min-width:0;display:grid;gap:2px}
 .entryName{font:600 15px var(--display);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .entryMeta{color:var(--muted);font:9px var(--mono);letter-spacing:.07em;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -66,6 +67,7 @@ h1{font:700 clamp(34px,5vw,62px)/.98 var(--display);letter-spacing:.015em;margin
 .heroArt:before,.heroArt:after{content:"";position:absolute;pointer-events:none;inset:18px;border:1px solid rgba(104,139,165,.15)}
 .heroArt:after{inset:50% 22px auto;border:0;border-top:1px dashed rgba(104,139,165,.24)}
 .heroArt img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;padding:30px;image-rendering:auto}
+.heroArt img.missing{opacity:.08}
 .artLabel{position:absolute;left:24px;bottom:17px;color:#71899e;font:9px var(--mono);letter-spacing:.14em;text-transform:uppercase}
 .heroCopy{padding:22px clamp(18px,2.6vw,32px);display:flex;flex-direction:column;justify-content:center;gap:12px;min-width:0}
 .tags{display:flex;gap:6px;flex-wrap:wrap}
@@ -116,7 +118,7 @@ h1{font:700 clamp(34px,5vw,62px)/.98 var(--display);letter-spacing:.015em;margin
 .footer{border-top:1px solid var(--line);margin-top:22px;padding:16px 0 0;display:flex;justify-content:space-between;gap:15px;flex-wrap:wrap;color:var(--muted);font:9px/1.7 var(--mono)}
 .footer b{color:var(--soft);font-weight:500}
 @media(max-width:960px){.toolbar{grid-template-columns:repeat(2,minmax(0,1fr))}.workspace{grid-template-columns:minmax(245px,300px) minmax(0,1fr)}.dossierTop{grid-template-columns:1fr}.heroArt{min-height:270px;border-right:0;border-bottom:1px solid var(--line)}.heroCopy{padding:20px}.stats{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media(max-width:720px){.shell{padding-left:max(12px,env(safe-area-inset-left));padding-right:max(12px,env(safe-area-inset-right))}.topline{align-items:flex-start;flex-direction:column}.intro{grid-template-columns:1fr;padding-top:24px}.introMark{display:none}.workspace{grid-template-columns:1fr}.roster{order:2}.dossier{order:1}.rosterList{max-height:390px;min-height:170px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start}.rosterEntry{grid-template-columns:64px minmax(0,1fr);gap:7px;padding:5px}.thumb{width:64px;height:55px}.detailBody{grid-template-columns:1fr;padding:10px}.sectionCard.wide{grid-column:auto}.matchups{grid-template-columns:1fr 1fr}.stats{grid-template-columns:repeat(3,minmax(0,1fr))}.toolbar{position:relative;top:auto}.topstats{gap:9px}}
+@media(max-width:720px){.shell{padding-left:max(12px,env(safe-area-inset-left));padding-right:max(12px,env(safe-area-inset-right))}.topline{align-items:flex-start;flex-direction:column}.intro{grid-template-columns:1fr;padding-top:24px}.introMark{display:block;order:2;width:100%;max-width:250px}.workspace{grid-template-columns:1fr}.roster{order:2}.dossier{order:1}.rosterList{max-height:390px;min-height:170px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start}.rosterEntry{grid-template-columns:64px minmax(0,1fr);gap:7px;padding:5px}.thumb{width:64px;height:55px}.detailBody{grid-template-columns:1fr;padding:10px}.sectionCard.wide{grid-column:auto}.matchups{grid-template-columns:1fr 1fr}.stats{grid-template-columns:repeat(3,minmax(0,1fr))}.toolbar{position:relative;top:auto}.topstats{gap:9px}}
 @media(max-width:420px){.rosterList{grid-template-columns:1fr}.matchups{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.identity{grid-template-columns:1fr 1fr}.behaviourGrid{grid-template-columns:88px minmax(0,1fr)}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{animation:none!important;transition:none!important}}
 </style>
@@ -177,18 +179,10 @@ const WEAPON_COLOR = {
   broadside:"#d8e5ef",hangar:"#7be5ff"
 };
 const ART_BASE = "https://raw.githubusercontent.com/Waker12/concord-fleet/feature/ship-bestiary-codex/godot/bestiary-art/";
-const teamOptions = {blue:"BLUE FLEET",red:"RED FLEET"};
 let selectedId = "wasp";
 let teamColor = "blue";
-const esc = value => String(value == null ? "" : value).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const pretty = value => String(value || "").replace(/([a-z])([A-Z])/g,"$1 $2").replace(/[_-]+/g," ").replace(/\\b\\w/g,c=>c.toUpperCase());
 const TYPE_NAMES = {frigate:"Frigate",destroyer:"Destroyer",cruiser:"Cruiser",battleship:"Battleship",carrier:"Carrier",support:"Support ship",siege:"Siege ship",dreadnought:"Dreadnought",command:"Command ship"};
 const SIZE_NAMES = {s:"Light",m:"Medium",l:"Large"};
-let selectedId = "wasp";
-let teamColor = "blue";
-let activeHeroFrame = 0;
-let heroAnimation = 0;
-const reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const esc = value => String(value == null ? "" : value).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const pretty = value => String(value || "").replace(/([a-z])([A-Z])/g,"$1 $2").replace(/[_-]+/g," ").replace(/\b\w/g,c=>c.toUpperCase());
 const allShips = Object.keys(HULLS).map(id => {
@@ -259,7 +253,7 @@ function renderRoster(){
     const active=ship.id===selectedId;
     const palette=ship.faction==="Rust Clans"?"pirate":ship.faction==="Old Ones"?"old":ship.status==="Utility craft"?"utility":ship.status==="Data-only"?"data":"";
     return '<button class="rosterEntry" type="button" data-id="'+esc(ship.id)+'" aria-current="'+(active?"true":"false")+'">'+
-      '<img class="thumb" src="'${esc(hullArtUrl(ship))}'" alt="" loading="lazy" decoding="async">'+
+      '<img class="thumb" src="'+esc(hullArtUrl(ship))+'" alt="" loading="lazy" decoding="async">'+
       '<span class="entryText"><span class="entryName">'+esc(ship.hull.name)+'</span>'+
       '<span class="entryMeta">'+esc(ship.className)+' · '+esc(ship.tier)+'</span>'+
       '<span class="statusLine"><i class="dot '+palette+'"></i>'+esc(ship.status)+'</span></span></button>';
