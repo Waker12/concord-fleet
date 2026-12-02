@@ -31,6 +31,58 @@ func _ready() -> void:
 			printerr("disk save/load round-trip failed")
 			fails += 1
 		SaveManager.delete_slot("campaign_test_slot")
+	# Live sensor coverage is one node around the player and allied-held bases/fleets,
+	# regardless of historical discovery or distant enemy muster routes.
+	var visibility_probe := Campaign.new(9913)
+	visibility_probe.fleets.clear()
+	for node in visibility_probe.nodes:
+		node.owner = Campaign.TEAM_NEUTRAL
+	visibility_probe.nodes[visibility_probe.home].owner = Campaign.TEAM_ALLY
+	var far_node := -1
+	for node in visibility_probe.nodes:
+		if visibility_probe._path(visibility_probe.home, node.id).size() > 1:
+			far_node = node.id
+			break
+	if far_node < 0:
+		printerr("visibility test could not find a node beyond one jump")
+		fails += 1
+	else:
+		visibility_probe.known[far_node] = true
+		if visibility_probe.is_visible(far_node):
+			printerr("historically visited nodes must not stay visible outside current sensor range")
+			fails += 1
+		var ally_fleet := visibility_probe._add_fleet(Campaign.TEAM_ALLY, far_node, ["lancer"], true)
+		if not visibility_probe.is_visible(far_node):
+			printerr("an allied fleet must reveal its own node")
+			fails += 1
+		var adjacent_visible := false
+		for neighbour in visibility_probe.nodes[far_node].links:
+			if visibility_probe.is_visible(neighbour):
+				adjacent_visible = true
+				break
+		if not adjacent_visible:
+			printerr("an allied fleet must reveal one jump around its node")
+			fails += 1
+	# Reserve purchase, save persistence and conversion into a destination fleet.
+	var reserve_probe := Campaign.new(9914)
+	reserve_probe.nodes[reserve_probe.home].owner = Campaign.TEAM_ALLY
+	reserve_probe.nodes[reserve_probe.home].structs.append({"id": "lightdock", "hp": float(Campaign.S_HP.lightdock)})
+	reserve_probe.credits = 1000
+	if reserve_probe.buy_reserve_squad(0) != "" or reserve_probe.reserve_squad.is_empty():
+		printerr("allied shipyard should sell a staged reserve squadron")
+		fails += 1
+	else:
+		var reserve_saved := Campaign.from_save_data(reserve_probe.to_save_data())
+		if reserve_saved.reserve_squad != reserve_probe.reserve_squad:
+			printerr("campaign save/load lost the staged reserve squadron")
+			fails += 1
+		var target_node: int = reserve_probe.nodes[reserve_probe.home].links[0]
+		var drop_point := Vector2(360.0, 420.0)
+		reserve_probe.deploy_reserve_squad(target_node, drop_point)
+		var deployed := reserve_probe.ships_at(Campaign.TEAM_ALLY, target_node).filter(func(f): return f.get("reserve_deploy", false))
+		if not reserve_probe.reserve_squad.is_empty() or deployed.is_empty() or deployed[0].get("reserve_drop_at", Vector2.INF) != drop_point:
+			printerr("staged reserve squadron did not become a fleet at its selected drop point")
+			fails += 1
 	# Weapon refits must carry multishot into the live captain definition.
 	var refit_probe := Engineering.fresh()
 	refit_probe.w[0] = "kinetic"
