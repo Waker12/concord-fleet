@@ -100,8 +100,12 @@ func update(dt: float) -> void:
 						hud.comms_box.say("opening_charge", "home", "")
 						break
 			if not _siege_wave_two and siege_t >= 22.0:
-					_siege_wave_two = true
-					_spawn(["anvil", "bombard", "breacher", "aegis"], DB.H * 0.12)
+				_siege_wave_two = true
+				_spawn(["anvil", "bombard", "breacher", "aegis"], DB.H * 0.12)
+			elif sim.flag.blue.alive and siege_t >= _siege_reinforce_at and siege_ships.is_empty():
+				# Keep the scripted siege moving if the player destroys an entire wave.
+				_siege_reinforce_at = siege_t + 18.0
+				_spawn(["anvil", "bombard", "breacher"], DB.H * 0.10)
 			if not sim.flag.blue.alive:
 				stage = Stage.EVACUATION
 				stage_t = 0.0
