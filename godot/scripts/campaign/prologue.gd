@@ -11,6 +11,7 @@ var sim: Sim
 var hud: Hud
 var stage_t := 0.0
 var siege_t := 0.0
+var marker_t := 0.0
 var finished := false
 var _disposed := false
 var _siege_wave_two := false
@@ -30,6 +31,7 @@ func begin(battle: Sim, interface: Hud) -> void:
 	relay = Vector2(DB.CX + 230.0, DB.H * 0.52)
 	hud.comms_box.say("opening_station", "home", "")
 	hud.banner("PROLOGUE · EARTH STATION", Color("#1fd4c8"), 5.0)
+	sim.fx.ring(relay, 18.0, 56.0, Color("#1fd4c8"), 0.8, 3.0)
 	_instruction("ENGINEERING · REFIT BAY", "Before departure, fit the supplied Kinetic Battery to your Falcon's first weapon hardpoint.", [
 		["Fit Kinetic Battery", func():
 			var refit := Engineering.fresh()
@@ -47,6 +49,10 @@ func update(dt: float) -> void:
 	if _disposed or finished or sim == null:
 		return
 	stage_t += dt
+	marker_t -= dt
+	if stage == Stage.OUTBOUND and marker_t <= 0.0:
+		marker_t = 4.0
+		sim.fx.ring(relay, 18.0, 56.0, Color("#1fd4c8"), 0.65, 2.2)
 	if sim.captain != null and not sim.captain.alive:
 		sim.captain.alive = true
 		sim.captain.hp = maxf(1.0, sim.captain.maxhp * 0.2)
@@ -70,6 +76,8 @@ func update(dt: float) -> void:
 				stage_t = 0.0
 				hud.comms_box.say("opening_return", "home", "")
 				hud.comms_box.say("opening_contact", "command", "")
+				hud.comms_box.say("opening_patrol", "home", "")
+				sim.spawn_group("blue", [{"id": "aegis", "ace": "Commander Mira Solenne"}, {"id": "vanguard"}], DB.H * 0.67, false, true)
 				_spawn(["wasp", "vanguard", "hornet"], DB.H * 0.31)
 		Stage.PATROL:
 			if sim.units.filter(func(u): return u.alive and u.team == "red").is_empty():
@@ -97,6 +105,12 @@ func update(dt: float) -> void:
 				stage_t = 0.0
 				if sim.flag.blue.alive:
 					sim.flag_down(sim.flag.blue)
+				for structure in sim.stations.duplicate():
+					if structure.team == "blue":
+						sim.station_down(structure)
+				for ally in sim.units:
+					if ally.alive and ally.team == "blue" and not ally.captain:
+						sim.warp_out(ally)
 				hud.comms_box.say("opening_station_fall", "home", "")
 				hud.comms_box.say("opening_evac", "blue", "falchion")
 				hud.banner("EARTH STATION DESTROYED · EVACUATE", Color("#d8323c"), 8.0)

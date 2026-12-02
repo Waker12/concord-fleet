@@ -210,8 +210,13 @@ func _start_prologue() -> void:
 func _clear_prologue() -> void:
 	if prologue != null:
 		prologue.dispose()
+	if hud != null and hud.ev_card != null:
+		hud.ev_card.queue_free()
+		hud.ev_card = null
 	prologue = null
 	tutorial_active = false
+	paused = false
+	get_tree().paused = false
 
 func _prologue_complete() -> void:
 	if prologue == null:

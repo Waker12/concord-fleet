@@ -82,14 +82,14 @@ The tutorial must distinguish **instruction pauses** from **hands-on practice**:
 - The pause menu must remain available during the tutorial. If the player pauses manually, preserve the current tutorial step and do not advance its action gate.
 - Add a visible **Skip tutorial** action on the opening menu and in the tutorial pause menu. Confirming it exits the tutorial cleanly and starts the standard campaign without replaying prologue events. Do not skip by merely hiding the overlay: clear tutorial callbacks, timers, scripted spawns, temporary restrictions, and pause state first.
 - Skipping must not delete or alter normal campaign systems. The regular campaign starts with its ordinary generated map, fleets, missions, economy, and director enabled.
-- The start menu launches `Prologue` as a standalone `Sim` configuration with the campaign director disabled. Skip exits that scenario and creates a fresh generated campaign. This first implementation milestone covers the relay route, patrol, staged siege, evacuation and mode handoff. Refit interaction, explicit beacon interaction, instructional pause cards, and richer objective markers remain follow-up work.
+- The start menu launches `Prologue` as a standalone `Sim` configuration with the campaign director disabled. Skip exits that scenario and creates a fresh generated campaign. The current controller includes an actual module refit, explicit mission acceptance, a relay recovery interaction, paused instruction cards, and a pulsing relay marker. It also stages the patrol, named siege fleet, station loss, allied evacuation and fresh-campaign handoff. The pause menu remains available throughout the prologue.
 
 ## Core-mechanics regression checklist
 
-- [ ] While an instruction panel is open, simulation time, AI, projectiles, cooldowns, and all timers remain frozen.
+- [x] While an instruction panel is open, simulation time, AI, projectiles, cooldowns, and all timers remain frozen.
 - [ ] During movement practice, only local player movement and the minimum required world interaction run.
-- [ ] No random hostile warp-in occurs during the routine mission or tutorial instructions.
+- [x] No random hostile warp-in occurs during the routine mission or tutorial instructions.
 - [ ] Campaign resources, production queues, fleet movement, mission expiry, and turn counters do not change during the prologue.
-- [ ] The false-alarm patrol and siege fleet spawn only at their authored story gates.
+- [x] The false-alarm patrol and siege fleet spawn only at their authored story gates.
 - [ ] Manual pause/resume preserves the exact tutorial step and its completion state.
-- [ ] Skip tutorial clears all tutorial state and launches an ordinary campaign with normal systems restored.
+- [x] Skip tutorial clears all tutorial state and launches an ordinary campaign with normal systems restored.
