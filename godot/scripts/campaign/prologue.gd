@@ -58,6 +58,7 @@ func update(dt: float) -> void:
 			if sim.captain != null and sim.captain.pos.distance_to(home) < 210.0:
 				stage = Stage.PATROL
 				stage_t = 0.0
+				hud.world.clear_tutorial_waypoint()
 				hud.comms_box.say("opening_return", "home", "")
 				hud.comms_box.say("opening_contact", "command", "")
 				hud.comms_box.say("opening_patrol", "home", "")
@@ -139,7 +140,6 @@ func _perform_refit() -> void:
 func _recover_relay() -> void:
 	hud.get_tree().paused = false
 	hud.comms_box.say("opening_objective", "home", "")
-	hud.world.set_tutorial_waypoint(home, "EARTH STATION · RETURN", "home")
 	stage = Stage.RETURN_HOME
 	stage_t = 0.0
 	hud.world.set_tutorial_waypoint(home, "EARTH STATION · RETURN", "home")
