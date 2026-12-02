@@ -4,7 +4,7 @@ extends Control
 ## Battlevoid-style sector map: teal hex grid, dotted lanes, glowing node pads, fleets with their next move.
 ## Select a neighbour and Warp (1 turn) to fight there; Wait spends a turn where you are.
 
-signal warp(to: int, at: Vector2)
+signal warp(to: int, at: Vector2, reserve_at: Vector2)
 signal wait_turn
 signal closed
 
@@ -27,10 +27,18 @@ var warp_b: Button
 var wait_b: Button
 var legend_l: Label
 var picker: SectorPick
-var arrive := Vector2(0.5, 0.81)   # chosen drop-out point as fractions of the sector's width and length
+var arrive := Vector2(0.5, 0.81)   # captain's drop-out point, normalized to the sector
+var reserve_arrive := Vector2(0.5, 0.43) # reserve squadron's independent drop-out point
+var reserve_mode := false
+var reserve_b: Button
 
 func arrive_world() -> Vector2:
 	return Vector2(arrive.x * camp.lane_w(sel), arrive.y * camp.lane(sel))
+
+func reserve_arrive_world() -> Vector2:
+	if camp == null or camp.reserve_squad.is_empty():
+		return Vector2.INF
+	return Vector2(reserve_arrive.x * camp.lane_w(sel), reserve_arrive.y * camp.lane(sel))
 
 ## Sector minimap: what is known about the selected sector, and where you will drop out of hyperspace.
 class SectorPick extends Control:
@@ -52,7 +60,12 @@ class SectorPick extends Control:
 		if q == Vector2.INF or view.camp == null or not view.camp.can_jump(view.sel):
 			return
 		var w := inv(q)
-		view.arrive = Vector2(clampf(w.x, 60.0, Wd() - 60.0) / Wd(), clampf(w.y, 160.0, L() - 140.0) / L())
+		var point := Vector2(clampf(w.x, 60.0, Wd() - 60.0) / Wd(), clampf(w.y, 160.0, L() - 140.0) / L())
+		if view.reserve_mode and not view.camp.reserve_squad.is_empty():
+			view.reserve_arrive = point
+			view.reserve_mode = false
+		else:
+			view.arrive = point
 		Audio.ui("tap")
 		accept_event()
 		view.refresh()
@@ -72,7 +85,7 @@ class SectorPick extends Control:
 		if c == null:
 			return
 		var n: Dictionary = c.nodes[view.sel]
-		if c.is_known(view.sel):
+		if c.is_visible(view.sel):
 			# Structures remain individual markers, but their exact identities are hidden in the preview.
 			var ks := {"blue": 0, "red": 0}
 			for st in n.structs:
@@ -127,13 +140,20 @@ class SectorPick extends Control:
 			var a := m(view.arrive_world())
 			draw_arc(a, 9.0, 0, TAU, 20, Color("#ffe27a"), 1.4, true)
 			draw_colored_polygon(PackedVector2Array([a + Vector2(0, -5), a + Vector2(4, 0), a + Vector2(0, 5), a + Vector2(-4, 0)]), Color("#ffe27a"))
-			draw_string(font, a + Vector2(-30, -12), "ARRIVAL", HORIZONTAL_ALIGNMENT_CENTER, 60, 9, Color("#ffe27a"))
+			draw_string(font, a + Vector2(-30, -12), "FLEET", HORIZONTAL_ALIGNMENT_CENTER, 60, 9, Color("#ffe27a"))
+			if not c.reserve_squad.is_empty():
+				var rp := m(view.reserve_arrive_world())
+				draw_arc(rp, 10.0 + 1.5 * sin(view.t * 4.0), 0, TAU, 24, Color("#5be08a"), 1.8, true)
+				draw_colored_polygon(PackedVector2Array([rp + Vector2(0, -6), rp + Vector2(5, 4), rp + Vector2(-5, 4)]), Color("#5be08a"))
+				draw_string(font, rp + Vector2(-34, 18), "RESERVE", HORIZONTAL_ALIGNMENT_CENTER, 68, 9, Color("#5be08a"))
 		else:
 			draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.45))
 
 func setup(c: Campaign) -> void:
 	camp = c
 	sel = camp.player.node
+	reserve_mode = false
+	reserve_arrive = Vector2(0.5, 0.43)
 	var r := Rect2(camp.nodes[0].pos, Vector2.ZERO)
 	for n in camp.nodes:
 		r = r.expand(n.pos)
@@ -164,7 +184,12 @@ func _ready() -> void:
 	picker.custom_minimum_size = Vector2(296, 104)
 	picker.mouse_filter = Control.MOUSE_FILTER_STOP
 	v.add_child(picker)
-	warp_b = UI.accent_button("Warp here (1 turn)", func(): warp.emit(sel, arrive_world()))
+	reserve_b = UI.button("Move reserve marker", func():
+		reserve_mode = not reserve_mode
+		reserve_b.text = "Tap map to place reserve" if reserve_mode else "Move reserve marker"
+		refresh(), 34)
+	v.add_child(reserve_b)
+	warp_b = UI.accent_button("Warp here (1 turn)", func(): warp.emit(sel, arrive_world(), reserve_arrive_world()))
 	v.add_child(warp_b)
 	wait_b = UI.button("Wait 1 turn", func(): wait_turn.emit(), 40)
 	v.add_child(wait_b)
@@ -351,19 +376,17 @@ func refresh() -> void:
 	if camp == null or title_l == null:
 		return
 	var n: Dictionary = camp.nodes[sel]
-	title_l.text = n.name + ("  (you are here)" if sel == camp.player.node else "")
-	if not camp.is_known(sel):
-		info_l.text = "Unexplored" + (" · enemy capital" if sel == camp.capital else "")
+	var visible_node := camp.is_visible(sel)
+	title_l.text = (n.name if visible_node else ("Enemy Capital" if sel == camp.capital else "Unknown sector")) + ("  (you are here)" if sel == camp.player.node else "")
+	reserve_b.visible = not camp.reserve_squad.is_empty()
+	reserve_b.disabled = not camp.can_jump(sel)
+	reserve_b.text = "Tap map to place reserve" if reserve_mode else "Move reserve marker"
+	if not visible_node:
+		info_l.text = "Outside current sensor range" + (" · enemy capital" if sel == camp.capital else "")
 		for ch in info_box.get_children():
 			ch.queue_free()
 		if camp.can_jump(sel):
-			var contacts := camp.sensor_contacts(sel)
-			if contacts.ally > 0:
-				info_box.add_child(UI.label("ALLY SENSOR CONTACT · %d SHIPS" % contacts.ally, 12, ALLY, UI.mono))
-			if contacts.enemy > 0:
-				info_box.add_child(UI.label("HOSTILE WARP SIGNATURES · %d SHIPS" % contacts.enemy, 12, ENEMY, UI.mono))
-			if contacts.ally == 0 and contacts.enemy == 0:
-				info_box.add_child(UI.label("No fleet signatures detected", 11, UI.MUTED, UI.mono))
+			info_box.add_child(UI.label("No tactical details beyond one-jump sensor range", 11, UI.MUTED, UI.mono))
 		warp_b.disabled = not camp.can_jump(sel)
 		warp_b.text = "Jump to %s (%d turn%s)" % [camp.nodes[sel].name, camp.jump_turns(sel), "" if camp.jump_turns(sel) == 1 else "s"] if camp.can_jump(sel) else "Out of range"
 		log_l.text = "\n".join(camp.log_lines.slice(maxi(0, camp.log_lines.size() - 4)))
@@ -394,10 +417,12 @@ func _gui_input(ev: InputEvent) -> void:
 	for n in camp.nodes:
 		if P(n.id).distance_to(p) < 26.0:
 			if sel == n.id and camp.can_jump(n.id) and ev is InputEventMouseButton and ev.double_click:
-				warp.emit(n.id, arrive_world())
+				warp.emit(n.id, arrive_world(), reserve_arrive_world())
 				return
 			if sel != n.id:
 				arrive = Vector2(0.5, 0.81)
+				reserve_arrive = Vector2(0.5, 0.43)
+				reserve_mode = false
 			sel = n.id
 			Audio.ui("tap")
 			refresh()
@@ -417,7 +442,7 @@ func _unhandled_key_input(ev: InputEvent) -> void:
 		refresh()
 		get_viewport().set_input_as_handled()
 	elif ev is InputEventKey and (ev.physical_keycode == KEY_ENTER or ev.physical_keycode == KEY_KP_ENTER) and camp.can_jump(sel):
-		warp.emit(sel, arrive_world())
+		warp.emit(sel, arrive_world(), reserve_arrive_world())
 		get_viewport().set_input_as_handled()
 
 func _process(dt: float) -> void:
@@ -505,14 +530,14 @@ func _draw() -> void:
 	# lanes
 	for n in camp.nodes:
 		for l in n.links:
-			if l > n.id and (camp.is_known(n.id) or camp.is_known(l)):
-				var both: bool = camp.is_known(n.id) and camp.is_known(l)
+			if l > n.id and (camp.is_visible(n.id) or camp.is_visible(l)):
+				var both: bool = camp.is_visible(n.id) and camp.is_visible(l)
 				_dotted(P(n.id), P(l), Color(0.6, 0.75, 0.78, 0.45 if both else 0.15))
 	var font: Font = UI.mono
 	# nodes
 	for n in camp.nodes:
 		var p := P(n.id)
-		if not camp.is_known(n.id):
+		if not camp.is_visible(n.id):
 			# fog of war: a dark marker, nothing else (the capital's position is known from intelligence)
 			var cap: bool = n.id == camp.capital
 			draw_circle(p, 20.0 if cap else 11.0, Color(0.12, 0.16, 0.18, 0.9))
@@ -587,6 +612,8 @@ func _draw() -> void:
 	for m in camp.missions:
 		var ids: Array = m.get("nodes", [m.target])
 		for id in ids:
+			if not camp.is_visible(int(id)):
+				continue
 			if m.kind == "recon" and camp.visited.has(id):
 				continue
 			var q := P(id) + Vector2(0, -36)
@@ -595,13 +622,13 @@ func _draw() -> void:
 	# fleets and their next move
 	# threats you always see: the Nemesis, Old Ones and terror rifts
 	for n in camp.nodes:
-		if n.get("rift", false):
+		if camp.is_visible(n.id) and n.get("rift", false):
 			var rp := P(n.id)
 			var rc := DB.TEAMS.old.t
 			draw_arc(rp, 26.0 + 3.0 * sin(t * 3.0), 0, TAU, 32, Color(rc, 0.9), 2.4, true)
 			draw_string(font, rp + Vector2(-50, 44), "TERROR RIFT", HORIZONTAL_ALIGNMENT_CENTER, 100, 10, rc)
 	for f in camp.fleets:
-		if f.get("nemesis", false) or f.team == "old":
+		if camp.is_visible(f.node) and (f.get("nemesis", false) or f.team == "old"):
 			var hp := P(f.node) + Vector2(0, 30)
 			var hc: Color = ENEMY if f.team != "old" else DB.TEAMS.old.t
 			draw_circle(hp, 10.0, Color(0, 0, 0, 0.7))
@@ -612,7 +639,7 @@ func _draw() -> void:
 				_dotted(P(f.node), P(f.path[0]), Color(hc, 0.8))
 	_lbl_seen.clear()
 	for f in camp.fleets:
-		if not camp.is_known(f.node) or f.get("nemesis", false) or f.team == "old":
+		if not camp.is_visible(f.node) or f.get("nemesis", false) or f.team == "old":
 			continue
 		var same_team_index := 0
 		for prior in camp.fleets:
