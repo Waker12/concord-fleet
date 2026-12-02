@@ -52,7 +52,7 @@ func _assist(team: String) -> void:
 		return
 	var side := Campaign.TEAM_ALLY if team == "blue" else Campaign.TEAM_ENEMY
 	var inbound: Array = camp.fleets.filter(func(f):
-		return f.team == side and not f.path.is_empty() and f.path[0] == camp.player.node)
+		return f.team == side and not f.ships.is_empty() and not f.path.is_empty() and f.path[0] == camp.player.node)
 	if inbound.is_empty():
 		if team == "blue":
 			hud.comms_box.say("assist_none", "command", "")
@@ -87,9 +87,8 @@ func _relief(dt: float) -> void:
 			sim.warp_out(u)
 		var relief := camp._add_fleet(Campaign.TEAM_ALLY, here, ids)
 		camp._stage_fleet(relief, n.id, "reinforcement")
-		camp._log("Relief ships assemble before departure.")
-		camp._log("%d allied ships depart %s for %s (%d strategic jump%s)." % [
-			ids.size(), camp.nodes[here].name, n.name, relief.path.size(), "" if relief.path.size() == 1 else "s"])
+		camp._log("%d allied ships assemble at %s for %s. Departure next turn; ETA %d turn%s." % [
+			ids.size(), camp.nodes[here].name, n.name, relief.path.size() + 1, "" if relief.path.size() == 0 else "s"])
 		hud.comms_box.say("reinforce_out", "command", ids[0], {"node": n.name})
 		hud.banner("ALLIES JUMP OUT TO RELIEVE %s" % str(n.name).to_upper(), Color("#1fd4c8"))
 		return

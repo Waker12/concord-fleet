@@ -307,9 +307,9 @@ func hostile_at(id: int) -> int:
 		c += f.ships.size()
 	return c
 
-## Distress call from your sector: allied fleets in neighbouring sectors jump in to help (garrisons
-## leave one ship behind), but enemy fleets next door may pick up the signal and come too.
-## Returns {"ally": [ship lists], "enemy": [ship lists]}, or {} if already used this turn.
+## Distress call from your sector: only fleets already routing through a neighbouring node toward
+## this sector can answer (garrisons leave one ship behind). Their remaining route is preserved.
+## Returns the ships and the new live fleet IDs, or {} if already used this turn.
 func distress() -> Dictionary:
 	if distress_turn == turn:
 		return {}
@@ -798,18 +798,19 @@ func intent_text(f: Dictionary) -> String:
 	match intent(f):
 		"assemble":
 			var launch_in: int = maxi(1, int(f.get("launch_turn", turn + 1)) - turn)
-			return "Assembling %s at %s · departure in %d turn%s · destination %s" % [
+			var total_eta: int = launch_in + turns
+			return "Assembling %s at %s · departure in %d turn%s · destination %s · ETA %d turns" % [
 				str(f.get("doctrine", "fleet")).replace("_", " ").capitalize(), nodes[f.node].name,
-				launch_in, "" if launch_in == 1 else "s", nm]
+				launch_in, "" if launch_in == 1 else "s", nm, total_eta]
 		"engaged": return "Engaged at %s" % nodes[f.node].name
 		"retreat": return "Retreating to %s (%d turn%s away)" % [nm, turns, "" if turns == 1 else "s"]
 		"deploy": return "Deploying a Citadel at %s" % nodes[f.node].name
 		"escort": return "Taking the Concordia to %s (%d turn%s)" % [nm, turns, "" if turns == 1 else "s"]
 		"siege": return "Besieging %s (%d turn%s away)" % [nm, turns, "" if turns == 1 else "s"]
-		"attack": return "Attacking the fleet at %s" % nm
-		"reinforce": return "Reinforcing %s" % nm
-		"hunt": return "Hunting you"
-		"move": return "Moving to %s" % nm
+		"attack": return "Attacking the fleet at %s (%d turn%s away)" % [nm, turns, "" if turns == 1 else "s"]
+		"reinforce": return "Reinforcing %s (%d turn%s away)" % [nm, turns, "" if turns == 1 else "s"]
+		"hunt": return "Hunting you · %d turn%s away" % [turns, "" if turns == 1 else "s"]
+		"move": return "Moving to %s (%d turn%s away)" % [nm, turns, "" if turns == 1 else "s"]
 	return "Holding at %s" % nodes[f.node].name
 
 ## 0 early, 1 mid, 2 late: the director and the waves scale with it.
