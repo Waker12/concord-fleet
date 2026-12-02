@@ -555,6 +555,7 @@ func _physics_process(dt: float) -> void:
 		return
 	if (bestiary != null and bestiary.visible) or paused or tac_pause:
 		return
+	# Standalone prologue owns its own gates; do not run campaign turn/reinforcement systems here.
 	if prologue != null and playing:
 		sim.update(dt)
 		prologue.update(dt)
