@@ -60,6 +60,11 @@ jobs:
           GODOT_SILENCE_ROOT_WARNING: "1"
         run: godot --headless --editor --path godot --import --quit
 
+      - name: Run campaign integration tests
+        env:
+          GODOT_SILENCE_ROOT_WARNING: "1"
+        run: timeout 180s godot --headless --path godot res://tests/campaign_live_test.tscn
+
       - name: Export Web build
         env:
           GODOT_SILENCE_ROOT_WARNING: "1"
