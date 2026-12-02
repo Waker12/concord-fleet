@@ -52,7 +52,7 @@ const LINES := {
 	"opening_charge": ["Their spinal weapons are charging. Impact forecast in seconds. All batteries, concentrate fire!", "Station shields are collapsing under those siege lances. We need to break their firing cycle!"],
 	"opening_station_fall": ["Earth Station is breaking apart! Structural integrity is gone—evacuate the docks!", "Command is lost. Repeat, Earth Station has been breached. All surviving ships, fall back!"],
 	"opening_evac": ["Captain, this is Commander Solenne. I have a clear jump corridor. Get your ship to my marker—we are leaving now.", "We can't save the station. We can still save the people aboard. Follow my ship, Captain. Jump on my mark."],
-	"opening_last_words": ["You survived, Captain. That is all we have left. Vorn has taken Earth, and she knows your name.", "Earth is gone. The fleet is scattered. But Vorn made one mistake: she left us alive."]
+	"opening_last_words": ["You survived, Captain. That is all we have left. Vorn has taken Earth, and she knows your name.", "Earth is gone. The fleet is scattered. But Vorn made one mistake: she left us alive."],
 	# --- dynamic war chatter (the director picks these from what actually happens) ---
 	"loss_ship": ["We lost the {ship}! Close up the line!", "{ship} is gone. No beacons.", "Lost contact with the {ship}.",
 		"The {ship} just went up. Keep firing!"],

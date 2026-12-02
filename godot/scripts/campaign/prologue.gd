@@ -34,6 +34,7 @@ func begin(battle: Sim, interface: Hud) -> void:
 	sim.fx.ring(relay, 18.0, 56.0, Color("#1fd4c8"), 0.8, 3.0)
 	_instruction("ENGINEERING · REFIT BAY", "Before departure, fit the supplied Kinetic Battery to your Falcon's first weapon hardpoint.", [
 		["Fit Kinetic Battery", func():
+			hud.get_tree().paused = false
 			var refit := Engineering.fresh()
 			var result := Engineering.fit_at(refit, 0, "w", 0)
 			if result == "":
@@ -64,6 +65,7 @@ func update(dt: float) -> void:
 				stage = Stage.RELAY_INTERACTION
 				_instruction("LUNAR RELAY · INTERACTION", "The beacon is within reach. Recover the navigation core from its signal cache.", [
 					["Recover navigation core", func():
+						hud.get_tree().paused = false
 						hud.comms_box.say("opening_objective", "home", "")
 						stage = Stage.RETURN_HOME
 						stage_t = 0.0
@@ -124,6 +126,7 @@ func _offer_mission() -> void:
 	hud.comms_box.say("opening_mission", "home", "", {"node": "Lunar Relay"})
 	_instruction("EARTH COMMAND · NEW ASSIGNMENT", "Accept the routine retrieval: travel to the Lunar Relay, recover its navigation core, and return to Earth Station.", [
 		["Accept mission", func():
+			hud.get_tree().paused = false
 			stage = Stage.OUTBOUND
 			stage_t = 0.0
 			hud.show_toast("Mission accepted · Lunar Relay")
@@ -131,16 +134,10 @@ func _offer_mission() -> void:
 	])
 
 ## Instruction cards freeze the complete simulation until the player acts.
+## Each supplied action releases the pause before changing the prologue stage.
 func _instruction(title: String, body: String, options: Array) -> void:
-	var wrapped: Array = []
-	for option in options:
-		var action: Callable = option[1]
-		wrapped.append([option[0], func():
-			hud.get_tree().paused = false
-			action.call()
-		])
 	hud.get_tree().paused = true
-	hud.show_event(title, body, wrapped)
+	hud.show_event(title, body, options)
 
 func _spawn(ids: Array, y: float, name_nemesis := false) -> void:
 	var ships: Array = []
