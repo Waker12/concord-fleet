@@ -5,7 +5,7 @@ extends Node
 signal baked
 
 # Desktop keeps the high-detail bake. Web/mobile use smaller atlases.
-var k_hull := 3.0
+var k_hull := 5.0
 var k_tur := 14.0
 var k_rock := 3.0
 var page_size := 4096
@@ -26,7 +26,7 @@ func _ready() -> void:
 	if low_memory_target:
 		# Lower bake density cuts total atlas pixels substantially on Web/mobile.
 		# Keep hulls sharper than the nebula; ships are the main gameplay read.
-		k_hull = 1.4
+		k_hull = 2.0
 		k_tur = 6.0
 		k_rock = 1.4
 		page_size = 2048
