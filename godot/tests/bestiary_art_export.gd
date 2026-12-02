@@ -311,11 +311,21 @@ func _capture_scenario(scenario: Dictionary) -> Dictionary:
 		DB.upg_of_ship.erase(ship_id)
 	return {"clip": true, "states": states}
 
-func _save_runtime_state(name: String, ship: Ent.Unit, art_team: String) -> bool:
+func _save_runtime_state(name: String, ship: Ent.Unit, art_team: String, enemy: Ent.Unit, ally: Ent.Unit = null) -> bool:
 	var previous_team := ship.team
 	var previous_key := ship.key
+	var previous_enemy_team := enemy.team
+	var previous_enemy_key := enemy.key
+	var previous_ally_team := ally.team if ally != null else ""
+	var previous_ally_key := ally.key if ally != null else ""
+	var enemy_team := "red" if art_team == "blue" else "blue"
 	ship.team = art_team
 	ship.key = "ship:%s:%s" % [ship.d.id, art_team]
+	enemy.team = enemy_team
+	enemy.key = "ship:%s:%s" % [enemy.d.id, enemy_team]
+	if ally != null:
+		ally.team = art_team
+		ally.key = "ship:%s:%s" % [ally.d.id, art_team]
 	for layer in preview_world.layers:
 		layer.queue_redraw()
 	await get_tree().process_frame
@@ -326,15 +336,20 @@ func _save_runtime_state(name: String, ship: Ent.Unit, art_team: String) -> bool
 	var error := image.save_png(ProjectSettings.globalize_path(path))
 	ship.team = previous_team
 	ship.key = previous_key
+	enemy.team = previous_enemy_team
+	enemy.key = previous_enemy_key
+	if ally != null:
+		ally.team = previous_ally_team
+		ally.key = previous_ally_key
 	if error != OK:
 		push_error("Could not save runtime state " + path)
 		return false
 	return true
 
-func _save_state_for_teams(name: String, ship: Ent.Unit, teams: Array[String]) -> int:
+func _save_state_for_teams(name: String, ship: Ent.Unit, teams: Array[String], enemy: Ent.Unit, ally: Ent.Unit = null) -> int:
 	var count := 0
 	for art_team in teams:
-		if await _save_runtime_state(name, ship, art_team):
+		if await _save_runtime_state(name, ship, art_team, enemy, ally):
 			count += 1
 	return count
 
@@ -351,7 +366,7 @@ func _export_states(sim: Sim, u: Ent.Unit, target: Ent.Unit, filename_id: String
 	u.last_hit = sim.t
 	if u.size == "l":
 		sim._damage_state(u)
-	exported += await _save_state_for_teams(name + "-damaged", u, state_teams)
+	exported += await _save_state_for_teams(name + "-damaged", u, state_teams, target)
 
 	u.hp = u.maxhp * 0.18
 	u.sh = 0.0
@@ -360,7 +375,7 @@ func _export_states(sim: Sim, u: Ent.Unit, target: Ent.Unit, filename_id: String
 	u.wdis.clear()
 	if u.size == "l":
 		sim._damage_state(u)
-	exported += await _save_state_for_teams(name + "-critical", u, state_teams)
+	exported += await _save_state_for_teams(name + "-critical", u, state_teams, target)
 
 	if u.maxsh > 0.0:
 		u.hp = u.maxhp
@@ -371,19 +386,19 @@ func _export_states(sim: Sim, u: Ent.Unit, target: Ent.Unit, filename_id: String
 		sim.fx.clear()
 		var hit_from := u.pos + Vector2(-u.rad - 18.0, -u.length * 0.25)
 		sim.damage(u, minf(24.0, u.maxsh * 0.2), "kinetic", hit_from, "m")
-		exported += await _save_state_for_teams(name + "-shieldhit", u, state_teams)
+		exported += await _save_state_for_teams(name + "-shieldhit", u, state_teams, target)
 
 	if u.def.get("barrier", 0) > 0:
 		u.bar = float(u.def.barrier)
 		u.bar_down = 0.0
 		u.hp = u.maxhp
 		u.sh = u.maxsh
-		exported += await _save_state_for_teams(name + "-barrier", u, state_teams)
+		exported += await _save_state_for_teams(name + "-barrier", u, state_teams, target)
 
 	if u.def.get("dome", 0) > 0:
 		u.hp = u.maxhp
 		u.sh = u.maxsh
-		exported += await _save_state_for_teams(name + "-dome", u, state_teams)
+		exported += await _save_state_for_teams(name + "-dome", u, state_teams, target)
 
 	if upgrade_id == "aegis_bulwark" and shield_recipient != null:
 		shield_recipient.bubble = 120.0
@@ -396,6 +411,6 @@ func _export_states(sim: Sim, u: Ent.Unit, target: Ent.Unit, filename_id: String
 			"ry": protected.length * 0.4,
 			"alive": protected.alive
 		}, 6.0)
-		exported += await _save_state_for_teams(name + "-shieldbubble", u, state_teams)
+		exported += await _save_state_for_teams(name + "-shieldbubble", u, state_teams, target, shield_recipient)
 
 	return exported
