@@ -1,5 +1,19 @@
 # Opening Campaign: First Light
 
+## Architecture: isolated prologue mode
+
+The opening is a separate game mode, not a tutorial flag layered over the normal campaign.
+
+- The start-menu **New campaign** action launches a dedicated, deterministic prologue controller and scenario.
+- The prologue owns its own state, map setup, mission objectives, dialogue queue, scripted spawns, pause state, and completion condition. It does not run the normal campaign's live-update loop, relief dispatch, random events, reinforcement timer, or turn economy.
+- The regular campaign remains untouched while the prologue is active. The prologue uses the existing battle simulation and HUD where practical, but owns all scenario progression.
+- The **Skip tutorial** action bypasses the prologue and starts a fresh standard generated campaign.
+- Completing the prologue runs a clean handoff: discard the prologue scenario and its callbacks/timers, restore normal pause/time state, then create a fresh standard campaign. The player receives a short debrief/transition so the prologue's evacuation has a narrative payoff; the standard campaign then runs with its ordinary systems.
+- Pause-menu skip is visible only while the prologue mode is active. Restart while in prologue restarts the prologue from its deterministic opening state; restart in standard campaign retains normal campaign behavior.
+
+This separation is deliberate: no tutorial conditionals should be added to the ordinary campaign director, economy, turn progression, mission generator, or fleet AI. Prologue-specific behavior belongs in its controller.
+
+
 This is the authored onboarding sequence for a new campaign. It is a one-time prologue, not a random event chain. Once completed, the normal node-to-node campaign takes over.
 
 ## Sequence and gates
