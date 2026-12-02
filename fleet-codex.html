@@ -235,7 +235,7 @@ function previewAssetUrl(ship,mode){
   const faction=visualFaction(ship);
   if(mode==="model")return ART_BASE+key+"-"+faction+".png";
   if(mode==="attack")return ART_BASE+key+"-"+combatFaction(ship)+"-attack.gif";
-  return ART_BASE+key+"-"+faction+"-"+mode+".png";
+  return ART_BASE+key+"-"+mode+"-"+faction+".png";
 }
 function availablePreviewModes(ship){
   const modes=[["model","HULL"]];
@@ -261,7 +261,7 @@ function renderPreviewControls(ship){
     const up=UPGRADE_DATA[id]||{name:pretty(id)};
     return '<button type="button" data-refit="'+esc(id)+'" aria-pressed="'+(selectedRefitId===id?'true':'false')+'">'+esc(up.name)+'</button>';
   }).join(""):"";
-  const note=previewMode==="attack"?"Live Godot combat capture · looping":"Rendered by Godot · runtime visual";
+  const note=previewMode==="attack"?(ship.faction==="Blue / Red"?"Live Sim capture · canonical Blue palette":"Live Sim capture · "+combatFaction(ship)+" palette"):"Rendered by Godot · runtime visual";
   document.getElementById("previewControls").innerHTML=
     '<span class="controlLabel">Visual</span>'+modeButtons+
     (hasRefs?'<span class="previewDivider"></span><span class="controlLabel">Refit</span>'+refitButtons:'')+
