@@ -144,7 +144,7 @@ func _ready() -> void:
 	if qa_campaign_start:
 		# Deterministic browser QA entrypoint: bypass the scripted prologue and
 		# enter a generated campaign without changing normal player startup.
-		_begin_campaign(true)
+		_start_qa_campaign()
 	else:
 		_attract()
 		menus.show_start()
@@ -174,6 +174,14 @@ func _restart() -> void:
 		_on_start(Settings.difficulty)
 
 # ------------------------------------------------------------------ campaign
+func _start_qa_campaign() -> void:
+	# Newer campaign lifecycle has an explicit tutorial bypass. Older branches
+	# already start a generated campaign directly from _start_campaign().
+	if has_method("_begin_campaign"):
+		call("_begin_campaign", true)
+	else:
+		_start_campaign()
+
 func _start_campaign() -> void:
 	jump_to = -1
 	camp = Campaign.new()
