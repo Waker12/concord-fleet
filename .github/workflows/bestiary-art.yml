@@ -5,8 +5,11 @@ on:
     branches: [feature/ship-bestiary-codex]
     paths:
       - "godot/data/ships.json"
+      - "godot/data/upgrades.json"
+      - "godot/data/game.json"
       - "godot/scripts/art/**"
       - "godot/scripts/core/db.gd"
+      - "godot/scripts/game/**"
       - "godot/tests/bestiary_art_export.gd"
       - "godot/tests/bestiary_art_export.tscn"
       - "godot/tests/bestiary_ship_renderer.gd"
@@ -22,7 +25,7 @@ concurrency:
 
 jobs:
   export:
-    name: Bake in-game hull artwork
+    name: Render Godot hulls, attack clips and combat states
     runs-on: ubuntu-24.04
     steps:
       - name: Check out feature branch
@@ -30,12 +33,12 @@ jobs:
         with:
           ref: ${{ github.ref_name }}
 
-      - name: Install Godot 4.7.2 and virtual display
+      - name: Install Godot 4.7.2, virtual display and GIF encoder
         shell: bash
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y xvfb libgl1 libglu1-mesa
+          sudo apt-get install -y xvfb libgl1 libglu1-mesa imagemagick
           mkdir -p "${RUNNER_TEMP}/godot"
           curl --fail --location --retry 3 \
             "https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip" \
@@ -47,24 +50,51 @@ jobs:
           sudo mv "${GODOT_BIN}" /usr/local/bin/godot
           godot --version
           godot --version | grep -F "4.7.2.stable"
+          convert -version | head -1
 
       - name: Import project resources
         env:
           GODOT_SILENCE_ROOT_WARNING: "1"
         run: godot --headless --editor --path godot --import --quit
 
-      - name: Bake the same hull and turret textures used in battle
+      - name: Bake actual Godot hull and turret textures, then capture combat
         env:
           GODOT_SILENCE_ROOT_WARNING: "1"
         run: xvfb-run -a godot --path godot --resolution 1280x800 --windowed res://tests/bestiary_art_export.tscn
 
-      - name: Verify the image set
+      - name: Assemble combat PNG sequences into animated GIFs
         shell: bash
         run: |
           set -euo pipefail
-          COUNT="$(find godot/bestiary-art -maxdepth 1 -type f -name '*.png' | wc -l)"
-          echo "Exported ${COUNT} rendered hull images"
-          test "${COUNT}" -ge 70
+          shopt -s nullglob
+          for marker in godot/bestiary-art/*.pending; do
+            frames_dir="$(cat "${marker}")"
+            test -d "${frames_dir}"
+            frames=("${frames_dir}"/frame-*.png)
+            test "${#frames[@]}" -ge 24
+            output="${marker%.pending}.gif"
+            convert -delay 17 -loop 0 "${frames[@]}" -layers Optimize "${output}"
+            test -s "${output}"
+            rm -f "${marker}"
+            rm -rf "${frames_dir}"
+            echo "Created ${output}"
+          done
+          rm -rf godot/bestiary-motion
+
+      - name: Verify hull, refit, attack and state assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          PNG_COUNT="$(find godot/bestiary-art -maxdepth 1 -type f -name '*.png' | wc -l)"
+          GIF_COUNT="$(find godot/bestiary-art -maxdepth 1 -type f -name '*-attack.gif' | wc -l)"
+          DAMAGE_COUNT="$(find godot/bestiary-art -maxdepth 1 -type f \( -name '*-damaged-*.png' -o -name '*-critical-*.png' \) | wc -l)"
+          echo "Rendered PNG assets: ${PNG_COUNT}"
+          echo "Animated attack clips: ${GIF_COUNT}"
+          echo "Damage-state captures: ${DAMAGE_COUNT}"
+          test "${PNG_COUNT}" -ge 140
+          test "${GIF_COUNT}" -ge 30
+          test "${DAMAGE_COUNT}" -ge 80
+          test -z "$(find godot/bestiary-art -maxdepth 1 -name '*.pending' -print -quit)"
           du -sh godot/bestiary-art
 
       - name: Commit rendered artwork to this feature branch
@@ -75,18 +105,18 @@ jobs:
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add godot/bestiary-art/*.png
+          git add godot/bestiary-art/*.png godot/bestiary-art/*.gif
           if git diff --cached --quiet; then
             echo "Rendered artwork is already up to date."
             exit 0
           fi
-          git commit -m "Add hull artwork rendered by the Godot painter"
+          git commit -m "Add Godot-rendered bestiary hulls and combat previews"
           git push origin "HEAD:${BRANCH}"
 
-      - name: Upload a copy of the rendered images
+      - name: Upload generated bestiary art
         uses: actions/upload-artifact@v4
         with:
           name: concord-fleet-bestiary-art
-          path: godot/bestiary-art/*.png
+          path: godot/bestiary-art/
           if-no-files-found: error
           retention-days: 14
