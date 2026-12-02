@@ -758,7 +758,7 @@ func _draw_bg(g: CanvasItem) -> void:
 func _draw_ground(g: CanvasItem) -> void:
 	if sim == null:
 		return
-	# front line glow and hold line
+	# front line glow
 	if not sim.campaign:
 		g.draw_line(Vector2(40, sim.front), Vector2(DB.W - 40, sim.front), Color(0.94, 0.71, 0.3, 0.14), 1.0)
 	if not sim.place.is_empty():
@@ -931,12 +931,12 @@ func _draw_ships(g: CanvasItem) -> void:
 		return
 	var list = _sorted_units()
 	for u in list:
-		if _vis(u.pos, u.length):
+		if u.alive and _vis(u.pos, u.length):
 			var ca = _cloak_alpha(u)
 			if ca > 0.5:
 				_shadow(g, u, u.s, Vector2(12, 20) if u.def.get("cap", 0) else Vector2(2 + u.s * 3, 3.5 + u.s * 5), ca)
 	for u in list:
-		if not _vis(u.pos, u.length):
+		if not u.alive or not _vis(u.pos, u.length):
 			continue
 		var ca = _cloak_alpha(u)
 		if u.arrive > 0:
