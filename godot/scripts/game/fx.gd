@@ -678,10 +678,9 @@ func update(dt: float) -> void:
 	# Visual-only arrays are bounded so long battles cannot accumulate an unbounded
 	# tail of particles/fragments on mobile. Combat projectiles and callback-driven
 	# effects are deliberately not capped because they can carry gameplay outcomes.
-	var mobile := not Settings.is_desktop()
-	var part_cap := 420 if mobile else 900
-	var flash_cap := 180 if mobile else 360
-	var chunk_cap := 90 if mobile else 180
+	var part_cap := BattlePerf.part_cap()
+	var flash_cap := BattlePerf.flash_cap()
+	var chunk_cap := BattlePerf.chunk_cap()
 	if parts.size() > part_cap:
 		parts = parts.slice(parts.size() - part_cap)
 	if flashes.size() > flash_cap:
