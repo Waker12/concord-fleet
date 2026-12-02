@@ -145,3 +145,6 @@ common/max_physics_steps_per_frame=4
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
 environment/defaults/default_clear_color=Color(0.0157, 0.0235, 0.0431, 1)
+
+[rendering]
+textures/vram_compression/import_etc2_astc=true
