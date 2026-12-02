@@ -12,6 +12,10 @@ clashes, sieges, war zones, pirates and Old Ones. Ship-to-ship combat is inspire
 2. **`CLAUDE.md`**: project rules and the design decisions not to regress.
 3. **`godot/README.md`**: Godot project layout, controls and tests.
 
+## Contributing and parallel development
+
+See [the agent workflow](.github/AGENT_WORKFLOW.md) and [task template](.github/AGENT_TASK_TEMPLATE.md) before splitting work across coding agents. Keep tasks on separate branches/worktrees with explicit file ownership.
+
 ## Run and test
 
 - Open `godot/` in Godot 4.7.2 and press Play, or run `godot --path godot`.
