@@ -48,7 +48,7 @@ func _ready() -> void:
 			fails += 1
 	# Opening Earth is peaceful: no hostile ships, director events or random reinforcements.
 	var peace_campaign := Campaign.new(41)
-	var peace_sim: Sim = CampaignBridge.make_sim(peace_campaign, "normal")
+	var peace_sim: Sim = CampaignBridge.make_sim(peace_campaign, "normal", Vector2.INF, true)
 	var home_clear: bool = peace_sim.director == null and peace_sim.units.filter(func(u): return peace_sim.hostile("blue", u.team)).is_empty()
 	for i in 30 * 35:
 		peace_sim.update(1.0 / 30.0)
