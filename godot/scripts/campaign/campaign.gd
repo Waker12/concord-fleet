@@ -836,9 +836,9 @@ func _unique_ally_name(rank := "Captain") -> String:
 				if existing.ends_with(candidate):
 					used[candidate] = true
 	for ship in player.get("wing", []):
-		var existing: String = str(ship.get("ace", ""))
+		var wing_existing: String = str(ship.get("ace", ""))
 		for candidate in Sim.ALLY_NAMES:
-			if existing.ends_with(candidate):
+			if wing_existing.ends_with(candidate):
 				used[candidate] = true
 	var available: Array = Sim.ALLY_NAMES.filter(func(candidate): return not used.has(candidate))
 	if available.is_empty():
