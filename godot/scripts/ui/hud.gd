@@ -45,9 +45,6 @@ var fleet_l: Label
 var relay_l: Label
 var ship_l: Label
 var od_b: Button
-var wave_l: Label
-var timer_l: Label
-var wave_bar: ProgressBar
 var tier_l: Label
 var lab_l: Label
 var lab_bar: ProgressBar
@@ -215,18 +212,6 @@ func _build() -> void:
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top.add_child(sp)
-	var wv = UI.vbox(0)
-	wv.alignment = BoxContainer.ALIGNMENT_CENTER
-	wave_l = UI.label("Wave 1", 16, UI.FG, UI.display)
-	wave_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	timer_l = UI.label("0:06", 12, UI.ACCENT, UI.mono)
-	timer_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	wave_bar = _bar(UI.ACCENT)
-	wave_bar.custom_minimum_size.x = 80
-	wv.add_child(wave_l)
-	wv.add_child(timer_l)
-	wv.add_child(wave_bar)
-	top.add_child(wv)
 	var sp2 = Control.new()
 	sp2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sp2.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1953,11 +1938,6 @@ func _process(dt: float) -> void:
 	_cap(od_b, ("%ds" % ceili(sim.od_cd)) if sim.od_cd > 0.0 else ("Q" if desktop else ""))
 	_cap(front_b, "F" if desktop else "")
 	_cap(starmap_b, "Tab" if desktop else "")
-	if camp != null:
-		var cn: Dictionary = camp.nodes[camp.player.node]
-		wave_l.text = "Turn %d · %s" % [camp.turn, cn.name]
-	else:
-		wave_l.text = "Round %d" % (sim.wave + 1) + ("  ·  Overtime +%d%%" % roundi((sim.overtime() - 1.0) * 100) if sim.overtime() > 1.0 else "")
 	starmap_b.visible = camp != null
 	distress_b.visible = camp != null
 	fleet_b.visible = camp != null
@@ -1972,10 +1952,6 @@ func _process(dt: float) -> void:
 	_cap(eng_b, "K" if desktop else "")
 	if camp != null:
 		_cap(distress_b, "E" if desktop else "")
-	timer_l.visible = camp == null
-	wave_bar.visible = camp == null
-	timer_l.text = "0:%02d" % ceili(sim.wave_t)
-	wave_bar.value = 1.0 - sim.wave_t / DB.WAVE
 	tier_l.text = ""
 	tier_l.visible = false
 	lab_l.get_parent().get_parent().get_parent().visible = camp == null
