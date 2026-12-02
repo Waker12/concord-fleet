@@ -424,6 +424,32 @@ func _draw_hull_damage(g: CanvasItem, e: Ent.Unit, s: float, alpha: float) -> vo
 		if hp_pct < 0.20:
 			g.draw_circle(q, radius * (1.8 + pulse * 0.25), Color(1.0, 0.16, 0.025, 0.12 * alpha))
 			g.draw_circle(q, radius * 0.3, Color(1.0, 0.75, 0.26, 0.82 * pulse * alpha))
+	# A bridge hit is a distinct critical subsystem failure. Keep its emergency
+	# beacon visible after the impact burst so players can read the disabled bridge.
+	if e.dstate >= 3:
+		var bd: Dictionary = e.d.bounds
+		var bridge := Vector2(0.0, bd.top + (bd.bot - bd.top) * 0.16) * s
+		var pulse := 0.68 + 0.32 * sin(time * 13.0 + float(e.id) * 0.7)
+		var strobe := 0.5 + 0.5 * sin(time * 31.0 + float(e.id) * 2.3)
+		# Broad cyan spill, hot centre and a crisp emergency halo.
+		g.draw_circle(bridge, 13.0 * s, Color(0.08, 0.62, 0.95, 0.10 * pulse * alpha))
+		g.draw_circle(bridge, 7.0 * s, Color(0.18, 0.82, 1.0, 0.18 * pulse * alpha))
+		g.draw_circle(bridge, 3.0 * s, Color(0.72, 0.96, 1.0, (0.35 + 0.28 * strobe) * alpha))
+		g.draw_circle(bridge, 1.15 * s, Color(1.0, 0.98, 0.88, (0.78 + 0.2 * strobe) * alpha))
+		g.draw_arc(bridge, (6.0 + 1.2 * pulse) * s, 0.0, TAU, 28, Color(0.42, 0.88, 1.0, 0.78 * pulse * alpha), 0.8 * s, true)
+		g.draw_arc(bridge, 10.0 * s, time * 1.8, time * 1.8 + PI * 1.35, 20, Color(0.76, 0.96, 1.0, 0.5 * strobe * alpha), 0.55 * s, true)
+		# Short electrical filaments flicker from the bridge housing onto nearby plating.
+		for j in 4:
+			var a := time * (4.0 + float(j) * 0.3) + float(j) * TAU / 4.0 + float(e.id)
+			var reach := (5.0 + 2.0 * sin(time * 27.0 + float(j) * 3.1)) * s
+			var tip := bridge + Vector2(cos(a), sin(a)) * reach
+			var mid := bridge.lerp(tip, 0.55) + Vector2(sin(a * 3.0 + time * 17.0), cos(a * 2.0 - time * 19.0)) * 1.4 * s
+			g.draw_line(bridge, mid, Color(0.35, 0.86, 1.0, 0.72 * strobe * alpha), 0.9 * s, true)
+			g.draw_line(mid, tip, Color(0.88, 0.98, 1.0, 0.92 * strobe * alpha), 0.55 * s, true)
+		# Red-orange warning lamps contrast with the cold electrical arc.
+		for side in [-1.0, 1.0]:
+			var lamp := bridge + Vector2(side * 4.2, 1.8) * s
+			g.draw_circle(lamp, 1.25 * s, Color(1.0, 0.18, 0.055, (0.35 + 0.6 * strobe) * alpha))
 
 
 
