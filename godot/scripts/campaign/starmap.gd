@@ -283,9 +283,9 @@ func _info_icons(n: Dictionary) -> void:
 			h.add_child(UI.label(camp.fleet_classification(f.ships).to_upper(), 11, fc, UI.mono))
 			if f.get("nemesis", false):
 				h.add_child(UI.label("HOSTILE COMMAND", 9, fc, UI.mono))
-			if f.get("muster_until", -1) >= camp.turn:
+			if f.get("muster_until", -1) >= camp.turn and camp.is_visible(int(f.goal)):
 				h.add_child(UI.label("MUSTER → " + camp.node_name(f.goal), 10, Color(fc, 0.95), UI.mono))
-			elif not f.path.is_empty():
+			elif not f.path.is_empty() and camp.is_visible(int(f.path[0])):
 				h.add_child(UI.label("→ " + camp.node_name(f.path[0]), 10, Color(fc, 0.8), UI.mono))
 			info_box.add_child(h)
 	if not n.queue.is_empty():
