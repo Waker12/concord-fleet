@@ -77,6 +77,19 @@ static func make_sim(camp: Campaign, diff: String, arrive := Vector2.INF) -> Sim
 		if u.team == "red" and u.ace != "" and u.ace == camp.nemesis:
 			sim.comms.emit("nemesis", "red", u.ship, {"ace": u.ace})
 			Audio.play("klaxon")
+	# Classify the encounter from forces that actually exist in this strategic node.
+	# The player ship and wing count as allied strength; stations/structures do not.
+	var blue_force: Array = camp.player.wing.duplicate()
+	if sim.captain != null:
+		blue_force.append({"id": sim.captain.ship})
+	for f in camp.ships_at(Campaign.TEAM_ALLY, camp.player.node):
+		blue_force.append_array(f.ships)
+	var red_force: Array = []
+	for f in camp.ships_at(Campaign.TEAM_ENEMY, camp.player.node):
+		red_force.append_array(f.ships)
+	sim.campaign_blue_points = camp.fleet_points(blue_force)
+	sim.campaign_red_points = camp.fleet_points(red_force)
+	sim.campaign_engagement = camp.engagement_type(blue_force, red_force)
 	sim.stance = "push"
 	return sim
 
