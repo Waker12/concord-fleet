@@ -1850,9 +1850,18 @@ func fire_weapon(u, w: Dictionary, tg) -> float:   # u: a ship, or a weapon stat
 					var pa: float = float(w.get("aoe", 0.0))
 					if pa > 0.0:
 						fx.ring(to, 6.0, pa, DB.WC.plasma, 0.35, 2.0)
-						for e in enemies_of(u.team):
-							if e != tg and e.pos.distance_to(to) < pa + e.rad:
-								damage_w(w, e, w.dmg * 0.4, "plasma", to, "m", u)})
+						if u.def.get("siege", 0):
+							# Siege plasma is a building breaker, never an anti-ship splash weapon.
+							for building in stations:
+								if building.team != u.team and building.alive and building != tg and building.pos.distance_to(to) < pa + building.rad:
+									damage_w(w, building, w.dmg * 0.4, "plasma", to, "m", u)
+							var enemy_flag: Ent.Flag = flag[other(u.team)]
+							if enemy_flag.alive and enemy_flag != tg and enemy_flag.pos.distance_to(to) < pa + enemy_flag.rad:
+								damage_w(w, enemy_flag, w.dmg * 0.4, "plasma", to, "m", u)
+						else:
+							for e in enemies_of(u.team):
+								if e != tg and e.pos.distance_to(to) < pa + e.rad:
+									damage_w(w, e, w.dmg * 0.4, "plasma", to, "m", u)})
 				fx.snd("plasma", f))
 			return w.cd
 		"leech":  # pirate clamp: drains the target's shields and patches the Gnat
