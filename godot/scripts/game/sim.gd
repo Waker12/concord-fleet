@@ -1386,6 +1386,29 @@ func _drop_loot(u: Ent.Unit) -> void:
 		var ids: Array = Engineering.MODULES.keys()
 		loot.append({"pos": u.pos + Vector2(randf_range(-12, 12), randf_range(-12, 12)), "vel": u.vel * 0.3, "kind": "module", "amt": 0, "mod": ids[randi() % ids.size()], "t": 0.0})
 
+## Vacuum all remaining pickups after the enemy sector is fully cleared.
+func vacuum_loot() -> Dictionary:
+	var total := {"scrap": 0, "tech": 0, "modules": 0, "blackboxes": 0}
+	for item in loot:
+		match str(item.get("kind", "")):
+			"scrap":
+				var amount := int(item.get("amt", 0))
+				salvage += amount
+				total.scrap += amount
+			"tech":
+				var amount := int(item.get("amt", 0))
+				tech += amount
+				total.tech += amount
+			"module":
+				if Engineering.MODULES.has(item.get("mod", "")):
+					found.append(item.mod)
+					total.modules += 1
+			"blackbox":
+				blackboxes += 1
+				total.blackboxes += 1
+	loot.clear()
+	return total
+
 ## Your captain and wingmen pick up salvage by flying near it (it drifts toward them when close).
 func _update_loot(dt: float) -> void:
 	var grabbers: Array = units.filter(func(x): return x.alive and (x.captain or x.wing))
