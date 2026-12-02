@@ -1002,10 +1002,13 @@ func _move_fleets() -> void:
 		if f.garrison:
 			continue
 		# Mustering fleets are visible on the starmap before they begin their node-to-node march.
-		if int(f.get("muster_until", -1)) > turn:
+		var muster_until: int = int(f.get("muster_until", -1))
+		if muster_until > turn:
 			continue
-		if f.path.is_empty() and int(f.get("goal", -1)) >= 0 and int(f.get("muster_until", -1)) >= 0:
-			f.path = _path(f.node, f.goal)
+		if muster_until >= 0:
+			if f.path.is_empty() and int(f.get("goal", -1)) >= 0:
+				f.path = _path(f.node, f.goal)
+			# Clear the muster state even when its route was precomputed during assembly.
 			f.erase("muster_until")
 		if f.path.is_empty():
 			continue
