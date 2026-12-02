@@ -552,9 +552,14 @@ func _hazard_for(n: Dictionary) -> String:
 		return ["rocks", "ion", "", ""][rng.randi() % 4]
 	return "ion" if r < 0.25 else ""
 
-## Allied bases sell modules.
+## Allied bases sell modules and reserve squadrons.
 func shop_here() -> bool:
 	return not side_structs(nodes[player.node], TEAM_ALLY).is_empty()
+
+func has_shipyard(node_id: int, team := TEAM_ALLY) -> bool:
+	if node_id < 0 or node_id >= nodes.size():
+		return false
+	return side_structs(nodes[node_id], team).any(func(st): return DOCKS.has(st.id))
 
 func node_name(id: int) -> String:
 	return nodes[id].name
@@ -650,7 +655,7 @@ func is_visible(id: int) -> bool:
 func buy_reserve_squad(index: int) -> String:
 	if index < 0 or index >= RESERVE_SQUADRONS.size():
 		return "Unknown reserve squadron"
-	if not shop_here() or dock_builds(nodes[player.node]).is_empty():
+	if not has_shipyard(player.node, TEAM_ALLY):
 		return "An allied shipyard is required"
 	if not reserve_squad.is_empty():
 		return "A reserve squadron is already staged"
