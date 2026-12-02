@@ -632,7 +632,7 @@ func open_sheet(kind: String) -> void:
 						Audio.ui("build")
 						open_sheet("recruit")
 				var tip2: String = "%s · %s: %s (%d scrap, %d turn%s)" % [DB.ships[sid].name, DB.class_name_of(sid), DB.ships[sid].get("role", ""), cost, turns, "" if turns == 1 else "s"]
-				var t := _tile(Art.icon("ship:%s:blue" % sid), "%d·%dt" % [cost, turns], tip2, do_rec, Color("#ffc861"), not q.is_empty() or sim.credits < cost)
+				var t := _tile(null, "%d·%dt" % [cost, turns], tip2, do_rec, Color("#ffc861"), not q.is_empty() or sim.credits < cost, "", "", sid)
 				cf2.add_child(t)
 		"eng":
 			_build_eng()
@@ -884,12 +884,12 @@ func _build_fleet() -> void:
 	for row in cells:
 		for k in row:
 			if k == -2:
-				grid.add_child(_tile(Art.icon("ship:falchion:blue"), "you", "Your ship", func(): pass, Color("#ffc861")))
+				grid.add_child(_tile(null, "you", "Your ship", func(): pass, Color("#ffc861"), false, "", "", "falchion"))
 				continue
 			var kk: int = k
 			if wings.has(k):
 				var w: Ent.Unit = wings[k]
-				grid.add_child(_tile(Art.icon("ship:%s:blue" % w.ship), "%d%%" % roundi(100.0 * w.hp / w.maxhp), DB.ships[w.ship].name, func(): pass, UI.BLUE_L))
+				grid.add_child(_tile(null, "%d%%" % roundi(100.0 * w.hp / w.maxhp), DB.ships[w.ship].name, func(): pass, UI.BLUE_L, false, "", "", str(w.ship)))
 			else:
 				var sel: bool = pick_slot == kk
 				var cb := func():
@@ -918,7 +918,7 @@ func _build_fleet() -> void:
 			var look := func():
 				pick_ship = ssid
 				open_sheet("fleet")
-			var tile := _tile(Art.icon("ship:%s:blue" % sid), "%d" % cost, "%s (%s)" % [DB.ships[sid].name, DB.class_name_of(sid)], look, Color("#ffe27a") if pick_ship == sid else UI.ORE, sim.credits < cost)
+			var tile := _tile(null, "%d" % cost, "%s (%s)" % [DB.ships[sid].name, DB.class_name_of(sid)], look, Color("#ffe27a") if pick_ship == sid else UI.ORE, sim.credits < cost, "", "", sid)
 			var ins := Glyph.make(DB.hull_icon(sid), Color("#ffd27a"), 20)
 			ins.position = Vector2(2, 2)
 			tile.get_child(0).add_child(ins)
@@ -1453,7 +1453,7 @@ func _build_eng() -> void:
 	_head("HULL  MK %d/%d" % [e.tier, Engineering.MAX_TIER])
 	var tf := _flow()
 	var cost := Engineering.next_cost(e)
-	tf.add_child(_tile(Art.icon("ship:falchion:blue"), "Mk %d" % e.tier, "Hull Mk %d" % e.tier, func(): pass, UI.BLUE_L))
+	tf.add_child(_tile(null, "Mk %d" % e.tier, "Hull Mk %d" % e.tier, func(): pass, UI.BLUE_L, false, "", "", "falchion"))
 	if cost >= 0:
 		var do_up := func():
 			if sim.tech < cost:
