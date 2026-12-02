@@ -52,7 +52,7 @@ func _export_one(id: String, faction: String) -> bool:
 
 	var renderer := Node2D.new()
 	renderer.set_script(RENDERER_SCRIPT)
-	renderer.configure(id, faction, scale_value, origin)
+	renderer.call("configure", id, faction, scale_value, origin)
 	vp.add_child(renderer)
 	renderer.queue_redraw()
 
