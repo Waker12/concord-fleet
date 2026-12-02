@@ -159,6 +159,16 @@ jobs:
         run: |
           set -euo pipefail
           git add -A
+          # Godot setup/import creates local engine binaries, editor caches and UID
+          # sidecars. Keep those out of the source patch (the engine binary exceeds
+          # GitHub's 100 MB per-file push limit).
+          while IFS= read -r -d '' path; do
+            case "$path" in
+              .godot-ci/*|.godot/*|godot/.godot/*|*.gd.uid)
+                git reset -q HEAD -- "$path"
+                ;;
+            esac
+          done < <(git diff --cached --name-only -z)
           git diff --cached --check
           git diff --cached --binary "$BASE_SHA" > copilot-task.patch
           if [[ ! -s copilot-task.patch ]]; then
