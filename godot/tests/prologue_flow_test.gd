@@ -25,7 +25,7 @@ func _ready() -> void:
 	# Exercise the same callbacks wired to the tutorial's instruction buttons.
 	prologue._perform_refit()
 	_check(prologue.stage == Prologue.Stage.ACCEPT_MISSION, "Refit did not advance to mission acceptance.")
-	_check(not get_tree().paused, "Refit callback left the simulation paused.")
+	_check(get_tree().paused, "Mission acceptance instruction did not pause the simulation.")
 	prologue._accept_mission()
 	_check(prologue.stage == Prologue.Stage.OUTBOUND, "Accepting the mission did not start outbound travel.")
 	prologue._resume_flight()
