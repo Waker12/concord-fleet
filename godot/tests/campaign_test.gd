@@ -47,6 +47,12 @@ func _ready() -> void:
 			if escorts < capitals * 2 + larges:
 				printerr("doctrine left a heavy hull under-escorted: %s (%d capitals, %d large, %d escorts)" % [tier, capitals, larges, escorts])
 				fails += 1
+	if doctrine.garrison_core_size(["dominion", "paladin", "vanguard", "wasp", "wasp"]) != 3:
+		printerr("capital garrison split must retain the capital and two escorts")
+		fails += 1
+	if doctrine.garrison_core_size(["paladin", "vanguard", "wasp"]) != 2:
+		printerr("large-ship garrison split must retain the large hull and one escort")
+		fails += 1
 	strategy.turn = Campaign.ARMADA_EVERY
 	strategy._ai_orders()
 	var muster: Dictionary = {}
