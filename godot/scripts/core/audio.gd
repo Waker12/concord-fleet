@@ -63,9 +63,11 @@ var _voice_meta: Dictionary = {}
 var _mobile_low_audio_tokens := MOBILE_LOW_AUDIO_BURST
 var _mobile_audio_dropped := 0
 var _mobile_audio_played := 0
+var _mobile_runtime_cached := false
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_mobile_runtime_cached = _is_mobile_runtime()
 	_add_master_compressor()
 	for snd in MIX.keys():
 		var r := AudioStreamRandomizer.new()
@@ -127,7 +129,7 @@ func play(snd: String, pos: Variant = null, vol_db := 0.0, gap := GAP) -> Node:
 		return null
 	if gap > 0.0 and _clock - float(_last.get(snd, -9.0)) < gap:
 		return null
-	var mobile := _is_mobile_runtime()
+	var mobile := _mobile_runtime_cached
 	var priority := int(PRIORITY.get(snd, 1))
 	if mobile and priority <= 1:
 		# One shared budget across all routine SFX; alternating weapon names cannot evade it.
@@ -136,10 +138,7 @@ func play(snd: String, pos: Variant = null, vol_db := 0.0, gap := GAP) -> Node:
 			return null
 		_mobile_low_audio_tokens -= 1.0
 	var per_sound_limit := MAX_VOICES_PER_SOUND_MOBILE if mobile else MAX_VOICES_PER_SOUND
-	var active := 0
-	for player in _all_players():
-		if player.playing and player.stream == _streams[snd]:
-			active += 1
+	var active := _count_sound_voices(snd)
 	if active >= per_sound_limit:
 		if mobile and priority <= 1:
 			_mobile_audio_dropped += 1
@@ -187,6 +186,17 @@ func _all_players() -> Array:
 	players.append_array(_flat)
 	return players
 
+
+func _count_sound_voices(snd: String) -> int:
+	var stream: AudioStream = _streams[snd]
+	var count := 0
+	for player in _pool:
+		if player.playing and player.stream == stream:
+			count += 1
+	for player in _flat:
+		if player.playing and player.stream == stream:
+			count += 1
+	return count
 
 ## Count routine voices only; important cues remain outside the mobile chatter budget.
 func _count_mobile_low_voices() -> int:
