@@ -20,6 +20,22 @@ func _ready() -> void:
 	if doctrine.fleet_points(["wasp", "vanguard", "paladin", "dominion"]) != 28:
 		printerr("ship point weights should be 1 / 3 / 9 / 15")
 		fails += 1
+	var patrol_force: Array = []
+	var small_fleet: Array = []
+	for i in 14: patrol_force.append("wasp")
+	small_fleet.append("minotaur")
+	if doctrine.engagement_type(patrol_force, small_fleet) != "skirmish":
+		printerr("a patrol below 15 FP must remain a skirmish, not a major clash")
+		fails += 1
+	if doctrine.engagement_type(small_fleet, small_fleet) != "clash":
+		printerr("two opposing forces at 15 FP must trigger a major clash")
+		fails += 1
+	if doctrine.engagement_type(small_fleet, patrol_force) != "skirmish":
+		printerr("a major clash requires both sides to reach 15 FP")
+		fails += 1
+	if doctrine.engagement_type([], small_fleet) != "none":
+		printerr("one-sided forces must not be classified as a clash")
+		fails += 1
 	for boundary in [[1, "Light Patrol"], [6, "Light Patrol"], [7, "Patrol Squad"], [14, "Patrol Squad"],
 		[15, "Small Fleet"], [29, "Small Fleet"], [30, "Medium Fleet"], [49, "Medium Fleet"],
 		[50, "Large Fleet"], [79, "Large Fleet"], [80, "Extremely Large Fleet"]]:
