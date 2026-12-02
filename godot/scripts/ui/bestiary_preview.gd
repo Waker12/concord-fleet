@@ -4,6 +4,16 @@ extends Node2D
 var ship_id := ""
 var team := "blue"
 var draw_scale := 1.0
+var _clock := 0.0
+var _redraw_accum := 0.0
+const PREVIEW_FPS := 24.0
+
+func _process(delta: float) -> void:
+	_clock += delta
+	_redraw_accum += delta
+	if _redraw_accum >= 1.0 / PREVIEW_FPS:
+		_redraw_accum = fmod(_redraw_accum, 1.0 / PREVIEW_FPS)
+		queue_redraw()
 
 func configure(id: String, faction: String, scale_value: float) -> void:
 	ship_id = id
@@ -18,17 +28,22 @@ func _draw() -> void:
 	if ship_id == "kraken":
 		_draw_kraken_tentacles()
 	Art.draw(self, "ship:%s:%s" % [ship_id, team], draw_scale)
+	var turret_index := 0
 	for turret in d.get("turrets", []):
 		var p := Vector2(float(turret.get("x", 0.0)), float(turret.get("y", 0.0))) * draw_scale
-		draw_set_transform(p, -PI / 2.0)
+		# Slow, continuous idle tracking makes the preview feel alive without a
+		# frame-sequenced GIF or the uneven cadence of the old web loops.
+		var scan := sin(_clock * 0.72 + turret_index * 1.83) * 0.24
+		draw_set_transform(p, -PI / 2.0 + scan)
 		Art.draw_offset(self, "tur:%s:barrels:%s" % [str(turret.type), team], float(turret.r) * draw_scale, Vector2.ZERO)
 		Art.draw(self, "tur:%s:top:%s" % [str(turret.type), team], float(turret.r) * draw_scale)
+		turret_index += 1
 	draw_set_transform(Vector2.ZERO)
 
 func _draw_kraken_tentacles() -> void:
 	var flesh := Color(0.24, 0.13, 0.3)
 	var edge := Color(0.5, 0.3, 0.6)
-	var phase := float(abs(ship_id.hash()) % 100) / 100.0
+	var phase := _clock * 0.38 + float(abs(ship_id.hash()) % 100) / 100.0
 	for i in 8:
 		var bx := -28.0 + i * 8.0
 		var p := Vector2(bx, 22.0)
