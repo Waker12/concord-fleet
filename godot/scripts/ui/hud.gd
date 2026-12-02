@@ -1616,7 +1616,7 @@ func _build_requests() -> void:
 			staged_row.add_child(ic)
 		sheet_rows.add_child(staged_row)
 	else:
-		var can_buy := not camp.dock_builds(camp.nodes[here]).is_empty()
+		var can_buy := camp.has_shipyard(here, Campaign.TEAM_ALLY)
 		for i in Campaign.RESERVE_SQUADRONS.size():
 			var spec: Dictionary = Campaign.RESERVE_SQUADRONS[i]
 			var row := _flow()
