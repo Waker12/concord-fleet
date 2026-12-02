@@ -54,7 +54,8 @@ func clear() -> void:
 func spark(p: Vector2, n: int, col: Color, sp := 180.0, life := 0.32) -> void:
 	if not visible(p):
 		return
-	for i in n:
+	var remaining := maxi(0, int(BattlePerf.fx_caps().parts) - parts.size())
+	for i in mini(n, remaining):
 		var a = rnd(0, TAU)
 		var v = rnd(sp * 0.3, sp)
 		parts.append({"k": "spark", "p": p, "v": Vector2(cos(a), sin(a)) * v, "life": rnd(life * 0.5, life), "max": life, "col": col})
@@ -62,14 +63,19 @@ func spark(p: Vector2, n: int, col: Color, sp := 180.0, life := 0.32) -> void:
 func smoke(p: Vector2, n: int, r := 5.0, life := 0.8) -> void:
 	if not visible(p):
 		return
-	for i in n:
+	var remaining := maxi(0, int(BattlePerf.fx_caps().parts) - parts.size())
+	for i in mini(n, remaining):
 		parts.append({"k": "smoke", "p": p + Vector2(rnd(-r, r), rnd(-r, r)), "v": Vector2(rnd(-14, 14), rnd(-14, 14)), "life": rnd(life * 0.6, life), "max": life, "r": rnd(r * 0.6, r)})
 
 func flash(p: Vector2, r: float, col: Color, life := 0.08) -> void:
+	if flashes.size() >= int(BattlePerf.fx_caps().flashes):
+		return
 	if visible(p, r + 20.0):
 		flashes.append({"k": "dot", "p": p, "r": r, "col": col, "life": life, "max": life})
 
 func ring(p: Vector2, r0: float, r1: float, col: Color, life := 0.4, w := 1.6) -> void:
+	if flashes.size() >= int(BattlePerf.fx_caps().flashes):
+		return
 	if visible(p, r1 + 10.0):
 		flashes.append({"k": "ring", "p": p, "r0": r0, "r1": r1, "col": col, "life": life, "max": life, "w": w})
 
