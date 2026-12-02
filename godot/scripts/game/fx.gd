@@ -380,11 +380,15 @@ func break_ship(key: String, d: Dictionary, p: Vector2, s: float, rot: float) ->
 
 func shield_break(e: Callable) -> void:
 	var q0: Dictionary = e.call()
-	for i in 18:
-		var a: float = i / 18.0 * TAU + rnd(-0.1, 0.1)
+	for i in 24:
+		var a: float = i / 24.0 * TAU + rnd(-0.08, 0.08)
 		var p: Vector2 = q0.c + Vector2(cos(a) * q0.rx, sin(a) * q0.ry)
-		parts.append({"k": "shard", "p": p, "v": Vector2(cos(a), sin(a)) * rnd(60, 140), "a": a + PI / 2, "life": rnd(0.35, 0.6), "max": 0.6, "len": rnd(4, 8)})
-	flashes.append({"k": "shieldpop", "e": e, "life": 0.3, "max": 0.3})
+		parts.append({"k": "shard", "p": p, "v": Vector2(cos(a), sin(a)) * rnd(75, 165), "a": a + PI / 2, "life": rnd(0.4, 0.72), "max": 0.72, "len": rnd(5, 10)})
+	# The shield implodes for a beat, then throws a bright expanding fracture wave.
+	flashes.append({"k": "shieldpop", "e": e, "life": 0.48, "max": 0.48})
+	flash(q0.c, maxf(q0.rx, q0.ry) * 0.22, Color("#bceeff"), 0.16)
+	ring(q0.c, maxf(q0.rx, q0.ry) * 0.72, maxf(q0.rx, q0.ry) * 1.32, Color("#75d9ff"), 0.42, 2.2)
+	kick(2.4 if maxf(q0.rx, q0.ry) > 35.0 else 1.2)
 	snd("shield_break", q0.c)
 
 func launch(p: Vector2, team: String) -> void:
@@ -899,7 +903,17 @@ func draw_over(g: CanvasItem) -> void:
 					g.draw_line(e.c + Vector2(cos(an) * (e.rx + 3.0), sin(an) * (e.ry + 3.0)), e.c + Vector2(cos(an + 1.047) * (e.rx + 3.0), sin(an + 1.047) * (e.ry + 3.0)), Color(DB.WC.shield, a * 0.25), 1.0)
 			"shieldpop":
 				var e: Dictionary = f.e.call()
-				_ellipse_arc(g, e.c, e.rx * (1.25 - k * 0.25), e.ry * (1.25 - k * 0.25), 0, TAU, Color(DB.WC.shield, k), 2.5 * k + 0.5, 40)
+				var collapse: float = 1.0 - k
+				var radius: float = 1.0 + collapse * 0.34
+				var fracture_col := Color("#a9eaff")
+				_ellipse_arc(g, e.c, e.rx * radius, e.ry * radius, 0, TAU, Color(DB.WC.shield, k * 0.8), 3.2 * k + 0.5, 48)
+				_ellipse_arc(g, e.c, e.rx * (0.72 + collapse * 0.52), e.ry * (0.72 + collapse * 0.52), 0, TAU, Color(fracture_col, k * 0.55), 1.3 * k, 40)
+				for j in range(0, 8, 2):
+					var a0: float = j * TAU / 8.0 + collapse * 0.28
+					var a1: float = a0 + 0.42
+					var p0: Vector2 = e.c + Vector2(cos(a0) * e.rx * 0.9, sin(a0) * e.ry * 0.9)
+					var p1: Vector2 = e.c + Vector2(cos(a1) * e.rx * 1.18, sin(a1) * e.ry * 1.18)
+					g.draw_line(p0, p1, Color(fracture_col, k * 0.72), 1.8 * k + 0.4, true)
 			"boom":
 				var r: float = f.r * (1.15 - k * 0.6)
 				_dot(g, f.p, r * 1.6, Color(1, (160.0 + k * 80.0) / 255.0, 0.35, k * 0.85))
