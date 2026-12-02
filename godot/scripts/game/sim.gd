@@ -29,7 +29,10 @@ static func ally_name(rank := 0) -> String:
 	return "%s %s" % [ALLY_RANKS[clampi(rank, 0, ALLY_RANKS.size() - 1)], ALLY_NAMES[randi() % ALLY_NAMES.size()]]
 
 const ACE_NAMES := ["Vex Marrow", "Ilsa Corvane", "The Gray Widow", "Halden Rook", "Sable Kiru", "Oren Vast",
-	"Dagny Thorne", "Mako Ves", "Juno Kade", "Riven Ash", "Teodor Vale", "Kesh Arno"]
+	"Dagny Thorne", "Mako Ves", "Juno Kade", "Riven Ash", "Teodor Vale", "Kesh Arno",
+	"Nyra Voss", "Cato Rell", "Maelin Cross", "Orin Dax", "Sera Venn", "Tarek Sol",
+	"Vanya Korr", "Eamon Pryce", "Lio Marr", "Kestrel Dane", "Rhea Tal", "Bastian Crow",
+	"Zev Ardent", "Mara Kest", "Ivo Renn", "Selene Vey", "Dax Calder", "Neris Holt"]
 var director: Director = null      # campaign only: surprises, hazards, morale
 var heat := 0.0                    # recent damage dealt (how hot the fight is)
 var range_k := 1.0                 # weapon range factor (nebula, ion storm)
