@@ -185,7 +185,7 @@ func _begin_campaign(skip_tutorial: bool) -> void:
 	jump_to = -1
 	camp = Campaign.new()
 	tutorial_skipped = skip_tutorial
-	tutorial_active = not skip_tutorial
+	tutorial_active = false # enabled by the guided prologue controller when it is installed
 	_enter_node()
 	show_starmap(false)
 
@@ -492,7 +492,7 @@ func set_paused(on: bool) -> void:
 	get_tree().paused = on
 	if on:
 		Audio.stop_all()
-		menus.show_pause("%s · round %d · %d:%02d" % [Settings.difficulty.capitalize(), sim.wave + 1, int(sim.t / 60), int(fmod(sim.t, 60))], tutorial_active)
+		menus.show_pause("%s · round %d · %d:%02d" % [Settings.difficulty.capitalize(), sim.wave + 1, int(sim.t / 60), int(fmod(sim.t, 60))], camp != null and not tutorial_skipped)
 	else:
 		menus.visible = false
 
