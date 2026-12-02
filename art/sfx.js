@@ -5,7 +5,7 @@
 let AC=null,master,verb,nb;
 function audio(){
   if(!AC){try{AC=new (window.AudioContext||window.webkitAudioContext)();}catch(e){return null;}
-    const comp=AC.createDynamicsCompressor();comp.threshold.value=-20;comp.ratio.value=4;comp.attack.value=.003;comp.release.value=.25;
+    const comp=AC.createDynamicsCompressor();comp.threshold.value=-16;comp.ratio.value=6;comp.attack.value=.003;comp.release.value=.25;
     master=AC.createGain();master.gain.value=.5;master.connect(comp);comp.connect(AC.destination);
     const conv=AC.createConvolver(),len=AC.sampleRate*1.8,ir=AC.createBuffer(2,len,AC.sampleRate);
     for(let c=0;c<2;c++){const d=ir.getChannelData(c);for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/len,2.6)*(i<AC.sampleRate*.01?i/(AC.sampleRate*.01):1);}
@@ -13,11 +13,11 @@ function audio(){
     nb=AC.createBuffer(1,AC.sampleRate*2,AC.sampleRate);const d=nb.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;}
   if(AC.state==='suspended')AC.resume();return AC;
 }
-const vary=(v,p=.07)=>v*(1+(Math.random()*2-1)*p);
+const vary=(v,p=.08)=>v*(1+(Math.random()*2-1)*p);
 const pick=a=>a[Math.random()*a.length|0];
 function route(node,wet){node.connect(master);if(wet>0){const s=AC.createGain();s.gain.value=wet;node.connect(s);s.connect(verb);}}
 function envG(t,vol,dur,att=.004){const g=AC.createGain();g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(Math.max(vol,.0002),t+att);g.gain.exponentialRampToValueAtTime(.0001,t+dur);return g;}
-function filt(type,f0,f1,dur,q,t){const f=AC.createBiquadFilter();f.type=type;f.frequency.setValueAtTime(f0,t);if(f1!==f0)f.frequency.exponentialRampToValueAtTime(Math.max(20,f1),t+dur);f.Q.value=q||1;return f;}
+function filt(type,f0,f1,dur,q,t){const f=AC.createBiquadFilter();f.type=type;const start=vary(f0,.1),end=vary(f1,.1);f.frequency.setValueAtTime(start,t);if(f1!==f0)f.frequency.exponentialRampToValueAtTime(Math.max(20,end),t+dur);f.Q.value=q||1;return f;}
 /* oscillator voice: o = {t0, lp, hp, q, wet, att, vib:[rate,depth]} */
 function osc(type,f0,f1,dur,vol,o={}){if(!AC)return;const t=AC.currentTime+(o.t0||0),v=AC.createOscillator(),g=envG(t,vol,dur,o.att);
   v.type=type;v.frequency.setValueAtTime(f0,t);v.frequency.exponentialRampToValueAtTime(Math.max(f1,1),t+dur);
@@ -33,6 +33,16 @@ function fm(fc,ratio,index,dur,vol,o={}){if(!AC)return;const t=AC.currentTime+(o
   m.connect(mg);mg.connect(c.frequency);c.connect(g);route(g,o.wet??.35);c.start(t);m.start(t);c.stop(t+dur+.05);m.stop(t+dur+.05);}
 function sustain(dur,o){if(!AC)return null;const t=AC.currentTime,g=AC.createGain();g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(o.vol,t+(o.att||.06));g.gain.setValueAtTime(o.vol,t+dur);g.gain.exponentialRampToValueAtTime(.0001,t+dur+(o.rel||.2));route(g,o.wet??.25);return {t,g};}
 const crackle=(n,dur,vol,t0=0,f=3000)=>{for(let i=0;i<n;i++)nz(.025,vol*Math.random(),{t0:t0+Math.random()*dur,type:'bandpass',f0:vary(f,.4),q:3,wet:.3});};
+
+const VOICE_GATE=new Map();
+function allowVoice(name,minGap=.012,maxActive=6,dur=.28){
+  if(!AC)return true;
+  const now=AC.currentTime,old=VOICE_GATE.get(name)||{last:-10,ends:[]};
+  old.ends=old.ends.filter(t=>t>now);
+  if(now-old.last<minGap||old.ends.length>=maxActive){VOICE_GATE.set(name,old);return false;}
+  old.last=now;old.ends.push(now+Math.max(.04,dur));VOICE_GATE.set(name,old);return true;
+}
+const VOICE_DURATION={beam:1.9,mine:2.35,spinal:2.2,warpIn:2.1,horn:2.2,deathL:2.0,klaxon:1.1,cloak:.55,decloak:.45};
 
 const SFX={
   /* small lasers: three different voices */
@@ -115,6 +125,17 @@ const SFX={
   horn(foe){const b=foe?55:65.4;[1,1.5,2,1.007].forEach((m,i)=>osc('sawtooth',b*m*.92,b*m,1.8,[.16,.1,.06,.12][i],{t0:.05,lp:300,lp2:1400,q:3,att:.25,wet:.55}));osc('sine',b/2,b/2*.9,1.9,.35,{t0:.05,att:.2,wet:.2});nz(1.6,.12,{t0:.05,type:'lowpass',f0:400,f1:120,att:.3,wet:.6});},
   dome(){osc('triangle',vary(130),vary(200),.6,.08,{vib:[6,6],wet:.6});fm(vary(1200),1.5,1.5,.5,.02,{wet:.6});},
 };
-// aliases kept for older callers
+// aliases kept for older callers. Gate event calls by name so one weapon volley cannot flood the mix.
 SFX.flak=SFX.flakBurst;
+for(const name of Object.keys(SFX)){
+  if(name==='presence')continue;
+  const original=SFX[name];
+  if(typeof original!=='function')continue;
+  SFX[name]=function(...args){
+    const duration=VOICE_DURATION[name]||.28;
+    const cap=['boom','deathL','warpBoom','hammerFire'].includes(name)?3:6;
+    if(!allowVoice(name,.012,cap,duration))return;
+    return original.apply(this,args);
+  };
+}
 window.SFX=SFX;window.audio=audio;

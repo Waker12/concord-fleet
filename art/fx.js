@@ -153,7 +153,20 @@ class FX{
   glowLine(g,a,b,col,w,alpha,core){w*=.72;g.globalAlpha=alpha*.16;g.strokeStyle=col;g.lineWidth=w*2.4;g.lineCap='round';g.beginPath();g.moveTo(a[0],a[1]);g.lineTo(b[0],b[1]);g.stroke();g.globalAlpha=alpha*.85;g.lineWidth=w;g.stroke();g.strokeStyle=core||'#ffffff';g.globalAlpha=alpha*.7;g.lineWidth=Math.max(.6,w*.3);g.stroke();g.globalAlpha=1;}
   /* Layer 1: under ships (smoke, hull halves). Layer 2: over ships (everything bright). */
   drawUnder(g){
-    this.parts.forEach(p=>{if(p.k!=='smoke'&&p.k!=='trail')return;const k=p.life/p.max;g.fillStyle=p.k==='trail'?`rgba(190,190,200,${k*.32})`:`rgba(105,105,118,${k*.42})`;g.beginPath();g.arc(p.x,p.y,p.r*(1+(1-k)*(p.k==='trail'?1.5:1.2)),0,7);g.fill();});
+    this.parts.forEach(p=>{
+      if(p.k!=='smoke'&&p.k!=='trail')return;
+      const k=p.life/p.max,r=p.r*(1+(1-k)*(p.k==='trail'?1.5:1.2));
+      if(p.k==='trail'){
+        g.fillStyle=`rgba(190,198,208,${k*.32})`;g.beginPath();g.arc(p.x,p.y,r,0,7);g.fill();
+      } else {
+        g.fillStyle=`rgba(118,128,146,${k*.36})`;g.beginPath();g.arc(p.x,p.y,r,0,7);g.fill();
+        if(k>.38){
+          const heat=(k-.38)/.62;g.save();g.globalCompositeOperation='lighter';
+          g.fillStyle=`rgba(255,130,48,${heat*.32})`;g.beginPath();g.arc(p.x-r*.08,p.y-r*.08,r*.46,0,7);g.fill();
+          g.fillStyle=`rgba(255,205,132,${heat*.16})`;g.beginPath();g.arc(p.x-r*.12,p.y-r*.12,r*.2,0,7);g.fill();g.restore();
+        }
+      }
+    });
     this.chunks.forEach(c=>{if(c.k!=='hull')return;const k=c.life/c.max;g.save();g.globalAlpha=Math.min(1,k*1.6);g.translate(c.x,c.y);g.rotate(c.r);g.drawImage(c.img,c.sx,c.sy,c.sw,c.sh,-c.dw/2,-c.dh/2,c.dw,c.dh);
       g.globalCompositeOperation='lighter';const ey=c.edge==='bot'?c.dh/2:-c.dh/2;const gr=g.createLinearGradient(0,ey,0,ey-(c.edge==='bot'?8:-8));gr.addColorStop(0,`rgba(255,150,60,${k})`);gr.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=gr;g.fillRect(-c.dw*.45,Math.min(ey,ey-(c.edge==='bot'?8:-8)),c.dw*.9,8);g.restore();});
     this.chunks.forEach(c=>{if(c.k!=='frag')return;const k=c.life/c.max;g.save();g.translate(c.x,c.y);g.rotate(c.r);g.globalAlpha=c.keep?1:Math.min(1,k*2.2);
@@ -184,7 +197,7 @@ class FX{
     this.flashes.forEach(f=>{const k=f.life/f.max;
       if(f.k==='dot'){g.fillStyle=f.col;g.globalAlpha=k;g.beginPath();g.arc(f.x,f.y,f.r*(.6+k*.4),0,7);g.fill();g.globalAlpha=1;}
       else if(f.k==='ring'){g.strokeStyle=f.col;g.globalAlpha=k*.7;g.lineWidth=f.w;g.beginPath();g.arc(f.x,f.y,f.r1-(f.r1-f.r0)*k,0,7);g.stroke();g.globalAlpha=1;}
-      else if(f.k==='shield'){const e=V(f.e),sp=Math.min(f.span||.45,18/Math.max(10,e.rx)),lw=f.lw||1.4;g.strokeStyle=WC.shield;g.globalAlpha=k*.55;g.lineWidth=lw;g.beginPath();g.ellipse(e.x,e.y,e.rx,e.ry,0,f.a-sp,f.a+sp);g.stroke();g.globalAlpha=k*.12;g.lineWidth=lw*2.6;g.stroke();if(f.big){g.globalAlpha=k*.04;g.lineWidth=1;g.beginPath();g.ellipse(e.x,e.y,e.rx,e.ry,0,0,7);g.stroke();}g.globalAlpha=1;}
+      else if(f.k==='shield'){const e=V(f.e),sp=Math.min(.52,f.span||.45,18/Math.max(10,e.rx)),lw=f.lw||1.4;g.strokeStyle=WC.shield;g.globalAlpha=k*.55;g.lineWidth=lw;g.beginPath();g.ellipse(e.x,e.y,e.rx,e.ry,0,f.a-sp,f.a+sp);g.stroke();g.globalAlpha=k*.12;g.lineWidth=lw*2.6;g.stroke();if(f.big){g.globalAlpha=k*.04;g.lineWidth=1;g.beginPath();g.ellipse(e.x,e.y,e.rx,e.ry,0,0,7);g.stroke();}g.globalAlpha=1;}
       else if(f.k==='streak'){const q=1-k,hx=f.sx+(f.ex-f.sx)*Math.min(1,q*q*1.6),hy=f.sy+(f.ey-f.sy)*Math.min(1,q*q*1.6),tl=60*k+10,dx=f.ex-f.sx,dy=f.ey-f.sy,dl=Math.hypot(dx,dy)||1;this.glowLine(g,[hx-dx/dl*tl,hy-dy/dl*tl],[hx,hy],f.col,1.2,Math.min(1,k*2));}
       else if(f.k==='tunnel'){const q=1-k,a=Math.sin(Math.min(1,q/.75)*Math.PI);g.save();g.translate(f.x,f.y);g.rotate(f.rot);const L=f.len*(.6+q*.8),Wd=f.len*.18*a+2;const gr=g.createRadialGradient(0,0,0,0,0,L);gr.addColorStop(0,`rgba(220,235,255,${a*.6})`);gr.addColorStop(.5,`rgba(143,184,255,${a*.25})`);gr.addColorStop(1,'rgba(0,0,0,0)');g.scale(Wd/L,1);g.fillStyle=gr;g.beginPath();g.arc(0,0,L,0,7);g.fill();g.restore();}
       else if(f.k==='lightning'){g.save();g.globalAlpha=Math.min(1,k*2);for(let j=1;j<f.pts.length;j++){const a=f.pts[j-1],b=f.pts[j];[2.4,1].forEach((lw,ii)=>{g.lineWidth=lw;g.strokeStyle=ii?'#e8f0ff':f.col;g.beginPath();g.moveTo(a[0],a[1]);for(let n=1;n<8;n++){const t=n/8;g.lineTo(a[0]+(b[0]-a[0])*t+rnd(-5,5),a[1]+(b[1]-a[1])*t+rnd(-5,5));}g.lineTo(b[0],b[1]);g.stroke();});}g.restore();}

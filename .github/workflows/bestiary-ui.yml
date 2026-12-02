@@ -59,6 +59,14 @@ jobs:
           godot --version
           godot --version | grep -F "4.7.2.stable"
 
+      - name: Check prototype JavaScript syntax
+        run: |
+          node --check art/ships.js
+          node --check art/render.js
+          node --check art/fx.js
+          node --check art/sfx.js
+          node --check art/game.js
+
       - name: Import and parse project scripts
         env:
           GODOT_SILENCE_ROOT_WARNING: "1"
