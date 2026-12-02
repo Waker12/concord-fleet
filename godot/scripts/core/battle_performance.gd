@@ -110,8 +110,8 @@ func trim_visual_effects(fx: RefCounted) -> void:
 
 func report_fx(fx: RefCounted) -> void:
 	fx_counts = {
-		"parts": fx.parts.size(), "flashes": fx.flashes.size(), "chunks": fx.chunks.size(),
-		"bolts": fx.bolts.size(), "missiles": fx.missiles.size(), "beams": fx.beams.size()
+		"parts": fx.get("parts").size(), "flashes": fx.get("flashes").size(), "chunks": fx.get("chunks").size(),
+		"bolts": fx.get("bolts").size(), "missiles": fx.get("missiles").size(), "beams": fx.get("beams").size()
 	}
 
 func record_simulation_usec(elapsed_usec: int) -> void:
