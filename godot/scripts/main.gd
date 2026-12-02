@@ -107,6 +107,7 @@ func _ready() -> void:
 	hud.menu_pressed.connect(func(): set_paused(true))
 	menus.start_game.connect(_on_start)
 	menus.start_campaign.connect(_start_campaign)
+	menus.skip_tutorial.connect(_start_campaign_skipped)
 	starmap = StarmapView.new()
 	starmap.visible = false
 	ui.add_child(starmap)
@@ -172,8 +173,16 @@ func _restart() -> void:
 
 # ------------------------------------------------------------------ campaign
 func _start_campaign() -> void:
+	_begin_campaign(false)
+
+## Bypass the guided opening and enter the regular generated campaign immediately.
+func _start_campaign_skipped() -> void:
+	_begin_campaign(true)
+
+func _begin_campaign(skip_tutorial: bool) -> void:
 	jump_to = -1
 	camp = Campaign.new()
+	camp["tutorial_skipped"] = skip_tutorial
 	_enter_node()
 	show_starmap(false)
 
