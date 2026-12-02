@@ -361,6 +361,11 @@ function createGame(root,opts={}){const DIFF={easy:{cap:6,warp:1.5,res:1.5,dmg:.
       if(u.warpT>0){u.warpT-=dt;u.vx*=Math.pow(.12,dt);u.vy*=Math.pow(.12,dt);}if(u.arrive>0)u.arrive=Math.max(0,u.arrive-dt*1.1);
       if(u.stunT>0)u.stunT-=dt;
       if(def.cloak){u.decT=(u.decT||0)-dt;const wantC=u.decT>0?0:1;if(wantC&&u.wasDec){u.wasDec=0;fx.snd('cloak');}if(!wantC)u.wasDec=1;u.cl+=(wantC-u.cl)*Math.min(1,dt*3);}
+      const hpFrac=u.hp/Math.max(1,u.maxhp);
+      if(hpFrac<.45&&S.t>(u.fireSmokeAt||0)){
+        u.fireSmokeAt=S.t+(hpFrac<.2?.4:.8);
+        fx.fireSmoke(u.x+rnd(-u.rad*.18,u.rad*.18),u.y+rnd(-u.rad*.18,u.rad*.18),hpFrac<.2?2:1,Math.max(2,u.rad*.18),1.15,true);
+      }
       if(u.ship==='heimdall'&&u.orbSt==='out'&&u.orbO){const o=u.orbO;o.t+=dt;const goal=o.st==='go'&&o.tg.alive?[o.tg.x,o.tg.y]:L2W(u,0,-30),ox=goal[0]-o.x,oy=goal[1]-o.y,od=Math.hypot(ox,oy)||1,osp=o.st==='go'?170:150;o.x+=ox/od*Math.min(od,osp*dt);o.y+=oy/od*Math.min(od,osp*dt);
         if(o.st==='go'&&(od<(o.tg.rad||10)+4||!o.tg.alive||o.t>3)){if(o.tg.alive)damage(o.tg,70,'kinetic',[o.x,o.y],'m',u);o.st='back';}else if(o.st==='back'&&od<3){u.orbSt='att';u.orbO=null;}}
       {const hf=u.hp/u.maxhp,th=def.cap?.2:.3;if(!u.fall&&hf<th&&S.t-u.lastHit<6){u.fall=1;}if(u.fall&&hf>.6)u.fall=0;if(u.fall&&S.t-u.lastHit>4)u.hp=Math.min(u.maxhp,u.hp+u.maxhp*.025*dt);}
