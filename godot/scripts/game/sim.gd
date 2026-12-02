@@ -1362,9 +1362,14 @@ func _damage_state(u: Ent.Unit) -> void:
 			u.stun_t = maxf(u.stun_t, 2.5)
 			# Strike the bridge itself, not the ship origin: bright white-blue flash,
 			# layered shock rings and a spray of electrical/thermal fragments.
-			var bd: Dictionary = u.d.bounds
-			var bridge_y: float = bd.top + (bd.bot - bd.top) * 0.16
-			var bridge_world: Vector2 = l2w(u, 0.0, bridge_y)
+			var bridge_local := Vector2.ZERO
+			match u.ship:
+				"heimdall": bridge_local = Vector2(0.0, -87.0)
+				"tyrant": bridge_local = Vector2(0.0, -74.0)
+				"minotaur": bridge_local = Vector2(0.0, -59.0)
+				"leviathan": bridge_local = Vector2(0.0, -58.2)
+				_: bridge_local = Vector2(0.0, u.d.bounds.top + 8.0)
+			var bridge_world: Vector2 = l2w(u, bridge_local.x, bridge_local.y)
 			fx.flash(bridge_world, 34.0, Color("#8feaff"), 0.42)
 			fx.flash(bridge_world, 13.0, Color("#f4fdff"), 0.16)
 			fx.ring(bridge_world, 3.0, 46.0, Color("#63dcff"), 0.58, 2.4)
