@@ -2,10 +2,11 @@ name: Build Godot Web
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, feature/strategic-war-flow]
     paths:
       - "godot/**"
       - ".github/workflows/godot-web.yml"
+      - ".github/workflows/copilot-task.yml"
       - ".github/actions/setup-godot/**"
   push:
     branches: [main, "fix/mobile-webgl-context-loss"]
