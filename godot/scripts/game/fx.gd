@@ -20,6 +20,10 @@ var shake = 0.0
 var shake_enabled = true
 var view = Rect2(-1e6, -1e6, 2e6, 2e6)   # world rect on screen, for culling and sound
 var font: Font
+var spark_segments_last_draw := 0
+var spark_batches_last_draw := 0
+var _spark_points := PackedVector2Array()
+var _spark_colors := PackedColorArray()
 
 static func rnd(a: float, b: float) -> float:
 	return randf_range(a, b)
@@ -609,7 +613,10 @@ func update(dt: float) -> void:
 		if ch.life <= 0:
 			charges.remove_at(i)
 		i -= 1
-	for w in waves:
+	i = 0
+	var wave_write := 0
+	while i < waves.size():
+		var w: Dictionary = waves[i]
 		w.life -= dt
 		w.ph += dt * 16.0
 		w.p += w.v * dt
@@ -620,8 +627,15 @@ func update(dt: float) -> void:
 			w.on_tick.call(w)
 		if randf() < 0.5:
 			spark(w.p, 1, w.c1, 60, 0.3)
-	waves = waves.filter(func(w): return w.life > 0)
-	for s in specials:
+		if w.life > 0.0:
+			waves[wave_write] = w
+			wave_write += 1
+		i += 1
+	waves.resize(wave_write)
+	i = 0
+	var special_write := 0
+	while i < specials.size():
+		var s: Dictionary = specials[i]
 		s.life -= dt
 		var op: Vector2 = s.p
 		s.p += s.v * dt
@@ -641,13 +655,24 @@ func update(dt: float) -> void:
 			s.on_tick.call(s, dt)
 		if s.life <= 0 and s.has("on_end") and s.on_end != null:
 			s.on_end.call(s)
-	specials = specials.filter(func(s): return s.life > 0)
-	for n in novas:
+		if s.life > 0.0:
+			specials[special_write] = s
+			special_write += 1
+		i += 1
+	specials.resize(special_write)
+	i = 0
+	var nova_write := 0
+	while i < novas.size():
+		var n: Dictionary = novas[i]
 		n.life -= dt
 		var kk: float = 1.0 - n.life / n.max
 		n.r = 4.0 + (n.R - 4.0) * (1.0 - (1.0 - kk) * (1.0 - kk))
 		n.on_ring.call(n)
-	novas = novas.filter(func(n): return n.life > 0)
+		if n.life > 0.0:
+			novas[nova_write] = n
+			nova_write += 1
+		i += 1
+	novas.resize(nova_write)
 	shake *= pow(0.0009, dt)
 
 	# Visual-only arrays are bounded so long battles cannot accumulate an unbounded
@@ -676,6 +701,15 @@ func _glow_line(g: CanvasItem, a: Vector2, b: Vector2, col: Color, w: float, alp
 
 func _dot(g: CanvasItem, p: Vector2, r: float, col: Color) -> void:
 	g.draw_texture_rect(Art.dot, Rect2(p - Vector2(r, r), Vector2(r, r) * 2.0), false, col)
+
+func _flush_spark_batch(g: CanvasItem) -> void:
+	if _spark_points.is_empty():
+		return
+	g.draw_multiline_colors(_spark_points, _spark_colors, 1.3, true)
+	spark_segments_last_draw += _spark_points.size() / 2
+	spark_batches_last_draw += 1
+	_spark_points.clear()
+	_spark_colors.clear()
 
 func _ellipse_arc(g: CanvasItem, c: Vector2, rx: float, ry: float, a0: float, a1: float, col: Color, w: float, n := 16) -> void:
 	var pts = PackedVector2Array()
@@ -753,6 +787,8 @@ func _frag_glow(g: CanvasItem) -> void:
 
 ## Additive layer over ships: everything bright.
 func draw_over(g: CanvasItem) -> void:
+	spark_segments_last_draw = 0
+	spark_batches_last_draw = 0
 	_frag_glow(g)
 	for m in missiles:
 		if m.photon:  # glowing energy torpedo: pulsing orb, short red-orange wake
@@ -920,9 +956,16 @@ func draw_over(g: CanvasItem) -> void:
 				_dot(g, f.p, r * 0.7, Color(1, 1, 0.9, maxf(0.0, k - 0.5) * 2.0))
 	for p in parts:
 		var k: float = p.life / p.max
+		if p.k == "spark":
+			var col: Color = Color(p.col, k)
+			_spark_points.append(p.p)
+			_spark_points.append(p.p - p.v * 0.035)
+			_spark_colors.append(col)
+			continue
+		if p.k != "shard" and p.k != "plus" and p.k != "chunk":
+			continue
+		_flush_spark_batch(g)
 		match p.k:
-			"spark":
-				g.draw_line(p.p, p.p - p.v * 0.035, Color(p.col, k), 1.3, true)
 			"shard":
 				var d = Vector2(cos(p.a), sin(p.a)) * p.len / 2.0
 				g.draw_line(p.p - d, p.p + d, Color(DB.WC.shield, k), 1.4, true)
@@ -931,6 +974,7 @@ func draw_over(g: CanvasItem) -> void:
 				g.draw_rect(Rect2(p.p.x - 0.8, p.p.y - 3, 1.6, 6), Color(DB.WC.heal, k))
 			"chunk":
 				g.draw_rect(Rect2(p.c - Vector2(1.4, 1.4), Vector2(2.8, 2.8)), Color(DB.WC.ore, k))
+	_flush_spark_batch(g)
 	for w in waves:
 		var k = minf(1.0, w.life / w.max * 3.0)
 		var dir: Vector2 = w.v.normalized()
