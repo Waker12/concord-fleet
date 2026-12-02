@@ -60,6 +60,14 @@ code, run `godot --headless --path godot godot/tests/sim_test.tscn` and keep it 
 Known gaps: matches against an idle player can stall past 10 min (same as the prototype); hull lighting is
 vertex-gradient (no per-pixel normal maps); no music yet; no save/replay.
 
+## Campaign strategic-war rules (user decisions, 2026-12-02)
+- Strategic fleets travel only along connected starmap nodes, one campaign turn at a time. Enemy invasions must be telegraphed: show the assembling fleet, destination and plotted route before departure. Never spawn campaign fleets randomly because the player waits in a sector.
+- Keep tactical combat separate: tactical warp-ins are visual arrivals for fleets already ordered to respond; size-class signatures must warn the player before hostile reinforcements arrive.
+- Distress signals can be answered by both sides. Preserve at least one ship in a defended garrison; responders become strategic fleets and travel node-by-node. Notify the player when allied fleets answer and when hostile forces intercept the signal.
+- A jumpable sector preview must show known fleet sensor contacts even if the sector itself remains unexplored. Do not reveal unknown structures/ownership just to show contacts.
+- Campaign battles must not use the skirmish director's random reinforcement/clash spawning. Keep the skirmish mode intact. Wingmen default to holding formation; free engagement is an explicit player choice.
+- Keep campaign simulation and browser playthrough CI green. Record changes in HANDOVER.md; don't merge/deploy feature PRs without user approval.
+
 ## Godot port goals
 - Godot 4.7.2, typed GDScript, data as custom `Resource`s (.tres) generated from `ships.js`.
 - Fixed-step sim in `_physics_process`, render separately; pooled projectiles/FX; bake hull
