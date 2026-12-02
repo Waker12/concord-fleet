@@ -4,6 +4,7 @@ func _initialize() -> void:
 	var failed := false
 	for path in [
 		"res://scripts/game/sim.gd",
+		"res://scripts/core/battle_performance.gd",
 		"res://scripts/ui/hud.gd",
 		"res://scripts/campaign/prologue.gd",
 		"res://scripts/main.gd",
