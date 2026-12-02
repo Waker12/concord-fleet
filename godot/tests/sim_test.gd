@@ -3,6 +3,34 @@ extends Node
 ## stalled game. Run: godot --headless --path . tests/sim_test.tscn
 func _ready() -> void:
 	var fails := 0
+	var fx_probe := FX.new()
+	fx_probe.view = Rect2(10000, 10000, 10, 10)
+	fx_probe.waves = [
+		{"life": 0.05, "max": 0.5, "ph": 0.0, "p": Vector2.ZERO, "v": Vector2.ZERO, "hist": [], "n": 18, "on_tick": null, "c1": Color.WHITE, "c2": Color.WHITE, "w": 1.0},
+		{"life": 0.5, "max": 0.5, "ph": 0.0, "p": Vector2.ONE, "v": Vector2.ZERO, "hist": [], "n": 18, "on_tick": null, "c1": Color.WHITE, "c2": Color.WHITE, "w": 1.0}
+	]
+	var fx_end_calls := [0]
+	fx_probe.specials = [
+		{"k": "storm", "life": 0.05, "max": 0.5, "p": Vector2.ZERO, "v": Vector2.ZERO, "on_tick": null,
+			"on_end": func(_s: Dictionary): fx_end_calls[0] += 1},
+		{"k": "storm", "life": 0.5, "max": 0.5, "p": Vector2.ONE, "v": Vector2.ZERO, "on_tick": null}
+	]
+	var nova_callbacks := [0]
+	var on_nova_ring := func(_n: Dictionary): nova_callbacks[0] += 1
+	fx_probe.novas = [
+		{"life": 0.05, "max": 0.5, "r": 4.0, "R": 90.0, "on_ring": on_nova_ring},
+		{"life": 0.5, "max": 0.5, "r": 4.0, "R": 90.0, "on_ring": on_nova_ring}
+	]
+	fx_probe.update(0.1)
+	var fx_lifecycle_ok: bool = (
+		fx_probe.waves.size() == 1 and fx_probe.waves[0].p == Vector2.ONE
+		and fx_probe.specials.size() == 1 and fx_probe.specials[0].p == Vector2.ONE
+		and fx_end_calls[0] == 1
+		and fx_probe.novas.size() == 1 and nova_callbacks[0] == 2
+	)
+	print("FX lifecycle check: in-place expiry preserves active effects and callbacks=%s" % fx_lifecycle_ok)
+	if not fx_lifecycle_ok:
+		fails += 1
 	# Every game script must compile (the headless sims never load the UI scripts on their own).
 	for path in ["res://scripts/main.gd", "res://scripts/ui/hud.gd", "res://scripts/ui/menus.gd", "res://scripts/ui/minimap.gd", "res://scripts/ui/ui.gd", "res://scripts/game/world.gd", "res://scripts/game/fx.gd", "res://scripts/game/sim.gd", "res://scripts/art/painter.gd", "res://scripts/art/art.gd", "res://scripts/campaign/campaign.gd", "res://scripts/campaign/starmap.gd", "res://scripts/campaign/bridge.gd", "res://scripts/campaign/transit.gd", "res://scripts/campaign/engineering.gd", "res://scripts/campaign/missions.gd", "res://scripts/game/director.gd", "res://scripts/ui/glyph.gd", "res://scripts/ui/comms.gd"]:
 		var sc = load(path)

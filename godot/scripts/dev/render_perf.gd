@@ -18,6 +18,8 @@ var profile_index := 0
 var elapsed := 0.0
 var effect_timer := 0.0
 var effect_cursor := 0
+var ships_at_start := 0
+var benchmark_failed := false
 var frame_samples: Array[float] = []
 var draw_samples: Array[float] = []
 var object_samples: Array[float] = []
@@ -25,6 +27,9 @@ var texture_memory_samples: Array[float] = []
 var video_memory_samples: Array[float] = []
 var render_cpu_samples: Array[float] = []
 var render_gpu_samples: Array[float] = []
+var fx_count_samples: Array[float] = []
+var spark_segment_samples: Array[float] = []
+var spark_batch_samples: Array[float] = []
 var reports: Array[Dictionary] = []
 
 func _ready() -> void:
@@ -62,6 +67,9 @@ func _start_profile(index: int) -> void:
 	video_memory_samples.clear()
 	render_cpu_samples.clear()
 	render_gpu_samples.clear()
+	fx_count_samples.clear()
+	spark_segment_samples.clear()
+	spark_batch_samples.clear()
 	var profile: Dictionary = PROFILES[index]
 	sim = Sim.new("normal", false, {"disable_director": true, "blue": [], "red": []})
 	sim.fx.shake_enabled = false
@@ -73,6 +81,7 @@ func _start_profile(index: int) -> void:
 			var row := int(i / 7)
 			var y := (875.0 + float(row) * 42.0) if side == "blue" else (785.0 - float(row) * 42.0)
 			sim.spawn(side, ship, Vector2(x, y), 0.0 if side == "blue" else PI)
+	ships_at_start = sim.units.size()
 	world.set_backdrop("Jupiter")
 	world.start(sim)
 	world.follow_on = false
@@ -109,6 +118,9 @@ func _process(delta: float) -> void:
 		video_memory_samples.append(float(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED)) / 1048576.0)
 		render_cpu_samples.append(RenderingServer.viewport_get_measured_render_time_cpu(get_viewport().get_viewport_rid()))
 		render_gpu_samples.append(RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()))
+		fx_count_samples.append(float(_fx_count()))
+		spark_segment_samples.append(float(sim.fx.spark_segments_last_draw))
+		spark_batch_samples.append(float(sim.fx.spark_batches_last_draw))
 	var profile: Dictionary = PROFILES[profile_index]
 	var remaining := maxf(0.0, WARMUP_SECONDS + SAMPLE_SECONDS - elapsed)
 	overlay.text = "CONCORD FLEET · RENDER BENCHMARK\n%s · %d ships · %d FX objects\nFPS: %d   Frame: %.1f ms\nDraw calls: %d   Render objects: %d\nTexture memory: %.1f MB   Video memory: %.1f MB\n%s" % [
@@ -127,11 +139,11 @@ func _process(delta: float) -> void:
 		else:
 			_write_report()
 			overlay.text = "RENDER BENCHMARK COMPLETE\nReport saved. Download the JSON report below."
-			print("RENDER PERFORMANCE BENCHMARK PASS")
+			print("RENDER PERFORMANCE BENCHMARK ", "FAIL" if benchmark_failed else "PASS")
 			if OS.has_feature("web"):
 				download_button.visible = true
 			else:
-				get_tree().quit()
+				get_tree().quit(1 if benchmark_failed else 0)
 
 func _finish_profile(profile: Dictionary) -> Dictionary:
 	var sorted_frames := frame_samples.duplicate()
@@ -139,6 +151,8 @@ func _finish_profile(profile: Dictionary) -> Dictionary:
 	var report := {
 		"name": str(profile.name),
 		"ships": sim.units.size(),
+		"ships_start": ships_at_start,
+		"ships_end": sim.units.size(),
 		"sample_frames": frame_samples.size(),
 		"frame_ms_avg": _average(frame_samples),
 		"frame_ms_p50": _percentile(sorted_frames, 0.50),
@@ -156,12 +170,20 @@ func _finish_profile(profile: Dictionary) -> Dictionary:
 		"render_cpu_ms_max": _maximum(render_cpu_samples),
 		"render_gpu_ms_avg": _average(render_gpu_samples),
 		"render_gpu_ms_max": _maximum(render_gpu_samples),
+		"fx_objects_peak": _maximum(fx_count_samples),
+		"spark_segments_avg": _average(spark_segment_samples),
+		"spark_batches_avg": _average(spark_batch_samples),
 		"fx_objects_at_end": _fx_count()
 	}
-	print("RENDER PERF %s: %d ships · frame p50 %.2f ms · p95 %.2f ms · p99 %.2f ms · max %.2f ms · avg draw calls %.1f · peak texture %.1f MB · peak video %.1f MB" % [
-		report.name, report.ships, report.frame_ms_p50, report.frame_ms_p95, report.frame_ms_p99,
-		report.frame_ms_max, report.draw_calls_avg, report.texture_memory_peak_mb, report.video_memory_peak_mb
+	print("RENDER PERF %s: %d ships (%d→%d) · frame p50 %.2f ms · p95 %.2f ms · p99 %.2f ms · max %.2f ms · avg draw calls %.1f · spark lines %.1f in %.1f batches · peak FX %d · peak texture %.1f MB · peak video %.1f MB" % [
+		report.name, report.ships, report.ships_start, report.ships_end, report.frame_ms_p50,
+		report.frame_ms_p95, report.frame_ms_p99, report.frame_ms_max, report.draw_calls_avg,
+		report.spark_segments_avg, report.spark_batches_avg, int(report.fx_objects_peak),
+		report.texture_memory_peak_mb, report.video_memory_peak_mb
 	])
+	if report.spark_segments_avg <= report.spark_batches_avg:
+		benchmark_failed = true
+		printerr("RENDER BENCHMARK REGRESSION: spark segments were not batched in profile ", report.name)
 	return report
 
 func _canvas_render_info(info: int) -> int:
@@ -197,7 +219,7 @@ func _percentile(sorted_values: Array[float], percentile: float) -> float:
 func _write_report() -> void:
 	var report := {
 		"benchmark": "concord_fleet_rendered",
-		"version": 1,
+		"version": 2,
 		"engine": Engine.get_version_info().get("string", "unknown"),
 		"os": OS.get_name(),
 		"renderer": ProjectSettings.get_setting("rendering/renderer/rendering_method", "unknown"),

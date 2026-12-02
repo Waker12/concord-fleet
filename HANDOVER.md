@@ -712,3 +712,22 @@ Next: node variety (siege / defend / assist / intercept framing, missions like B
 - Web: "Maximum call stack size exceeded" reported on a phone. The page no longer replaces window.fetch: pack_web.py
   patches Godot's `loadFetch` to call `cfFetch` (which unpacks engine.wasm / pack.wasm with its own native fetch).
   If it persists on iPhone it is likely WebKit's WebAssembly stack limit (see WebKit bugs 201028 / 284752).
+
+### Mobile battle rendering performance (2026-12-02)
+- Baseline on Godot 4.7.2 GL Compatibility with Mesa llvmpipe/Xvfb: the rendered 12/32/48-ship profiles
+  reported 530–1,377 average canvas draw calls, 3.8k–10.4k render objects, and CPU/GPU render time rising to
+  about 36 ms in the heavy profile. This is a software-rendered Linux measurement, not phone/WebGL performance.
+- Three-run median rendered p95 frame times (12/32/48 starting ships) were 34.72/55.30/67.07 ms before and
+  35.42/54.59/68.30 ms after; median average draw calls were 538/1,047/1,346 before and 540/1,040/1,366
+  after. These do not show a consistent frame-time or draw-call improvement on llvmpipe. In the 48-ship
+  profile, the benchmark observed ~218 spark segments rendered through ~1.5 multiline batches per frame.
+- The headless simulation benchmark's heavy-profile p95 moved from 4.121 to 4.072 ms (12 ships: 0.981→0.977;
+  32 ships: 2.498→2.471). Treat these small CPU changes as directional only; the fixed-step workload varies
+  as combat progresses. Three transient-array replacements per FX update were removed by in-place compaction.
+- `FX.draw_over` now batches adjacent spark trails using reusable packed arrays and `draw_multiline_colors`;
+  line endpoints, width, tint, alpha and additive layer are preserved. Other effect ordering and feedback are
+  unchanged. `FX.update` compacts active waves, specials and novas in-place instead of allocating replacement
+  arrays on every physics tick. Combat QA checks that expiry compaction preserves live effects and callbacks.
+  The render benchmark reports starting/ending ship counts, peak active FX, spark segments/batches, and fails
+  if the profiles no longer combine spark segments into fewer draw operations.
+- No gameplay, roster, weapon, campaign, or balance data changed. Real phone/browser measurements remain required.
