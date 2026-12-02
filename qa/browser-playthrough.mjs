@@ -1,4 +1,5 @@
 import { chromium } from "playwright";
+import { PNG } from "pngjs";
 import fs from "node:fs";
 
 const out = "qa-artifacts";
@@ -11,108 +12,97 @@ const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, dev
 const consoleErrors = [];
 const pageErrors = [];
 const failedRequests = [];
+const badResponses = [];
 page.on("console", msg => { if (msg.type() === "error") consoleErrors.push(msg.text()); });
 page.on("pageerror", error => pageErrors.push(String(error)));
 page.on("requestfailed", request => failedRequests.push({
   url: request.url(), error: request.failure()?.errorText ?? "unknown"
 }));
+page.on("response", response => {
+  if (response.status() >= 400) badResponses.push({ url: response.url(), status: response.status() });
+});
 
 const report = {
   startedAt: new Date().toISOString(),
   url: "http://127.0.0.1:4173/",
   checkpoints: [],
-  consoleErrors, pageErrors, failedRequests
+  consoleErrors, pageErrors, failedRequests, badResponses
 };
-const snap = async name => {
-  await page.waitForTimeout(1800);
-  await page.screenshot({ path: `${out}/${name}.png`, fullPage: true });
+const capture = async name => {
+  const buffer = await page.screenshot({ path: `${out}/${name}.png`, fullPage: true });
+  return PNG.sync.read(buffer);
 };
+const assertVisualChange = (name, before, after, minRatio = 0.002) => {
+  if (before.width !== after.width || before.height !== after.height) {
+    throw new Error(`${name}: screenshot dimensions changed unexpectedly`);
+  }
+  let changed = 0;
+  const pixels = before.width * before.height;
+  for (let i = 0; i < before.data.length; i += 4) {
+    const delta = Math.max(
+      Math.abs(before.data[i] - after.data[i]),
+      Math.abs(before.data[i + 1] - after.data[i + 1]),
+      Math.abs(before.data[i + 2] - after.data[i + 2])
+    );
+    if (delta > 24) changed++;
+  }
+  const ratio = changed / pixels;
+  report.checkpoints.push({ name, changedPixels: changed, changedRatio: Number(ratio.toFixed(5)) });
+  if (ratio < minRatio) {
+    throw new Error(`${name}: expected visible UI change, only ${(ratio * 100).toFixed(2)}% of pixels changed`);
+  }
+};
+
 try {
   await page.goto(report.url, { waitUntil: "domcontentloaded", timeout: 120000 });
   const canvas = page.locator("canvas");
   await canvas.waitFor({ state: "visible", timeout: 120000 });
+  // Godot imports/bakes the art before presenting the start menu.
   await page.waitForTimeout(45000);
-  await snap("01-main-menu");
-  report.checkpoints.push({ name: "main-menu", canvasCount: await canvas.count(), canvasBox: await canvas.first().boundingBox() });
+  const menu = await capture("01-main-menu");
+  report.checkpoints.push({
+    name: "main-menu-rendered",
+    canvasCount: await canvas.count(),
+    canvasBox: await canvas.first().boundingBox()
+  });
 
-  // Start a normal campaign.
+  // The start screen focuses "Begin story prologue". Tab moves to the explicit
+  // "Skip tutorial · start standard campaign" action; Enter starts a normal campaign.
+  await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");
-  await page.waitForTimeout(10000);
-  await snap("02-campaign-battle");
-  report.checkpoints.push({ name: "campaign-started" });
+  await page.waitForTimeout(7000);
+  const battle = await capture("02-standard-campaign");
+  assertVisualChange("standard-campaign-started", menu, battle, 0.01);
 
-  // Test direct flagship movement and captain active abilities.
-  await page.mouse.click(690, 390);
-  await page.keyboard.press("q");
-  await page.keyboard.press("e");
-  await page.waitForTimeout(4000);
-  await snap("03-movement-and-abilities");
-  report.checkpoints.push({ name: "movement-overdrive-distress-inputs-sent" });
+  // Freeze tactical simulation so panel checks are not masked by moving battle FX.
+  await page.keyboard.press("Space");
+  await page.waitForTimeout(600);
+  const battlePaused = await capture("03-tactical-pause");
+  report.checkpoints.push({ name: "tactical-pause-input-sent" });
 
-  // Open engineering, capture the actual panel, then close it.
   await page.keyboard.press("k");
-  await page.waitForTimeout(1200);
-  await snap("04-engineering-panel");
-  report.checkpoints.push({ name: "engineering-opened" });
-  await page.keyboard.press("Escape");
   await page.waitForTimeout(700);
+  const engineering = await capture("04-engineering-panel");
+  assertVisualChange("engineering-panel-opened", battlePaused, engineering);
 
-  // Open fleet management and capture its UI.
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(400);
   await page.keyboard.press("v");
-  await page.waitForTimeout(1200);
-  await snap("05-fleet-panel");
-  report.checkpoints.push({ name: "fleet-management-opened" });
-  await page.keyboard.press("Escape");
   await page.waitForTimeout(700);
+  const fleet = await capture("05-fleet-panel");
+  assertVisualChange("fleet-panel-opened", battlePaused, fleet);
 
-  // Navigate to an adjacent sector using the game's documented N + Enter map controls.
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(400);
   await page.keyboard.press("Tab");
-  await page.waitForTimeout(1800);
-  await snap("06-starmap-before-jump");
-  await page.keyboard.press("n");
+  await page.waitForTimeout(900);
+  const starmap = await capture("06-starmap");
+  assertVisualChange("starmap-opened", battlePaused, starmap, 0.01);
+
+  await page.keyboard.press("Tab");
   await page.waitForTimeout(500);
-  await snap("07-starmap-neighbour-selected");
-  await page.keyboard.press("Enter");
-  await page.waitForTimeout(18000);
-  await snap("08-after-sector-jump");
-  report.checkpoints.push({ name: "neighbour-selection-and-jump-inputs-sent" });
-
-  // Reopen the map to record the resulting sector and campaign turn.
-  await page.keyboard.press("Tab");
-  await page.waitForTimeout(1500);
-  await snap("09-starmap-after-jump");
-  report.checkpoints.push({ name: "post-jump-starmap-opened" });
-  await page.keyboard.press("Tab");
-  await page.waitForTimeout(15000);
-  await snap("10-battle-after-observation");
-  report.checkpoints.push({ name: "post-jump-battle-observed-15s" });
-
-  // Advance the campaign clock once from Phobos and verify the turn changes.
-  await page.keyboard.press("Tab");
-  await page.waitForTimeout(1200);
-  await page.mouse.click(1090, 441); // Wait 1 turn button in the starmap sidebar.
-  await page.waitForTimeout(12000);
-  await snap("11-after-waiting-one-turn");
-  report.checkpoints.push({ name: "wait-one-turn-input-sent" });
-
-  // Select Luna on the map and attempt a second adjacent-sector jump.
-  await page.mouse.click(226, 355);
-  await page.waitForTimeout(1000);
-  await snap("12-luna-selected");
-  await page.mouse.click(1090, 385); // Jump button when a reachable sector is selected.
-  await page.waitForTimeout(18000);
-  await snap("13-second-sector-jump");
-  report.checkpoints.push({ name: "second-sector-jump-input-sent" });
-
-  // Confirm the current sector on the map, then observe another battle window.
-  await page.keyboard.press("Tab");
-  await page.waitForTimeout(1500);
-  await snap("14-starmap-after-second-jump");
-  report.checkpoints.push({ name: "second-jump-map-opened" });
-  await page.keyboard.press("Tab");
-  await page.waitForTimeout(20000);
-  await snap("15-second-battle-observation");
-  report.checkpoints.push({ name: "second-battle-observed-20s" });
+  const returnedToBattle = await capture("07-returned-to-battle");
+  assertVisualChange("starmap-closed", starmap, returnedToBattle, 0.01);
 } catch (error) {
   report.failure = String(error?.stack ?? error);
   try { await page.screenshot({ path: `${out}/failure.png`, fullPage: true }); } catch {}
@@ -121,7 +111,19 @@ try {
   report.consoleErrors = consoleErrors;
   report.pageErrors = pageErrors;
   report.failedRequests = failedRequests;
+  report.badResponses = badResponses;
   fs.writeFileSync(`${out}/report.json`, JSON.stringify(report, null, 2));
   await browser.close();
 }
-if (report.failure || pageErrors.length > 0) process.exit(1);
+
+const failures = [];
+if (report.failure) failures.push(report.failure);
+if (pageErrors.length) failures.push(`Uncaught page errors: ${pageErrors.join(" | ")}`);
+if (consoleErrors.length) failures.push(`Browser console errors: ${consoleErrors.join(" | ")}`);
+if (failedRequests.length) failures.push(`Failed requests: ${JSON.stringify(failedRequests)}`);
+if (badResponses.length) failures.push(`HTTP error responses: ${JSON.stringify(badResponses)}`);
+if (failures.length) {
+  console.error(failures.join("\\n"));
+  process.exit(1);
+}
+console.log(`Browser QA passed: ${report.checkpoints.length} checkpoints`);
