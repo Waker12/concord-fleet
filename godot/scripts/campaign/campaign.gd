@@ -281,27 +281,47 @@ func distress() -> Dictionary:
 	distress_turn = turn
 	var here: int = player.node
 	var ordered := 0
+	var enemy_ordered := 0
 	for l in nodes[here].links:
 		for f in fleets:
-			if f.team != TEAM_ALLY or f.node != l or f.ships.is_empty() or not f.path.is_empty():
+			if f.node != l or f.ships.is_empty():
 				continue
-			# Keep at least one ship defending a friendly garrison.
-			if f.garrison and nodes[l].owner == TEAM_ALLY and not side_structs(nodes[l], TEAM_ALLY).is_empty():
-				if f.ships.size() < 2:
+			if f.team == TEAM_ALLY and f.path.is_empty():
+				# Keep at least one ship defending a friendly garrison.
+				if f.garrison and nodes[l].owner == TEAM_ALLY and not side_structs(nodes[l], TEAM_ALLY).is_empty():
+					if f.ships.size() < 2:
+						continue
+					var response := _add_fleet(TEAM_ALLY, l, [])
+					response.ships = f.ships.slice(1)
+					f.ships = f.ships.slice(0, 1)
+					_send(response, here)
+				else:
+					_send(f, here)
+				ordered += 1
+			elif f.team == TEAM_ENEMY:
+				# Hostile forces can intercept the distress traffic too. Roaming fleets
+				# are more likely to respond than a defended base garrison.
+				var chance := 0.35 if f.garrison else 0.60
+				if rng.randf() >= chance:
 					continue
-				var response := _add_fleet(TEAM_ALLY, l, [])
-				response.ships = f.ships.slice(1)
-				f.ships = f.ships.slice(0, 1)
-				_send(response, here)
-			else:
-				_send(f, here)
-			ordered += 1
+				if f.garrison and nodes[l].owner == TEAM_ENEMY and not side_structs(nodes[l], TEAM_ENEMY).is_empty():
+					if f.ships.size() < 2:
+						continue
+					var hostile_response := _add_fleet(TEAM_ENEMY, l, [])
+					hostile_response.ships = f.ships.slice(1)
+					f.ships = f.ships.slice(0, 1)
+					_send(hostile_response, here)
+				else:
+					_send(f, here)
+				enemy_ordered += 1
 	if ordered > 0:
 		_log("Distress call from %s: %d allied fleet%s ordered to move here. They will arrive by node on the next campaign turn." % [nodes[here].name, ordered, "" if ordered == 1 else "s"])
 	else:
 		_log("Distress call from %s: no allied fleets are close enough to respond." % nodes[here].name)
-	# Reinforcements remain strategic fleets. Nothing is teleported into the live battle.
-	return {"ally": [], "enemy": [], "ordered": ordered}
+	if enemy_ordered > 0:
+		_log("Hostile forces intercepted the distress signal: %d enemy fleet%s now moving toward %s." % [enemy_ordered, "" if enemy_ordered == 1 else "s", nodes[here].name])
+	# Both responses remain strategic fleets and advance one connected node per turn.
+	return {"ally": [], "enemy": [], "ordered": ordered, "ordered_enemy": enemy_ordered}
 
 ## During a live battle a fleet next door may jump in on its own (enemies hunting you, allies helping).
 ## Moves one fleet to your sector and returns its ships, or [].
@@ -398,6 +418,15 @@ func _reveal() -> void:
 			known[l] = true
 
 ## Fog of war: you see sectors you have visited, their neighbours, and anything your allies hold.
+## Contact counts for the selected sector. The UI should only expose these for jumpable sectors
+## when normal fog-of-war intel has not revealed the node yet.
+func sensor_contacts(id: int) -> Dictionary:
+	var contacts := {"ally": 0, "enemy": 0}
+	for team in [TEAM_ALLY, TEAM_ENEMY]:
+		for f in ships_at(team, id):
+			contacts[team] += f.ships.size()
+	return contacts
+
 func is_known(id: int) -> bool:
 	if known.has(id) or nodes[id].owner == TEAM_ALLY:
 		return true
