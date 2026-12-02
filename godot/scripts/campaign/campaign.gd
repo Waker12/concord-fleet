@@ -775,6 +775,8 @@ func intent(f: Dictionary) -> String:
 		return "assemble"
 	if f.get("status", "") == "engaged":
 		return "engaged"
+	if f.get("doctrine", "") == "retreat" and not f.path.is_empty():
+		return "retreat"
 	if f.get("mcv", false):
 		return "deploy" if f.path.is_empty() else "escort"
 	if f.get("nemesis", false):
@@ -800,6 +802,7 @@ func intent_text(f: Dictionary) -> String:
 				str(f.get("doctrine", "fleet")).replace("_", " ").capitalize(), nodes[f.node].name,
 				launch_in, "" if launch_in == 1 else "s", nm]
 		"engaged": return "Engaged at %s" % nodes[f.node].name
+		"retreat": return "Retreating to %s (%d turn%s away)" % [nm, turns, "" if turns == 1 else "s"]
 		"deploy": return "Deploying a Citadel at %s" % nodes[f.node].name
 		"escort": return "Taking the Concordia to %s (%d turn%s)" % [nm, turns, "" if turns == 1 else "s"]
 		"siege": return "Besieging %s (%d turn%s away)" % [nm, turns, "" if turns == 1 else "s"]
@@ -893,7 +896,7 @@ func _old_ones_orders() -> void:
 					bl = dd
 					best = n.id
 			if best >= 0:
-				_send(f, best, "old_one")
+				_stage_fleet(f, best, "old_one")
 				if f.get("warned", -1) != best:
 					f["warned"] = best
 					news.append(["OLD ONE WILL STRIKE %s IN %d TURN%s" % [nodes[best].name.to_upper(), f.path.size(), "" if f.path.size() == 1 else "S"], Color("#d070ff")])

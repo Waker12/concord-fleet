@@ -523,7 +523,7 @@ func _draw() -> void:
 		if f.team == Campaign.TEAM_ALLY or intel:
 			var it: String = camp.intent(f)
 			if it != "hold":
-				var lbl: String = {"assemble": "ASSEMBLING", "deploy": "DEPLOYING", "escort": "CONCORDIA", "siege": "SIEGE", "attack": "ATTACK", "reinforce": "REINFORCE", "move": "MOVING", "hunt": "HUNTING"}.get(it, "MOVING")
+				var lbl: String = {"assemble": "ASSEMBLING", "deploy": "DEPLOYING", "escort": "CONCORDIA", "siege": "SIEGE", "attack": "ATTACK", "reinforce": "REINFORCE", "retreat": "RETREATING", "move": "MOVING", "hunt": "HUNTING"}.get(it, "MOVING")
 				var lp: Vector2 = (P(f.node) + P(f.path[0])) / 2.0 + Vector2(0, -8) if not f.path.is_empty() else node_pos + Vector2(0, 64)
 				var lk := "%d>%d" % [f.node, f.path[0] if not f.path.is_empty() else -1]
 				lp.y -= 11.0 * int(_lbl_seen.get(lk, 0))
