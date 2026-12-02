@@ -466,8 +466,15 @@ func _ready() -> void:
 	var recovered_once: int = vs.salvage
 	vs._update_loot(1.0 / 30.0)
 	var no_duplicate_pickup: bool = vs.salvage == recovered_once
-	print("auto salvage: waits for combat=%s, recovered scrap/tech/module/blackbox=%s, no duplicate collection=%s" % [waits_for_clear, auto_recovered, no_duplicate_pickup])
-	if not (waits_for_clear and auto_recovered and no_duplicate_pickup):
+	# A nearby manual pickup is removed immediately, rather than paying out again next frame.
+	vs.loot = [{"pos": vs.captain.pos, "vel": Vector2.ZERO, "kind": "scrap", "amt": 12, "t": 0.0}]
+	var manual_before: int = vs.salvage
+	vs._update_loot(1.0 / 30.0)
+	var manual_once: bool = vs.loot.is_empty() and vs.salvage == manual_before + 12
+	vs._update_loot(1.0 / 30.0)
+	var manual_no_duplicate: bool = vs.salvage == manual_before + 12
+	print("auto salvage: waits for combat=%s, recovered scrap/tech/module/blackbox=%s, vacuum once=%s, manual pickup once=%s" % [waits_for_clear, auto_recovered, no_duplicate_pickup, manual_once and manual_no_duplicate])
+	if not (waits_for_clear and auto_recovered and no_duplicate_pickup and manual_once and manual_no_duplicate):
 		fails += 1
 	print("RESULT ", "FAIL" if fails else "PASS")
 	get_tree().quit(1 if fails else 0)
