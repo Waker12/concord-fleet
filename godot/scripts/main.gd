@@ -54,9 +54,9 @@ func _fleet_signature(ships: Array) -> String:
 	for ship in ships:
 		var sid := str(ship.get("id", ""))
 		var cls := DB.ship_class(sid)
-		var hull_rank := {"light": 0, "medium": 1, "large": 2, "capital": 3}.get(cls, 0)
+		var hull_rank: int = int({"light": 0, "medium": 1, "large": 2, "capital": 3}.get(cls, 0))
 		rank = maxi(rank, hull_rank)
-	var signature := ["SMALL", "MEDIUM", "LARGE", "CAPITAL-SCALE"][rank]
+	var signature: String = ["SMALL", "MEDIUM", "LARGE", "CAPITAL-SCALE"][rank]
 	if camp != null:
 		return "%s · %s · %d FP" % [signature, camp.fleet_classification(ships).to_upper(), camp.fleet_points(ships)]
 	return signature
@@ -72,7 +72,7 @@ func _assist(team: String) -> void:
 		return
 	var mode := sim.warp_group(team, ships)
 	var signature := _fleet_signature(ships)
-	var suffix := " " + DROP_TXT[mode] if DROP_TXT[mode] != "" else ""
+	var suffix: String = " " + str(DROP_TXT[mode]) if str(DROP_TXT[mode]) != "" else ""
 	if team == "blue":
 		hud.comms_box.say("assist_come_ally", "blue", ships[0].id, {"pilot": true})
 		hud.banner("FRIENDLY WARP SIGNATURE: %s REINFORCEMENTS INBOUND%s" % [signature, suffix], Color("#1fd4c8"))
