@@ -1137,7 +1137,7 @@ class ShipIcon extends Control:
 		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 	func _draw() -> void:
-		var d: Dictionary = DB.U.get(ship_id, DB.ships.get(ship_id, {}))
+		var d: Dictionary = DB.ships.get(ship_id, DB.U.get(ship_id, {}))
 		if d.is_empty():
 			return
 		var b: Dictionary = d.get("bounds", {"hw": 16.0, "top": -20.0, "bot": 20.0})
