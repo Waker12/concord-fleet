@@ -50,6 +50,10 @@ static func make_sim(camp: Campaign, diff: String, arrive := Vector2.INF) -> Sim
 		sim.spawn_group("blue", camp.player.wing, 0.0, true, true)
 	var allies: Array = []
 	for f in camp.ships_at(Campaign.TEAM_ALLY, camp.player.node):
+		if f.get("reserve_deploy", false):
+			# This squadron has its own arrival marker, separate from the captain's fleet.
+			sim.warp_group_at("blue", f.ships, f.get("reserve_drop_at", Vector2(DB.CX, DB.H * 0.45)))
+			continue
 		if f.get("mcv", false) or f.get("support", false) or f.has("req"):
 			# a Concordia task group keeps its identity in battle (and deploys if this is where it was going)
 			var us: Array = sim.spawn_group("blue", f.ships, DB.LINES.blue.start)
