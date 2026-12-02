@@ -411,6 +411,8 @@ func _export_states(sim: Sim, u: Ent.Unit, target: Ent.Unit, filename_id: String
 			"ry": protected.length * 0.4,
 			"alive": protected.alive
 		}, 6.0)
+		# FX bubble normally fades in over time; capture a visible active phase.
+		sim.fx.flashes[-1].life = 5.4
 		exported += await _save_state_for_teams(name + "-shieldbubble", u, state_teams, target, shield_recipient)
 
 	return exported
