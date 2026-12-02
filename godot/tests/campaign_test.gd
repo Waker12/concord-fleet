@@ -75,6 +75,8 @@ func _ready() -> void:
 	# Reserve purchase, save persistence and conversion into a destination fleet.
 	var reserve_probe := Campaign.new(9914)
 	reserve_probe.credits = 1000
+	reserve_probe.nodes[reserve_probe.home].owner = "neutral"
+	reserve_probe.nodes[reserve_probe.home].structs.clear()
 	if reserve_probe.buy_reserve_squad(0) == "":
 		printerr("reserve squadrons must not be purchasable without an allied shipyard")
 		fails += 1
