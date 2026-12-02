@@ -47,17 +47,17 @@ func _ready() -> void:
 		if msg != "" or wing < 1:
 			fails += 1
 	# Opening Earth is peaceful: no hostile ships, director events or random reinforcements.
-	var pc := Campaign.new(41)
-	var ps: Sim = CampaignBridge.make_sim(pc, "normal")
-	var home_clear: bool = ps.director == null and ps.units.filter(func(u): return ps.hostile("blue", u.team)).is_empty()
+	var peace_campaign := Campaign.new(41)
+	var peace_sim: Sim = CampaignBridge.make_sim(peace_campaign, "normal")
+	var home_clear: bool = peace_sim.director == null and peace_sim.units.filter(func(u): return peace_sim.hostile("blue", u.team)).is_empty()
 	for i in 30 * 65:
-		ps.update(1.0 / 30.0)
-	var home_stays_quiet: bool = ps.units.filter(func(u): return ps.hostile("blue", u.team)).is_empty()
+		peace_sim.update(1.0 / 30.0)
+	var home_stays_quiet: bool = peace_sim.units.filter(func(u): return peace_sim.hostile("blue", u.team)).is_empty()
 	print("tutorial start: peaceful home=%s, stays peaceful for 65s=%s" % [home_clear, home_stays_quiet])
 	if not (home_clear and home_stays_quiet):
 		fails += 1
 	# Fleet drop-outs maintain clearance between hulls and never overlap the station footprint.
-	var drop: Array = ps.spawn_group("red", [{"id": "vanguard"}, {"id": "aegis"}, {"id": "bombard"}, {"id": "breacher"}], DB.H * 0.28, false, true)
+	var drop: Array = peace_sim.spawn_group("red", [{"id": "vanguard"}, {"id": "aegis"}, {"id": "bombard"}, {"id": "breacher"}], DB.H * 0.28, false, true)
 	var spaced := true
 	for i in drop.size():
 		for j in range(i + 1, drop.size()):
@@ -65,18 +65,18 @@ func _ready() -> void:
 				spaced = false
 	var clear_of_stations := true
 	for u in drop:
-		for st in ps.stations:
-			if st.alive and u.pos.distance_to(st.pos) < ps.footprint(st.sid) + u.rad + 20.0:
+		for st in peace_sim.stations:
+			if st.alive and u.pos.distance_to(st.pos) < peace_sim.footprint(st.sid) + u.rad + 20.0:
 				clear_of_stations = false
 	print("warp spacing: separated hulls=%s, clear of station footprints=%s" % [spaced, clear_of_stations])
 	if not (spaced and clear_of_stations):
 		fails += 1
 	# Movement is forward-thrust only; speed is boosted without changing weapon damage.
-	var mover: Ent.Unit = ps.spawn("blue", "vanguard", Vector2(DB.CX + 360, DB.H * 0.55), 0.0)[0]
+	var mover: Ent.Unit = peace_sim.spawn("blue", "vanguard", Vector2(DB.CX + 360, DB.H * 0.55), 0.0)[0]
 	mover.slot = mover.pos + Vector2(0, -500)
 	mover.has_slot = true
 	for i in 30 * 12:
-		ps.update(1.0 / 30.0)
+		peace_sim.update(1.0 / 30.0)
 	var forward_speed: float = mover.vel.dot(Vector2(sin(mover.rot), -cos(mover.rot)))
 	var movement_ok: bool = forward_speed >= -0.05 and mover.vel.length() <= mover.def.sp * 1.15 * 1.16
 	print("ship handling: forward speed %.1f, forward-only=%s, speed cap respected=%s" % [forward_speed, forward_speed >= -0.05, movement_ok])
@@ -262,29 +262,29 @@ func _ready() -> void:
 	if not carried or not flare_ok:
 		fails += 1
 	# Rust Clans: leech drains shields, harpoon slows, flamer burns, magnet strips shields; bribes flip hostility
-	var pc := Campaign.new(15)
-	var ps: Sim = CampaignBridge.make_sim(pc, "normal")
-	var vic: Ent.Unit = ps.spawn("red", "vanguard", Vector2(DB.CX, ps.captain.pos.y - 420), PI)[0]
-	var gn: Ent.Unit = ps.spawn("pirate", "gnat", vic.pos + Vector2(40, 0), 0.0)[0]
-	var jk: Ent.Unit = ps.spawn("pirate", "jackal", vic.pos + Vector2(-120, 0), 0.0)[0]
-	var tc: Ent.Unit = ps.spawn("pirate", "torch", vic.pos + Vector2(0, 80), 0.0)[0]
+	var peace_campaign := Campaign.new(15)
+	var peace_sim: Sim = CampaignBridge.make_sim(peace_campaign, "normal")
+	var vic: Ent.Unit = peace_sim.spawn("red", "vanguard", Vector2(DB.CX, peace_sim.captain.pos.y - 420), PI)[0]
+	var gn: Ent.Unit = peace_sim.spawn("pirate", "gnat", vic.pos + Vector2(40, 0), 0.0)[0]
+	var jk: Ent.Unit = peace_sim.spawn("pirate", "jackal", vic.pos + Vector2(-120, 0), 0.0)[0]
+	var tc: Ent.Unit = peace_sim.spawn("pirate", "torch", vic.pos + Vector2(0, 80), 0.0)[0]
 	var sh0: float = vic.sh
-	ps.fire_weapon(gn, gn.def.w[1], vic)
-	ps.fire_weapon(jk, jk.def.w[1], vic)
-	ps.fire_weapon(tc, tc.def.w[0], vic)
+	peace_sim.fire_weapon(gn, gn.def.w[1], vic)
+	peace_sim.fire_weapon(jk, jk.def.w[1], vic)
+	peace_sim.fire_weapon(tc, tc.def.w[0], vic)
 	for i in 30:
-		ps.update(1.0 / 30.0)
+		peace_sim.update(1.0 / 30.0)
 	var drained: bool = vic.sh < sh0
 	var slowed: bool = vic.slow_t > 0.0
 	var burning: bool = vic.fire_t > 0.0
-	var mw: Ent.Unit = ps.spawn("pirate", "maw", ps.captain.pos + Vector2(0, -150), PI)[0]
-	ps.captain.sh = ps.captain.maxsh
-	ps.fire_weapon(mw, mw.def.w[0], ps.captain)
-	var stripped: bool = ps.captain.sh == 0.0
-	var hostile_before: bool = ps.foes("blue").has(gn)
-	ps.pirates_hired = true
-	ps._cache.clear()
-	var hostile_after: bool = ps.foes("blue").has(gn)
+	var mw: Ent.Unit = peace_sim.spawn("pirate", "maw", peace_sim.captain.pos + Vector2(0, -150), PI)[0]
+	peace_sim.captain.sh = peace_sim.captain.maxsh
+	peace_sim.fire_weapon(mw, mw.def.w[0], peace_sim.captain)
+	var stripped: bool = peace_sim.captain.sh == 0.0
+	var hostile_before: bool = peace_sim.foes("blue").has(gn)
+	peace_sim.pirates_hired = true
+	peace_sim._cache.clear()
+	var hostile_after: bool = peace_sim.foes("blue").has(gn)
 	print("pirate check: leech drained=%s, harpoon slowed=%s, flamer burning=%s, magnet stripped=%s, bribe: hostile %s -> %s" % [drained, slowed, burning, stripped, hostile_before, hostile_after])
 	if not (drained and slowed and burning and stripped and hostile_before and not hostile_after):
 		fails += 1
