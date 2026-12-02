@@ -307,9 +307,10 @@ func generate_doctrine_fleet(tier: String) -> Array:
 				for i in 4: ships.append(_pick_hull(LIGHT_HULLS))
 			elif medium_pattern == 1:
 				ships = [_pick_hull(LARGE_HULLS), _pick_hull(MEDIUM_HULLS), _pick_hull(LARGE_HULLS), _pick_hull(MEDIUM_HULLS), _pick_hull(MEDIUM_HULLS)]
-				for i in 4: ships.append(_pick_hull(LIGHT_HULLS))
+				for i in 3: ships.append(_pick_hull(LIGHT_HULLS))
 			else:
-				ships = [_pick_hull(CAPITAL_HULLS), _pick_hull(LARGE_HULLS), _pick_hull(MEDIUM_HULLS), _pick_hull(MEDIUM_HULLS)]
+				# Capital command ship, two large escorts, medium escorts for each large, light screen.
+				ships = [_pick_hull(CAPITAL_HULLS), _pick_hull(LARGE_HULLS), _pick_hull(LARGE_HULLS), _pick_hull(MEDIUM_HULLS), _pick_hull(MEDIUM_HULLS)]
 				for i in 2: ships.append(_pick_hull(LIGHT_HULLS))
 		"Large Fleet":
 			if rng.randf() < 0.5:
