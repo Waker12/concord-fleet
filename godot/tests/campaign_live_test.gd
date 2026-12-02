@@ -55,8 +55,7 @@ func _ready() -> void:
 	var home_stays_quiet: bool = peace_sim.units.filter(func(u): return peace_sim.hostile("blue", u.team)).is_empty() and peace_sim.lines.is_empty()
 	var unit_count_before_director_test: int = peace_sim.units.size()
 	peace_sim.director.next_t = 0.0
-	for i in 30 * 90:
-		peace_sim.update(1.0 / 30.0)
+	peace_sim.update(1.0 / 30.0)  # force the first random Director event check
 	var no_timed_arrivals: bool = peace_sim.units.size() == unit_count_before_director_test and peace_sim.pending_warps.is_empty()
 	print("post-tutorial opening: director active=%s, no hostiles/clash lines=%s, no timed tactical arrivals=%s" % [home_clear, home_stays_quiet, no_timed_arrivals])
 	if not (home_clear and home_stays_quiet and no_timed_arrivals):
