@@ -1360,7 +1360,23 @@ func _damage_state(u: Ent.Unit) -> void:
 				_say(u, "ENGINES HIT")
 		elif u.dstate == 3:
 			u.stun_t = maxf(u.stun_t, 2.5)
-			fx.flash(u.pos, 14, Color("#ffd7a0"), 0.3)
+			# Strike the bridge itself, not the ship origin: bright white-blue flash,
+			# layered shock rings and a spray of electrical/thermal fragments.
+			var bridge_local := Vector2.ZERO
+			match u.ship:
+				"heimdall": bridge_local = Vector2(0.0, -87.0)
+				"tyrant": bridge_local = Vector2(0.0, -74.0)
+				"minotaur": bridge_local = Vector2(0.0, -59.0)
+				"leviathan": bridge_local = Vector2(0.0, -58.2)
+				_: bridge_local = Vector2(0.0, u.d.bounds.top + 8.0)
+			var bridge_world: Vector2 = l2w(u, bridge_local.x, bridge_local.y)
+			fx.flash(bridge_world, 34.0, Color("#8feaff"), 0.42)
+			fx.flash(bridge_world, 13.0, Color("#f4fdff"), 0.16)
+			fx.ring(bridge_world, 3.0, 46.0, Color("#63dcff"), 0.58, 2.4)
+			fx.ring(bridge_world, 2.0, 25.0, Color("#e5fbff"), 0.34, 1.25)
+			fx.spark(bridge_world, 24, Color("#8deaff"), 230.0, 0.9)
+			fx.spark(bridge_world, 12, Color("#ffb36b"), 150.0, 0.65)
+			fx.kick(3.2)
 			_say(u, "BRIDGE HIT")
 
 ## A capital's reactor goes up a moment after it dies: it hurts everything close by, any side (chain reactions).

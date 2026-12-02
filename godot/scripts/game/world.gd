@@ -424,6 +424,70 @@ func _draw_hull_damage(g: CanvasItem, e: Ent.Unit, s: float, alpha: float) -> vo
 		if hp_pct < 0.20:
 			g.draw_circle(q, radius * (1.8 + pulse * 0.25), Color(1.0, 0.16, 0.025, 0.12 * alpha))
 			g.draw_circle(q, radius * 0.3, Color(1.0, 0.75, 0.26, 0.82 * pulse * alpha))
+	# A bridge hit is a distinct critical subsystem failure. Keep its emergency
+	# beacon visible after the impact burst so players can read the disabled bridge.
+	if e.dstate >= 3:
+		var bridge_local := Vector2(0.0, e.d.bounds.top + 8.0)
+		match e.ship:
+			"heimdall": bridge_local = Vector2(0.0, -87.0)
+			"tyrant": bridge_local = Vector2(0.0, -74.0)
+			"minotaur": bridge_local = Vector2(0.0, -59.0)
+			"leviathan": bridge_local = Vector2(0.0, -58.2)
+		var bridge := bridge_local * s
+		var pulse := 0.68 + 0.32 * sin(time * 13.0 + float(e.id) * 0.7)
+		var strobe := 0.5 + 0.5 * sin(time * 31.0 + float(e.id) * 2.3)
+		# Broad cyan spill, hot centre and a crisp emergency halo.
+		g.draw_circle(bridge, 13.0 * s, Color(0.08, 0.62, 0.95, 0.10 * pulse * alpha))
+		g.draw_circle(bridge, 7.0 * s, Color(0.18, 0.82, 1.0, 0.18 * pulse * alpha))
+		g.draw_circle(bridge, 3.0 * s, Color(0.72, 0.96, 1.0, (0.35 + 0.28 * strobe) * alpha))
+		g.draw_circle(bridge, 1.15 * s, Color(1.0, 0.98, 0.88, (0.78 + 0.2 * strobe) * alpha))
+		g.draw_arc(bridge, (6.0 + 1.2 * pulse) * s, 0.0, TAU, 28, Color(0.42, 0.88, 1.0, 0.78 * pulse * alpha), 0.8 * s, true)
+		g.draw_arc(bridge, 10.0 * s, time * 1.8, time * 1.8 + PI * 1.35, 20, Color(0.76, 0.96, 1.0, 0.5 * strobe * alpha), 0.55 * s, true)
+		# Short electrical filaments flicker from the bridge housing onto nearby plating.
+		for j in 4:
+			var a: float = time * (4.0 + float(j) * 0.3) + float(j) * TAU / 4.0 + float(e.id)
+			var reach := (5.0 + 2.0 * sin(time * 27.0 + float(j) * 3.1)) * s
+			var tip := bridge + Vector2(cos(a), sin(a)) * reach
+			var mid := bridge.lerp(tip, 0.55) + Vector2(sin(a * 3.0 + time * 17.0), cos(a * 2.0 - time * 19.0)) * 1.4 * s
+			g.draw_line(bridge, mid, Color(0.35, 0.86, 1.0, 0.72 * strobe * alpha), 0.9 * s, true)
+			g.draw_line(mid, tip, Color(0.88, 0.98, 1.0, 0.92 * strobe * alpha), 0.55 * s, true)
+		# Red-orange warning lamps contrast with the cold electrical arc.
+		for side in [-1.0, 1.0]:
+			var lamp := bridge + Vector2(side * 4.2, 1.8) * s
+			g.draw_circle(lamp, 1.25 * s, Color(1.0, 0.18, 0.055, (0.35 + 0.6 * strobe) * alpha))
+		# The bridge housing is visibly breached: a dark fractured viewport,
+		# jagged missing-glass edges, exposed hot interior and short fracture lines.
+		var frame := PackedVector2Array([
+			bridge + Vector2(-5.2, -4.0) * s,
+			bridge + Vector2(5.2, -4.0) * s,
+			bridge + Vector2(5.2, 4.0) * s,
+			bridge + Vector2(-5.2, 4.0) * s
+		])
+		g.draw_colored_polygon(frame, Color(0.012, 0.025, 0.04, 0.94 * alpha))
+		g.draw_polyline(PackedVector2Array([
+			bridge + Vector2(-5.2, -4.0) * s,
+			bridge + Vector2(5.2, -4.0) * s,
+			bridge + Vector2(5.2, 4.0) * s,
+			bridge + Vector2(-5.2, 4.0) * s,
+			bridge + Vector2(-5.2, -4.0) * s
+		]), Color(0.42, 0.72, 0.82, 0.92 * alpha), 0.85 * s, true)
+		var crack := PackedVector2Array([
+			bridge + Vector2(-4.5, -2.8) * s,
+			bridge + Vector2(-1.0, -0.6) * s,
+			bridge + Vector2(-2.0, 1.7) * s,
+			bridge + Vector2(0.4, 0.3) * s,
+			bridge + Vector2(3.8, 2.8) * s
+		])
+		g.draw_polyline(crack, Color(0.7, 0.9, 1.0, 0.9 * alpha), 0.65 * s, true)
+		g.draw_line(bridge + Vector2(0.2, 0.2) * s, bridge + Vector2(3.4, -3.2) * s, Color(0.55, 0.82, 0.9, 0.82 * alpha), 0.55 * s, true)
+		# Exposed interior pulses through the damaged viewport; irregular sparks
+		# flicker around the frame so the breach reads as physical destruction.
+		g.draw_circle(bridge + Vector2(0.0, 0.8) * s, 2.5 * s, Color(1.0, 0.26, 0.055, (0.42 + 0.38 * pulse) * alpha))
+		g.draw_circle(bridge + Vector2(0.0, 0.8) * s, 1.05 * s, Color(1.0, 0.88, 0.58, (0.55 + 0.4 * strobe) * alpha))
+		for shard in 3:
+			var shard_x: float = (-1.0 if shard % 2 == 0 else 1.0) * (4.8 + float(shard) * 0.5)
+			var shard_y: float = -3.0 + float(shard) * 2.7
+			g.draw_line(bridge + Vector2(shard_x, shard_y) * s, bridge + Vector2(shard_x * 1.25, shard_y - 1.4) * s, Color(0.8, 0.94, 1.0, 0.72 * strobe * alpha), 0.7 * s, true)
 
 
 
