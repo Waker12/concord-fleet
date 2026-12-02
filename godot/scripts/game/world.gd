@@ -412,9 +412,44 @@ func _draw_hull_damage(g: CanvasItem, e: Ent.Unit, s: float, alpha: float) -> vo
 		var q: Vector2 = e.damage_pts[i] * s
 		var pulse := 0.65 + 0.35 * sin(time * 4.0 + float(i) * 2.1)
 		var radius := (1.05 + float(i % 2) * 0.35) * s
-		g.draw_circle(q, radius * 1.8, Color(0.025, 0.035, 0.05, 0.94 * alpha))
-		g.draw_arc(q, radius * 1.45, 0, TAU, 20, Color(0.36, 0.22, 0.16, 0.75 * alpha), 0.48 * s, true)
-		g.draw_circle(q, radius * 0.55, Color(1.0, 0.25, 0.055, (0.28 + pulse * 0.34) * alpha))
+		# Turn the scorch point into a torn-out hull section. The opening grows
+		# with damage severity and uses a deterministic jagged outline per ship.
+		var breach_radius: float = radius * (1.0 if hp_pct >= 0.45 else (1.42 if hp_pct >= 0.20 else 1.9))
+		var torn_edge := PackedVector2Array()
+		for edge in 9:
+			var edge_angle: float = TAU * float(edge) / 9.0 + float(i) * 1.71 + float(e.id) * 0.13
+			var edge_noise: float = 0.78 + 0.22 * sin(float(edge) * 8.17 + float(i) * 2.3 + float(e.id))
+			torn_edge.append(q + Vector2(cos(edge_angle), sin(edge_angle)) * breach_radius * edge_noise)
+		var closed_edge := torn_edge.duplicate()
+		closed_edge.append(torn_edge[0])
+		g.draw_colored_polygon(torn_edge, Color(0.36, 0.105, 0.045, 0.72 * alpha))
+		g.draw_colored_polygon(PackedVector2Array([
+			q + Vector2(-0.62, -0.42) * breach_radius,
+			q + Vector2(0.48, -0.56) * breach_radius,
+			q + Vector2(0.68, 0.28) * breach_radius,
+			q + Vector2(-0.28, 0.64) * breach_radius
+		]), Color(0.012, 0.018, 0.025, 0.98 * alpha))
+		g.draw_polyline(closed_edge, Color(0.74, 0.32, 0.12, 0.92 * alpha), 0.62 * s, true)
+		g.draw_arc(q, breach_radius * 0.72, 0.0, TAU, 16, Color(1.0, 0.36, 0.08, (0.38 + pulse * 0.35) * alpha), 0.42 * s, true)
+		g.draw_circle(q, breach_radius * 0.3, Color(1.0, 0.22, 0.035, (0.32 + pulse * 0.42) * alpha))
+		g.draw_circle(q, breach_radius * 0.12, Color(1.0, 0.82, 0.48, (0.42 + pulse * 0.48) * alpha))
+		if hp_pct < 0.45:
+			# Exposed structural ribs crossing the breach.
+			g.draw_line(q + Vector2(-breach_radius * 0.85, -breach_radius * 0.25), q + Vector2(breach_radius * 0.55, breach_radius * 0.42), Color(0.48, 0.56, 0.59, 0.88 * alpha), 0.58 * s, true)
+			g.draw_line(q + Vector2(-breach_radius * 0.22, -breach_radius * 0.82), q + Vector2(breach_radius * 0.18, breach_radius * 0.78), Color(0.31, 0.39, 0.43, 0.82 * alpha), 0.46 * s, true)
+		if hp_pct < 0.20:
+			# Detached armour petals sit just outside the breach, as if peeled away.
+			for shard in 2:
+				var shard_angle: float = float(shard) * PI + float(i) * 1.9 + float(e.id) * 0.07
+				var shard_dir := Vector2(cos(shard_angle), sin(shard_angle))
+				var shard_pos := q + shard_dir * breach_radius * 1.45
+				var shard_side := shard_dir.rotated(PI / 2.0) * breach_radius * 0.22
+				g.draw_colored_polygon(PackedVector2Array([
+					shard_pos - shard_dir * breach_radius * 0.3 - shard_side,
+					shard_pos + shard_dir * breach_radius * 0.42,
+					shard_pos - shard_dir * breach_radius * 0.3 + shard_side
+				]), Color(0.16, 0.19, 0.21, 0.96 * alpha))
+				g.draw_line(shard_pos - shard_dir * breach_radius * 0.3 - shard_side, shard_pos + shard_dir * breach_radius * 0.42, Color(0.72, 0.36, 0.17, 0.82 * alpha), 0.48 * s, true)
 		if hp_pct < 0.45:
 			var flame := Vector2(0, -radius * (1.8 + pulse * 0.7)).rotated(sin(time * 6.0 + i) * 0.22)
 			g.draw_line(q, q + flame, Color(1.0, 0.38, 0.08, 0.7 * pulse * alpha), 0.9 * s, true)
