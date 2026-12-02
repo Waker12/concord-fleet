@@ -93,3 +93,10 @@ vertex-gradient (no per-pixel normal maps); no music yet; no save/replay.
 - Use Campaign.engagement_type() as the shared source of truth. CampaignBridge computes actual node force totals and stores them on Sim. Main delegates presentation to Director.
 - The campaign clash presentation must use existing strategic fleets already present in the node and their existing formations. Never invoke the random army() generator or spawn/teleport replacement fleets for campaign clashes. Skirmishes and major clashes are presentation classes, not permission to create extra units.
 - Preserve the existing adaptive battle formations and node-to-node strategic movement.
+
+
+## Save/load and checkpoint invariants
+- Campaign saves use SaveManager, not settings.cfg. Preserve all campaign state and RandomNumberGenerator.state in the serializer when adding new persistent Campaign fields.
+- Keep three manual slots, an autosave, and three rolling checkpoints. Autosave at sector arrival, after strategic turns/jumps, on app background, and before leaving to the menu.
+- Before manual saves or background checkpoints, call CampaignBridge.write_back so tactical ship / structure damage and surviving forces are captured. A loaded campaign rebuilds the current sector's tactical Sim from that strategic state; do not attempt to serialize live Nodes / physics objects.
+- Do not overwrite production or merge PR #3 without explicit user approval.
