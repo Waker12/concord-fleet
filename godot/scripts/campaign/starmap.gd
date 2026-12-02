@@ -69,6 +69,59 @@ class SectorPick extends Control:
 		Audio.ui("tap")
 		accept_event()
 		view.refresh()
+	func _feature_marker(center: Vector2, kind: String, phase: float) -> void:
+		var radius := 6.0
+		var col := Color("#b9c4ce")
+		var glyph := "W"
+		match kind:
+			"hideout":
+				col = DB.TEAMS.pirate.t
+				glyph = "P"
+			"rift":
+				col = DB.TEAMS.old.t
+				glyph = "R"
+			"colony":
+				col = DB.TEAMS.civ.t
+				glyph = "C"
+			"resource":
+				col = Color("#e8b54a")
+				glyph = "$"
+			"nebula":
+				col = Color("#b58cff")
+				glyph = "N"
+			"corrupted":
+				col = DB.TEAMS.old.t
+				glyph = "X"
+		draw_circle(center, radius + 1.5 + sin(phase * 3.0), Color(0.015, 0.025, 0.04, 0.96))
+		draw_arc(center, radius + 1.5 + sin(phase * 3.0), 0, TAU, 20, Color(col, 0.75 + 0.2 * sin(phase * 4.0)), 1.2, true)
+		if kind == "derelict":
+			draw_arc(center, radius * 0.55, 0.35, 2.5, 10, col, 1.6)
+			draw_line(center + Vector2(-3, -3), center + Vector2(3, 3), col, 1.4)
+		elif kind == "hideout":
+			draw_line(center + Vector2(-3, -2), center + Vector2(3, 2), col, 1.5)
+			draw_line(center + Vector2(3, -2), center + Vector2(-3, 2), col, 1.5)
+		elif kind == "rift":
+			draw_arc(center, radius * 0.55, phase, phase + PI * 1.4, 14, col, 1.5, true)
+			draw_circle(center, 1.2, col)
+		else:
+			draw_string(UI.mono, center + Vector2(-4, 3), glyph, HORIZONTAL_ALIGNMENT_CENTER, 10, 8, col)
+
+	func _fleet_marker(center: Vector2, team: String, ships: Array, phase: float) -> void:
+		if ships.is_empty():
+			return
+		var tier_names := ["Light Patrol", "Patrol Squad", "Small Fleet", "Medium Fleet", "Large Fleet", "Extremely Large Fleet"]
+		var tier_codes := ["LP", "PS", "SF", "MF", "LF", "XL"]
+		var tier := maxi(0, tier_names.find(view.camp.fleet_classification(ships)))
+		var col: Color = Color("#4fb3ff") if team == "ally" else Color("#ff4d5a") if team == "enemy" else DB.TEAMS.pirate.t if team == "pirate" else DB.TEAMS.old.t
+		var radius := 5.0 + tier * 0.8
+		draw_circle(center, radius + 1.5, Color(0.01, 0.02, 0.035, 0.96))
+		draw_arc(center, radius + sin(phase * 4.0), 0, TAU, 20, Color(col, 0.75 + 0.2 * sin(phase * 3.0)), 1.2, true)
+		for i in tier + 1:
+			var yy := (float(i) - float(tier) * 0.5) * 2.2
+			var pts := PackedVector2Array([center + Vector2(-2.5, yy + 1.3), center + Vector2(0, yy - 1.6), center + Vector2(2.5, yy + 1.3)])
+			draw_polyline(pts, col.lightened(0.18), 1.0, true)
+		draw_string(UI.mono, center + Vector2(radius + 2, 2.5), tier_codes[tier], HORIZONTAL_ALIGNMENT_LEFT, 16, 7, col)
+
 	func _draw() -> void:
 		var c = view.camp
 		draw_rect(Rect2(Vector2.ZERO, size), Color("#061214"))
@@ -108,7 +161,7 @@ class SectorPick extends Control:
 			elif n.kind == "nebula": feature = "nebula"
 			elif n.kind == "corrupted": feature = "corrupted"
 			if feature != "":
-				view._draw_feature_marker(Vector2(size.x - 18, 18), feature, view.t, true)
+				_feature_marker(Vector2(size.x - 18, 18), feature, view.t)
 			# One size-coded symbol per fleet group; no hull list or ship count is exposed.
 			var row_y := {"ally": 0.72, "enemy": 0.28, "pirate": 0.55, "old": 0.43}
 			var row_x := {"ally": 0, "enemy": 0, "pirate": 0, "old": 0}
@@ -116,7 +169,7 @@ class SectorPick extends Control:
 				for f in c.ships_at(team2, view.sel):
 					var idx: int = int(row_x[team2])
 					var wp2 := Vector2(Wd() * (0.5 + (idx - 1.0) * 0.12), L() * float(row_y[team2]))
-					view._draw_fleet_marker(m(wp2), team2, f.ships, view.t, true)
+					_fleet_marker(m(wp2), team2, f.ships, view.t)
 					row_x[team2] = idx + 1
 			# The player and their attached wing are distinct from strategic allied task groups.
 			if view.sel == c.player.node:
