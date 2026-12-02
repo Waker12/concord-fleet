@@ -775,3 +775,12 @@ Next: node variety (siege / defend / assist / intercept framing, missions like B
 - The starmap preview shows two separate arrival markers. The gold marker places the captain and wing; the green marker places the reserve squadron. The green marker can be repositioned by enabling Move reserve marker and tapping the preview.
 - On the next jump, the staged reserve becomes an allied fleet at the destination and warps in at the selected position. It then persists through the normal campaign write-back and save system.
 - Campaign tests cover one-hop sensor coverage, allied sensor sources, reserve purchase, save persistence and conversion to a deployed fleet. Device QA is still required for touch placement and combat arrival presentation.
+
+
+## One-hop sensor coverage and reserve squadron deployment (2026-12-02)
+
+- Strategic visibility is live sensor coverage only: the player, allied fleets, and allied-held/station nodes reveal their own node plus directly connected nodes. Coverage does not chain, and historical discoveries do not reveal distant sectors.
+- The selected-node tactical preview draws generic allied/enemy/pirate/Old One fleet markers, structures, the player wing, and both arrival markers only when the selected node is inside current sensor coverage. Out-of-range previews show no entity positions.
+- Allied stations with a functioning shipyard expose the Fleets tab's reserve squadron shop. Reserve options: Light (120 credits), Strike (260), Heavy (480). Only one reserve squadron can be staged at a time.
+- The captain fleet and reserve squadron have independent arrival markers on the tactical preview. Place the green reserve marker, then warp; the reserve arrives at its selected coordinate through the separate warp-group path.
+- Campaign tests cover one-hop visibility, non-chaining sensor coverage, shipyard purchase restrictions, credit deduction, save persistence, and reserve deployment coordinates.
