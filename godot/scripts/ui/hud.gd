@@ -5,6 +5,7 @@ extends Control
 ## on PC only.
 
 signal pause_pressed
+signal speed_pressed
 signal starmap_pressed
 signal cancel_jump
 signal distress_pressed
@@ -55,6 +56,7 @@ var intel_l: Label
 var minimap: Minimap
 var side: VBoxContainer
 var sound_b: Button
+var speed_b: Button
 var bottom: HBoxContainer
 var stance_b = {}
 var warp_b: Button
@@ -286,6 +288,11 @@ func _build() -> void:
 		b.tooltip_text = spec[2]
 		b.add_theme_font_size_override("font_size", 18)
 		side.add_child(b)
+	speed_b = UI.button("1×", func(): speed_pressed.emit(), 36)
+	speed_b.custom_minimum_size.x = 44
+	speed_b.tooltip_text = "Battle speed: 1× / 1.5× (T)"
+	speed_b.add_theme_font_size_override("font_size", 13)
+	side.add_child(speed_b)
 	var menu_b := UI.button("MENU", func(): menu_pressed.emit(), 36)
 	menu_b.custom_minimum_size.x = 44
 	menu_b.add_theme_font_size_override("font_size", 10)
@@ -452,6 +459,10 @@ func _set_stance_buttons() -> void:
 		var g: Glyph = stance_b[k].get_meta("glyph")
 		g.col = Color("#04121f") if stance_b[k].button_pressed else UI.BLUE_L
 		g.queue_redraw()
+
+func set_speed_label(speed: float) -> void:
+	if speed_b != null:
+		speed_b.text = "1.5×" if speed > 1.0 else "1×"
 
 func _toggle_sound() -> void:
 	Audio.enabled = not Audio.enabled
