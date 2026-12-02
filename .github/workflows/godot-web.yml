@@ -6,6 +6,7 @@ on:
     paths:
       - "godot/**"
       - ".github/workflows/godot-web.yml"
+      - ".github/workflows/copilot-task.yml"
       - ".github/actions/setup-godot/**"
   push:
     branches: [main, "fix/mobile-webgl-context-loss"]
