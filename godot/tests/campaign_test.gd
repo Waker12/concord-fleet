@@ -31,6 +31,17 @@ func _ready() -> void:
 			printerr("disk save/load round-trip failed")
 			fails += 1
 		SaveManager.delete_slot("campaign_test_slot")
+	# Weapon refits must carry multishot into the live captain definition.
+	var refit_probe := Engineering.fresh()
+	refit_probe.w[0] = "kinetic"
+	Engineering.upgrade_weapon(refit_probe, "kinetic", "ms")
+	var refit_stats: Dictionary = DB.ships.falchion.duplicate(true)
+	var refit_hull: Dictionary = DB.ships.falchion.duplicate(true)
+	Engineering.apply(refit_stats, refit_hull, refit_probe)
+	var multishot_weapons: Array = refit_stats.w.filter(func(w): return w.get("mod", "") == "kinetic")
+	if multishot_weapons.is_empty() or int(multishot_weapons[0].get("ms", 0)) != 1:
+		printerr("multishot upgrade was not applied to the fitted weapon")
+		fails += 1
 	# build times scale with ship class
 	var bt := [Campaign.build_turns("wasp"), Campaign.build_turns("prism"), Campaign.build_turns("paladin"), Campaign.build_turns("tyrant")]
 	print("build turns light/medium/large/capital: ", bt)
