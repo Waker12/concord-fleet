@@ -67,9 +67,12 @@ try {
   await page.goto(report.url, { waitUntil: "domcontentloaded", timeout: 120000 });
   const canvas = page.locator("canvas");
   await canvas.waitFor({ state: "visible", timeout: 120000 });
+  // Give the viewport keyboard focus without activating a menu control.
+  await canvas.click({ position: { x: 8, y: 8 } });
   // Godot imports/bakes the art before presenting the start menu.
   await page.waitForTimeout(45000);
   const menu = await capture("01-main-menu");
+  assertNotBlank("start-menu-rendered", menu);
   report.checkpoints.push({
     name: "main-menu-rendered",
     canvasCount: await canvas.count(),
