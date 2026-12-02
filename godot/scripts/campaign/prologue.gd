@@ -15,6 +15,9 @@ var marker_t := 0.0
 var finished := false
 var _disposed := false
 var _siege_wave_two := false
+var _siege_charge_said := false
+var _base_fall_said := false
+var _siege_reinforce_at := 40.0
 
 func create_sim(difficulty: String) -> Sim:
 	var cfg := {"blue_flag": true, "blue": [{"id": "citadel", "frac": 1.0}], "red_flag": false,
@@ -31,7 +34,6 @@ func begin(battle: Sim, interface: Hud) -> void:
 	relay = Vector2(DB.CX + 230.0, DB.H * 0.52)
 	hud.comms_box.say("opening_station", "home", "")
 	hud.banner("PROLOGUE · EARTH STATION", Color("#1fd4c8"), 5.0)
-	sim.fx.ring(relay, 18.0, 56.0, Color("#1fd4c8"), 0.8, 3.0)
 	_instruction("ENGINEERING · REFIT BAY", "Before departure, fit the supplied Kinetic Battery to your Falcon's first weapon hardpoint.", [["Fit Kinetic Battery", _perform_refit]])
 
 func update(dt: float) -> void:
@@ -57,12 +59,19 @@ func update(dt: float) -> void:
 			if sim.captain != null and sim.captain.pos.distance_to(home) < 210.0:
 				stage = Stage.PATROL
 				stage_t = 0.0
+				hud.world.clear_tutorial_waypoint()
 				hud.comms_box.say("opening_return", "home", "")
 				hud.comms_box.say("opening_contact", "command", "")
 				hud.comms_box.say("opening_patrol", "home", "")
 				sim.spawn_group("blue", [{"id": "aegis", "ace": "Commander Mira Solenne"}, {"id": "vanguard"}], DB.H * 0.67, false, true)
-				_spawn(["wasp", "vanguard", "hornet"], DB.H * 0.31)
-				hud.banner("PATROL ALERT · DEFEND EARTH STATION", Color("#1fd4c8"), 6.0)
+				var patrol := _spawn(["wasp", "vanguard", "hornet"], DB.H * 0.31)
+				if not patrol.is_empty():
+					var patrol_centre := Vector2.ZERO
+					for enemy in patrol:
+						patrol_centre += enemy.pos
+					patrol_centre /= float(patrol.size())
+					hud.world.focus_brief(patrol_centre, 5.5)
+				hud.banner("PATROL CONTACT · HOSTILES DROPPING IN", Color("#1fd4c8"), 6.0)
 		Stage.PATROL:
 			if sim.units.filter(func(u): return u.alive and u.team == "red").is_empty():
 				stage = Stage.FALSE_ALARM
@@ -70,34 +79,48 @@ func update(dt: float) -> void:
 				hud.comms_box.say("opening_false_alarm", "home", "")
 				hud.banner("PATROL CLEARED · ALL CLEAR", Color("#1fd4c8"), 4.0)
 		Stage.FALSE_ALARM:
-			if stage_t >= 5.0:
+			if stage_t >= 9.0:
 				stage = Stage.SIEGE
 				stage_t = 0.0
 				siege_t = 0.0
 				hud.comms_box.say("opening_anomaly", "command", "")
 				hud.comms_box.say("opening_nemesis", "red", "", {"ace": NEMESIS})
-				hud.comms_box.say("opening_siege", "home", "")
-				_spawn(["vanguard", "aegis", "bombard", "breacher"], DB.H * 0.24, true)
+				# The siege fleet is visible on approach. No siege dialogue until it reaches
+				# the station and the station is actually destroyed.
+				_spawn(["vanguard", "aegis", "bombard", "breacher"], DB.H * 0.18, true)
 		Stage.SIEGE:
 			siege_t += dt
-			if not _siege_wave_two and siege_t >= 17.0:
+			var siege_ships: Array = sim.units.filter(func(u): return u.alive and u.team == "red" and u.def.get("siege", 0))
+			if not _siege_charge_said:
+				for siege_ship in siege_ships:
+					var siege_target = sim._siege_target(siege_ship)
+					if siege_target != null and siege_target.team == "blue" and siege_ship.pos.distance_to(siege_target.pos) <= siege_ship.def.rng + 35.0:
+						_siege_charge_said = true
+						sim.cinematic.emit(siege_target.pos)
+						hud.comms_box.say("opening_charge", "home", "")
+						break
+			if not _siege_wave_two and siege_t >= 22.0:
 				_siege_wave_two = true
-				_spawn(["anvil", "bombard", "breacher", "aegis"], DB.H * 0.16)
-				hud.comms_box.say("opening_charge", "home", "")
-			if siege_t >= 42.0 or not sim.flag.blue.alive:
+				_spawn(["anvil", "bombard", "breacher", "aegis"], DB.H * 0.12)
+			elif sim.flag.blue.alive and siege_t >= _siege_reinforce_at and siege_ships.is_empty():
+				# Keep the scripted siege moving if the player destroys an entire wave.
+				_siege_reinforce_at = siege_t + 18.0
+				_spawn(["anvil", "bombard", "breacher"], DB.H * 0.10)
+			if not sim.flag.blue.alive:
 				stage = Stage.EVACUATION
 				stage_t = 0.0
-				if sim.flag.blue.alive:
-					sim.flag_down(sim.flag.blue)
-				for structure in sim.stations.duplicate():
-					if structure.team == "blue":
-						sim.station_down(structure)
-				for ally in sim.units:
-					if ally.alive and ally.team == "blue" and not ally.captain:
-						sim.warp_out(ally)
-				hud.comms_box.say("opening_station_fall", "home", "")
-				hud.comms_box.say("opening_evac", "blue", "falchion")
-				hud.banner("EARTH STATION DESTROYED · EVACUATE", Color("#d8323c"), 8.0)
+				if not _base_fall_said:
+					_base_fall_said = true
+					hud.comms_box.say("opening_siege", "home", "")
+					for structure in sim.stations.duplicate():
+						if structure.team == "blue":
+							sim.station_down(structure)
+					for ally in sim.units:
+						if ally.alive and ally.team == "blue" and not ally.captain:
+							sim.warp_out(ally)
+					hud.comms_box.say("opening_station_fall", "home", "")
+					hud.comms_box.say("opening_evac", "blue", "falchion")
+					hud.banner("EARTH STATION DESTROYED · EVACUATE", Color("#d8323c"), 8.0)
 		Stage.EVACUATION:
 			if stage_t >= 9.0:
 				finished = true
@@ -124,22 +147,28 @@ func _recover_relay() -> void:
 	hud.comms_box.say("opening_objective", "home", "")
 	stage = Stage.RETURN_HOME
 	stage_t = 0.0
-	hud.banner("OBJECTIVE: RETURN TO EARTH STATION · TAP OR CLICK TO SET COURSE", Color("#1fd4c8"), 7.0)
-	sim.fx.ring(home, 18.0, 64.0, Color("#1fd4c8"), 0.8, 3.0)
+	hud.world.set_tutorial_waypoint(home, "EARTH STATION · RETURN", "home")
+	hud.banner("RETURN TO EARTH STATION · CLICK IN SPACE TO SET COURSE", Color("#1fd4c8"), 7.0)
+	_instruction("RETURN FLIGHT · NAVIGATION", "Follow the gold waypoint back to Earth Station. Click open space to plot a course; your ship turns before it accelerates.", [["Understood · return", _resume_flight]])
+
+func _resume_flight() -> void:
+	hud.get_tree().paused = false
 
 func _accept_mission() -> void:
 	hud.get_tree().paused = false
 	stage = Stage.OUTBOUND
 	stage_t = 0.0
 	hud.show_toast("Mission accepted · Lunar Relay")
-	hud.banner("OBJECTIVE: REACH THE LUNAR RELAY · TAP OR CLICK TO SET COURSE", Color("#1fd4c8"), 7.0)
+	hud.world.set_tutorial_waypoint(relay, "LUNAR RELAY · NAVIGATION CORE", "relay")
+	hud.banner("REACH THE LUNAR RELAY · CLICK IN SPACE TO SET COURSE", Color("#1fd4c8"), 7.0)
+	_instruction("FLIGHT CONTROLS · PLOT A COURSE", "Click open space to set your destination. The Falcon must turn to face its course before accelerating. Follow the cyan Lunar Relay waypoint.", [["Understood · begin flight", _resume_flight]])
 
 ## Instruction cards freeze the complete simulation until the player acts.
 func _instruction(title: String, body: String, options: Array) -> void:
 	hud.get_tree().paused = true
 	hud.show_event(title, body, options)
 
-func _spawn(ids: Array, y: float, name_nemesis := false) -> void:
+func _spawn(ids: Array, y: float, name_nemesis := false) -> Array:
 	var ships: Array = []
 	for sid in ids:
 		if DB.U.has(sid):
@@ -147,7 +176,8 @@ func _spawn(ids: Array, y: float, name_nemesis := false) -> void:
 	if name_nemesis and not ships.is_empty():
 		ships[ships.size() - 1]["ace"] = NEMESIS
 	if not ships.is_empty():
-		sim.spawn_group("red", ships, y, false, true)
+		return sim.spawn_group("red", ships, y, false, true)
+	return []
 
 func dispose() -> void:
 	_disposed = true

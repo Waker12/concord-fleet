@@ -46,6 +46,42 @@ func _ready() -> void:
 		print("seed %d: recruit '%s' -> wing %d after wait; visited %s; turn %d, hull %.0f, wing %d, over '%s'" % [seed_i, msg, wing, visited, c.turn, c.player.hp, c.player.wing.size(), c.over])
 		if msg != "" or wing < 1:
 			fails += 1
+	# Opening Earth is peaceful: no hostile ships, director events or random reinforcements.
+	var peace_campaign := Campaign.new(41)
+	var peace_sim: Sim = CampaignBridge.make_sim(peace_campaign, "normal", Vector2.INF, true)
+	var home_clear: bool = peace_sim.director != null and peace_sim.units.filter(func(u): return peace_sim.hostile("blue", u.team)).is_empty()
+	for i in 30 * 90:
+		peace_sim.update(1.0 / 30.0)
+	var home_stays_quiet: bool = peace_sim.units.filter(func(u): return peace_sim.hostile("blue", u.team)).is_empty() and peace_sim.lines.is_empty()
+	print("post-tutorial opening: director active=%s, no hostile ships or clash lines for 90s=%s" % [home_clear, home_stays_quiet])
+	if not (home_clear and home_stays_quiet):
+		fails += 1
+	# Fleet drop-outs maintain clearance between hulls and never overlap the station footprint.
+	var drop: Array = peace_sim.spawn_group("red", [{"id": "vanguard"}, {"id": "aegis"}, {"id": "bombard"}, {"id": "breacher"}], DB.H * 0.28, false, true)
+	var spaced := true
+	for i in drop.size():
+		for j in range(i + 1, drop.size()):
+			if drop[i].pos.distance_to(drop[j].pos) < drop[i].rad + drop[j].rad + 24.0:
+				spaced = false
+	var clear_of_stations := true
+	for u in drop:
+		for st in peace_sim.stations:
+			if st.alive and u.pos.distance_to(st.pos) < peace_sim.footprint(st.sid) + u.rad + 20.0:
+				clear_of_stations = false
+	print("warp spacing: separated hulls=%s, clear of station footprints=%s" % [spaced, clear_of_stations])
+	if not (spaced and clear_of_stations):
+		fails += 1
+	# Movement is forward-thrust only; speed is boosted without changing weapon damage.
+	var mover: Ent.Unit = peace_sim.spawn("blue", "vanguard", Vector2(DB.CX + 360, DB.H * 0.55), 0.0)[0]
+	mover.slot = mover.pos + Vector2(0, -500)
+	mover.has_slot = true
+	for i in 30 * 6:
+		peace_sim.update(1.0 / 30.0)
+	var forward_speed: float = mover.vel.dot(Vector2(sin(mover.rot), -cos(mover.rot)))
+	var movement_ok: bool = forward_speed >= -0.05 and mover.vel.length() <= mover.def.sp * 1.15 * 1.16
+	print("ship handling: forward speed %.1f, forward-only=%s, speed cap respected=%s" % [forward_speed, forward_speed >= -0.05, movement_ok])
+	if not movement_ok:
+		fails += 1
 	# fog of war: at the start you know home, its neighbours and allied ground, not the far side
 	var fc := Campaign.new(5)
 	var hidden: int = fc.nodes.filter(func(n): return not fc.is_known(n.id)).size()

@@ -72,6 +72,7 @@ func start(s: Sim) -> void:
 	sim = s
 	sim.fx.font = font
 	zoom_k = 1.0
+	tutorial_waypoint.clear()
 	cam.position = Vector2(DB.CX, DB.H - _half_view().y)
 	cam_goal = Vector2.INF
 	_clamp()
@@ -132,7 +133,20 @@ func focus(p: Vector2) -> void:
 	cam_goal = p
 	cam_vel = Vector2.ZERO
 
+func focus_brief(p: Vector2, hold := 4.0) -> void:
+	cam_goal = p
+	cam_vel = Vector2.ZERO
+	manual_t = maxf(manual_t, hold)
+
+func set_tutorial_waypoint(p: Vector2, label: String, kind := "relay") -> void:
+	tutorial_waypoint = {"pos": p, "label": label, "kind": kind}
+	focus_brief(p, 4.0)
+
+func clear_tutorial_waypoint() -> void:
+	tutorial_waypoint.clear()
+
 var _last_cine := -99.0
+var tutorial_waypoint: Dictionary = {}
 ## Big moment somewhere on the map: pan there for a few seconds, then go back to following your ship.
 func cine(p: Vector2, hold := 2.6) -> void:
 	if not Settings.cam_pans or time - _last_cine < 8.0:
@@ -1161,6 +1175,40 @@ func _draw_top(g: CanvasItem) -> void:
 			g.draw_set_transform(hover.pos + Vector2(0, -hover.r - 10).rotated(cam.rotation), _screen_rot())
 			g.draw_string(UI.mono, Vector2(-40, 0), hover.txt, HORIZONTAL_ALIGNMENT_CENTER, 80, 11, Color(hover.col, 0.85))
 			g.draw_set_transform(Vector2.ZERO)
+	if not tutorial_waypoint.is_empty():
+		var wp: Vector2 = tutorial_waypoint.pos
+		var pulse: float = 0.72 + 0.28 * sin(time * 3.2)
+		var relay_mark: bool = tutorial_waypoint.kind == "relay"
+		var beacon_col := Color("#1fd4c8") if relay_mark else Color("#ffc861")
+		if sim.captain != null and sim.captain.alive:
+			g.draw_dashed_line(sim.captain.pos, wp, Color(beacon_col, 0.24), 1.6, 13.0)
+		# When the destination is outside the camera, keep a compass chevron pinned
+		# just inside the screen edge so the objective never disappears from view.
+		var viewport_size := get_viewport_rect().size
+		var screen_target := world_to_screen(wp)
+		var margin := 52.0
+		var inner := Rect2(Vector2(margin, margin), viewport_size - Vector2(margin * 2.0, margin * 2.0))
+		if not inner.has_point(screen_target):
+			var direction := (screen_target - viewport_size * 0.5).normalized()
+			var edge_t := minf((viewport_size.x * 0.5 - margin) / maxf(0.001, absf(direction.x)), (viewport_size.y * 0.5 - margin) / maxf(0.001, absf(direction.y)))
+			var edge_world := screen_to_world(viewport_size * 0.5 + direction * edge_t)
+			g.draw_set_transform(edge_world, direction.angle() + cam.rotation)
+			g.draw_colored_polygon(PackedVector2Array([Vector2(0, -13), Vector2(-9, 9), Vector2(0, 5), Vector2(9, 9)]), Color(beacon_col, 0.95))
+			g.draw_set_transform(Vector2.ZERO)
+		if relay_mark and Art.has("st:relay:blue"):
+			g.draw_circle(wp, 58.0 + 8.0 * pulse, Color(beacon_col, 0.10))
+			g.draw_set_transform(wp, time * 0.12)
+			Art.draw(g, "st:relay:blue", 1.65, Color(1, 1, 1, 0.95))
+			g.draw_set_transform(Vector2.ZERO)
+		else:
+			g.draw_circle(wp, 22.0, Color(beacon_col, 0.16))
+		g.draw_arc(wp, 54.0 + 8.0 * pulse, 0.0, TAU, 64, Color(beacon_col, 0.65 * pulse), 2.0, true)
+		g.draw_arc(wp, 70.0 + 12.0 * pulse, time * 0.7, time * 0.7 + PI * 1.55, 48, Color(beacon_col, 0.7), 1.8, true)
+		g.draw_line(wp + Vector2(0, -82), wp + Vector2(0, -132 - 8 * pulse), Color(beacon_col, 0.85), 2.0, true)
+		g.draw_colored_polygon(PackedVector2Array([wp + Vector2(0, -142 - 8 * pulse), wp + Vector2(-7, -126 - 8 * pulse), wp + Vector2(7, -126 - 8 * pulse)]), Color(beacon_col, 0.9))
+		g.draw_set_transform(wp + Vector2(0, -158).rotated(cam.rotation), _screen_rot())
+		g.draw_string(UI.display_bold, Vector2.ZERO, str(tutorial_waypoint.label), HORIZONTAL_ALIGNMENT_CENTER, 300, 15, Color(beacon_col, 0.98))
+		g.draw_set_transform(Vector2.ZERO)
 	sim.fx.draw_top(g, _screen_rot())
 	for u in sim.units:
 		if not _vis(u.pos, u.length):

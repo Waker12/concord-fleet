@@ -5,7 +5,7 @@ extends RefCounted
 ## write_back: what survived goes back into the campaign (ships, damage, structures, ownership, credits).
 ## sync: after a Wait turn, warp in arrivals / finished ships and add new structures without a reload.
 
-static func make_cfg(camp: Campaign) -> Dictionary:
+static func make_cfg(camp: Campaign, peaceful_opening := false) -> Dictionary:
 	var n: Dictionary = camp.nodes[camp.player.node]
 	var blue: Array = []
 	var red: Array = []
@@ -26,15 +26,21 @@ static func make_cfg(camp: Campaign) -> Dictionary:
 			blue.append({"id": s.id, "frac": frac})
 	return {"blue": blue, "red": red, "blue_flag": n.kind == "home" and n.owner == Campaign.TEAM_ALLY, "red_flag": red_flag,
 		"red_flag_hp": red_flag_hp, "cap_hp": camp.player.hp / Campaign.CAPTAIN_HP, "node": n.id, "lane": camp.lane(n.id), "eng": camp.eng, "hazard": n.get("hazard", ""),
-		"hideout": n.get("hideout", false), "phase": camp.phase(), "rift": n.get("rift", false), "width": camp.lane_w(n.id), "colony": n.get("colony", false), "blackboxes": Missions.boxes_for(camp, n.id)}
+		"hideout": n.get("hideout", false), "phase": camp.phase(), "rift": n.get("rift", false), "width": camp.lane_w(n.id), "colony": n.get("colony", false), "blackboxes": Missions.boxes_for(camp, n.id),
+		# Keep the director active after the tutorial, but delay its first event.
+		"director_delay": 105.0 if peaceful_opening else 30.0}
 
-static func make_sim(camp: Campaign, diff: String, arrive := Vector2.INF) -> Sim:
+static func make_sim(camp: Campaign, diff: String, arrive := Vector2.INF, peaceful_opening := false) -> Sim:
 	camp.live = true
-	var cfg := make_cfg(camp)
+	var cfg := make_cfg(camp, peaceful_opening)
 	if arrive != Vector2.INF:
 		cfg["arrive"] = arrive
 	cfg["convoy"] = Missions.convoy_for(camp, camp.player.node)
 	var sim := Sim.new(diff, true, cfg)
+	# Keep the director alive for normal campaign systems, but postpone its first
+	# surprise during the tutorial handoff so Earth has a genuinely quiet opening.
+	if sim.director != null:
+		sim.director.next_t = float(cfg.get("director_delay", sim.director.next_t))
 	sim.credits = camp.credits
 	sim.wing_free = camp.wing_free
 	sim.salvage = camp.salvage
@@ -59,8 +65,11 @@ static func make_sim(camp: Campaign, diff: String, arrive := Vector2.INF) -> Sim
 			continue
 		allies.append_array(f.ships)
 	var foes: Array = []
-	for f in camp.ships_at(Campaign.TEAM_ENEMY, camp.player.node):
-		foes.append_array(f.ships)
+	# The first visit to Earth is deliberately calm. The nearby hostile fleet is
+	# visible on the starmap, but it does not trigger a battle at the tutorial start.
+	if not peaceful_opening:
+		for f in camp.ships_at(Campaign.TEAM_ENEMY, camp.player.node):
+			foes.append_array(f.ships)
 	sim.spawn_group("blue", allies, DB.LINES.blue.start)
 	sim.spawn_group("red", foes, DB.LINES.red.start)
 	var raiders: Array = []

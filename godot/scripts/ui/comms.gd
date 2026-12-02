@@ -40,15 +40,15 @@ const LINES := {
 	# --- scripted opening campaign dialogue ---
 	"opening_station": ["Welcome home, Captain. Your refit bay is ready and the station is operating within normal parameters.", "Command has your ship cleared for departure. Nothing unusual on the scopes today."],
 	"opening_refit": ["Engineering here. Swap a module or repair your hull before you head out. No rush.", "Your refit is logged, Captain. The yard crew says she is flight-ready."],
-	"opening_mission": ["One simple assignment: inspect the derelict relay at {node}, recover its navigation core, and return. A routine retrieval.", "We've marked a nearby salvage beacon at {node}. Recover the core and bring it straight back to Earth."],
-	"opening_objective": ["Relay is ahead. Get close and interact with the beacon; the recovery team will handle the rest.", "The beacon is broadcasting. Approach it and retrieve the navigation core."],
+	"opening_mission": ["One simple assignment: inspect the derelict relay at {node}, recover its navigation core, and return. Follow the cyan waypoint.", "We've marked a nearby salvage beacon at {node}. Click open space to plot a course, then follow the waypoint."],
+	"opening_objective": ["Relay is secure. Follow the gold waypoint back to Earth Station and click open space to plot your return course.", "Navigation core recovered. Return to Earth Station; your gold waypoint marks the route home."],
 	"opening_return": ["Good work. Core received. I'll have the technicians look it over. Welcome back.", "Mission complete and no damage worth mentioning. You picked a quiet day for your first run."],
 	"opening_contact": ["Command, we're detecting a warp signature beyond the lunar perimeter. Small profile. Probably a patrol.", "Unidentified contacts dropping out of warp. Weapons hot, but this looks manageable."],
 	"opening_patrol": ["Hostile patrol confirmed. Concord escort is warping in now. Let's clear them out.", "Just a handful of raiders. Stay with the patrol and take them apart."],
 	"opening_false_alarm": ["All hostiles destroyed. False alarm, then? Stand down and return to formation.", "That was almost embarrassing. Earth Control, the patrol is clear. We're coming home."],
 	"opening_anomaly": ["Wait. That signature didn't disappear. It was masking something behind it.", "No... those aren't echoes. Multiple capital-class signatures. They're coming through together!"],
 	"opening_nemesis": ["I am Admiral Kessa Vorn. You have mistaken this system's silence for safety. I have come to take your home apart.", "Concord command. Remember this voice, Captain. I am the one who will leave you nothing to return to."],
-	"opening_siege": ["They're ignoring our ships! The heavy hulls are locking onto the station!", "Massive energy build-up detected. Their siege weapons are charging directly at the station. We cannot let them fire!"],
+	"opening_siege": ["Earth Station's core is gone! The siege fleet has destroyed our base. All surviving ships, evacuate!", "The station has fallen. Repeat, Earth Station is lost. Get every surviving crew member off the platform!"],
 	"opening_charge": ["Their spinal weapons are charging. Impact forecast in seconds. All batteries, concentrate fire!", "Station shields are collapsing under those siege lances. We need to break their firing cycle!"],
 	"opening_station_fall": ["Earth Station is breaking apart! Structural integrity is gone—evacuate the docks!", "Command is lost. Repeat, Earth Station has been breached. All surviving ships, fall back!"],
 	"opening_evac": ["Captain, this is Commander Solenne. I have a clear jump corridor. Get your ship to my marker—we are leaving now.", "We can't save the station. We can still save the people aboard. Follow my ship, Captain. Jump on my mark."],
@@ -105,10 +105,10 @@ var queue: Array = []
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	custom_minimum_size = Vector2(360, 0)
+	custom_minimum_size = Vector2(340, 0)
 	var h := UI.hbox(10)
 	portrait = TextureRect.new()
-	portrait.custom_minimum_size = Vector2(56, 56)
+	portrait.custom_minimum_size = Vector2(46, 46)
 	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	portrait.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -117,9 +117,11 @@ func _ready() -> void:
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_l = UI.label("", 12, UI.FG, UI.mono)
 	v.add_child(name_l)
-	text_l = UI.label("", 14, UI.FG)
+	text_l = UI.label("", 12, UI.FG)
 	text_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	text_l.custom_minimum_size = Vector2(270, 0)
+	text_l.custom_minimum_size = Vector2(300, 0)
+	text_l.max_lines_visible = 3
+	text_l.clip_text = true
 	v.add_child(text_l)
 	h.add_child(v)
 	add_child(h)
