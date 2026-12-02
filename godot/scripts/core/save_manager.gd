@@ -84,6 +84,11 @@ func load_campaign(slot := "autosave") -> Campaign:
 		return null
 	return Campaign.from_save_data(data)
 
+func delete_slot(slot: String) -> void:
+	var path := _path(slot)
+	if FileAccess.file_exists(path):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
 func load_checkpoint(index := 0) -> Campaign:
 	if index < 0 or index >= CHECKPOINT_SLOTS.size():
 		return null
