@@ -224,12 +224,16 @@ func _process(delta: float) -> void:
 func _finish_profile(profile: Dictionary) -> Dictionary:
 	var sorted_frames := frame_samples.duplicate()
 	sorted_frames.sort()
+	var raf := _read_browser_probe()
 	var report := {
 		"name": str(profile.name),
 		"ships": sim.units.size(),
 		"ships_start": ships_at_start,
 		"ships_end": sim.units.size(),
 		"sample_frames": frame_samples.size(),
+		"sim_update_cpu_ms_avg": _average(sim_update_cpu_samples),
+		"sim_update_cpu_ms_p95": _percentile(_sorted(sim_update_cpu_samples), 0.95),
+		"browser_raf": raf,
 		"frame_ms_avg": _average(frame_samples),
 		"frame_ms_p50": _percentile(sorted_frames, 0.50),
 		"frame_ms_p95": _percentile(sorted_frames, 0.95),
@@ -307,7 +311,6 @@ func _write_report() -> void:
 		"renderer": ProjectSettings.get_setting("rendering/renderer/rendering_method", "unknown"),
 		"warmup_seconds": WARMUP_SECONDS,
 		"sample_seconds_per_profile": SAMPLE_SECONDS,
-		"browser_environment": browser,
 		"browser_environment": browser,
 		"profiles": reports,
 		"interpretation": [
