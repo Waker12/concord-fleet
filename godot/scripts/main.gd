@@ -288,7 +288,7 @@ func _enter_node(arrive := Vector2.INF) -> void:
 	# Campaign arrivals never invent a battle or warp in an untracked fleet. Any clash here
 	# must come from fleets already present in the strategic node state. Quiet arrivals may
 	# still offer a non-combat event; a trap only occurs if the player chooses to investigate.
-	if arrive != Vector2.INF and reds == 0 and sim.director != null and randf() < 0.30:
+	if arrive != Vector2.INF and reds == 0 and n.kind != "derelict" and sim.director != null and randf() < 0.30:
 		var s0 := sim
 		sim.fx.at(2.5, func(): if sim == s0 and sim.over == "": _sector_event())
 
