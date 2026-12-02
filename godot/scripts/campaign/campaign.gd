@@ -605,7 +605,7 @@ func _reveal() -> void:
 		for l in nodes[id].links:
 			known[l] = true
 
-## Fog of war: you see sectors you have visited, their neighbours, and anything your allies hold.
+## Historical discoveries are stored separately from live tactical sensor coverage.
 ## Contact counts for the selected sector. The UI should only expose these for jumpable sectors
 ## when normal fog-of-war intel has not revealed the node yet.
 func sensor_contacts(id: int) -> Dictionary:
@@ -633,9 +633,10 @@ func is_known(id: int) -> bool:
 func is_visible(id: int) -> bool:
 	if id < 0 or id >= nodes.size():
 		return false
-	var sources := {int(player.node): true}
+	var sources := {}
+	sources[int(player.node)] = true
 	for n in nodes:
-		if n.owner == TEAM_ALLY:
+		if n.owner == TEAM_ALLY or not side_structs(n, TEAM_ALLY).is_empty():
 			sources[int(n.id)] = true
 	for f in fleets:
 		if f.team == TEAM_ALLY and not f.ships.is_empty():
