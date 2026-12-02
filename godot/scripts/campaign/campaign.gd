@@ -826,11 +826,30 @@ func expansion_done() -> void:
 	_log("Expansion secured. A new Concordia is ready: take the expansion mission at %s's station." % nodes[home].name)
 	news.append(["NEW EXPANSION MISSION AT %s" % nodes[home].name.to_upper(), Color("#5be08a")])
 
+## Select an allied commander not already assigned to a fleet in this campaign.
+func _unique_ally_name(rank := "Captain") -> String:
+	var used := {}
+	for f in fleets:
+		for ship in f.ships:
+			var existing: String = str(ship.get("ace", ""))
+			for candidate in Sim.ALLY_NAMES:
+				if existing.ends_with(candidate):
+					used[candidate] = true
+	for ship in player.get("wing", []):
+		var existing: String = str(ship.get("ace", ""))
+		for candidate in Sim.ALLY_NAMES:
+			if existing.ends_with(candidate):
+				used[candidate] = true
+	var available: Array = Sim.ALLY_NAMES.filter(func(candidate): return not used.has(candidate))
+	if available.is_empty():
+		available = Sim.ALLY_NAMES
+	return "%s %s" % [rank, available[rng.randi() % available.size()]]
+
 ## Launch the Concordia task group for an accepted expansion mission.
 func launch_concordia(target: int) -> Dictionary:
 	var tg := _add_fleet(TEAM_ALLY, home, ["concordia", "aegis", "lancer", "vanguard"])
 	tg["mcv"] = true
-	tg.ships[0]["ace"] = "Commander " + Sim.ALLY_NAMES[rng.randi() % Sim.ALLY_NAMES.size()]
+	tg.ships[0]["ace"] = _unique_ally_name("Commander")
 	_send(tg, target)
 	expand_ready = false
 	_log("The Concordia task group launches from %s for %s." % [nodes[home].name, nodes[target].name])
@@ -856,7 +875,7 @@ func request_cooldown(from: int) -> int:
 func request_fleet(from: int, kind: String, target: int) -> Dictionary:
 	var f := _add_fleet(TEAM_ALLY, from, REQUESTS[kind].ships)
 	f["req"] = kind
-	f.ships[0]["ace"] = "Captain " + Sim.ALLY_NAMES[rng.randi() % Sim.ALLY_NAMES.size()]
+	f.ships[0]["ace"] = _unique_ally_name("Captain")
 	f.goal = target
 	_send(f, target)
 	req_turn[from] = turn
@@ -868,7 +887,7 @@ func request_support(i: int) -> Dictionary:
 	var f := _add_fleet(TEAM_ALLY, player.node, SUPPORT[i].ships)
 	f["support"] = true
 	if i >= 1:
-		f.ships[0]["ace"] = "Captain " + Sim.ALLY_NAMES[rng.randi() % Sim.ALLY_NAMES.size()]
+		f.ships[0]["ace"] = _unique_ally_name("Captain")
 	return f
 
 ## The enemy researches on its own; each lab it holds speeds that up. Sabotage missions set it back.
