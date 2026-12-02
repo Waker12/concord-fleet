@@ -21,6 +21,13 @@ const SUPPORT := [
 	{"name": "Strike group", "ships": ["vanguard", "falchion", "aegis"], "cost": 260},
 	{"name": "Heavy support", "ships": ["paladin", "aegis", "aegis"], "cost": 480},
 ]
+## Squadrons bought at allied shipyards and held in reserve until the next jump.
+## The reserve force has its own arrival marker and warps in independently of the captain.
+const RESERVE_SQUADRONS := [
+	{"name": "Light Reserve Squadron", "ships": ["wasp", "wasp", "lancer"], "cost": 120},
+	{"name": "Strike Reserve Squadron", "ships": ["vanguard", "falchion", "aegis"], "cost": 260},
+	{"name": "Heavy Reserve Squadron", "ships": ["paladin", "aegis", "aegis"], "cost": 480},
+]
 const TEAM_PIRATE := "pirate"
 const TEAM_OLD := "old"
 const NEMESIS_NAMES := ["Admiral Kessa Vorn", "Warlord Dren Hollis", "High Marshal Oriel Sax", "The Iron Widow"]
