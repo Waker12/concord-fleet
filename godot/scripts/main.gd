@@ -54,7 +54,10 @@ func _fleet_signature(ships: Array) -> String:
 		var cls := DB.ship_class(sid)
 		var hull_rank := {"light": 0, "medium": 1, "large": 2, "capital": 3}.get(cls, 0)
 		rank = maxi(rank, hull_rank)
-	return ["SMALL", "MEDIUM", "LARGE", "CAPITAL-SCALE"][rank]
+	var signature := ["SMALL", "MEDIUM", "LARGE", "CAPITAL-SCALE"][rank]
+	if camp != null:
+		return "%s · %s · %d FP" % [signature, camp.fleet_classification(ships).to_upper(), camp.fleet_points(ships)]
+	return signature
 
 ## A side that won't retreat called for help: nearby fleets answer, with an explicit sensor warning.
 func _assist(team: String) -> void:
