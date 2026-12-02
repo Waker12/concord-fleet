@@ -153,7 +153,13 @@ func play(snd: String, pos: Variant = null, vol_db := 0.0, gap := GAP) -> Node:
 	return p
 
 func _is_mobile_runtime() -> bool:
-	return OS.has_feature("mobile") or OS.has_feature("web") or OS.has_feature("web_android") or OS.has_feature("web_ios")
+	if OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios"):
+		return true
+	if OS.has_feature("web"):
+		var ua: Variant = JavaScriptBridge.eval("navigator.userAgent || ''", true)
+		var agent := str(ua).to_lower()
+		return agent.contains("android") or agent.contains("iphone") or agent.contains("ipad") or agent.contains("ipod")
+	return false
 
 func _all_players() -> Array:
 	var players: Array = []
