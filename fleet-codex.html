@@ -66,7 +66,8 @@ h1{font:700 clamp(34px,5vw,62px)/.98 var(--display);letter-spacing:.015em;margin
 .heroArt{position:relative;min-height:320px;background:radial-gradient(ellipse at 50% 53%,rgba(55,101,135,.18),transparent 55%),#060b11;border-right:1px solid var(--line);overflow:hidden}
 .heroArt:before,.heroArt:after{content:"";position:absolute;pointer-events:none;inset:18px;border:1px solid rgba(104,139,165,.15)}
 .heroArt:after{inset:50% 22px auto;border:0;border-top:1px dashed rgba(104,139,165,.24)}
-.heroArt img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;padding:30px;image-rendering:auto}
+.heroArt img,.heroArt video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;padding:30px;image-rendering:auto}
+.heroArt video{display:none;background:#060b11}.heroArt video.active{display:block}
 .heroArt img.missing{opacity:.08}
 .artLabel{position:absolute;left:24px;bottom:17px;color:#71899e;font:9px var(--mono);letter-spacing:.14em;text-transform:uppercase}
 .heroCopy{padding:22px clamp(18px,2.6vw,32px);display:flex;flex-direction:column;justify-content:center;gap:12px;min-width:0}
@@ -158,7 +159,7 @@ h1{font:700 clamp(34px,5vw,62px)/.98 var(--display);letter-spacing:.015em;margin
     </aside>
     <section class="panel dossier" id="dossier" aria-live="polite">
       <div class="dossierTop">
-        <div class="heroArt"><img id="heroImage" alt="Selected ship visual rendered by the Godot game engine" decoding="async"><span class="artLabel" id="artLabel">IN-GAME HULL RENDER</span></div>
+        <div class="heroArt"><img id="heroImage" alt="Selected ship visual rendered by the Godot game engine" decoding="async" fetchpriority="high"><video id="heroVideo" muted loop playsinline autoplay preload="none" aria-label="Looping Godot combat preview"></video><span class="artLabel" id="artLabel">IN-GAME HULL RENDER</span></div>
         <div class="heroCopy" id="heroCopy"></div>
       </div>
       <div class="previewControls" id="previewControls" aria-label="Ship artwork and combat state previews"></div>
@@ -212,6 +213,7 @@ allShips.sort((a,b)=>(orderedStatus[a.status]??9)-(orderedStatus[b.status]??9) |
 const byId = Object.fromEntries(allShips.map(s=>[s.id,s]));
 const rosterList = document.getElementById("rosterList");
 const heroImage = document.getElementById("heroImage");
+const heroVideo = document.getElementById("heroVideo");
 const search = document.getElementById("search");
 const factionFilter = document.getElementById("factionFilter");
 const statusFilter = document.getElementById("statusFilter");
@@ -229,13 +231,13 @@ function combatFaction(ship){
 }
 function fileKey(id){return id.replace(/\+/g,"__");}
 function currentVisualId(){return selectedId+(selectedRefitId?"+"+selectedRefitId:"");}
-function hullArtUrl(ship){return ART_BASE+fileKey(ship.id)+"-"+visualFaction(ship)+".png";}
+function hullArtUrl(ship){return ART_BASE+fileKey(ship.id)+"-"+visualFaction(ship)+".webp";}
 function previewAssetUrl(ship,mode){
   const key=fileKey(currentVisualId());
   const faction=visualFaction(ship);
-  if(mode==="model")return ART_BASE+key+"-"+faction+".png";
-  if(mode==="attack")return ART_BASE+key+"-"+combatFaction(ship)+"-attack.gif";
-  return ART_BASE+key+"-"+mode+"-"+faction+".png";
+  if(mode==="model")return ART_BASE+key+"-"+faction+".webp";
+  if(mode==="attack")return ART_BASE+key+"-"+combatFaction(ship)+"-attack.mp4";
+  return ART_BASE+key+"-"+mode+"-"+faction+".webp";
 }
 function availablePreviewModes(ship){
   const modes=[["model","HULL"]];
@@ -261,7 +263,7 @@ function renderPreviewControls(ship){
     const up=UPGRADE_DATA[id]||{name:pretty(id)};
     return '<button type="button" data-refit="'+esc(id)+'" aria-pressed="'+(selectedRefitId===id?'true':'false')+'">'+esc(up.name)+'</button>';
   }).join(""):"";
-  const note=previewMode==="attack"?(ship.faction==="Blue / Red"?"Live Sim capture · canonical Blue palette":"Live Sim capture · "+combatFaction(ship)+" palette"):"Rendered by Godot · runtime visual";
+  const note=previewMode==="attack"?(ship.faction==="Blue / Red"?"Godot Sim · 15 FPS video loop · canonical Blue palette":"Godot Sim · 15 FPS video loop · "+combatFaction(ship)+" palette"):"Rendered by Godot · runtime visual";
   document.getElementById("previewControls").innerHTML=
     '<span class="controlLabel">Visual</span>'+modeButtons+
     (hasRefs?'<span class="previewDivider"></span><span class="controlLabel">Refit</span>'+refitButtons:'')+
@@ -392,18 +394,67 @@ function renderDetail(ship){
 function drawHero(){
   const ship=byId[selectedId];
   if(!ship)return;
+  const artLabel=document.getElementById("artLabel");
   heroImage.classList.remove("missing");
-  heroImage.src=previewAssetUrl(ship,previewMode);
+  if(previewMode==="attack"){
+    const videoUrl=previewAssetUrl(ship,"attack");
+    heroImage.style.visibility="hidden";
+    heroVideo.classList.add("active");
+    heroVideo.poster=hullArtUrl(ship);
+    heroVideo.onerror=()=>{
+      if(previewMode!=="attack")return;
+      heroVideo.classList.remove("active");
+      heroImage.style.visibility="visible";
+      heroImage.src=hullArtUrl(ship);
+      artLabel.textContent="VIDEO PREVIEW UNAVAILABLE · STATIC HULL SHOWN";
+    };
+    if(heroVideo.dataset.asset!==videoUrl){
+      heroVideo.pause();
+      heroVideo.dataset.asset=videoUrl;
+      heroVideo.src=videoUrl;
+      heroVideo.load();
+    }
+    const playAttempt=heroVideo.play();
+    if(playAttempt&&typeof playAttempt.catch==="function"){
+      playAttempt.catch(()=>{
+        if(previewMode==="attack"&&selectedId===ship.id){
+          heroVideo.classList.remove("active");
+          heroImage.style.visibility="visible";
+          heroImage.src=hullArtUrl(ship);
+          artLabel.textContent="VIDEO AUTOPLAY BLOCKED · STATIC HULL SHOWN";
+        }
+      });
+    }
+    heroImage.alt=ship.hull.name+" — static hull poster for looping Godot combat video";
+    artLabel.textContent="LIVE GODOT COMBAT VIDEO · SEAMLESS LOOP";
+    return;
+  }
+  heroVideo.pause();
+  heroVideo.classList.remove("active");
+  if(heroVideo.hasAttribute("src")){
+    heroVideo.removeAttribute("src");
+    heroVideo.removeAttribute("poster");
+    delete heroVideo.dataset.asset;
+    heroVideo.load();
+  }
+  heroImage.style.visibility="visible";
+  const imageUrl=previewAssetUrl(ship,previewMode);
+  if(heroImage.getAttribute("src")!==imageUrl)heroImage.src=imageUrl;
   heroImage.alt=ship.hull.name+" — "+previewMode+" presentation rendered by the Godot game engine";
-  document.getElementById("artLabel").textContent=
-    previewMode==="attack"?"LIVE GODOT COMBAT CAPTURE · LOOPING":
-    previewMode==="model"?"IN-GAME TOP-DOWN HULL RENDER":"RUNTIME COMBAT STATE · GODOT";
+  artLabel.textContent=previewMode==="model"?"IN-GAME TOP-DOWN HULL RENDER":"RUNTIME COMBAT STATE · GODOT";
   heroImage.onerror=()=>{
     heroImage.classList.add("missing");
     heroImage.alt="Godot preview not yet exported: "+previewMode;
-    document.getElementById("artLabel").textContent="PREVIEW ASSET NOT AVAILABLE YET";
+    artLabel.textContent="PREVIEW ASSET NOT AVAILABLE YET";
   };
 }
+document.addEventListener("visibilitychange",()=>{
+  if(document.hidden){heroVideo.pause();}
+  else if(previewMode==="attack"&&heroVideo.classList.contains("active")){
+    const resume=heroVideo.play();
+    if(resume&&typeof resume.catch==="function")resume.catch(()=>{});
+  }
+});
 function selectShip(id){
   const ship=byId[id];
   if(!ship)return;

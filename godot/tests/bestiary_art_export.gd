@@ -6,10 +6,10 @@ extends Node2D
 const OUTPUT_DIR := "res://bestiary-art"
 const FRAME_DIR := "res://bestiary-motion"
 const RENDERER_SCRIPT := preload("res://tests/bestiary_ship_renderer.gd")
-const FRAME_RATE := 6
+const FRAME_RATE := 15
 const CLIP_SECONDS := 5
 const FRAMES := FRAME_RATE * CLIP_SECONDS
-const SIM_STEPS_PER_FRAME := 5 # 30 Hz simulation, sampled at 6 fps.
+const SIM_STEPS_PER_FRAME := 2 # Sample every second 30 Hz simulation tick for smooth 15 fps playback.
 const SIM_DT := 1.0 / 30.0
 
 var preview_world: World
