@@ -188,6 +188,9 @@ func _write_report() -> void:
 	if file == null:
 		printerr("Could not write rendered performance report: ", path)
 		return
-	file.store_string(JSON.stringify(report, "\t") + "\n")
+	var json_text := JSON.stringify(report, "\t") + "\n"
+	file.store_string(json_text)
 	file.close()
+	if OS.has_feature("web"):
+		JavaScriptBridge.download_buffer(json_text.to_utf8_buffer(), "concord-fleet-render-perf.json", "application/json")
 	print("RENDER PERFORMANCE REPORT: ", path)

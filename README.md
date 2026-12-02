@@ -29,7 +29,7 @@ See [the agent workflow](.github/AGENT_WORKFLOW.md) and [task template](.github/
   - `./godot/dev.sh test all` — checks plus all five QA suites.
   - `./godot/dev.sh qa` — same complete QA suite, with concise failure diagnostics.
   - `./godot/dev.sh bench` — headless 6/16/24-ship-per-side simulation benchmark; measures simulation CPU time only.
-  - `./godot/dev.sh bench-render` — visible rendered stress test at 12/32/48 ships with real ship artwork and impact VFX; records frame-time percentiles, draw calls, render objects and available texture/video memory monitors to JSON. Run on the target phone or in the exported browser for representative results; do not use headless mode for device-performance conclusions.
+  - `./godot/dev.sh bench-render` — visible rendered stress test at 12/32/48 ships with real ship artwork and impact VFX; records frame-time percentiles, draw calls, render objects and available texture/video memory monitors to JSON. For the exported Web build, append `?renderbench=1` to the game URL; the report downloads as JSON when complete. Run on the target phone/browser for representative results; do not use headless mode for device-performance conclusions.
   - `./godot/dev.sh build web` — export the Web preset to `godot/build/web/`.
 - Set `GODOT_BIN=/path/to/godot` if the executable is not on PATH. Set `QA_LOG_DIR=/path/to/logs` to change where timestamped test logs are written.
 - The original individual test scenes remain runnable directly with Godot. A parse error in a test may otherwise be difficult to spot in long headless logs; the toolkit highlights script errors, assertions and the final log tail.

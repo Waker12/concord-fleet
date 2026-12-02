@@ -95,6 +95,12 @@ func _relief(dt: float) -> void:
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	# A URL flag launches the real rendered stress test in the exported Web build.
+	if OS.has_feature("web") and str(JavaScriptBridge.eval("new URLSearchParams(window.location.search).get('renderbench') || ''", true)) == "1":
+		var render_benchmark := Node.new()
+		render_benchmark.set_script(load("res://tests/render_perf.gd"))
+		add_child(render_benchmark)
+		return
 	world = World.new()
 	add_child(world)
 	var ui := CanvasLayer.new()
