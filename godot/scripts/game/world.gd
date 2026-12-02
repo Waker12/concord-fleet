@@ -10,8 +10,13 @@ signal long_pressed(world_pos: Vector2)
 
 class Layer extends Node2D:
 	var fn: Callable
+	var last_draw_ms := 0.0
+	var peak_draw_ms := 0.0
 	func _draw() -> void:
+		var started := Time.get_ticks_usec()
 		fn.call(self)
+		last_draw_ms = float(Time.get_ticks_usec() - started) / 1000.0
+		peak_draw_ms = maxf(peak_draw_ms, last_draw_ms)
 
 var sim: Sim
 var cam: Camera2D
@@ -69,6 +74,13 @@ func set_backdrop(body: String) -> void:
 	var tints := [Color(0.2, 0.45, 0.8), Color(0.55, 0.45, 0.25), Color(0.7, 0.42, 0.2), Color(0.65, 0.55, 0.3), Color(0.2, 0.6, 0.7), Color(0.4, 0.2, 0.6)]
 	var suns := [1.0, 0.75, 0.55, 0.42, 0.3, 0.18]
 	backdrop = {"planet": body if PlanetPainter.LOOKS.has(body) else "Neptune", "tint": tints[zone], "sun": suns[zone]}
+
+## CPU time spent in each actual battle render layer, in milliseconds.
+func draw_timing_snapshot() -> Dictionary:
+	var result: Dictionary = {}
+	for layer in layers:
+		result[layer.name] = {"last_ms": layer.last_draw_ms, "peak_ms": layer.peak_draw_ms}
+	return result
 
 func start(s: Sim) -> void:
 	sim = s
@@ -973,28 +985,30 @@ func _draw_ships(g: CanvasItem) -> void:
 			Art.draw(g, ("ship:brood:old" if d.team == "old" else "ship:fighter:%s" % d.team), 0.75)
 	g.draw_set_transform(Vector2.ZERO)
 
+func _draw_entity_glow(g: CanvasItem, e) -> void:
+	var alpha: float = _cloak_alpha(e) if e is Ent.Unit else 1.0
+	if e.flash > 0:
+		g.draw_set_transform(e.pos, e.rot)
+		Art.draw(g, e.key, e.s, Color(1, 1, 1, minf(1.0, e.flash) * 0.5 * alpha))
+		g.draw_set_transform(Vector2.ZERO)
+	_turret_glows(g, e, e.s)
+	_nav(g, e, e.s, alpha)
+	_rays(g, e, e.s)
+
 func _draw_glow(g: CanvasItem) -> void:
 	if sim == null:
 		return
-	var bodies: Array = []
+	# Draw directly from the simulation arrays. Avoid allocating a combined body list
+	# every frame on mobile when fleets and stations are constantly changing.
 	for u in sim.units:
 		if _vis(u.pos, u.length):
-			bodies.append(u)
+			_draw_entity_glow(g, u)
 	for st in sim.stations:
 		if st.build >= 1 and _vis(st.pos, 90):
-			bodies.append(st)
+			_draw_entity_glow(g, st)
 	for team in ["blue", "red"]:
 		if sim.flag[team].alive and _vis(sim.flag[team].pos, 110):
-			bodies.append(sim.flag[team])
-	for e in bodies:
-		var alpha: float = _cloak_alpha(e) if e is Ent.Unit else 1.0
-		if e.flash > 0:
-			g.draw_set_transform(e.pos, e.rot)
-			Art.draw(g, e.key, e.s, Color(1, 1, 1, minf(1.0, e.flash) * 0.5 * alpha))
-			g.draw_set_transform(Vector2.ZERO)
-		_turret_glows(g, e, e.s)
-		_nav(g, e, e.s, alpha)
-		_rays(g, e, e.s)
+			_draw_entity_glow(g, sim.flag[team])
 	for m in sim.miners:
 		if m.alive and m.flash > 0 and _vis(m.pos):
 			g.draw_set_transform(m.pos, m.rot)
@@ -1012,9 +1026,9 @@ func _draw_glow(g: CanvasItem) -> void:
 		if def.get("aura", 0):
 			g.draw_arc(u.pos, def.aura, 0, TAU, 64, Color(DB.TEAMS[u.team].e, 0.06), 1.0)
 		var barrier_nearby: bool = u.bar_fl > 0.05
-		# On mobile, avoid an O(ships²) proximity scan during large engagements.
-		# The barrier still flashes on impact; desktop retains the proximity arc.
-		if not barrier_nearby and (Settings.is_desktop() or sim.units.size() < 28):
+		# The proximity arc is cosmetic. Avoid the per-ship O(ships²) scan on mobile;
+		# shield impact flashes remain visible and desktop keeps the full effect.
+		if not barrier_nearby and Settings.is_desktop():
 			for enemy in sim.units:
 				if enemy.team != u.team and enemy.alive and enemy.pos.distance_to(u.pos) < 320.0:
 					barrier_nearby = true

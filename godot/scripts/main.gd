@@ -30,6 +30,7 @@ var _last_pan := 0
 var relief_t := 15.0
 var _web_diag_elapsed := 0.0
 var web_diag_enabled := false
+var _diag_sim_update_ms := 0.0
 
 func toggle_battle_speed() -> void:
 	if not playing or sim == null or paused or tac_pause or sim.over != "":
@@ -563,7 +564,9 @@ func _physics_process(dt: float) -> void:
 		if prologue.finished:
 			_prologue_complete()
 		return
+	var sim_started_usec := Time.get_ticks_usec()
 	sim.update(battle_dt)
+	_diag_sim_update_ms = float(Time.get_ticks_usec() - sim_started_usec) / 1000.0
 	if camp != null and playing and sim.over == "":
 		_relief(battle_dt)
 	if camp != null and playing:
@@ -634,7 +637,14 @@ func _physics_process(dt: float) -> void:
 		var art_stats: Dictionary = Art.get_stats()
 		var texture_mb: float = RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED) / 1048576.0
 		var perf: Dictionary = BattlePerf.snapshot()
-		fps.text = "CF DIAGNOSTICS\n%d FPS · %d ships\n%d bolts · %d particles · %d flashes\nPerf: %s · %.1f ms\nFX caps: %d parts / %d flashes\nTexture memory: %.1f MB\nAtlas: %.1f MB · %d pages\nURL: ?debug=0 to hide" % [Engine.get_frames_per_second(), sim.units.size(), sim.fx.bolts.size(), sim.fx.parts.size(), sim.fx.flashes.size(), perf.tier, perf.frame_ms, perf.fx_caps.parts, perf.fx_caps.flashes, texture_mb, art_stats.atlas_estimated_bytes / 1048576.0, art_stats.atlas_pages]
+		var draw_stats: Dictionary = world.draw_timing_snapshot()
+		var draw_lines: Array[String] = []
+		for layer_name in ["ground", "ships", "glow", "under", "engines", "over", "top", "bg"]:
+			var timing: Dictionary = draw_stats.get(layer_name, {})
+			if not timing.is_empty():
+				draw_lines.append("%s %.1f/%.1f" % [str(layer_name), float(timing.last_ms), float(timing.peak_ms)])
+		var audio_stats: Dictionary = Audio.mobile_audio_stats() if Audio.has_method("mobile_audio_stats") else {}
+		fps.text = "CF DIAGNOSTICS\n%d FPS · %d ships · Sim %.1f ms\n%d bolts · %d particles · %d flashes\nDraw ms last/peak: %s\nAudio played/dropped: %s/%s\nPerf: %s · %.1f ms\nFX caps: %d parts / %d flashes\nTexture memory: %.1f MB\nAtlas: %.1f MB · %d pages\nURL: ?debug=0 to hide" % [Engine.get_frames_per_second(), sim.units.size(), _diag_sim_update_ms, sim.fx.bolts.size(), sim.fx.parts.size(), sim.fx.flashes.size(), " | ".join(draw_lines), str(audio_stats.get("played", "-")), str(audio_stats.get("dropped", "-")), perf.tier, perf.frame_ms, perf.fx_caps.parts, perf.fx_caps.flashes, texture_mb, art_stats.atlas_estimated_bytes / 1048576.0, art_stats.atlas_pages]
 	elif Settings.show_fps:
 		fps.text = "%d fps · %d ships · %d fx" % [Engine.get_frames_per_second(), sim.units.size(), sim.fx.bolts.size() + sim.fx.parts.size()]
 	else:

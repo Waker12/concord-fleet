@@ -24,7 +24,10 @@ var chatter := true            # pilot battle chatter in the comms box
 var comms_on := true           # comms dialogue box at all
 var difficulty := "normal"
 
+var _mobile_runtime_cached := false
+
 func _ready() -> void:
+	_mobile_runtime_cached = _detect_mobile_runtime()
 	load_settings()
 	apply()
 
@@ -83,7 +86,11 @@ func safe_insets(vp: Vector2) -> Rect2:
 	var k := vp.x / float(full.x)
 	return Rect2(safe.position.x * k, safe.position.y * k, (full.x - safe.end.x) * k, (full.y - safe.end.y) * k)
 
+## Cache browser/platform detection once; this is queried inside per-entity render loops.
 func is_mobile_runtime() -> bool:
+	return _mobile_runtime_cached
+
+func _detect_mobile_runtime() -> bool:
 	if OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios"):
 		return true
 	if OS.has_feature("web"):
