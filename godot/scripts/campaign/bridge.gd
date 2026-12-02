@@ -29,6 +29,7 @@ static func make_cfg(camp: Campaign) -> Dictionary:
 		"hideout": n.get("hideout", false), "phase": camp.phase(), "rift": n.get("rift", false), "width": camp.lane_w(n.id), "colony": n.get("colony", false), "blackboxes": Missions.boxes_for(camp, n.id)}
 
 static func make_sim(camp: Campaign, diff: String, arrive := Vector2.INF) -> Sim:
+	var n: Dictionary = camp.nodes[camp.player.node]
 	camp.live = true
 	var cfg := make_cfg(camp)
 	if arrive != Vector2.INF:
