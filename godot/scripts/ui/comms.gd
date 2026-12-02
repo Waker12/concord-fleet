@@ -40,8 +40,8 @@ const LINES := {
 	# --- scripted opening campaign dialogue ---
 	"opening_station": ["Welcome home, Captain. Your refit bay is ready and the station is operating within normal parameters.", "Command has your ship cleared for departure. Nothing unusual on the scopes today."],
 	"opening_refit": ["Engineering here. Swap a module or repair your hull before you head out. No rush.", "Your refit is logged, Captain. The yard crew says she is flight-ready."],
-	"opening_mission": ["One simple assignment: inspect the derelict relay at {node}, recover its navigation core, and return. A routine retrieval.", "We've marked a nearby salvage beacon at {node}. Recover the core and bring it straight back to Earth."],
-	"opening_objective": ["Relay is ahead. Get close and interact with the beacon; the recovery team will handle the rest.", "The beacon is broadcasting. Approach it and retrieve the navigation core."],
+	"opening_mission": ["One simple assignment: inspect the derelict relay at {node}, recover its navigation core, and return. Follow the cyan waypoint.", "We've marked a nearby salvage beacon at {node}. Click open space to plot a course, then follow the waypoint."],
+	"opening_objective": ["Relay is secure. Follow the gold waypoint back to Earth Station and click open space to plot your return course.", "Navigation core recovered. Return to Earth Station; your gold waypoint marks the route home."],
 	"opening_return": ["Good work. Core received. I'll have the technicians look it over. Welcome back.", "Mission complete and no damage worth mentioning. You picked a quiet day for your first run."],
 	"opening_contact": ["Command, we're detecting a warp signature beyond the lunar perimeter. Small profile. Probably a patrol.", "Unidentified contacts dropping out of warp. Weapons hot, but this looks manageable."],
 	"opening_patrol": ["Hostile patrol confirmed. Concord escort is warping in now. Let's clear them out.", "Just a handful of raiders. Stay with the patrol and take them apart."],
