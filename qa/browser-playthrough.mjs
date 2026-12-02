@@ -32,6 +32,16 @@ const capture = async name => {
   const buffer = await page.screenshot({ path: `${out}/${name}.png`, fullPage: true });
   return PNG.sync.read(buffer);
 };
+const assertNotBlank = (name, image, minRatio = 0.001) => {
+  let visible = 0;
+  const pixels = image.width * image.height;
+  for (let i = 0; i < image.data.length; i += 4) {
+    if (image.data[i] > 40 || image.data[i + 1] > 40 || image.data[i + 2] > 40) visible++;
+  }
+  const ratio = visible / pixels;
+  report.checkpoints.push({ name, visiblePixels: visible, visibleRatio: Number(ratio.toFixed(5)) });
+  if (ratio < minRatio) throw new Error(`${name}: rendered output is effectively blank (${(ratio * 100).toFixed(2)}% visible pixels)`);
+};
 const assertVisualChange = (name, before, after, minRatio = 0.002) => {
   if (before.width !== after.width || before.height !== after.height) {
     throw new Error(`${name}: screenshot dimensions changed unexpectedly`);
@@ -103,6 +113,14 @@ try {
   await page.waitForTimeout(500);
   const returnedToBattle = await capture("07-returned-to-battle");
   assertVisualChange("starmap-closed", starmap, returnedToBattle, 0.01);
+
+  // Regression guard for the exported benchmark entrypoint: this used to load
+  // a script excluded from Web exports and leave the page black after loading.
+  await page.goto(`${report.url}?renderbench=1`, { waitUntil: "domcontentloaded", timeout: 120000 });
+  await page.locator("canvas").waitFor({ state: "visible", timeout: 120000 });
+  await page.waitForTimeout(60000);
+  const renderBenchmark = await capture("08-render-benchmark");
+  assertNotBlank("web-render-benchmark-rendered", renderBenchmark);
 } catch (error) {
   report.failure = String(error?.stack ?? error);
   try { await page.screenshot({ path: `${out}/failure.png`, fullPage: true }); } catch {}
