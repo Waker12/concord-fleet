@@ -474,8 +474,16 @@ func _station_life(g: CanvasItem, sid: String, team: String, s: float, alpha: fl
 			g.draw_circle(Vector2.ZERO, 44.0 * s, Color(0.7, 0.2, 1.0, (0.08 + 0.06 * sin(time * 4.0)) * alpha))
 		"lightdock", "heavydock", "capyard":
 			g.draw_circle(Vector2(0, -6) * s, 6.0 * s, Color(tc.e, (0.18 + 0.15 * sin(time * 2.2)) * alpha))
-		"outpost", "miningdock":
+		"outpost":
 			g.draw_circle(Vector2.ZERO, 4.0 * s, Color(tc.e, (0.2 + 0.2 * sin(time * 1.7)) * alpha))
+			var radar_phase := fposmod(time * 0.55, 1.0)
+			g.draw_arc(Vector2(4.2, -4.2) * s, (2.0 + radar_phase * 18.0) * s, 0.0, TAU, 40, Color(0.5, 0.89, 1.0, (1.0 - radar_phase) * 0.5 * alpha), 0.8 * s, true)
+		"miningdock":
+			g.draw_circle(Vector2.ZERO, 4.0 * s, Color(tc.e, (0.2 + 0.2 * sin(time * 1.7)) * alpha))
+			var silo_pulse := 0.55 + sin(time * 3.2) * 0.45
+			for silo in [Vector2(-6.0, 2.0), Vector2(6.0, 2.0)]:
+				g.draw_circle(silo * s, 6.0 * s, Color(1.0, 0.76, 0.37, 0.13 * silo_pulse * alpha))
+				g.draw_circle(silo * s, 2.0 * s, Color(1.0, 0.88, 0.62, 0.32 * silo_pulse * alpha))
 	var li := 0
 	for l in d.get("lights", []):
 		if fposmod(time * 1.1 + li * 0.37, 1.8) < 0.22:
