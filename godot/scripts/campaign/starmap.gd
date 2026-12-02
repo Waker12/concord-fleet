@@ -73,30 +73,38 @@ class SectorPick extends Control:
 			return
 		var n: Dictionary = c.nodes[view.sel]
 		if c.is_known(view.sel):
+			# Structures remain individual markers, but their exact identities are hidden in the preview.
 			var ks := {"blue": 0, "red": 0}
 			for st in n.structs:
 				var side: String = "red" if st.get("team", n.owner) == "enemy" else "blue"
-				var wp: Vector2
-				if st.id == "flagship":
-					wp = Vector2(DB.CX, 88.0)
-				else:
-					var sl: Array = Sim.SLOTS[Sim.CAMP_SLOTS[ks[side] % Sim.CAMP_SLOTS.size()]]
-					var yb: float = L() - (DB.H0 - float(sl[1]))
-					wp = Vector2(float(sl[0]) / DB.W0 * Wd(), yb if side == "blue" else L() - yb)
-					ks[side] += 1
-				draw_rect(Rect2(m(wp) - Vector2(3, 3), Vector2(6, 6)), Color("#ffe27a") if st.id == "flagship" else (Color("#ff4d5a") if side == "red" else Color("#4fb3ff")))
+				var sl: Array = Sim.SLOTS[Sim.CAMP_SLOTS[ks[side] % Sim.CAMP_SLOTS.size()]]
+				var yb: float = L() - (DB.H0 - float(sl[1]))
+				var wp := Vector2(float(sl[0]) / DB.W0 * Wd(), yb if side == "blue" else L() - yb)
+				var q := m(wp)
+				var sc := Color("#ff4d5a") if side == "red" else Color("#4fb3ff")
+				draw_colored_polygon(PackedVector2Array([q + Vector2(0, -4), q + Vector2(4, 0), q + Vector2(0, 4), q + Vector2(-4, 0)]), sc)
+				ks[side] += 1
 			if n.kind == "home":
 				draw_rect(Rect2(m(Vector2(Wd() / 2.0, L() - 88.0)) - Vector2(5, 4), Vector2(10, 8)), Color("#4fb3ff"))
-			for team2 in ["ally", "enemy"]:
-				var cnt := 0
+			var feature := ""
+			if n.kind == "derelict": feature = "derelict"
+			elif n.get("hideout", false) or n.kind == "hideout": feature = "hideout"
+			elif n.get("rift", false) or n.kind == "rift": feature = "rift"
+			elif n.get("colony", false): feature = "colony"
+			elif n.kind == "resource": feature = "resource"
+			elif n.kind == "nebula": feature = "nebula"
+			elif n.kind == "corrupted": feature = "corrupted"
+			if feature != "":
+				view._draw_feature_marker(Vector2(size.x - 18, 18), feature, view.t, true)
+			# One size-coded symbol per fleet group; no hull list or ship count is exposed.
+			var row_y := {"ally": 0.72, "enemy": 0.28, "pirate": 0.5, "old": 0.5}
+			var row_x := {"ally": 0, "enemy": 0, "pirate": 0, "old": 0}
+			for team2 in ["ally", "enemy", "pirate", "old"]:
 				for f in c.ships_at(team2, view.sel):
-					cnt += f.ships.size()
-				for j in mini(cnt, 8):
-					var wp2 := Vector2(Wd() / 2.0 + (j - mini(cnt, 8) / 2.0) * 50.0, L() * (0.72 if team2 == "ally" else 0.29))
-					var q := m(wp2)
-					var fc := Color("#4fb3ff") if team2 == "ally" else Color("#ff4d5a")
-					var d := 1.0 if team2 == "ally" else -1.0
-					draw_colored_polygon(PackedVector2Array([q + Vector2(4 * d, 0), q + Vector2(-3 * d, -3), q + Vector2(-3 * d, 3)]), fc)
+					var idx: int = int(row_x[team2])
+					var wp2 := Vector2(Wd() * (0.5 + (idx - 1.0) * 0.12), L() * float(row_y[team2]))
+					view._draw_fleet_marker(m(wp2), team2, f.ships, view.t, true)
+					row_x[team2] = idx + 1
 		else:
 			draw_string(font, Vector2(0, size.y * 0.5 - 8), "unexplored", HORIZONTAL_ALIGNMENT_CENTER, size.x, 11, Color(0.6, 0.7, 0.72))
 			# A reachable sector can return a limited sensor contact without revealing its structures.
@@ -207,38 +215,55 @@ static func _gl(glyph: String, c: Color, txt: String, tip: String) -> HBoxContai
 func _info_icons(n: Dictionary) -> void:
 	for ch in info_box.get_children():
 		ch.queue_free()
-	var flow := HFlowContainer.new()
-	flow.add_theme_constant_override("h_separation", 4)
-	flow.add_theme_constant_override("v_separation", 4)
-	for st in n.structs:
-		var side: String = "red" if st.get("team", n.owner) == "enemy" else "blue"
-		if st.id == "flagship":
-			flow.add_child(_ic("st:citadel:%s" % side, 34, "Command station"))
-		elif DB.stations.has(st.id):
-			flow.add_child(_ic("st:%s:%s" % [st.id, side], 30, Campaign.CAMP_NAMES.get(st.id, DB.stations[st.id].name)))
-	if flow.get_child_count() > 0:
-		info_box.add_child(flow)
-	for team in ["ally", "enemy"]:
+	# Strategic features are represented by symbols, not narrative text.
+	var features := HFlowContainer.new()
+	features.add_theme_constant_override("h_separation", 8)
+	features.add_theme_constant_override("v_separation", 5)
+	if n.kind == "derelict":
+		features.add_child(_gl("wreck", Color("#b9c4ce"), "DERELICT", "Derelict vessel"))
+	if n.get("hideout", false) or n.kind == "hideout":
+		features.add_child(_gl("pirate", DB.TEAMS.pirate.t, "PIRATE NEST", "Rust Clan hideout"))
+	if n.get("rift", false) or n.kind == "rift":
+		features.add_child(_gl("rift", DB.TEAMS.old.t, "TERROR RIFT", "Old One rift"))
+	if n.get("colony", false):
+		features.add_child(_gl("colony", DB.TEAMS.civ.t, "COLONY", "Civilian colony"))
+	if n.kind == "resource":
+		features.add_child(_gl("resource", NEUTRAL, "RESOURCE", "Resource field"))
+	if n.kind == "nebula":
+		features.add_child(_gl("nebula", Color("#b58cff"), "NEBULA", "Nebula"))
+	if n.get("corrupted", false) or n.kind == "corrupted":
+		features.add_child(_gl("corrupt", DB.TEAMS.old.t, "CORRUPTED", "Corrupted sector"))
+	if features.get_child_count() > 0:
+		info_box.add_child(features)
+	# Every structure gets a generic marker. The preview deliberately does not reveal exact ship or station rosters.
+	if not n.structs.is_empty():
+		var structures := UI.hbox(4)
+		structures.tooltip_text = "Station and defence structures"
+		for st in n.structs:
+			var side := str(st.get("team", n.owner))
+			var sc: Color = ENEMY if side == "enemy" else ALLY if side == "ally" else NEUTRAL
+			structures.add_child(Glyph.make("build", sc, 18))
+		structures.add_child(UI.label("STRUCTURES", 10, UI.MUTED, UI.mono))
+		info_box.add_child(structures)
+	# Show one abstract fleet marker per task group. No individual hull names or compositions.
+	for team in ["ally", "enemy", "pirate", "old"]:
 		for f in camp.ships_at(team, sel):
-			var h := UI.hbox(4)
-			var c: Color = ALLY if team == "ally" else ENEMY
-			h.add_child(_gl("fleet", c, "%d" % f.ships.size(), "%s fleet" % ("Allied" if team == "ally" else "Enemy")))
-			h.add_child(UI.label("%s · %d FP" % [camp.fleet_classification(f.ships).to_upper(), camp.fleet_points(f.ships)], 10, Color(c, 0.85), UI.mono))
-			var seen := {}
-			for sh in f.ships:
-				if not seen.has(sh.id) and seen.size() < 5:
-					seen[sh.id] = true
-					h.add_child(_ic("ship:%s:%s" % [sh.id, "blue" if team == "ally" else "red"], 24, DB.ships[sh.id].name))
+			var h := UI.hbox(5)
+			var fc: Color = ALLY if team == "ally" else ENEMY if team == "enemy" else DB.TEAMS.pirate.t if team == "pirate" else DB.TEAMS.old.t
+			h.add_child(Glyph.make("fleet", fc, 20))
+			h.add_child(UI.label(camp.fleet_classification(f.ships).to_upper(), 11, fc, UI.mono))
+			if f.get("nemesis", false):
+				h.add_child(UI.label("HOSTILE COMMAND", 9, fc, UI.mono))
 			if f.get("muster_until", -1) >= camp.turn:
-				h.add_child(UI.label("MUSTER → " + camp.node_name(f.goal), 11, Color(c, 0.95), UI.mono))
+				h.add_child(UI.label("MUSTER → " + camp.node_name(f.goal), 10, Color(fc, 0.95), UI.mono))
 			elif not f.path.is_empty():
-				h.add_child(UI.label("> " + camp.node_name(f.path[0]), 11, Color(c, 0.8), UI.mono))
+				h.add_child(UI.label("→ " + camp.node_name(f.path[0]), 10, Color(fc, 0.8), UI.mono))
 			info_box.add_child(h)
 	if not n.queue.is_empty():
 		var q: Dictionary = n.queue[0]
 		var hq := UI.hbox(4)
-		hq.add_child(_ic("ship:%s:blue" % q.ship, 24, "In the shipyard: " + DB.ships[q.ship].name + (" (yours)" if q.for == "player" else "")))
-		hq.add_child(UI.label("%dt" % q.left, 12, Color("#ffc861") if q.for == "player" else UI.MUTED, UI.mono))
+		hq.add_child(Glyph.make("build", Color("#ffc861"), 18))
+		hq.add_child(UI.label("SHIPYARD · %dt" % q.left, 11, Color("#ffc861"), UI.mono))
 		info_box.add_child(hq)
 	if n.siege > 0:
 		info_box.add_child(UI.label("UNDER SIEGE", 12, Color(1, 0.55, 0.2), UI.mono))
@@ -248,6 +273,65 @@ func _info_icons(n: Dictionary) -> void:
 	res.add_child(_gl("tech", Color("#6dff9e"), "%d" % camp.tech, "Tech"))
 	res.add_child(_gl("fleet", UI.BLUE_L, "%d" % camp.player.wing.size(), "Your wingmen"))
 	info_box.add_child(res)
+
+## Animated, compact strategic symbols shared by the map and selected-node preview.
+func _draw_feature_marker(center: Vector2, kind: String, phase: float, compact := false) -> void:
+	var s := 0.72 if compact else 1.0
+	var radius := 8.0 * s
+	var col := Color("#b9c4ce")
+	var glyph := "W"
+	match kind:
+		"hideout":
+			col = DB.TEAMS.pirate.t
+			glyph = "P"
+		"rift":
+			col = DB.TEAMS.old.t
+			glyph = "R"
+		"colony":
+			col = DB.TEAMS.civ.t
+			glyph = "C"
+		"resource":
+			col = NEUTRAL
+			glyph = "$"
+		"nebula":
+			col = Color("#b58cff")
+			glyph = "N"
+		"corrupted":
+			col = DB.TEAMS.old.t
+			glyph = "X"
+	draw_circle(center, radius + 2.0 + sin(phase * 3.0) * 1.2, Color(0.015, 0.025, 0.04, 0.96))
+	draw_arc(center, radius + 2.0 + sin(phase * 3.0) * 1.2, 0, TAU, 24, Color(col, 0.75 + 0.2 * sin(phase * 4.0)), 1.5 * s, true)
+	if kind == "derelict":
+		draw_arc(center, radius * 0.58, 0.35, 2.5, 12, col, 2.0 * s)
+		draw_line(center + Vector2(-4, -4) * s, center + Vector2(4, 4) * s, col, 1.8 * s)
+	elif kind == "hideout":
+		draw_line(center + Vector2(-4, -3) * s, center + Vector2(4, 3) * s, col, 2.0 * s)
+		draw_line(center + Vector2(4, -3) * s, center + Vector2(-4, 3) * s, col, 2.0 * s)
+	elif kind == "rift":
+		draw_arc(center, radius * 0.65, phase, phase + PI * 1.45, 18, col, 2.0 * s, true)
+		draw_circle(center, 1.7 * s, col)
+	else:
+		draw_string(UI.mono, center + Vector2(-5.5, 4.5) * s, glyph, HORIZONTAL_ALIGNMENT_CENTER, 11 * s, 10 * s, col)
+
+func _draw_fleet_marker(center: Vector2, team: String, ships: Array, phase: float, compact := false) -> void:
+	if ships.is_empty():
+		return
+	var tier_names := ["Light Patrol", "Patrol Squad", "Small Fleet", "Medium Fleet", "Large Fleet", "Extremely Large Fleet"]
+	var tier_codes := ["LP", "PS", "SF", "MF", "LF", "XL"]
+	var tier := tier_names.find(camp.fleet_classification(ships))
+	tier = maxi(0, tier)
+	var col: Color = ALLY if team == "ally" else ENEMY if team == "enemy" else DB.TEAMS.pirate.t if team == "pirate" else DB.TEAMS.old.t
+	var s := 0.68 if compact else 1.0
+	var radius := (7.0 + tier * 1.15) * s
+	draw_circle(center, radius + 2.0, Color(0.01, 0.02, 0.035, 0.94))
+	draw_arc(center, radius + 1.0 + sin(phase * 4.0) * 1.1 * s, 0, TAU, 24, Color(col, 0.75 + 0.2 * sin(phase * 3.0)), 1.6 * s, true)
+	# The number of chevrons and marker size both increase with fleet strength.
+	for i in range(tier + 1):
+		var yy := (i - tier * 0.5) * 3.0 * s
+		var pts := PackedVector2Array([center + Vector2(-3.2, yy + 1.8) * s, center + Vector2(0, yy - 2.0) * s, center + Vector2(3.2, yy + 1.8) * s])
+		draw_polyline(pts, col.lightened(0.18), 1.25 * s, true)
+	if not compact:
+		draw_string(UI.mono, center + Vector2(radius + 5.0, 3.5), tier_codes[tier], HORIZONTAL_ALIGNMENT_LEFT, 22, 9, col)
 
 func P(id: int) -> Vector2:
 	var p: Vector2 = camp.nodes[id].pos
@@ -451,6 +535,20 @@ func _draw() -> void:
 			draw_arc(p, r * 0.55, 0.4, 2.6, 12, Color(0.1, 0.1, 0.1, 0.8), 2.4)
 		elif n.kind == "nebula":
 			draw_circle(p, r * 0.6, Color(0.55, 0.35, 0.9, 0.55))
+		# High-contrast, animated strategic feature badges sit outside the planet silhouette.
+		var feature_kind := ""
+		if n.kind == "derelict": feature_kind = "derelict"
+		elif n.get("hideout", false) or n.kind == "hideout": feature_kind = "hideout"
+		elif n.get("rift", false) or n.kind == "rift": feature_kind = "rift"
+		elif n.get("colony", false): feature_kind = "colony"
+		elif n.kind == "resource": feature_kind = "resource"
+		elif n.kind == "nebula": feature_kind = "nebula"
+		elif n.kind == "corrupted": feature_kind = "corrupted"
+		if feature_kind != "":
+			var fp := p + Vector2(r + 8.0, -r - 5.0)
+			_draw_feature_marker(fp, feature_kind, t)
+			var feature_label := {"derelict": "WRECK", "hideout": "PIRATE NEST", "rift": "TERROR RIFT", "colony": "COLONY", "resource": "RESOURCE", "nebula": "NEBULA", "corrupted": "CORRUPTED"}.get(feature_kind, "")
+			draw_string(font, fp + Vector2(12, 3), feature_label, HORIZONTAL_ALIGNMENT_LEFT, 100, 8, Color(0.88, 0.93, 0.96, 0.9))
 		for k in n.structs.size():
 			var sid: String = n.structs[k].id
 			var q := p + Vector2((k - (n.structs.size() - 1) / 2.0) * 8.0, r + 14.0)
@@ -500,17 +598,23 @@ func _draw() -> void:
 			draw_circle(hp, 10.0, Color(0, 0, 0, 0.7))
 			draw_arc(hp, 10.0 + 2.0 * sin(t * 5.0), 0, TAU, 24, hc, 2.0, true)
 			draw_string(font, hp + Vector2(-50, 24), "NEMESIS" if f.team != "old" else "OLD ONE", HORIZONTAL_ALIGNMENT_CENTER, 100, 10, hc)
+			_draw_fleet_marker(hp + Vector2(0, -18), f.team, f.ships, t)
 			if not f.path.is_empty():
 				_dotted(P(f.node), P(f.path[0]), Color(hc, 0.8))
 	_lbl_seen.clear()
 	for f in camp.fleets:
 		if not camp.is_known(f.node) or f.get("nemesis", false) or f.team == "old":
 			continue
+		var same_team_index := 0
+		for prior in camp.fleets:
+			if prior == f:
+				break
+			if prior.node == f.node and prior.team == f.team:
+				same_team_index += 1
+		var side_offset := Vector2(-28, -18) if f.team == "ally" else Vector2(28, -18) if f.team == "enemy" else Vector2(0, 24)
+		var p0 := P(f.node) + side_offset + Vector2(0, same_team_index * 13.0)
+		_draw_fleet_marker(p0, f.team, f.ships, t)
 		var col: Color = ALLY if f.team == "ally" else (DB.TEAMS.pirate.t if f.team == "pirate" else ENEMY)
-		var p0 := P(f.node) + (Vector2(-28, -14) if f.team == "ally" else Vector2(26, -16))
-		var tri := PackedVector2Array([p0 + Vector2(0, -8), p0 + Vector2(6, 4), p0 + Vector2(-6, 4)])
-		draw_colored_polygon(tri, col)
-		draw_string(font, p0 + Vector2(8, 6), str(f.ships.size()), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, col)
 		if f.team == "ally":
 			var it: String = camp.intent(f)
 			if it != "hold":
