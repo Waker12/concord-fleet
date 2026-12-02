@@ -16,6 +16,7 @@ var had_hostiles := false
 var cleared_shown := false
 var hud: Hud
 var menus: Menus
+var bestiary: Bestiary
 var sim: Sim
 var fps: Label
 var playing := false
@@ -118,6 +119,10 @@ func _ready() -> void:
 	transit = TransitView.new()
 	transit.visible = false
 	ui.add_child(transit)
+	bestiary = Bestiary.new()
+	bestiary.visible = false
+	ui.add_child(bestiary)
+	menus.open_bestiary.connect(func(): bestiary.open())
 	menus.resume.connect(func(): set_paused(false))
 	menus.restart.connect(_restart)
 	menus.to_menu.connect(_to_menu)
@@ -487,7 +492,7 @@ func _notification(what: int) -> void:
 func _physics_process(dt: float) -> void:
 	if sim == null or not Art.is_ready:
 		return
-	if paused or tac_pause:
+	if (bestiary != null and bestiary.visible) or paused or tac_pause:
 		return
 	sim.update(dt)
 	if camp != null and playing and sim.over == "":
@@ -557,6 +562,10 @@ func _physics_process(dt: float) -> void:
 
 func _unhandled_input(ev: InputEvent) -> void:
 	if not ev.is_pressed() or ev.is_echo():
+		return
+	if bestiary != null and bestiary.visible and ev.is_action("pause"):
+		bestiary.close()
+		get_viewport().set_input_as_handled()
 		return
 	if camp != null and starmap.visible and ev is InputEventKey and (ev.physical_keycode == KEY_TAB or ev.physical_keycode == KEY_ESCAPE):
 		show_starmap(false)
