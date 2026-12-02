@@ -83,8 +83,17 @@ func safe_insets(vp: Vector2) -> Rect2:
 	var k := vp.x / float(full.x)
 	return Rect2(safe.position.x * k, safe.position.y * k, (full.x - safe.end.x) * k, (full.y - safe.end.y) * k)
 
+func is_mobile_runtime() -> bool:
+	if OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios"):
+		return true
+	if OS.has_feature("web"):
+		var ua: Variant = JavaScriptBridge.eval("navigator.userAgent || ''", true)
+		var agent := str(ua).to_lower()
+		return agent.contains("android") or agent.contains("iphone") or agent.contains("ipad") or agent.contains("ipod")
+	return false
+
 func is_desktop() -> bool:
-	return not OS.has_feature("mobile") and not OS.has_feature("web_android") and not OS.has_feature("web_ios")
+	return not is_mobile_runtime()
 
 func apply() -> void:
 	_bus("Master", master)
