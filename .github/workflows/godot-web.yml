@@ -185,10 +185,13 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
   deploy:
-    name: Publish to GitHub Pages
+    name: Publish production build to GitHub Pages
     needs: [qa, build, benchmark]
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-24.04
+    concurrency:
+      group: github-pages-publish
+      cancel-in-progress: false
     steps:
       - name: Download exported Web build
         uses: actions/download-artifact@v4
@@ -205,4 +208,35 @@ jobs:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_branch: gh-pages
           publish_dir: ./public
-          force_orphan: true
+          # Keep PR preview folders when publishing the production root.
+          keep_files: true
+          force_orphan: false
+
+  preview:
+    name: Publish PR preview to GitHub Pages
+    needs: [qa, build, benchmark]
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    concurrency:
+      group: github-pages-publish
+      cancel-in-progress: false
+    steps:
+      - name: Download exported Web build
+        uses: actions/download-artifact@v4
+        with:
+          name: concord-fleet-godot-web
+          path: public
+
+      - name: Preserve GitHub Pages configuration
+        run: touch public/.nojekyll
+
+      - name: Deploy isolated PR preview
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_branch: gh-pages
+          publish_dir: ./public
+          destination_dir: previews/pr-${{ github.event.pull_request.number }}
+          # Never replace the production root or other PR previews.
+          keep_files: true
+          force_orphan: false
