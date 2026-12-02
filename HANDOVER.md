@@ -766,3 +766,12 @@ Next: node variety (siege / defend / assist / intercept framing, missions like B
 - Weapon refit upgrades use weapon-system icons and readable full labels instead of two-letter abbreviations.
 - Multishot repeats are delayed until the original weapon's charge cycle has cleared; the campaign test verifies the refit reaches the live weapon definition.
 - Hail/comms panels use a compact responsive width and shorter message duration. Ambient chatter is less frequent and never queues behind an active message.
+
+
+## Limited sensor coverage and reserve squadron deployment (2026-12-02)
+- Starmap visibility is live and local: the player's node plus one connected node around the player, allied-owned bases, allied forward structures and allied fleets. Historical visits and enemy muster routes do not override the live sensor boundary.
+- Outside coverage, nodes remain unidentified and their features, ownership, fleets, structures and route details are hidden. Tactical node previews show the detected entity positions as abstract markers only, never exact ship rosters.
+- Station fleet hub adds credit-purchased Patrol, Strike and Heavy reserve squadrons. Only one reserve squadron can be staged at a time, and an allied shipyard is required.
+- The starmap preview shows two separate arrival markers. The gold marker places the captain and wing; the green marker places the reserve squadron. The green marker can be repositioned by enabling Move reserve marker and tapping the preview.
+- On the next jump, the staged reserve becomes an allied fleet at the destination and warps in at the selected position. It then persists through the normal campaign write-back and save system.
+- Campaign tests cover one-hop sensor coverage, allied sensor sources, reserve purchase, save persistence and conversion to a deployed fleet. Device QA is still required for touch placement and combat arrival presentation.
