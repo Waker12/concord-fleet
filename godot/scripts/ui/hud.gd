@@ -798,20 +798,6 @@ func _class_ships(cl: String) -> Array:
 	out.sort_custom(func(x, y): return DB.COST[x] < DB.COST[y])
 	return out
 
-## Ships you can warp into a formation slot: front slots take front-line hulls, flanks mid-line, rear back-line.
-func _slot_ships(k: int) -> Array:
-	var role: String = "front" if k <= 2 else ("mid" if k <= 4 else "back")
-	var out: Array = []
-	for sid in DB.CLASS.keys():
-		var cl: String = DB.CLASS[sid]
-		if cl == "capital" or sid == "concordia" or DB.ships.get(sid, {}).get("tier", "") == "P" or not DB.U.has(sid) or not DB.COST.has(sid):
-			continue
-		var r: String = DB.U[sid].role
-		if r == role or (role == "mid" and cl == "light"):
-			out.append(sid)
-	out.sort_custom(func(a, b): return DB.COST[a] < DB.COST[b])
-	return out
-
 func warp_cost(sid: String) -> int:
 	return int(DB.COST.get(sid, 150))
 
@@ -1072,7 +1058,7 @@ class HardpointView extends Control:
 class FormationView extends Control:
 	var hud
 	var drag := -1
-	var icons: Array = []   # [unit, panel pos]
+	var drag_pos := Vector2.ZERO
 	const K := 1.35
 	func setup(h) -> void:
 		hud = h
@@ -1091,6 +1077,7 @@ class FormationView extends Control:
 		for unit in _wings():
 			if to_panel(_off(unit)).distance_to(pos) < 24.0:
 				drag = unit.id
+				drag_pos = pos
 				accept_event()
 				return
 	func _finish_drag(pos: Vector2) -> void:
@@ -1113,6 +1100,7 @@ class FormationView extends Control:
 			else:
 				_finish_drag(ev.position)
 		elif ev is InputEventMouseMotion and drag >= 0:
+			drag_pos = ev.position
 			queue_redraw()
 			accept_event()
 		elif ev is InputEventScreenTouch:
@@ -1121,6 +1109,7 @@ class FormationView extends Control:
 			else:
 				_finish_drag(ev.position)
 		elif ev is InputEventScreenDrag and drag >= 0:
+			drag_pos = ev.position
 			queue_redraw()
 			accept_event()
 	func _process(_dt: float) -> void:
@@ -1135,9 +1124,8 @@ class FormationView extends Control:
 		draw_set_transform(c, PI / 2.0)
 		Art.draw(self, "ship:falchion:blue", 1.2)
 		draw_set_transform(Vector2.ZERO)
-		var mp := get_local_mouse_position()
 		for u in _wings():
-			var q: Vector2 = mp if u.id == drag else to_panel(_off(u))
+			var q: Vector2 = drag_pos if u.id == drag else to_panel(_off(u))
 			draw_circle(q, 20.0, Color(0.31, 0.7, 1.0, 0.12))
 			draw_set_transform(q, PI / 2.0)
 			Art.draw(self, "ship:%s:blue" % u.ship, 0.75)

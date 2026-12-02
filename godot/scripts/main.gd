@@ -268,7 +268,7 @@ func _enter_node(arrive := Vector2.INF) -> void:
 		world.manual_t = 2.4   # hold the camera on the arrival point while the fleet drops in
 	var n: Dictionary = camp.nodes[camp.player.node]
 	var reds: int = sim.units.filter(func(u): return u.team == "red").size()
-	had_hostiles = reds > 0 or sim.structures_left("red") > 0 or sim.flag.red.alive
+	had_hostiles = sim.units.any(func(u): return u.alive and sim.hostile("blue", u.team)) or sim.structures_left("red") > 0 or sim.flag.red.alive
 	cleared_shown = false
 	if reds > 0:
 		hud.banner("HOSTILE FLEET PRESENT!", Color("#d8323c"))
@@ -611,7 +611,7 @@ func _physics_process(dt: float) -> void:
 				Audio.play("warp_heavy")
 			if str(nw[0]).begins_with("NEW CONCORDIA"):
 				hud.comms_box.say("mcv", "home", "concordia")
-		if had_hostiles and not cleared_shown and sim.units.filter(func(u): return u.team == "red" and u.alive).is_empty() and sim.structures_left("red") == 0 and not sim.flag.red.alive:
+		if had_hostiles and not cleared_shown and not sim.units.any(func(u): return u.alive and sim.hostile("blue", u.team)) and sim.structures_left("red") == 0 and not sim.flag.red.alive:
 			cleared_shown = true
 			var recovered: Dictionary = sim.vacuum_loot()
 			var haul: Array[String] = []
