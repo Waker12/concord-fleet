@@ -94,7 +94,7 @@ func _relief(dt: float) -> void:
 		var d: int = camp._path(here, n.id).size()
 		if d < 1 or d > 2:
 			continue
-		var local: Array = sim.units.filter(func(u): return u.alive and u.team == "blue" and not u.wing and not u.captain and u.fleet_tag < 0 and u.leave_t < 0.0 and DB.ship_class(u.ship) != "capital")
+		var local: Array = sim.units.filter(func(u): return u.alive and u.team == "blue" and not u.wing and not u.captain and u.fleet_tag < 0 and u.leave_t < 0.0 and not ["capital", "large"].has(DB.ship_class(u.ship)))
 		if local.size() < 2:
 			return
 		n["relief_turn"] = camp.turn
