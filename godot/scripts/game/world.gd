@@ -10,8 +10,13 @@ signal long_pressed(world_pos: Vector2)
 
 class Layer extends Node2D:
 	var fn: Callable
+	var last_draw_ms := 0.0
+	var peak_draw_ms := 0.0
 	func _draw() -> void:
+		var started := Time.get_ticks_usec()
 		fn.call(self)
+		last_draw_ms = float(Time.get_ticks_usec() - started) / 1000.0
+		peak_draw_ms = maxf(peak_draw_ms, last_draw_ms)
 
 var sim: Sim
 var cam: Camera2D
@@ -69,6 +74,13 @@ func set_backdrop(body: String) -> void:
 	var tints := [Color(0.2, 0.45, 0.8), Color(0.55, 0.45, 0.25), Color(0.7, 0.42, 0.2), Color(0.65, 0.55, 0.3), Color(0.2, 0.6, 0.7), Color(0.4, 0.2, 0.6)]
 	var suns := [1.0, 0.75, 0.55, 0.42, 0.3, 0.18]
 	backdrop = {"planet": body if PlanetPainter.LOOKS.has(body) else "Neptune", "tint": tints[zone], "sun": suns[zone]}
+
+## CPU time spent in each actual battle render layer, in milliseconds.
+func draw_timing_snapshot() -> Dictionary:
+	var result: Dictionary = {}
+	for layer in layers:
+		result[layer.name] = {"last_ms": layer.last_draw_ms, "peak_ms": layer.peak_draw_ms}
+	return result
 
 func start(s: Sim) -> void:
 	sim = s
