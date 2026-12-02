@@ -985,28 +985,30 @@ func _draw_ships(g: CanvasItem) -> void:
 			Art.draw(g, ("ship:brood:old" if d.team == "old" else "ship:fighter:%s" % d.team), 0.75)
 	g.draw_set_transform(Vector2.ZERO)
 
+func _draw_entity_glow(g: CanvasItem, e) -> void:
+	var alpha: float = _cloak_alpha(e) if e is Ent.Unit else 1.0
+	if e.flash > 0:
+		g.draw_set_transform(e.pos, e.rot)
+		Art.draw(g, e.key, e.s, Color(1, 1, 1, minf(1.0, e.flash) * 0.5 * alpha))
+		g.draw_set_transform(Vector2.ZERO)
+	_turret_glows(g, e, e.s)
+	_nav(g, e, e.s, alpha)
+	_rays(g, e, e.s)
+
 func _draw_glow(g: CanvasItem) -> void:
 	if sim == null:
 		return
-	var bodies: Array = []
+	# Draw directly from the simulation arrays. Avoid allocating a combined body list
+	# every frame on mobile when fleets and stations are constantly changing.
 	for u in sim.units:
 		if _vis(u.pos, u.length):
-			bodies.append(u)
+			_draw_entity_glow(g, u)
 	for st in sim.stations:
 		if st.build >= 1 and _vis(st.pos, 90):
-			bodies.append(st)
+			_draw_entity_glow(g, st)
 	for team in ["blue", "red"]:
 		if sim.flag[team].alive and _vis(sim.flag[team].pos, 110):
-			bodies.append(sim.flag[team])
-	for e in bodies:
-		var alpha: float = _cloak_alpha(e) if e is Ent.Unit else 1.0
-		if e.flash > 0:
-			g.draw_set_transform(e.pos, e.rot)
-			Art.draw(g, e.key, e.s, Color(1, 1, 1, minf(1.0, e.flash) * 0.5 * alpha))
-			g.draw_set_transform(Vector2.ZERO)
-		_turret_glows(g, e, e.s)
-		_nav(g, e, e.s, alpha)
-		_rays(g, e, e.s)
+			_draw_entity_glow(g, sim.flag[team])
 	for m in sim.miners:
 		if m.alive and m.flash > 0 and _vis(m.pos):
 			g.draw_set_transform(m.pos, m.rot)
