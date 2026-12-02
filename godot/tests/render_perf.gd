@@ -21,6 +21,8 @@ var draw_samples: Array[float] = []
 var object_samples: Array[float] = []
 var texture_memory_samples: Array[float] = []
 var video_memory_samples: Array[float] = []
+var render_cpu_samples: Array[float] = []
+var render_gpu_samples: Array[float] = []
 var reports: Array[Dictionary] = []
 
 func _ready() -> void:
@@ -35,6 +37,7 @@ func _ready() -> void:
 	layer.add_child(overlay)
 	world = World.new()
 	add_child(world)
+	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 	overlay.text = "CONCORD FLEET · RENDER BENCHMARK\nPreparing ship artwork…"
 	await Art.bake_all()
 	_start_profile(0)
@@ -49,6 +52,8 @@ func _start_profile(index: int) -> void:
 	object_samples.clear()
 	texture_memory_samples.clear()
 	video_memory_samples.clear()
+	render_cpu_samples.clear()
+	render_gpu_samples.clear()
 	var profile: Dictionary = PROFILES[index]
 	sim = Sim.new("normal", false, {"disable_director": true, "blue": [], "red": []})
 	sim.fx.shake_enabled = false
@@ -90,17 +95,19 @@ func _process(delta: float) -> void:
 	var measuring := elapsed >= WARMUP_SECONDS
 	if measuring:
 		frame_samples.append(delta * 1000.0)
-		draw_samples.append(float(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)))
-		object_samples.append(float(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME)))
+		draw_samples.append(float(_canvas_render_info(RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME)))
+		object_samples.append(float(_canvas_render_info(RenderingServer.VIEWPORT_RENDER_INFO_OBJECTS_IN_FRAME)))
 		texture_memory_samples.append(float(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED)) / 1048576.0)
 		video_memory_samples.append(float(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED)) / 1048576.0)
+		render_cpu_samples.append(RenderingServer.viewport_get_measured_render_time_cpu(get_viewport().get_viewport_rid()))
+		render_gpu_samples.append(RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()))
 	var profile: Dictionary = PROFILES[profile_index]
 	var remaining := maxf(0.0, WARMUP_SECONDS + SAMPLE_SECONDS - elapsed)
 	overlay.text = "CONCORD FLEET · RENDER BENCHMARK\n%s · %d ships · %d FX objects\nFPS: %d   Frame: %.1f ms\nDraw calls: %d   Render objects: %d\nTexture memory: %.1f MB   Video memory: %.1f MB\n%s" % [
 		str(profile.name).to_upper(), sim.units.size(), _fx_count(),
 		Engine.get_frames_per_second(), delta * 1000.0,
-		int(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)),
-		int(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME)),
+		int(_canvas_render_info(RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME)),
+		int(_canvas_render_info(RenderingServer.VIEWPORT_RENDER_INFO_OBJECTS_IN_FRAME)),
 		float(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED)) / 1048576.0,
 		float(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED)) / 1048576.0,
 		"Measuring… %.1f s remaining" % remaining if measuring else "Warming up…"
@@ -134,6 +141,10 @@ func _finish_profile(profile: Dictionary) -> Dictionary:
 		"render_objects_max": _maximum(object_samples),
 		"texture_memory_peak_mb": _maximum(texture_memory_samples),
 		"video_memory_peak_mb": _maximum(video_memory_samples),
+		"render_cpu_ms_avg": _average(render_cpu_samples),
+		"render_cpu_ms_max": _maximum(render_cpu_samples),
+		"render_gpu_ms_avg": _average(render_gpu_samples),
+		"render_gpu_ms_max": _maximum(render_gpu_samples),
 		"fx_objects_at_end": _fx_count()
 	}
 	print("RENDER PERF %s: %d ships · frame p50 %.2f ms · p95 %.2f ms · p99 %.2f ms · max %.2f ms · avg draw calls %.1f · peak texture %.1f MB · peak video %.1f MB" % [
@@ -141,6 +152,13 @@ func _finish_profile(profile: Dictionary) -> Dictionary:
 		report.frame_ms_max, report.draw_calls_avg, report.texture_memory_peak_mb, report.video_memory_peak_mb
 	])
 	return report
+
+func _canvas_render_info(info: int) -> int:
+	return RenderingServer.viewport_get_render_info(
+		get_viewport().get_viewport_rid(),
+		RenderingServer.VIEWPORT_RENDER_INFO_TYPE_CANVAS,
+		info
+	)
 
 func _fx_count() -> int:
 	return sim.fx.q.size() + sim.fx.bolts.size() + sim.fx.beams.size() + sim.fx.parts.size() + sim.fx.flashes.size() + sim.fx.missiles.size() + sim.fx.charges.size() + sim.fx.chunks.size() + sim.fx.waves.size() + sim.fx.specials.size() + sim.fx.novas.size()
@@ -178,6 +196,7 @@ func _write_report() -> void:
 		"notes": [
 			"Run in a visible window or exported browser on the target device; headless results are not representative.",
 			"Frame time includes the observed frame interval and may include VSync or browser scheduling.",
+			"Canvas draw-call/object counts use the viewport canvas pass; CPU/GPU render-time monitors are enabled for this viewport.",
 			"Video memory monitors can report zero or unsupported values on some renderers and browsers."
 		]
 	}
