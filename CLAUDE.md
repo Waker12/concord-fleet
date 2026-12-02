@@ -77,3 +77,11 @@ vertex-gradient (no per-pixel normal maps); no music yet; no save/replay.
 - **Landscape only, on phone and PC** (one layout; lane runs left to right), mouse edge-pan, wheel zoom,
   hotkeys (stances, build, research, warp, pause), settings (resolution, volume, fullscreen).
 - Export presets: Windows desktop + Android. Headless tests with `godot --headless`.
+
+## Fleet composition doctrine (user decision, 2026-12-02)
+- Fleet points: Light 1, Medium 3, Large 9, Capital 15. Classification bands: Light Patrol 1–6; Patrol Squad 7–14; Small Fleet 15–29; Medium Fleet 30–49; Large Fleet 50–79; Extremely Large Fleet 80+.
+- Generate fleets from doctrine templates with controlled variation, not arbitrary random ship lists. Use Campaign.generate_doctrine_fleet() and Campaign.fleet_classification()/fleet_points() as the shared source of truth.
+- Capital ships normally deploy with at least two escorts; large ships with at least one. Preserve command hull + escorts when splitting garrisons or sending border detachments. Do not strand a capital or large ship.
+- Starmap fleet rosters and reinforcement warnings display the point classification. Keep tactical warp signatures (SMALL/MEDIUM/LARGE/CAPITAL-SCALE) as a separate hull/formation warning.
+- Tactical reinforcement generation must append escorts to large/capital hulls. Keep sub-formations coherent on warp-in; use battle-line wedge squads for set-piece formations. Combat formations are adaptive; strategic travel remains node-to-node, one campaign turn at a time.
+- Tests must verify every classification band and escort minimums, in addition to existing campaign movement, sensor-contact and distress-response tests.
