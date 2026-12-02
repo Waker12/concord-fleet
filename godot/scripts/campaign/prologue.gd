@@ -93,10 +93,10 @@ func update(dt: float) -> void:
 			var siege_ships: Array = sim.units.filter(func(u): return u.alive and u.team == "red" and u.def.get("siege", 0))
 			if not _siege_charge_said:
 				for siege_ship in siege_ships:
-					var target = sim._siege_target(siege_ship)
-					if target != null and target.team == "blue" and siege_ship.pos.distance_to(target.pos) <= siege_ship.def.rng + 35.0:
+					var siege_target = sim._siege_target(siege_ship)
+					if siege_target != null and siege_target.team == "blue" and siege_ship.pos.distance_to(siege_target.pos) <= siege_ship.def.rng + 35.0:
 						_siege_charge_said = true
-						sim.cinematic.emit(target.pos)
+						sim.cinematic.emit(siege_target.pos)
 						hud.comms_box.say("opening_charge", "home", "")
 						break
 			if not _siege_wave_two and siege_t >= 22.0:
