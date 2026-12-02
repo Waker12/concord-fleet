@@ -319,7 +319,7 @@ func generate_doctrine_fleet(tier: String) -> Array:
 			else:
 				ships = [_pick_hull(CAPITAL_HULLS), _pick_hull(LARGE_HULLS), _pick_hull(MEDIUM_HULLS),
 					_pick_hull(CAPITAL_HULLS), _pick_hull(LARGE_HULLS), _pick_hull(MEDIUM_HULLS)]
-				for i in 3: ships.append(_pick_hull(LIGHT_HULLS))
+				for i in 4: ships.append(_pick_hull(LIGHT_HULLS))
 		"Extremely Large Fleet":
 			for i in 3:
 				ships.append(_pick_hull(CAPITAL_HULLS))
