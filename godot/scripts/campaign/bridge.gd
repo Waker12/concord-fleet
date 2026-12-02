@@ -27,7 +27,8 @@ static func make_cfg(camp: Campaign, peaceful_opening := false) -> Dictionary:
 	return {"blue": blue, "red": red, "blue_flag": n.kind == "home" and n.owner == Campaign.TEAM_ALLY, "red_flag": red_flag,
 		"red_flag_hp": red_flag_hp, "cap_hp": camp.player.hp / Campaign.CAPTAIN_HP, "node": n.id, "lane": camp.lane(n.id), "eng": camp.eng, "hazard": n.get("hazard", ""),
 		"hideout": n.get("hideout", false), "phase": camp.phase(), "rift": n.get("rift", false), "width": camp.lane_w(n.id), "colony": n.get("colony", false), "blackboxes": Missions.boxes_for(camp, n.id),
-		"disable_director": peaceful_opening}
+		# Keep the director active after the tutorial, but delay its first event.
+		"director_delay": 105.0 if peaceful_opening else 30.0}
 
 static func make_sim(camp: Campaign, diff: String, arrive := Vector2.INF, peaceful_opening := false) -> Sim:
 	camp.live = true
