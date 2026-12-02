@@ -175,29 +175,26 @@ func _acquire_voice(positional: bool, priority: int) -> Node:
 	var active: Array = []
 	var target: Array = _pool if positional else _flat
 	var candidate: Node = null
+	var weakest_target: Node = null
 	var weakest_target_priority := 999
 	var weakest_target_started := INF
-	for player in all:
+	for player in target:
 		if not player.playing:
-			_voice_meta.erase(player.get_instance_id())
+			if candidate == null:
+				candidate = player
 			continue
 		var id: int = player.get_instance_id()
 		if not _voice_meta.has(id):
 			_voice_meta[id] = {"priority": 1, "started": 0.0, "snd": ""}
-		active.append(player)
-		if target.has(player):
-			var meta: Dictionary = _voice_meta[id]
-			var p := int(meta.priority)
-			var started := float(meta.started)
-			if p < weakest_target_priority or (p == weakest_target_priority and started < weakest_target_started):
-				candidate = player
-				weakest_target_priority = p
-				weakest_target_started = started
+		var meta: Dictionary = _voice_meta[id]
+		var p := int(meta.priority)
+		var started := float(meta.started)
+		if p < weakest_target_priority or (p == weakest_target_priority and started < weakest_target_started):
+			weakest_target = player
+			weakest_target_priority = p
+			weakest_target_started = started
 	if candidate == null:
-		for player in target:
-			if not player.playing:
-				candidate = player
-				break
+		candidate = weakest_target
 	if candidate == null and (weakest_target_priority > priority):
 		return null
 	if candidate == null:
