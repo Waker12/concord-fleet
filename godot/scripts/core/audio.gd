@@ -43,7 +43,7 @@ func _ready() -> void:
 	_add_master_compressor()
 	for snd in MIX.keys():
 		var r := AudioStreamRandomizer.new()
-		r.random_pitch = true
+		r.random_pitch = false
 		r.random_volume_offset_db = 1.5
 		var k := 0
 		while ResourceLoader.exists("res://assets/sfx/%s_%d.wav" % [snd, k]):

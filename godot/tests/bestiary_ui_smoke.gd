@@ -55,18 +55,69 @@ func _ready() -> void:
 	if not archive._variants_for("bastion").has("bastion+bastion_photon"):
 		_fail("Bastion refit variants were not discovered.")
 		return
+	if archive._class_filter.item_count != 5 or archive._faction_filter.item_count != 5:
+		_fail("The current class and faction filters were not built.")
+		return
+	if DB.ship_class("heimdall") != "capital" or DB.ship_class("tyrant") != "capital" or DB.ship_class("minotaur") != "capital":
+		_fail("Experimental hulls were not assigned to the current Capital class.")
+		return
+	if DB.ship_class("leviathan") != "large":
+		_fail("Leviathan did not retain its current Large class.")
+		return
+	for ship_id in ["heimdall", "tyrant", "minotaur", "leviathan"]:
+		if DB.ships[ship_id].parts.size() < 40:
+			_fail("Hero hull geometry did not load for " + ship_id)
+			return
+	if DB.ships["tyrant"].turrets.size() != 4:
+		_fail("Tyrant's existing four flak turret mounts changed count.")
+		return
+	var tyrant_mounts: Array = DB.ships["tyrant"].turrets
+	if tyrant_mounts[0].x != 19.5 or tyrant_mounts[1].x != -19.5 or tyrant_mounts[2].y != 12 or tyrant_mounts[3].y != 12:
+		_fail("Tyrant flak positions or their existing index order were not preserved.")
+		return
+	archive._class_filter.select(4)
+	archive._refresh_roster()
+	if not archive._visible_ids.has("heimdall") or not archive._visible_ids.has("minotaur") or archive._visible_ids.has("leviathan"):
+		_fail("Capital class filter returned the wrong hulls.")
+		return
+	archive._class_filter.select(3)
+	archive._refresh_roster()
+	if not archive._visible_ids.has("leviathan") or archive._visible_ids.has("heimdall"):
+		_fail("Large class filter returned the wrong hulls.")
+		return
+	archive._class_filter.select(0)
+	archive._refresh_roster()
 	archive._select_ship("bastion")
+	if not archive._dossier_panel.visible:
+		_fail("Selecting a hull did not open its dossier modal.")
+		return
+	var first_id := archive._selected_id
+	archive._next_ship()
+	if archive._selected_id == first_id:
+		_fail("Dossier Next navigation did not change ships.")
+		return
+	archive._previous_ship()
+	if archive._selected_id != first_id:
+		_fail("Dossier Previous navigation did not restore the prior ship.")
+		return
 	archive._set_variant("bastion+bastion_photon")
 	await get_tree().process_frame
 	if archive._selected_variant != "bastion+bastion_photon":
 		_fail("Refit selection did not update the displayed hull.")
 		return
 	archive.close()
+	if archive._dossier_panel.visible:
+		_fail("Closing the archive left the dossier visible.")
+		return
 	if archive.visible:
 		_fail("Bestiary did not close.")
 		return
 
-	print("[BESTIARY_UI] PASS: 42 hulls, refits, menu entry points, open/close.")
+	var bestiary_source := FileAccess.get_file_as_string("res://scripts/ui/bestiary.gd")
+	if bestiary_source.contains("TIER_ORDER") or bestiary_source.contains('d.get("tier"'):
+		_fail("The current bestiary still depends on the retired tier system.")
+		return
+	print("[BESTIARY_UI] PASS: 42 hulls, current classes, four hero designs, class/faction filters, dossier navigation, refits and menus.")
 	get_tree().quit(0)
 
 func _find_button(node: Node, label_text: String) -> Button:
