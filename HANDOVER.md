@@ -733,3 +733,12 @@ Next: node variety (siege / defend / assist / intercept framing, missions like B
 - Tactical director reinforcement groups now append escorts whenever large or capital hulls are included. The dedicated capital reinforcement includes two light escorts and a medium escort. Battle-line squads already use wedge sub-formations; keep those intact.
 - Tests in campaign_test.tscn sample every doctrine tier and verify point-band correctness and minimum escort counts. Re-run the campaign simulation, browser playthrough and Web export workflow after these changes.
 - Formation behaviour is adaptive: travel/warp-in uses a coherent fleet layout; combat can transition into battle-line or tactical squad formations. Preserve node-by-node strategic movement and visible muster routes.
+
+
+### Point-gated campaign skirmishes and major clashes (2026-12-02)
+- The tactical clash presentation is now driven by real strategic forces at the current node, not random armies or real-time spawn events.
+- A major clash requires BOTH allied and enemy forces to reach at least 15 fleet points (Small Fleet threshold). The allied calculation includes the player ship, player wing and allied fleets at the node; enemy strength includes enemy fleets at the node. Structures do not inflate fleet points.
+- Below that threshold, opposing forces are classified as a patrol skirmish. One-sided sectors are not clashes. Patrols can still fight; the threshold gates the major-clash set piece, not ordinary combat or sieges.
+- CampaignBridge stores engagement type and both point totals on Sim. Main asks Director to announce either a patrol skirmish or a major clash. Major clashes use the existing formation/engagement presentation, but never call the random army generator or add/teleport ships.
+- Strategic auto-resolved fleet battles are logged as either patrol skirmishes or major clashes using the same 15-FP-per-side rule. Siege battles against structures remain separate.
+- Campaign.engagement_type() is the shared threshold source. Tests cover 14-vs-15, 15-vs-15, asymmetric and one-sided cases.
