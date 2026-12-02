@@ -98,7 +98,14 @@ class SectorPick extends Control:
 					var d := 1.0 if team2 == "ally" else -1.0
 					draw_colored_polygon(PackedVector2Array([q + Vector2(4 * d, 0), q + Vector2(-3 * d, -3), q + Vector2(-3 * d, 3)]), fc)
 		else:
-			draw_string(font, Vector2(0, size.y * 0.5), "unexplored", HORIZONTAL_ALIGNMENT_CENTER, size.x, 11, Color(0.6, 0.7, 0.72))
+			draw_string(font, Vector2(0, size.y * 0.5 - 8), "unexplored", HORIZONTAL_ALIGNMENT_CENTER, size.x, 11, Color(0.6, 0.7, 0.72))
+			# A reachable sector can return a limited sensor contact without revealing its structures.
+			if c.can_jump(view.sel):
+				var contacts := c.sensor_contacts(view.sel)
+				if contacts.ally > 0:
+					draw_string(font, Vector2(0, size.y * 0.5 + 12), "ALLY CONTACT · %d" % contacts.ally, HORIZONTAL_ALIGNMENT_CENTER, size.x, 9, Color("#4fb3ff"))
+				if contacts.enemy > 0:
+					draw_string(font, Vector2(0, size.y * 0.5 + 25), "HOSTILE CONTACT · %d" % contacts.enemy, HORIZONTAL_ALIGNMENT_CENTER, size.x, 9, Color("#ff4d5a"))
 		if c.can_jump(view.sel):
 			var a := m(view.arrive_world())
 			draw_arc(a, 9.0, 0, TAU, 20, Color("#ffe27a"), 1.4, true)
@@ -255,9 +262,18 @@ func refresh() -> void:
 		info_l.text = "Unexplored" + (" · enemy capital" if sel == camp.capital else "")
 		for ch in info_box.get_children():
 			ch.queue_free()
-		warp_b.disabled = true
-		warp_b.text = "Out of range"
+		if camp.can_jump(sel):
+			var contacts := camp.sensor_contacts(sel)
+			if contacts.ally > 0:
+				info_box.add_child(UI.label("ALLY SENSOR CONTACT · %d SHIPS" % contacts.ally, 12, ALLY, UI.mono))
+			if contacts.enemy > 0:
+				info_box.add_child(UI.label("HOSTILE WARP SIGNATURES · %d SHIPS" % contacts.enemy, 12, ENEMY, UI.mono))
+			if contacts.ally == 0 and contacts.enemy == 0:
+				info_box.add_child(UI.label("No fleet signatures detected", 11, UI.MUTED, UI.mono))
+		warp_b.disabled = not camp.can_jump(sel)
+		warp_b.text = "Jump to %s (%d turn%s)" % [camp.nodes[sel].name, camp.jump_turns(sel), "" if camp.jump_turns(sel) == 1 else "s"] if camp.can_jump(sel) else "Out of range"
 		log_l.text = "\n".join(camp.log_lines.slice(maxi(0, camp.log_lines.size() - 4)))
+		picker.queue_redraw()
 		queue_redraw()
 		return
 	var patrol: bool = n.owner == "neutral" and camp.hostile_at(n.id) > 0
