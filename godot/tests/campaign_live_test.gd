@@ -49,11 +49,11 @@ func _ready() -> void:
 	# Opening Earth is peaceful: no hostile ships, director events or random reinforcements.
 	var peace_campaign := Campaign.new(41)
 	var peace_sim: Sim = CampaignBridge.make_sim(peace_campaign, "normal", Vector2.INF, true)
-	var home_clear: bool = peace_sim.director == null and peace_sim.units.filter(func(u): return peace_sim.hostile("blue", u.team)).is_empty()
-	for i in 30 * 35:
+	var home_clear: bool = peace_sim.director != null and peace_sim.units.filter(func(u): return peace_sim.hostile("blue", u.team)).is_empty()
+	for i in 30 * 90:
 		peace_sim.update(1.0 / 30.0)
-	var home_stays_quiet: bool = peace_sim.units.filter(func(u): return peace_sim.hostile("blue", u.team)).is_empty()
-	print("tutorial start: peaceful home=%s, stays peaceful for 35s=%s" % [home_clear, home_stays_quiet])
+	var home_stays_quiet: bool = peace_sim.units.filter(func(u): return peace_sim.hostile("blue", u.team)).is_empty() and peace_sim.lines.is_empty()
+	print("post-tutorial opening: director active=%s, no hostile ships or clash lines for 90s=%s" % [home_clear, home_stays_quiet])
 	if not (home_clear and home_stays_quiet):
 		fails += 1
 	# Fleet drop-outs maintain clearance between hulls and never overlap the station footprint.
