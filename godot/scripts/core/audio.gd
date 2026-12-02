@@ -10,6 +10,10 @@ const MAX_VOICES_PER_SOUND := 4
 const MAX_VOICES_PER_SOUND_MOBILE := 2
 const MAX_GLOBAL_VOICES := 20
 const MAX_GLOBAL_VOICES_MOBILE := 10
+## Shared mobile budget prevents different weapon names bypassing per-sound throttles.
+const MOBILE_LOW_AUDIO_BURST := 3.0
+const MOBILE_LOW_AUDIO_REFILL_PER_SECOND := 14.0
+const MOBILE_LOW_ACTIVE_LIMIT := 5
 ## Important events can displace routine fire; low-priority weapon chatter is dropped first.
 const PRIORITY := {
 	"pew": 0, "laser": 0, "pd": 0, "drone": 0, "zap": 0,
@@ -56,6 +60,9 @@ var _presence_target := 0.0
 var _clock := 0.0
 var _compressor_added := false
 var _voice_meta: Dictionary = {}
+var _mobile_low_audio_tokens := MOBILE_LOW_AUDIO_BURST
+var _mobile_audio_dropped := 0
+var _mobile_audio_played := 0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -94,6 +101,7 @@ func _ready() -> void:
 
 func _process(dt: float) -> void:
 	_clock += dt
+	_mobile_low_audio_tokens = minf(MOBILE_LOW_AUDIO_BURST, _mobile_low_audio_tokens + dt * MOBILE_LOW_AUDIO_REFILL_PER_SECOND)
 	if _presence.stream == null:
 		return
 	var target_db := linear_to_db(maxf(_presence_target, 0.0001))
@@ -120,18 +128,30 @@ func play(snd: String, pos: Variant = null, vol_db := 0.0, gap := GAP) -> Node:
 	if gap > 0.0 and _clock - float(_last.get(snd, -9.0)) < gap:
 		return null
 	var mobile := _is_mobile_runtime()
+	var priority := int(PRIORITY.get(snd, 1))
+	if mobile and priority <= 1:
+		# One shared budget across all routine SFX; alternating weapon names cannot evade it.
+		if _mobile_low_audio_tokens < 1.0 or _count_mobile_low_voices() >= MOBILE_LOW_ACTIVE_LIMIT:
+			_mobile_audio_dropped += 1
+			return null
+		_mobile_low_audio_tokens -= 1.0
 	var per_sound_limit := MAX_VOICES_PER_SOUND_MOBILE if mobile else MAX_VOICES_PER_SOUND
 	var active := 0
 	for player in _all_players():
 		if player.playing and player.stream == _streams[snd]:
 			active += 1
 	if active >= per_sound_limit:
+		if mobile and priority <= 1:
+			_mobile_audio_dropped += 1
 		return null
-	var priority := int(PRIORITY.get(snd, 1))
 	var player: Node = _acquire_voice(pos != null, priority)
 	if player == null:
+		if mobile and priority <= 1:
+			_mobile_audio_dropped += 1
 		return null
 	_last[snd] = _clock
+	if mobile:
+		_mobile_audio_played += 1
 	var m: Array = MIX[snd]
 	if pos == null:
 		var f := player as AudioStreamPlayer
@@ -166,6 +186,27 @@ func _all_players() -> Array:
 	players.append_array(_pool)
 	players.append_array(_flat)
 	return players
+
+
+## Count routine voices only; important cues remain outside the mobile chatter budget.
+func _count_mobile_low_voices() -> int:
+	var count := 0
+	for player in _pool:
+		if player.playing:
+			var meta: Dictionary = _voice_meta.get(player.get_instance_id(), {})
+			if int(meta.get("priority", 1)) <= 1:
+				count += 1
+	for player in _flat:
+		if player.playing:
+			var meta: Dictionary = _voice_meta.get(player.get_instance_id(), {})
+			if int(meta.get("priority", 1)) <= 1:
+				count += 1
+	return count
+
+## Counters are exposed for the real-device audio stress report.
+func mobile_audio_stats() -> Dictionary:
+	return {"played": _mobile_audio_played, "dropped": _mobile_audio_dropped,
+		"active_low_priority": _count_mobile_low_voices(), "tokens": _mobile_low_audio_tokens}
 
 func _track_voice(player: Node, snd: String, priority: int) -> void:
 	_voice_meta[player.get_instance_id()] = {
