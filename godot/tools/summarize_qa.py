@@ -26,7 +26,7 @@ for item in hits:
         break
 
 locations = []
-loc_re = re.compile(r"(?:res://|)([A-Za-z0-9_./-]+\\.gd):(\\d+)")
+loc_re = re.compile(r"(?:res://|)([A-Za-z0-9_./-]+\.gd):(\d+)")
 for _, line in unique:
     for match in loc_re.finditer(line):
         path = match.group(1)
@@ -48,8 +48,8 @@ else:
 summary = os.environ.get("GITHUB_STEP_SUMMARY")
 if summary:
     with open(summary, "a", encoding="utf-8") as out:
-        out.write("\\n".join(report) + "\\n")
+        out.write("\n".join(report) + "\n")
 for path, line_no, message in locations[:10]:
-    safe = message.replace("%", "%25").replace("\\r", "%0D").replace("\\n", "%0A")
+    safe = message.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
     print(f"::error file={path},line={line_no}::{safe}")
-print("\\n".join(report))
+print("\n".join(report))
