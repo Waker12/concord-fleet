@@ -491,6 +491,7 @@ func _draw() -> void:
 			if not f.path.is_empty():
 				_dotted(P(f.node), P(f.path[0]), Color(hc, 0.8))
 	_lbl_seen.clear()
+	var fleet_stack := {}
 	for f in camp.fleets:
 		var intel: bool = f.get("strategic_intel", false)
 		var disclosed: bool = camp.is_known(f.node) or intel
@@ -498,7 +499,10 @@ func _draw() -> void:
 			continue
 		var col: Color = ALLY if f.team == Campaign.TEAM_ALLY else (DB.TEAMS.pirate.t if f.team == Campaign.TEAM_PIRATE else ENEMY)
 		var node_pos := P(f.node)
-		var p0 := node_pos + (Vector2(-28, -14) if f.team == Campaign.TEAM_ALLY else Vector2(26, -16))
+		var stack_i: int = int(fleet_stack.get(f.node, 0))
+		fleet_stack[f.node] = stack_i + 1
+		var stack_off := Vector2((stack_i % 3) * 9.0, int(stack_i / 3) * 9.0)
+		var p0 := node_pos + (Vector2(-28, -14) if f.team == Campaign.TEAM_ALLY else Vector2(26, -16)) + stack_off
 		var tri := PackedVector2Array([p0 + Vector2(0, -8), p0 + Vector2(6, 4), p0 + Vector2(-6, 4)])
 		draw_colored_polygon(tri, col)
 		draw_string(font, p0 + Vector2(8, 6), str(f.ships.size()), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, col)

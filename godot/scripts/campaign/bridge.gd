@@ -55,7 +55,7 @@ static func make_sim(camp: Campaign, diff: String, arrive := Vector2.INF, peacef
 		var us: Array = sim.spawn_group("blue", f.ships, DB.LINES.blue.start)
 		for u in us:
 			u.fleet_tag = f.id
-			if Art.has("ship:%s:green" % u.ship):
+			if (f.get("mcv", false) or f.get("support", false) or f.has("req")) and Art.has("ship:%s:green" % u.ship):
 				u.key = "ship:%s:green" % u.ship
 		if f.get("mcv", false) and f.path.is_empty() and sim.director != null:
 			sim.director.mcv_here = true

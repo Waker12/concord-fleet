@@ -76,7 +76,7 @@ func _relief(dt: float) -> void:
 		var d: int = camp._path(here, n.id).size()
 		if d < 1 or d > 2:
 			continue
-		var local: Array = sim.units.filter(func(u): return u.alive and u.team == "blue" and not u.wing and not u.captain and u.fleet_tag < 0 and u.leave_t < 0.0 and DB.ship_class(u.ship) != "capital")
+		var local: Array = sim.units.filter(func(u): return u.alive and u.team == "blue" and not u.wing and not u.captain and u.leave_t < 0.0 and DB.ship_class(u.ship) != "capital")
 		if local.size() < 2:
 			return
 		n["relief_turn"] = camp.turn
@@ -86,6 +86,8 @@ func _relief(dt: float) -> void:
 			ids.append(u.ship)
 			sim.warp_out(u)
 		var relief := camp._add_fleet(Campaign.TEAM_ALLY, here, ids)
+		for u in go:
+			u.fleet_tag = relief.id
 		camp._send(relief, n.id, "reinforcement")
 		camp._log("%d allied ships depart %s for %s (%d strategic jump%s)." % [
 			ids.size(), camp.nodes[here].name, n.name, relief.path.size(), "" if relief.path.size() == 1 else "s"])
