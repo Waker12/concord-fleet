@@ -69,7 +69,14 @@ static func make_sim(camp: Campaign, diff: String, arrive := Vector2.INF, peacef
 		for f in camp.ships_at(Campaign.TEAM_PIRATE, camp.player.node):
 			sim.director.spawn_pirate_fleet(f.ships, f.id)
 		for f in camp.ships_at(Campaign.TEAM_OLD, camp.player.node):
-			sim.director.spawn_old(f.ships, f.id)	for u in sim.units:
+			sim.director.spawn_old(f.ships, f.id)
+	var has_enemy_force: bool = sim.units.any(func(u): return u.alive and sim.hostile("blue", u.team)) or sim.structures_left("red") > 0
+	var has_blue_force: bool = sim.captain != null or sim.stations.any(func(st): return st.alive and st.team == "blue")
+	if has_enemy_force and has_blue_force:
+		for f in camp.fleets:
+			if f.node == camp.player.node and [Campaign.TEAM_ALLY, Campaign.TEAM_ENEMY].has(f.team):
+				f.status = "engaged"
+	for u in sim.units:
 		if u.team == "red" and u.ace != "" and u.ace == camp.nemesis:
 			sim.comms.emit("nemesis", "red", u.ship, {"ace": u.ace})
 			Audio.play("klaxon")
