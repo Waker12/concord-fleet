@@ -533,6 +533,11 @@ func _notification(what: int) -> void:
 		if playing and not paused and not Settings.is_desktop():
 			set_paused(true)
 
+func _profiled_sim_update(dt: float) -> void:
+	var started_usec := Time.get_ticks_usec()
+	sim.update(dt)
+	BattlePerf.record_simulation_usec(Time.get_ticks_usec() - started_usec)
+
 func _physics_process(dt: float) -> void:
 	if sim == null or not Art.is_ready:
 		return
@@ -540,12 +545,12 @@ func _physics_process(dt: float) -> void:
 		return
 	# Standalone prologue owns its own gates; do not run campaign turn/reinforcement systems here.
 	if prologue != null and playing:
-		sim.update(dt)
+		_profiled_sim_update(dt)
 		prologue.update(dt)
 		if prologue.finished:
 			_prologue_complete()
 		return
-	sim.update(dt)
+	_profiled_sim_update(dt)
 	if camp != null and playing and sim.over == "":
 		_relief(dt)
 	if camp != null and playing:
@@ -611,11 +616,13 @@ func _physics_process(dt: float) -> void:
 		if _web_diag_elapsed >= 15.0:
 			_web_diag_elapsed = 0.0
 			var art_stats: Dictionary = Art.get_stats()
-			print("[CF_DIAG] fps=%d ships=%d bolts=%d particles=%d flashes=%d texture_mem_mb=%.1f art=%s" % [Engine.get_frames_per_second(), sim.units.size(), sim.fx.bolts.size(), sim.fx.parts.size(), sim.fx.flashes.size(), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED) / 1048576.0, str(art_stats)])
+			var perf: Dictionary = BattlePerf.diagnostics()
+			print("[CF_DIAG] fps=%d ships=%d frame_avg_ms=%.1f frame_p95_ms=%.1f sim_avg_ms=%.1f sim_peak_ms=%.1f quality=%s mobile=%s fx=%s audio_voice_limit=%d texture_mem_mb=%.1f art=%s" % [Engine.get_frames_per_second(), sim.units.size(), perf.frame_avg_ms, perf.frame_p95_ms, perf.sim_update_avg_ms, perf.sim_update_peak_ms, perf.quality_name, perf.mobile_runtime, str(perf.fx_counts), perf.audio_voice_limit, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED) / 1048576.0, str(art_stats)])
 	if web_diag_enabled:
 		var art_stats: Dictionary = Art.get_stats()
 		var texture_mb: float = RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED) / 1048576.0
-		fps.text = "CF DIAGNOSTICS\n%d FPS · %d ships\n%d bolts · %d particles · %d flashes\nTexture memory: %.1f MB\nAtlas: %.1f MB · %d pages\nURL: ?debug=0 to hide" % [Engine.get_frames_per_second(), sim.units.size(), sim.fx.bolts.size(), sim.fx.parts.size(), sim.fx.flashes.size(), texture_mb, art_stats.atlas_estimated_bytes / 1048576.0, art_stats.atlas_pages]
+		var perf: Dictionary = BattlePerf.diagnostics()
+		fps.text = "CF DIAGNOSTICS · %s\n%d FPS · %d ships · %s\nFrame %.1f / P95 %.1f ms · Sim %.1f ms\n%d bolts · %d parts · %d flashes · %d chunks\nTexture: %.1f MB · Audio cap: %d\nAtlas: %.1f MB · %d pages" % [perf.quality_name, Engine.get_frames_per_second(), sim.units.size(), "MOBILE" if perf.mobile_runtime else "DESKTOP", perf.frame_avg_ms, perf.frame_p95_ms, perf.sim_update_avg_ms, sim.fx.bolts.size(), sim.fx.parts.size(), sim.fx.flashes.size(), sim.fx.chunks.size(), texture_mb, perf.audio_voice_limit, art_stats.atlas_estimated_bytes / 1048576.0, art_stats.atlas_pages]
 	elif Settings.show_fps:
 		fps.text = "%d fps · %d ships · %d fx" % [Engine.get_frames_per_second(), sim.units.size(), sim.fx.bolts.size() + sim.fx.parts.size()]
 	else:
