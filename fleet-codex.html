@@ -373,6 +373,9 @@ function renderDetail(ship){
   const movement=info.behaviour || (u.role ? "Uses the shared "+station.toLowerCase()+" combat formation and steering controller. No hull-specific movement AI is defined." : "No runtime combat movement controller is defined for this catalogue entry.");
   const targeting=(u.siege ? "Structure-first siege selection. Ignores hostile ships and chooses enemy structures, then the flagship." :
     u.prefCap ? "Shared target selector with an explicit preference for capital-class targets in range." :
+    ship.faction==="Rust Clans" ? "Pirate-specific target routine. It uses pirate priorities (nearest hostile, support/back-line bias, or wreck scavenging) rather than the standard fleet target scorer." :
+    ship.faction==="Old Ones" ? "Old One-specific tactical targeting: nearest structure or flagship first, then the closest ship." :
+    ship.id==="wraith" ? "No campaign target routine. Its cloak-and-strike behaviour is only wired through non-campaign skirmish AI." :
     u.role ? "Shared target selector: scores visible targets using range and remaining hull/shields, with a small preference for the current target. Design-note counters are not a target-priority table." :
     "No independent combat target-selection routine is registered for this hull.");
   const weaponContent=weaponRows(ship).map(weaponMarkup).join("") || '<p>No weapon records.</p>';
