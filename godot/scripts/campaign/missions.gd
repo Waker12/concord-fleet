@@ -170,7 +170,7 @@ static func _brief_for(kind: String) -> String:
 	return {
 		"escort": "Keep the convoy alive until it completes its route. Losses count against the objective.",
 		"hold": "Defend the allied sector until the operation timer expires. Losing the node fails the contract.",
-		"bounty": "Find and destroy the named ace. The target fleet is expected to move toward the marked sector.",
+		"bounty": "Hunt down and destroy the named ace and its escort at the marked sector.",
 		"sabotage": "Capture the sector or destroy its enemy dock structure to disrupt hostile fleet production.",
 		"rescue": "Reach the stranded pilot and keep the rescue ship alive until it can join your fleet.",
 		"recon": "Visit all three marked unknown sectors to complete the survey.",
