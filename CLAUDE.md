@@ -100,3 +100,9 @@ vertex-gradient (no per-pixel normal maps); no music yet; no save/replay.
 - Keep three manual slots, an autosave, and three rolling checkpoints. Autosave at sector arrival, after strategic turns/jumps, on app background, and before leaving to the menu.
 - Before manual saves or background checkpoints, call CampaignBridge.write_back so tactical ship / structure damage and surviving forces are captured. A loaded campaign rebuilds the current sector's tactical Sim from that strategic state; do not attempt to serialize live Nodes / physics objects.
 - Do not overwrite production or merge PR #3 without explicit user approval.
+
+
+## Derelict and radio invariants
+- Derelict warships remain dormant contacts. Only an explicit player interaction can reboot one into a hostile capital; allies, timers and random event selection must never activate the ship.
+- A derelict campaign node exposes one dormant hulk interaction, with a safe scan/salvage choice or a risky reactor reboot. Do not stack a generic arrival event on top of it.
+- Keep dialogue cards compact and responsive. Anonymous chatter must not receive random pseudo-names; use persistent officer names only. Keep ambient chatter sparse and avoid duplicate active commander names.
