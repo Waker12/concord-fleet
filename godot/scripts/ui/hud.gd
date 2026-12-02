@@ -978,8 +978,8 @@ func _hail(u: Ent.Unit) -> void:
 		line += "Keep the sector clear and we'll unfold the Citadel." if f.path.is_empty() else "Stay close, captain. We can't take a fight alone."
 	else:
 		line += "Good to have you with us."
-	comms_box.say("ally_warp", "blue", u.ship, {"ace": u.ace} if u.ace != "" else {})
-	show_event(u.ace if u.ace != "" else "Allied task group", line, [["Understood", func(): pass]])
+	comms_box.say("hail_report", "blue", u.ship,
+		{"ace": u.ace, "report": line} if u.ace != "" else {"pilot": true, "report": line})
 
 ## A dormant capital hulk: the player chooses whether to salvage it or risk waking its reactor.
 func _derelict_card(wreck: Dictionary) -> void:
