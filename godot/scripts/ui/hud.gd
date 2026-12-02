@@ -423,10 +423,15 @@ func _layout() -> void:
 	jump_b.size = Vector2(340, 40)
 	toast_l.position = Vector2(vs.x * 0.15, vs.y * 0.42)
 	toast_l.size = Vector2(vs.x * 0.7, 0)
-	var w = minf(440.0, maxf(vs.x * 0.42, 400.0))
-	var sy: float = 132.0 if vs.y >= 640.0 else 62.0   # short phone screens: the sheet starts under the top bar
-	sheet.position = Vector2(vs.x - w - m, sy)
-	sheet.size = Vector2(w - 54, vs.y - sy - 64)
+	if sheet_kind == "eng":
+		# Refit is a dedicated workstation, not the narrow contextual side sheet.
+		sheet.position = Vector2(m, 58.0)
+		sheet.size = Vector2(vs.x - m * 2.0, vs.y - 70.0)
+	else:
+		var w = minf(440.0, maxf(vs.x * 0.42, 400.0))
+		var sy: float = 132.0 if vs.y >= 640.0 else 62.0
+		sheet.position = Vector2(vs.x - w - m, sy)
+		sheet.size = Vector2(w - 54, vs.y - sy - 64)
 	for s in stance_b:
 		_cap(stance_b[s], {"push": "1", "hold": "2", "retreat": "3"}[s] if desktop else "")
 
@@ -661,6 +666,7 @@ func open_sheet(kind: String) -> void:
 				b.disabled = cur
 				_row("ship:%s:blue" % sim.hull_for("blue", sid).id, DB.ships[sid].name + "  ·  " + DB.class_name_of(sid), DB.ships[sid].get("role", ""), [b])
 	sheet.visible = true
+	_layout()
 	_refresh_sheet()
 
 # ------------------------------------------------------------------ engineering (icons first, text in tooltips)
@@ -1027,10 +1033,11 @@ func _in_combat() -> bool:
 ## Your ship drawn big with its hardpoints as buttons: tap a cargo module, then a hardpoint, to fit it there.
 class HardpointView extends Control:
 	var hud
-	const K := 4.4
+	const K := 5.0
+	const CENTER := Vector2(170, 170)
 	func setup(h) -> void:
 		hud = h
-		custom_minimum_size = Vector2(300, 300)
+		custom_minimum_size = Vector2(340, 340)
 		mouse_filter = Control.MOUSE_FILTER_PASS
 		var e: Dictionary = hud.camp.eng
 		var pick: String = "" if hud.fit_pick < 0 or hud.fit_pick >= e.cargo.size() else Engineering.MODULES[e.cargo[hud.fit_pick]].kind
@@ -1040,27 +1047,31 @@ class HardpointView extends Control:
 			for k in list.size():
 				var id: String = list[k]
 				var b := Button.new()
-				b.size = Vector2(34, 34)
-				b.position = Vector2(150, 150) + pts[k] * K - Vector2(17, 17)
+				b.size = Vector2(42, 42)
+				b.position = CENTER + pts[k] * K - Vector2(21, 21)
 				var col: Color = Color("#ffc861") if kind == "w" else UI.SHIELD
 				var lit: bool = pick == kind
-				b.add_theme_stylebox_override("normal", UI.box(Color(0.03, 0.05, 0.08, 0.92), Color(col, 0.95 if lit else 0.5), 17, 2 if lit else 1))
-				b.add_theme_stylebox_override("hover", UI.box(Color(0.1, 0.14, 0.2, 0.95), col, 17, 2))
-				b.tooltip_text = ("%s hardpoint: empty" % ("Weapon" if kind == "w" else "Utility")) if id == "" else "%s: %s" % [Engineering.MODULES[id].name, Engineering.MODULES[id].desc]
+				b.add_theme_stylebox_override("normal", UI.box(Color(0.03, 0.05, 0.08, 0.96), Color(col, 1.0 if lit else 0.55), 21, 2 if lit else 1))
+				b.add_theme_stylebox_override("hover", UI.box(Color(0.1, 0.14, 0.2, 0.98), col, 21, 2))
+				b.add_theme_stylebox_override("pressed", UI.box(col, col, 21, 2))
+				b.tooltip_text = ("%s hardpoint: empty" % ("Weapon" if kind == "w" else "Utility")) if id == "" else "%s: %s\n%s\nTap to unload to cargo" % ["Weapon" if kind == "w" else "Utility", Engineering.MODULES[id].name, Engineering.MODULES[id].desc]
 				if id == "":
 					b.text = "+"
 					b.add_theme_color_override("font_color", col)
 				else:
-					b.add_child(hud._tur_icon(hud._mod_tur(id), 3.6))
+					b.add_child(hud._tur_icon(hud._mod_tur(id), 4.2))
 				var kd: String = kind
 				var kk: int = k
 				b.pressed.connect(func(): hud._hardpoint(kd, kk))
 				add_child(b)
 	func _draw() -> void:
-		var c := Vector2(150, 150)
-		draw_circle(c, 140.0, Color(0.05, 0.08, 0.12, 0.6))
-		draw_set_transform(c, 0.0)
-		Art.draw(self, "ship:falchion:blue", K * 1.05)
+		draw_circle(CENTER, 160.0, Color(0.05, 0.08, 0.12, 0.72))
+		draw_arc(CENTER, 158.0, 0.0, TAU, 72, Color(0.35, 0.55, 0.68, 0.26), 1.0, true)
+		draw_arc(CENTER, 112.0, 0.0, TAU, 72, Color(0.35, 0.55, 0.68, 0.13), 1.0, true)
+		draw_line(CENTER + Vector2(-145, 0), CENTER + Vector2(145, 0), Color(0.35, 0.55, 0.68, 0.12), 1.0)
+		draw_line(CENTER + Vector2(0, -145), CENTER + Vector2(0, 145), Color(0.35, 0.55, 0.68, 0.12), 1.0)
+		draw_set_transform(CENTER, 0.0)
+		Art.draw(self, "ship:falchion:blue", 1.28)
 		draw_set_transform(Vector2.ZERO)
 
 ## Fleet formation: drag wingmen around your ship; use Reinforce buttons to add ships.
@@ -1279,83 +1290,157 @@ func _eng_changed(msg := "") -> void:
 
 func _build_eng() -> void:
 	var e: Dictionary = camp.eng
-	var locked := false   # refit any time, even mid-fight
-	sheet_title.text = "Engineering"
-	sheet_note.text = ""
+	sheet_title.text = "SHIP REFIT  /  FALCHION"
+	sheet_note.text = "CONFIGURE HARDPOINTS · SELECT A MODULE, THEN SELECT A COMPATIBLE MOUNT"
 	var cp = sim.captain
 	var d: Dictionary = cp.def if cp != null else sim._captain_def()
-	var st := _flow()
-	st.add_child(_stat(null, "%d" % roundi(d.hp), UI.HEAL, "Hull"))
-	st.add_child(_stat(null, "%d" % roundi(d.sh), UI.SHIELD, "Shield"))
-	st.add_child(_stat(null, "%d" % (int(DB.ships.falchion.get("ar", 0)) + int(d.get("ar_add", 0))), UI.MUTED, "Armor per hit"))
-	st.add_child(_stat(null, "%d" % roundi(d.rng), UI.ACCENT, "Range"))
-	var dp := Engineering.dps(d)
-	for k in dp.keys():
-		st.add_child(_stat(str(DT_ICON.get(k, "tur:battery:top:blue")).split(":")[1], "%.1f" % dp[k], DT_COL.get(k, UI.FG), "%s damage per second" % str(k).capitalize()))
-	_head("HULL  MK %d/%d" % [e.tier, Engineering.MAX_TIER])
-	var tf := _flow()
+
+	# Compact ship status and hull progression across the top of the workstation.
+	var overview := PanelContainer.new()
+	overview.add_theme_stylebox_override("panel", UI.box(Color(0.045, 0.065, 0.095, 0.96), UI.LINE, 10))
+	var ov := UI.vbox(6)
+	var top_line := UI.hbox(10)
+	var hull_title := UI.label("HULL FRAME  ·  MK %d / %d" % [e.tier, Engineering.MAX_TIER], 15, UI.BLUE_L, UI.display_bold)
+	hull_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top_line.add_child(hull_title)
 	var cost := Engineering.next_cost(e)
-	tf.add_child(_tile(Art.icon("ship:falchion:blue"), "Mk %d" % e.tier, "Hull Mk %d" % e.tier, func(): pass, UI.BLUE_L))
 	if cost >= 0:
-		var do_up := func():
+		var extra := ""
+		if e.tier + 1 == 3:
+			extra = " · unlocks weapon mount"
+		elif e.tier + 1 == 5:
+			extra = " · unlocks utility mount"
+		var upgrade := UI.accent_button("UPGRADE  ·  %d TECH" % cost, func():
 			if sim.tech < cost:
-				_eng_changed("Need %d tech" % cost)
+				show_toast("Need %d tech" % cost)
+				Audio.ui("error")
 				return
 			sim.tech -= cost
 			camp.tech = sim.tech
 			Engineering.upgrade(camp.eng)
-			_eng_changed()
-		var extra := ""
-		if e.tier + 1 == 3:
-			extra = ", +1 weapon slot"
-		elif e.tier + 1 == 5:
-			extra = ", +1 utility slot"
-		tf.add_child(_tile(null, "%d tech" % cost, "Upgrade to Mk %d: +12%% hull and shield, bigger frame%s" % [e.tier + 1, extra], do_up, UI.HEAL, sim.tech < cost, "▲"))
-	_head("HARDPOINTS · tap a cargo module, then a hardpoint" if fit_pick < 0 else "NOW TAP A HIGHLIGHTED HARDPOINT")
+			_eng_changed(), 40)
+		upgrade.disabled = sim.tech < cost
+		upgrade.tooltip_text = "+12% hull and shield%s" % extra
+		upgrade.custom_minimum_size.x = 190
+		top_line.add_child(upgrade)
+	else:
+		top_line.add_child(UI.label("MAXIMUM FRAME", 12, UI.HEAL, UI.mono))
+	ov.add_child(top_line)
+	var stats := UI.hbox(14)
+	stats.add_child(_stat(null, "%d HULL" % roundi(d.hp), UI.HEAL, "Current hull capacity"))
+	stats.add_child(_stat(null, "%d SHIELD" % roundi(d.sh), UI.SHIELD, "Current shield capacity"))
+	stats.add_child(_stat(null, "%d ARMOR" % (int(DB.ships.falchion.get("ar", 0)) + int(d.get("ar_add", 0))), UI.MUTED, "Armor reduction per hit"))
+	stats.add_child(_stat(null, "%d RANGE" % roundi(d.rng), UI.ACCENT, "Weapon engagement range"))
+	for k in Engineering.dps(d).keys():
+		stats.add_child(_stat(str(DT_ICON.get(k, "tur:battery:top:blue")).split(":")[1], "%.1f DPS" % Engineering.dps(d)[k], DT_COL.get(k, UI.FG), "%s damage per second" % str(k).capitalize()))
+	ov.add_child(stats)
+	overview.add_child(ov)
+	sheet_rows.add_child(overview)
+
+	# Two-column workstation: physical ship/hardpoints and a readable module inventory.
+	var work := UI.hbox(12)
+	work.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	work.size_flags_vertical = Control.SIZE_EXPAND_FILL
+
+	var ship_panel := PanelContainer.new()
+	ship_panel.custom_minimum_size.x = 380
+	ship_panel.add_theme_stylebox_override("panel", UI.box(Color(0.035, 0.052, 0.078, 0.92), UI.LINE, 10))
+	var ship_col := UI.vbox(5)
+	ship_col.add_child(UI.label("HARDPOINT CONFIGURATION", 12, UI.MUTED, UI.mono))
 	var hv := HardpointView.new()
 	hv.setup(self)
-	var hc := CenterContainer.new()
-	hc.add_child(hv)
-	sheet_rows.add_child(hc)
-	for kind in []:
-		_head("WEAPONS" if kind == "w" else "UTILITY")
-		var f := _flow()
-		var list: Array = e[kind]
-		for k in list.size():
-			var id: String = list[k]
-			if id == "":
-				f.add_child(_tile(null, "", "Empty slot", func(): pass, UI.MUTED, true, "+"))
-				continue
-			var m: Dictionary = Engineering.MODULES[id]
-			var kk: int = k
-			var kd: String = kind
-			var do_unfit := func():
-				_eng_changed(Engineering.unfit(camp.eng, kd, kk))
-			f.add_child(_tile(null, "", "%s: %s (click to unfit)" % [m.name, m.desc], do_unfit, DT_COL.get(m.get("dt", ""), UI.HEAL), false, "", _mod_tur(id)))
-	_build_weapon_upgrades(e)
-	_head("CARGO  %d/%d" % [e.cargo.size(), Engineering.cargo_cap(e)])
-	var cf := _flow()
+	var ship_center := CenterContainer.new()
+	ship_center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ship_center.add_child(hv)
+	ship_col.add_child(ship_center)
+	var weapon_count := e.w.size()
+	var utility_count := e.u.size()
+	ship_col.add_child(UI.label("%d WEAPON MOUNTS  ·  %d UTILITY MOUNTS" % [weapon_count, utility_count], 10, UI.MUTED, UI.mono))
+	var hint := UI.label("Tap an installed mount to unload it. Select cargo on the right to fit a replacement.", 11, UI.BLUE_L)
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.max_lines_visible = 3
+	ship_col.add_child(hint)
+	ship_panel.add_child(ship_col)
+	work.add_child(ship_panel)
+
+	var inventory_panel := PanelContainer.new()
+	inventory_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	inventory_panel.add_theme_stylebox_override("panel", UI.box(Color(0.035, 0.052, 0.078, 0.92), UI.LINE, 10))
+	var inv := UI.vbox(7)
+	var inv_head := UI.hbox(8)
+	inv_head.add_child(UI.label("MODULE INVENTORY", 12, UI.MUTED, UI.mono))
+	var cargo_count := UI.label("%d / %d" % [e.cargo.size(), Engineering.cargo_cap(e)], 12, UI.ORE, UI.mono)
+	cargo_count.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cargo_count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	inv_head.add_child(cargo_count)
+	inv.add_child(inv_head)
+	if fit_pick >= 0 and fit_pick < e.cargo.size():
+		var selected: String = e.cargo[fit_pick]
+		var selected_mod: Dictionary = Engineering.MODULES[selected]
+		var detail := PanelContainer.new()
+		detail.add_theme_stylebox_override("panel", UI.box(Color(UI.ACCENT, 0.10), Color(UI.ACCENT, 0.65), 8))
+		var dv := UI.vbox(3)
+		dv.add_child(UI.label("SELECTED MODULE  ·  %s" % str(selected_mod.name).to_upper(), 13, UI.ACCENT, UI.display_bold))
+		var dd := UI.label("%s\n%s" % [Engineering.preview(selected), selected_mod.desc], 11, UI.FG)
+		dd.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		dd.max_lines_visible = 3
+		dv.add_child(dd)
+		detail.add_child(dv)
+		inv.add_child(detail)
+	else:
+		inv.add_child(UI.label("Choose a module below to preview it and highlight compatible hardpoints.", 11, UI.MUTED))
+	var cargo_scroll := ScrollContainer.new()
+	cargo_scroll.custom_minimum_size.y = 220
+	cargo_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	cargo_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	var cargo_list := UI.vbox(6)
+	cargo_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for i in e.cargo.size():
 		var id: String = e.cargo[i]
 		var m: Dictionary = Engineering.MODULES[id]
 		var ii: int = i
-		var half: int = int(m.price / 2)
-		var do_fit := func():
+		var selected_now: bool = fit_pick == ii
+		var row := UI.hbox(5)
+		var choose := Button.new()
+		choose.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		choose.custom_minimum_size.y = 58
+		choose.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		choose.text = "%s  ·  %s%s\n%s" % [str(m.name), "WEAPON" if m.kind == "w" else "UTILITY", "  /  MK %d+" % int(m.get("tier", 1)), Engineering.preview(id)]
+		choose.tooltip_text = "%s\n%s\n%s" % [m.name, m.desc, Engineering.preview(id)]
+		choose.add_theme_font_size_override("font_size", 12)
+		choose.add_theme_stylebox_override("normal", UI.box(Color(UI.ACCENT, 0.14) if selected_now else Color(0.06, 0.085, 0.12, 0.94), UI.ACCENT if selected_now else UI.LINE, 8, 1))
+		choose.add_theme_stylebox_override("hover", UI.box(Color(0.10, 0.15, 0.20, 0.98), UI.ACCENT, 8, 1))
+		choose.pressed.connect(func():
 			fit_pick = ii
 			Audio.ui("tap")
-			open_sheet("eng")
-		var do_sell := func():
+			open_sheet("eng"))
+		row.add_child(choose)
+		var half: int = int(m.price / 2)
+		var sell := UI.button("SELL\n%d" % half, func():
 			camp.eng.cargo.remove_at(ii)
+			if fit_pick == ii:
+				fit_pick = -1
+			elif fit_pick > ii:
+				fit_pick -= 1
 			sim.salvage += half
 			camp.salvage = sim.salvage
-			_eng_changed()
-		var pair := UI.hbox(2)
-		pair.add_child(_tile(null, "", "%s: %s (click to fit)" % [m.name, Engineering.preview(id)], do_fit, DT_COL.get(m.get("dt", ""), UI.HEAL), locked, "", _mod_tur(id)))
-		var sell := _tile(null, "%d" % half, "Sell %s for %d salvage" % [m.name, half], do_sell, UI.ORE, false, "$")
-		sell.get_child(0).custom_minimum_size = Vector2(30, 58)
-		pair.add_child(sell)
-		cf.add_child(pair)
-	_head("Buy modules at an allied station" if not camp.shop_here() else "")
+			_eng_changed(), 54)
+		sell.add_theme_color_override("font_color", UI.ORE)
+		sell.custom_minimum_size.x = 68
+		row.add_child(sell)
+		cargo_list.add_child(row)
+	if e.cargo.is_empty():
+		cargo_list.add_child(UI.label("Cargo hold empty. Recover modules from salvage or visit an allied station shop.", 12, UI.MUTED))
+	cargo_scroll.add_child(cargo_list)
+	inv.add_child(cargo_scroll)
+	inventory_panel.add_child(inv)
+	work.add_child(inventory_panel)
+	sheet_rows.add_child(work)
+
+	# Keep per-weapon research accessible, but separate it from the fitting workflow.
+	if e.w.any(func(id): return id != ""):
+		_head("WEAPON SYSTEM UPGRADES  ·  PURCHASED WITH TECH")
+		_build_weapon_upgrades(e)
 
 ## Per-weapon upgrades (tech): multishot, reload, range, hull damage, shield damage. Every fitted weapon takes them.
 func _build_weapon_upgrades(e: Dictionary) -> void:
