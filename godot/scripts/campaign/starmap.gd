@@ -152,7 +152,7 @@ class SectorPick extends Control:
 				ks[side] += 1
 			if n.kind == "home":
 				draw_rect(Rect2(m(Vector2(Wd() / 2.0, L() - 88.0)) - Vector2(5, 4), Vector2(10, 8)), Color("#4fb3ff"))
-			var features: Array = []
+			var features: Array[String] = []
 			if n.kind == "derelict": features.append("derelict")
 			if n.get("hideout", false) or n.kind == "hideout": features.append("hideout")
 			if n.get("rift", false) or n.kind == "rift": features.append("rift")
