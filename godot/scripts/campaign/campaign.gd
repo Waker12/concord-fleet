@@ -227,47 +227,12 @@ func _setup(id: int, kind: String, owner: String, structs: Array) -> void:
 		n.structs.append({"id": s, "hp": float(S_HP.get(s, 400))})
 
 func _add_fleet(team: String, node: int, ships: Array, garrison := false) -> Dictionary:
-	var f := {"id": next_fleet, "team": team, "node": node, "origin": node, "ships": [], "path": [], "goal": -1,
-		"garrison": garrison, "doctrine": "garrison" if garrison else "patrol",
-		"status": "holding" if garrison else "ready", "objective_node": -1, "created_turn": turn}
+	var f := {"id": next_fleet, "team": team, "node": node, "ships": [], "path": [], "goal": -1, "garrison": garrison}
 	next_fleet += 1
-	for item in ships:
-		if typeof(item) == TYPE_DICTIONARY:
-			f.ships.append(item.duplicate(true))
-		else:
-			f.ships.append({"id": item, "dmg": 0.0})
+	for s in ships:
+		f.ships.append({"id": s, "dmg": 0.0})
 	fleets.append(f)
 	return f
-
-## Fleets announce their strategic intent before leaving a node.
-func _stage_fleet(f: Dictionary, target: int, doctrine: String, strategic_intel := false) -> void:
-	f.goal = target
-	f.objective_node = target
-	f.path = _path(f.node, target)
-	f.garrison = false
-	f.doctrine = doctrine
-	f.status = "assembling"
-	f.launch_turn = turn + 1
-	if strategic_intel:
-		f.strategic_intel = true
-
-func _launch_ready_fleets() -> void:
-	for f in fleets:
-		if f.get("status", "") != "assembling" or int(f.get("launch_turn", turn + 1)) > turn:
-			continue
-		var target: int = int(f.get("objective_node", f.get("goal", -1)))
-		var route: Array = _path(f.node, target) if target >= 0 else []
-		if route.is_empty():
-			f.status = "holding"
-			f.garrison = true
-			f.path = []
-			continue
-		f.path = route
-		f.goal = target
-		f.status = "travelling"
-		f.launched_turn = turn
-		var label := "Enemy invasion force" if f.team == TEAM_ENEMY else ("Allied task force" if f.team == TEAM_ALLY else "Fleet")
-		_log("%s departs %s for %s." % [label, nodes[f.node].name, nodes[target].name])
 
 # ------------------------------------------------------------------ ship data helpers
 static func ship_hp(id: String) -> float:
@@ -315,10 +280,10 @@ func distress() -> Dictionary:
 		return {}
 	distress_turn = turn
 	var here: int = player.node
-	var out := {"ally": [], "enemy": [], "ally_ids": [], "enemy_ids": []}
+	var out := {"ally": [], "enemy": []}
 	for l in nodes[here].links:
 		for f in fleets.duplicate():
-			if f.node != l or f.ships.is_empty():
+			if f.node != l or f.ships.is_empty() or f.path.is_empty() or f.path[0] != here:
 				continue
 			var come: Array = []
 			if f.team == TEAM_ALLY:
@@ -337,15 +302,7 @@ func distress() -> Dictionary:
 				continue
 			var g := _add_fleet(f.team, here, [])
 			g.ships = come
-			g.doctrine = f.get("doctrine", "reinforcement")
-			g.status = "engaged"
-			g.origin = f.get("origin", f.node)
-			g.goal = f.get("goal", -1)
-			g.objective_node = f.get("objective_node", g.goal)
-			g.strategic_intel = f.get("strategic_intel", false)
-			var side_key: String = "ally" if f.team == TEAM_ALLY else "enemy"
-			out[side_key].append(come)
-			out[side_key + "_ids"].append(g.id)
+			out["ally" if f.team == TEAM_ALLY else "enemy"].append(come)
 	fleets = fleets.filter(func(f): return not f.ships.is_empty())
 	var na: int = out.ally.size()
 	var ne: int = out.enemy.size()
@@ -353,7 +310,28 @@ func distress() -> Dictionary:
 		+ (" %d enemy fleet%s picked it up!" % [ne, "" if ne == 1 else "s"] if ne > 0 else ""))
 	return out
 
-## During a live battle, only a fleet already routing through this node can answer a call.## Sector hazard by where the sector is in the solar system (and its kind).
+## During a live battle a fleet next door may jump in on its own (enemies hunting you, allies helping).
+## Moves one fleet to your sector and returns its ships, or [].
+func pull_neighbor(team: String) -> Array:
+	var here: int = player.node
+	var cands: Array = []
+	for l in nodes[here].links:
+		for f in ships_at(team, l):
+			# a base's only garrison stays home
+			if f.garrison and not side_structs(nodes[l], team).is_empty() and f.ships.size() < 3:
+				continue
+			cands.append(f)
+	if cands.is_empty():
+		return []
+	var f: Dictionary = cands[rng.randi() % cands.size()]
+	var g := _add_fleet(team, here, [])
+	g.ships = f.ships
+	f.ships = []
+	fleets = fleets.filter(func(x): return not x.ships.is_empty())
+	_log("%s fleet (%d ships) jumps into %s from next door." % ["An allied" if team == TEAM_ALLY else "An enemy", g.ships.size(), nodes[here].name])
+	return g.ships
+
+## Sector hazard by where the sector is in the solar system (and its kind).
 func _hazard_for(n: Dictionary) -> String:
 	var nm: String = n.name
 	var r := rng.randf()
@@ -490,7 +468,6 @@ func end_turn() -> void:
 	if over != "":
 		return
 	_ai_orders()
-	_launch_ready_fleets()
 	_nemesis()
 	_old_ones_orders()
 	_hunt()
@@ -512,69 +489,53 @@ func end_turn() -> void:
 		last_phase = phase()
 		news.append([["", "THE WAR ESCALATES: HEAVIER SHIPS JOIN THE FIGHT", "ALL-OUT WAR: CAPITAL SHIPS ON BOTH SIDES"][last_phase], Color("#ffc861")])
 		_log(["", "Mid game: the war escalates.", "Late game: all-out war."][last_phase])
+	if over == "" and (turn % ARMADA_EVERY) == ARMADA_EVERY - 1:
+		_log("Warning: an enemy armada musters at the capital. It sails next turn.")
 	if over == "" and turn == FINAL_PUSH - 1:
 		_log("Both sides prepare a final push: from next turn, armadas strike the enemy core directly.")
 
-func _invasion_composition() -> Array:
-	# A deliberate doctrine: one capital, two large hulls, and a varied escort screen.
-	var capitals := ["heimdall", "minotaur", "dominion", "tyrant", "halo"]
-	var larges := ["bastion", "hive", "leviathan", "paladin", "anvil", "condor"]
-	var escorts := ["vanguard", "falchion", "hornet", "prism", "aegis", "lancer", "wasp", "pike", "tempest", "cinder", "harrier"]
-	var ships: Array = [capitals[rng.randi_range(0, capitals.size() - 1)]]
-	for i in 2:
-		var pick: int = rng.randi_range(0, larges.size() - 1)
-		ships.append(larges[pick])
-		larges.remove_at(pick)
-	for i in 4 + phase() * 2:
-		ships.append(escorts[rng.randi_range(0, escorts.size() - 1)])
-	return ships
-
 func _ai_orders() -> void:
-	# Major fleets form up at a known staging node before they depart.
-	if turn % ARMADA_EVERY == ARMADA_EVERY - 1 and nodes[capital].owner == TEAM_ENEMY:
-		if armada_skip > 0:
-			armada_skip -= 1
-			_log("Sabotage disrupts the enemy invasion assembly at the capital.")
-		else:
-			var active_invasions: Array = fleets.filter(func(f):
-				return f.team == TEAM_ENEMY and f.get("doctrine", "") == "invasion"
-					and not f.ships.is_empty() and ["assembling", "travelling", "engaged"].has(f.get("status", "")))
-			if active_invasions.is_empty():
-				var target: int = home if turn >= FINAL_PUSH else _nearest(capital, TEAM_ALLY)
-				if target >= 0:
-					var invasion := _add_fleet(TEAM_ENEMY, capital, _invasion_composition())
-					_stage_fleet(invasion, target, "invasion", true)
-					known[capital] = true
-					news.append(["HOSTILE INVASION FORCE ASSEMBLING AT %s" % nodes[capital].name.to_upper(), Color("#d8323c")])
-					_log("Sensors detect an enemy invasion fleet assembling at %s. Destination: %s. Departure in one turn." % [nodes[capital].name, nodes[target].name])
-	# Allied forces also assemble before beginning a counter-offensive.
+	# garrisons strong enough go on the attack: enemies hit the nearest allied node, allies besiege the
+	# nearest enemy node. An armada leaves the capital every ARMADA_EVERY turns.
+	if turn % ARMADA_EVERY == 0 and nodes[capital].owner == TEAM_ENEMY and armada_skip > 0:
+		armada_skip -= 1
+		_log("Sabotage holds the enemy armada at the capital this time.")
+	elif turn % ARMADA_EVERY == 0 and nodes[capital].owner == TEAM_ENEMY:
+		var pool := ["vanguard", "falchion", "prism", "aegis", "hornet", "bombard", "leviathan"]
+		var ships: Array = []
+		for i in 3 + int(turn / float(ARMADA_EVERY)):
+			ships.append(pool[rng.randi() % pool.size()])
+		var a := _add_fleet(TEAM_ENEMY, capital, ships)
+		var late := turn >= FINAL_PUSH
+		_send(a, home if late else _nearest(capital, TEAM_ALLY))
+		_log("The enemy armada sails from the capital (%d ships)%s." % [ships.size(), " straight for your home" if late else ""])
+	# allied counter-offensive, a little smaller than the enemy armada, so both sides keep pressing
 	if turn % ARMADA_EVERY == 3 and nodes[home].owner == TEAM_ALLY:
-		var active_offensives: Array = fleets.filter(func(f):
-			return f.team == TEAM_ALLY and f.get("doctrine", "") == "offensive"
-				and not f.ships.is_empty() and ["assembling", "travelling", "engaged"].has(f.get("status", "")))
-		var target_ally: int = capital if turn >= FINAL_PUSH else _nearest(home, TEAM_ENEMY)
-		if active_offensives.is_empty() and target_ally >= 0:
-			var apool := ["vanguard", "falchion", "lancer", "aegis", "hornet", "bombard", "prism"]
-			var ships: Array = []
-			for i in 2 + int(turn / float(ARMADA_EVERY)):
-				ships.append(apool[rng.randi() % apool.size()])
-			var offensive := _add_fleet(TEAM_ALLY, home, ships)
-			_stage_fleet(offensive, target_ally, "offensive")
-			_log("An allied task force assembles at %s for an advance on %s." % [nodes[home].name, nodes[target_ally].name])
-	# Strong garrisons detach escorts to form independent formations.
-	for f in fleets.duplicate():
+		var apool := ["vanguard", "falchion", "lancer", "aegis", "hornet", "bombard"]
+		var aships: Array = []
+		for i in 2 + int(turn / float(ARMADA_EVERY)):
+			aships.append(apool[rng.randi() % apool.size()])
+		var tgt := capital if turn >= FINAL_PUSH else _nearest(home, TEAM_ENEMY)
+		if tgt >= 0:
+			var af := _add_fleet(TEAM_ALLY, home, aships)
+			_send(af, tgt)
+			_log("An allied task force (%d ships) launches from home toward %s." % [aships.size(), nodes[tgt].name])
+	for f in fleets:
 		if not f.garrison or f.ships.size() < 4:
 			continue
 		var foe := TEAM_ALLY if f.team == TEAM_ENEMY else TEAM_ENEMY
-		var target: int = _nearest(f.node, foe)
+		var target := _nearest(f.node, foe)
 		if target < 0:
 			continue
+		var keep: Array = [f.ships[0]]
 		var go := _add_fleet(f.team, f.node, [])
 		go.ships = f.ships.slice(1)
-		f.ships = [f.ships[0]]
-		_stage_fleet(go, target, "invasion" if f.team == TEAM_ENEMY else "offensive")
-		_log("%s fleet (%d ships) assembles at %s for %s." % [
-			"Enemy" if f.team == TEAM_ENEMY else "Allied", go.ships.size(), nodes[f.node].name, nodes[target].name])
+		f.ships = keep
+		_send(go, target)
+		if f.team == TEAM_ALLY:
+			_log("Allied fleet (%d ships) sets out to besiege %s." % [go.ships.size(), nodes[target].name])
+		else:
+			_log("Enemy fleet (%d ships) moves on %s." % [go.ships.size(), nodes[target].name])
 
 ## Concordia MCVs: how sectors are conquered. Each side's core turns one out every 8 turns; the enemy sends
 ## its own to the nearest open sector with an escort, the alliance's waits at home for you to escort it
@@ -737,8 +698,6 @@ func _grow_bases() -> void:
 
 ## A fleet's intent in a few words: deploying, sieging, attacking, reinforcing, hunting, holding.
 func intent(f: Dictionary) -> String:
-	if f.get("status", "") == "assembling":
-		return "assemble"
 	if f.get("mcv", false):
 		return "deploy" if f.path.is_empty() else "escort"
 	if f.get("nemesis", false):
@@ -758,11 +717,6 @@ func intent_text(f: Dictionary) -> String:
 	var nm: String = nodes[goal].name
 	var turns: int = f.path.size()
 	match intent(f):
-		"assemble":
-			var launch_in: int = maxi(1, int(f.get("launch_turn", turn + 1)) - turn)
-			return "Assembling %s at %s · departure in %d turn%s · destination %s" % [
-				str(f.get("doctrine", "fleet")).replace("_", " ").capitalize(), nodes[f.node].name,
-				launch_in, "" if launch_in == 1 else "s", nm]
 		"deploy": return "Deploying a Citadel at %s" % nodes[f.node].name
 		"escort": return "Taking the Concordia to %s (%d turn%s)" % [nm, turns, "" if turns == 1 else "s"]
 		"siege": return "Besieging %s (%d turn%s away)" % [nm, turns, "" if turns == 1 else "s"]
@@ -792,7 +746,9 @@ func _nemesis() -> void:
 		news.append(["NEMESIS DESTROYED: %s" % nemesis.to_upper(), Color("#2fa86a")])
 	for f in fleets:
 		if f.get("nemesis", false) and f.node != player.node:
-			_send(f, player.node, "hunt")
+			f.path = _path(f.node, player.node)
+			f.goal = player.node
+			f.garrison = false
 
 func nemesis_fleet():
 	for f in fleets:
@@ -1006,7 +962,7 @@ func _reinforce_borders() -> void:
 			var go := _add_fleet(team, f.node, [])
 			go.ships = f.ships.slice(1)
 			f.ships = [f.ships[0]]
-			_stage_fleet(go, best, "reinforcement")
+			_send(go, best)
 			if team == TEAM_ALLY:
 				_log("Allied reinforcements (%d ships) head for %s." % [go.ships.size(), b.name])
 			break
@@ -1022,26 +978,14 @@ func _nearest(from: int, owner: String) -> int:
 				best = n.id
 	return best
 
-func _send(f: Dictionary, target: int, doctrine := "") -> void:
+func _send(f: Dictionary, target: int) -> void:
 	f.goal = target
-	f.objective_node = target
 	f.path = _path(f.node, target)
 	f.garrison = false
-	if doctrine != "":
-		f.doctrine = doctrine
-	elif f.team == TEAM_PIRATE:
-		f.doctrine = "raid"
-	elif f.team == TEAM_OLD:
-		f.doctrine = "old_one"
-	elif f.team == TEAM_ALLY:
-		f.doctrine = "offensive" if nodes[target].owner == TEAM_ENEMY else "reinforcement"
-	else:
-		f.doctrine = "invasion" if nodes[target].owner == TEAM_ALLY else "patrol"
-	f.status = "travelling" if not f.path.is_empty() else "holding"
 
 func _move_fleets() -> void:
 	for f in fleets:
-		if f.get("status", "") == "assembling" or f.garrison or f.path.is_empty():
+		if f.garrison or f.path.is_empty():
 			continue
 		# a fleet besieging a node stays until it falls
 		var here: Dictionary = nodes[f.node]
@@ -1049,12 +993,10 @@ func _move_fleets() -> void:
 		if here.owner == foe and not here.structs.is_empty():
 			continue
 		f.node = f.path.pop_front()
-		f.status = "travelling"
 	# fleets that reached their goal and took it become its garrison
 	for f in fleets:
 		if not f.garrison and f.path.is_empty() and nodes[f.node].owner == f.team and not f.get("mcv", false):
 			f.garrison = true
-			f.status = "holding"
 	# merge garrisons of the same team on the same node
 	for f in fleets:
 		if f.ships.is_empty() or not f.garrison or f.get("mcv", false):
@@ -1080,14 +1022,6 @@ func _battles() -> void:
 		if ally_f.is_empty() and not you and enemy_f.is_empty():
 			continue   # structures alone don't fight structures
 		_fight(n, ally_f, enemy_f, you)
-		for f in ally_f + enemy_f:
-			if f.ships.is_empty():
-				continue
-			if n.owner == f.team and f.path.is_empty():
-				f.status = "holding"
-				f.garrison = true
-			else:
-				f.status = "engaged"
 
 ## Three exchange rounds per turn: a strong base can hold out for several turns (a siege).
 func _fight(n: Dictionary, ally_f: Array, enemy_f: Array, you: bool) -> void:

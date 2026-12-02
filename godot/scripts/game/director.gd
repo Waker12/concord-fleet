@@ -1,10 +1,9 @@
 class_name Director
 extends RefCounted
-## Battle director for campaign sectors: "controlled chaos". It watches how hot the fight is and spends
-## surprises when the battle allows it (never piling a new threat on a side that is already losing):
-## scavenger pirates (hostile to everyone), a derelict warship waking up, an enemy defector, an enemy capital
-## arriving, fighter squadrons clashing mid-lane. It also runs the sector hazard (solar flares, asteroid
-## storms, gravity wells, ion storms, nebula haze, old minefields) and morale (a broken fleet warps out).
+## Tactical battle controller. Strategic campaign fleets and reinforcements are supplied by Campaign,
+## move across the star map, and enter battles only when they reach this node. This controller owns
+## local ship behaviour, hazards, morale, chatter and cinematic presentation. Random tactical arrivals
+## remain available only to standalone skirmishes and explicit authored encounters.
 
 const PIRATE_SHIPS := ["gnat", "gnat", "jackal", "magpie", "torch"]
 const HAZARD_NAMES := {"flare": "Solar flares", "rocks": "Asteroid storm", "gravity": "Gravity well", "ion": "Ion storms",
@@ -83,6 +82,8 @@ func update(dt: float) -> void:
 					sim.deploy_mcv(u)
 					mcv_here = false
 					break
+	if sim.cfg.get("strategic_campaign", false):
+		return
 	if ambush_t > 0.0:
 		ambush_t -= dt
 		if ambush_t <= 0.0:
@@ -218,6 +219,8 @@ func _ev_ally_capital() -> void:
 
 ## Mid and late game sieges: squadrons keep warping in for both sides, big and small together.
 func _siege_waves(dt: float) -> void:
+	if sim.cfg.get("strategic_campaign", false):
+		return
 	if phase < 1:
 		return
 	var structs: bool = sim.stations.any(func(st): return st.alive and (st.team == "blue" or st.team == "red")) or sim.flag.blue.alive or sim.flag.red.alive
@@ -277,7 +280,7 @@ func setup_rift() -> void:
 	sim.add_station("old", "rift", "rift", "", 1.0, Vector2(DB.CX + randf_range(-80, 80), DB.H * 0.28))
 
 ## An Old One drifts in out of the dark.
-func spawn_old(ships: Array) -> void:
+func spawn_old(ships: Array, fleet_tag := -1) -> void:
 	for e in ships:
 		if not DB.U.has(e.id):
 			continue
@@ -286,6 +289,7 @@ func spawn_old(ships: Array) -> void:
 		var us: Array = sim.spawn("old", e.id, p, PI)
 		for u in us:
 			u.hp = maxf(u.maxhp * 0.1, u.maxhp - float(e.get("dmg", 0.0)))
+			u.fleet_tag = fleet_tag
 			u.arrive = 1.0
 			u.warp_t = 2.0
 			sim.fx.warp_in(p, PI, u.length, DB.TEAMS.old.e, 3.0)
@@ -322,6 +326,8 @@ func _old_ai() -> void:
 
 ## A side's shipyards in this sector send a squad every so often while there's fighting (defenders' reserves).
 func _dock_squads(dt: float) -> void:
+	if sim.cfg.get("strategic_campaign", false):
+		return
 	for team in ["blue", "red"]:
 		squad_t[team] -= dt
 		if squad_t[team] > 0.0:
@@ -359,7 +365,7 @@ func _ev_pirates() -> void:
 	sim.announce.emit("SCAVENGERS WARP IN: THEY ATTACK EVERYONE", DB.TEAMS.pirate.t)
 
 ## A raid that travelled here on the starmap: it drops out of warp at one edge of the lane.
-func spawn_pirate_fleet(ships: Array) -> void:
+func spawn_pirate_fleet(ships: Array, fleet_tag := -1) -> void:
 	var side := 1.0 if randf() < 0.5 else -1.0
 	var c := Vector2(DB.CX + side * DB.W * randf_range(0.3, 0.42), randf_range(DB.H * 0.3, DB.H * 0.65))
 	sim.cinematic.emit(c)
@@ -369,6 +375,7 @@ func spawn_pirate_fleet(ships: Array) -> void:
 			continue
 		var u: Ent.Unit = _spawn_pirate(sid, c + Vector2(-side * (i % 2) * 34.0, (i - ships.size() / 2.0) * 38.0), 1.0)
 		if u != null:
+			u.fleet_tag = fleet_tag
 			u.hp = maxf(u.maxhp * 0.1, u.maxhp - float(ships[i].get("dmg", 0.0)))
 	sim.callout(c, DB.TEAMS.pirate.e)
 	sim.announce.emit("RUST CLAN RAIDERS IN THE SECTOR", DB.TEAMS.pirate.t)
