@@ -128,13 +128,13 @@ func play(snd: String, pos: Variant = null, vol_db := 0.0, gap := GAP) -> Node:
 	if active >= per_sound_limit:
 		return null
 	var priority := int(PRIORITY.get(snd, 1))
-	if not _make_voice_room(priority):
+	var player: Node = _acquire_voice(pos != null, priority)
+	if player == null:
 		return null
 	_last[snd] = _clock
 	var m: Array = MIX[snd]
 	if pos == null:
-		var f := _flat[_next_flat]
-		_next_flat = (_next_flat + 1) % _flat.size()
+		var f := player as AudioStreamPlayer
 		f.stream = _streams[snd]
 		f.bus = m[0]
 		f.volume_db = m[1] + vol_db
@@ -142,8 +142,7 @@ func play(snd: String, pos: Variant = null, vol_db := 0.0, gap := GAP) -> Node:
 		f.play()
 		_track_voice(f, snd, priority)
 		return f
-	var p := _pool[_next]
-	_next = (_next + 1) % POOL
+	var p := player as AudioStreamPlayer2D
 	p.stream = _streams[snd]
 	p.bus = m[0]
 	p.volume_db = m[1] + vol_db
@@ -169,11 +168,16 @@ func _track_voice(player: Node, snd: String, priority: int) -> void:
 		"snd": snd
 	}
 
-func _make_voice_room(priority: int) -> bool:
+func _acquire_voice(positional: bool, priority: int) -> Node:
 	var mobile := _is_mobile_runtime()
 	var limit := MAX_GLOBAL_VOICES_MOBILE if mobile else MAX_GLOBAL_VOICES
+	var all := _all_players()
 	var active: Array = []
-	for player in _all_players():
+	var target: Array = _pool if positional else _flat
+	var candidate: Node = null
+	var weakest_target_priority := 999
+	var weakest_target_started := INF
+	for player in all:
 		if not player.playing:
 			_voice_meta.erase(player.get_instance_id())
 			continue
@@ -181,24 +185,48 @@ func _make_voice_room(priority: int) -> bool:
 		if not _voice_meta.has(id):
 			_voice_meta[id] = {"priority": 1, "started": 0.0, "snd": ""}
 		active.append(player)
-	if active.size() < limit:
-		return true
-	var weakest = null
-	var weakest_priority := 999
-	var weakest_started := INF
-	for player in active:
-		var meta: Dictionary = _voice_meta[player.get_instance_id()]
-		var p := int(meta.priority)
-		var started := float(meta.started)
-		if p < weakest_priority or (p == weakest_priority and started < weakest_started):
-			weakest = player
-			weakest_priority = p
-			weakest_started = started
-	if weakest == null or priority < weakest_priority:
-		return false
-	weakest.stop()
-	_voice_meta.erase(weakest.get_instance_id())
-	return true
+		if target.has(player):
+			var meta: Dictionary = _voice_meta[id]
+			var p := int(meta.priority)
+			var started := float(meta.started)
+			if p < weakest_target_priority or (p == weakest_target_priority and started < weakest_target_started):
+				candidate = player
+				weakest_target_priority = p
+				weakest_target_started = started
+	if candidate == null:
+		for player in target:
+			if not player.playing:
+				candidate = player
+				break
+	if candidate == null and (weakest_target_priority > priority):
+		return null
+	if candidate == null:
+		return null
+	var candidate_was_playing: bool = candidate.playing
+	var candidate_priority := int(_voice_meta.get(candidate.get_instance_id(), {}).get("priority", 1))
+	if active.size() >= limit:
+		var weakest: Node = null
+		var weakest_priority := 999
+		var weakest_started := INF
+		for player in active:
+			var meta: Dictionary = _voice_meta[player.get_instance_id()]
+			var p := int(meta.priority)
+			var started := float(meta.started)
+			if p < weakest_priority or (p == weakest_priority and started < weakest_started):
+				weakest = player
+				weakest_priority = p
+				weakest_started = started
+		if weakest == null or priority < weakest_priority:
+			return null
+		if weakest != candidate:
+			weakest.stop()
+			_voice_meta.erase(weakest.get_instance_id())
+	if candidate_was_playing:
+		if priority < candidate_priority:
+			return null
+		candidate.stop()
+	_voice_meta.erase(candidate.get_instance_id())
+	return candidate
 
 func ui(snd: String) -> void:
 	play(snd, null, 0.0, 0.0)
