@@ -37,6 +37,10 @@ static func make_sim(camp: Campaign, diff: String, arrive := Vector2.INF, peacef
 		cfg["arrive"] = arrive
 	cfg["convoy"] = Missions.convoy_for(camp, camp.player.node)
 	var sim := Sim.new(diff, true, cfg)
+	# Keep the director alive for normal campaign systems, but postpone its first
+	# surprise during the tutorial handoff so Earth has a genuinely quiet opening.
+	if sim.director != null:
+		sim.director.next_t = float(cfg.get("director_delay", sim.director.next_t))
 	sim.credits = camp.credits
 	sim.wing_free = camp.wing_free
 	sim.salvage = camp.salvage
