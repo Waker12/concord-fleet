@@ -227,7 +227,8 @@ func _missions_list() -> void:
 	for m in camp.missions:
 		var h := UI.hbox(6)
 		h.add_child(Glyph.make(Missions.KINDS[m.kind].glyph, Color("#ffe27a"), 18))
-		h.add_child(UI.label("%s · %s · %dt" % [m.title, camp.nodes[m.target].name, m.turns], 12, UI.FG, UI.mono))
+		var target_name := camp.nodes[m.target].name if camp.is_visible(int(m.target)) else "Uncharted sector"
+		h.add_child(UI.label("%s · %s · %dt" % [m.title, target_name, m.turns], 12, UI.FG, UI.mono))
 		missions_box.add_child(h)
 
 static func _ic(key: String, px: float, tip: String) -> TextureRect:
@@ -635,7 +636,7 @@ func _draw() -> void:
 			draw_arc(hp, 10.0 + 2.0 * sin(t * 5.0), 0, TAU, 24, hc, 2.0, true)
 			draw_string(font, hp + Vector2(-50, 24), "NEMESIS" if f.team != "old" else "OLD ONE", HORIZONTAL_ALIGNMENT_CENTER, 100, 10, hc)
 			_draw_fleet_marker(hp + Vector2(0, -18), f.team, f.ships, t)
-			if not f.path.is_empty():
+			if not f.path.is_empty() and camp.is_visible(int(f.path[0])):
 				_dotted(P(f.node), P(f.path[0]), Color(hc, 0.8))
 	_lbl_seen.clear()
 	for f in camp.fleets:
@@ -661,12 +662,14 @@ func _draw() -> void:
 				_lbl_seen[lk] = int(_lbl_seen.get(lk, 0)) + 1
 				draw_string(font, lp + Vector2(-60, 0), lbl, HORIZONTAL_ALIGNMENT_CENTER, 120, 9, Color("#5be08a") if f.get("mcv", false) else ALLY)
 		if f.get("muster_until", -1) >= camp.turn and not f.path.is_empty():
-			# Draw the complete invasion corridor while the armada is still assembling.
+			# Only render the part of a route that remains inside current sensor coverage.
 			var route_start: int = f.node
 			for route_node in f.path:
+				if not camp.is_visible(int(route_node)):
+					break
 				_dotted(P(route_start), P(route_node), Color(ENEMY, 0.75))
 				route_start = route_node
-		if not f.path.is_empty():
+		if not f.path.is_empty() and camp.is_visible(int(f.path[0])):
 			var a := P(f.node)
 			var b := P(f.path[0])
 			var dir := (b - a).normalized()
