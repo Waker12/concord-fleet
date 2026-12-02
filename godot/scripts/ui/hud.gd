@@ -405,7 +405,8 @@ func _layout() -> void:
 	bottom.position = Vector2(m, vs.y - 44 - m)
 	bottom.size = Vector2(vs.x - m * 2, 44)
 	build_b.position = Vector2(m, vs.y - 44 - m - 50)
-	comms_box.position = Vector2(m, vs.y - 44 - m - 50 - 96)
+	comms_box.position = Vector2(m, 88)
+	comms_box.custom_minimum_size = Vector2(minf(380.0, vs.x * 0.42), 0)
 	placebar.position = Vector2(m, vs.y - 52 - m)
 	placebar.size = Vector2(vs.x - m * 2, 52)
 	placebar.custom_minimum_size = placebar.size
@@ -479,8 +480,11 @@ func show_event(title: String, body: String, opts: Array) -> void:
 	ev_card.add_theme_stylebox_override("panel", UI.box(Color(0.03, 0.045, 0.07, 0.96), Color("#1fd4c8"), 12))
 	var v := UI.vbox(10)
 	v.add_child(UI.label(title, 18, UI.FG, UI.display_bold))
-	var bl := UI.label(body, 13, UI.MUTED)
+	var bl := UI.label(body, 12, UI.MUTED)
 	bl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	bl.max_lines_visible = 3
+	bl.clip_text = true
+	bl.custom_minimum_size.y = 42
 	v.add_child(bl)
 	var row := HFlowContainer.new()
 	row.add_theme_constant_override("h_separation", 8)
@@ -497,9 +501,10 @@ func show_event(title: String, body: String, opts: Array) -> void:
 	ev_card.add_child(v)
 	add_child(ev_card)
 	var vs := get_viewport_rect().size
-	ev_card.custom_minimum_size = Vector2(440, 0)
-	ev_card.size = Vector2(440, 0)
-	ev_card.position = Vector2((vs.x - 440.0) / 2.0, vs.y * 0.28)
+	var card_w: float = minf(500.0, vs.x - 40.0)
+	ev_card.custom_minimum_size = Vector2(card_w, 0)
+	ev_card.size = Vector2(card_w, 0)
+	ev_card.position = Vector2((vs.x - card_w) / 2.0, maxf(76.0, vs.y * 0.16))
 
 func show_toast(msg: String) -> void:
 	toast_l.text = msg
