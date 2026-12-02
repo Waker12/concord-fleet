@@ -140,7 +140,9 @@ func _ready() -> void:
 		var decoy: Ent.Unit = ss2.spawn("red", "vanguard", Vector2(230, 1000), PI)[0]
 		var st2: Ent.Station = ss2.stations.filter(func(s): return s.team == "red" and s.sid == "lightdock")[0]
 		if sid == "auger":
-			su.pos = st2.pos + Vector2(0, 90)
+			# The Auger is a point-blank breaching-drill platform. Keep it inside both
+			# its short acquisition radius and the drill contact envelope during this test.
+			su.pos = st2.pos + Vector2(0, su.rad + st2.rad + 8.0)
 			ss2.F.blue.ay = st2.pos.y + 120.0  # front line has reached the base
 		var s0: float = st2.hp + st2.sh
 		var d0: float = decoy.hp + decoy.sh
