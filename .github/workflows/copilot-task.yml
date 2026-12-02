@@ -40,7 +40,6 @@ jobs:
       task_id: ${{ steps.task.outputs.task_id }}
       task_title: ${{ steps.task.outputs.task_title }}
       base_ref: ${{ steps.task.outputs.base_ref }}
-      base_sha: ${{ steps.task.outputs.base_sha }}
       branch: ${{ steps.task.outputs.branch }}
     steps:
       - name: Resolve approved task
