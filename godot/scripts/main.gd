@@ -492,7 +492,7 @@ func set_paused(on: bool) -> void:
 	get_tree().paused = on
 	if on:
 		Audio.stop_all()
-		menus.show_pause("%s · round %d · %d:%02d" % [Settings.difficulty.capitalize(), sim.wave + 1, int(sim.t / 60), int(fmod(sim.t, 60))], camp != null and not tutorial_skipped)
+		menus.show_pause("%s · round %d · %d:%02d" % [Settings.difficulty.capitalize(), sim.wave + 1, int(sim.t / 60), int(fmod(sim.t, 60))], camp != null and tutorial_active)
 	else:
 		menus.visible = false
 
