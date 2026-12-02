@@ -291,21 +291,21 @@ func generate_doctrine_fleet(tier: String) -> Array:
 				for i in 3: ships.append(_pick_hull(MEDIUM_HULLS))
 				for i in 2: ships.append(_pick_hull(LIGHT_HULLS))
 		"Small Fleet":
-			var pattern := rng.randi_range(0, 2)
-			if pattern == 0:
+			var small_pattern := rng.randi_range(0, 2)
+			if small_pattern == 0:
 				ships = [_pick_hull(CAPITAL_HULLS), _pick_hull(LARGE_HULLS), _pick_hull(MEDIUM_HULLS)]
 				for i in 2: ships.append(_pick_hull(LIGHT_HULLS))
-			elif pattern == 1:
+			elif small_pattern == 1:
 				ships = [_pick_hull(LARGE_HULLS), _pick_hull(MEDIUM_HULLS), _pick_hull(MEDIUM_HULLS)]
 				for i in rng.randi_range(0, 5): ships.append(_pick_hull(LIGHT_HULLS))
 			else:
 				ships = [_pick_hull(LARGE_HULLS), _pick_hull(LARGE_HULLS), _pick_hull(MEDIUM_HULLS), _pick_hull(MEDIUM_HULLS)]
 		"Medium Fleet":
-			var pattern := rng.randi_range(0, 2)
-			if pattern == 0:
+			var medium_pattern := rng.randi_range(0, 2)
+			if medium_pattern == 0:
 				ships = [_pick_hull(CAPITAL_HULLS), _pick_hull(LARGE_HULLS), _pick_hull(MEDIUM_HULLS), _pick_hull(MEDIUM_HULLS)]
 				for i in 4: ships.append(_pick_hull(LIGHT_HULLS))
-			elif pattern == 1:
+			elif medium_pattern == 1:
 				ships = [_pick_hull(LARGE_HULLS), _pick_hull(MEDIUM_HULLS), _pick_hull(LARGE_HULLS), _pick_hull(MEDIUM_HULLS), _pick_hull(MEDIUM_HULLS)]
 				for i in 4: ships.append(_pick_hull(LIGHT_HULLS))
 			else:
@@ -398,12 +398,12 @@ func distress() -> Dictionary:
 				if f.garrison and nodes[l].owner == TEAM_ALLY and not side_structs(nodes[l], TEAM_ALLY).is_empty():
 					if f.ships.size() < 2:
 						continue
-					var held := garrison_core_size(f.ships)
-					if f.ships.size() <= held:
+					var allied_held := garrison_core_size(f.ships)
+					if f.ships.size() <= allied_held:
 						continue
 					var response := _add_fleet(TEAM_ALLY, l, [])
-					response.ships = f.ships.slice(held)
-					f.ships = f.ships.slice(0, held)
+					response.ships = f.ships.slice(allied_held)
+					f.ships = f.ships.slice(0, allied_held)
 					_send(response, here)
 				else:
 					_send(f, here)
@@ -417,12 +417,12 @@ func distress() -> Dictionary:
 				if f.garrison and nodes[l].owner == TEAM_ENEMY and not side_structs(nodes[l], TEAM_ENEMY).is_empty():
 					if f.ships.size() < 2:
 						continue
-					var held := garrison_core_size(f.ships)
-					if f.ships.size() <= held:
+					var hostile_held := garrison_core_size(f.ships)
+					if f.ships.size() <= hostile_held:
 						continue
 					var hostile_response := _add_fleet(TEAM_ENEMY, l, [])
-					hostile_response.ships = f.ships.slice(held)
-					f.ships = f.ships.slice(0, held)
+					hostile_response.ships = f.ships.slice(hostile_held)
+					f.ships = f.ships.slice(0, hostile_held)
 					_send(hostile_response, here)
 				else:
 					_send(f, here)
