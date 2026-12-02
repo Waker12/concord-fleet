@@ -1514,6 +1514,34 @@ func _build_eng() -> void:
 		cf.add_child(pair)
 	_head("Buy modules at an allied station" if not camp.shop_here() else "")
 
+## Wide upgrade card: a weapon-system illustration, full name, effect and next cost.
+func _upgrade_card(title: String, level_text: String, desc: String, tip: String, icon_type: String, cb: Callable, disabled: bool, col: Color) -> Control:
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(156, 78)
+	b.tooltip_text = tip
+	b.disabled = disabled
+	b.add_theme_stylebox_override("normal", UI.box(Color(0.05, 0.08, 0.12, 0.96), Color(col, 0.45), 8))
+	b.add_theme_stylebox_override("hover", UI.box(Color(0.1, 0.14, 0.2, 0.98), col, 8))
+	b.add_theme_color_override("font_color", UI.FG)
+	var row := UI.hbox(6)
+	var art := TurIcon.new()
+	art.type = icon_type
+	art.sc = 3.0
+	art.custom_minimum_size = Vector2(34, 42)
+	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(art)
+	var labels := UI.vbox(1)
+	labels.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	labels.add_child(UI.label(title, 12, UI.FG, UI.display_bold))
+	labels.add_child(UI.label(level_text, 10, col, UI.mono))
+	var effect := UI.label(desc, 9, UI.MUTED)
+	effect.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	labels.add_child(effect)
+	row.add_child(labels)
+	b.add_child(row)
+	b.pressed.connect(cb)
+	return b
+
 ## Per-weapon upgrades (tech): multishot, reload, range, hull damage, shield damage. Every fitted weapon takes them.
 func _build_weapon_upgrades(e: Dictionary) -> void:
 	var seen := {}
@@ -1541,11 +1569,10 @@ func _build_weapon_upgrades(e: Dictionary) -> void:
 				camp.tech = sim.tech
 				Engineering.upgrade_weapon(camp.eng, wid, trk)
 				_eng_changed()
-			var cap: String = ("%d/%d" % [lv, int(ug.max)]) if c < 0 else ("%d/%d · %dt" % [lv, int(ug.max), c])
+			var cap: String = ("MAX · %d/%d" % [lv, int(ug.max)]) if c < 0 else ("LEVEL %d/%d · %d TECH" % [lv, int(ug.max), c])
 			var tip: String = "%s (%s): %s. Level %d of %d%s" % [ug.name, m.name, ug.desc, lv, int(ug.max), "" if c < 0 else ", next costs %d tech" % c]
 			var icon_type: String = {"ms": "pod", "rl": "battery", "rg": "dish", "hl": "cannon", "sl": "laser"}.get(tr, "battery")
-			var caption: String = "%s %d/%d" % [str(ug.name), lv, int(ug.max)]
-			f.add_child(_tile(null, caption, tip, buy, UI.HEAL if lv > 0 else UI.FG, c < 0 or sim.tech < c, "", icon_type))
+			f.add_child(_upgrade_card(str(ug.name), cap, str(ug.desc), tip, icon_type, buy, c < 0 or sim.tech < c, UI.HEAL if lv > 0 else UI.FG))
 
 ## Station hub (click an allied Citadel or your HQ): missions, the module shop and research, as tabs.
 var hub_tab := "missions"
