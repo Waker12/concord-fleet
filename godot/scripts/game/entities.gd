@@ -37,6 +37,7 @@ class Body:
 	var length := 20.0
 	var stun_t := 0.0
 	var bubble := 0.0
+	var damage_pts: Array[Vector2] = []
 
 	func setup_turrets(face: float) -> void:
 		var n: int = d.get("turrets", []).size()

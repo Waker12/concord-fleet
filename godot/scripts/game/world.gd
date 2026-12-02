@@ -348,12 +348,17 @@ func _screen_rot() -> float:
 	return cam.rotation
 
 func _draw_body(g: CanvasItem, e, s: float, alpha := 1.0) -> void:
-	g.draw_set_transform(e.pos, e.rot)
+	var bank_scale := 1.0
+	if e.kind == Ent.UNIT:
+		bank_scale = 1.0 - absf(e.bank) * 0.12
+	g.draw_set_transform(e.pos, e.rot, Vector2(bank_scale, 1.0))
 	var creature: bool = e.kind == Ent.UNIT and e.ship == "kraken"
 	if creature:
 		_tentacles(g, e, s, alpha)
-	# computer-controlled allied task groups (a Concordia and her escort) read light green
+	# Hull and every turret share the same subtle banking transform.
 	Art.draw(g, e.key, s, Color(1, 1, 1, alpha))
+	if e.kind == Ent.UNIT:
+		_draw_hull_damage(g, e, s, alpha)
 	if creature:
 		var pulse: float = 0.6 + 0.4 * sin(time * 2.3 + e.id)
 		for ex in [-14.0, 14.0]:
@@ -363,19 +368,64 @@ func _draw_body(g: CanvasItem, e, s: float, alpha := 1.0) -> void:
 		_station_life(g, e.sid, e.team, s, alpha, e.d)
 	elif e.kind == Ent.FLAG:
 		_station_life(g, "citadel", e.team, s, alpha, e.d)
-		g.draw_set_transform(e.pos, e.rot)
+		g.draw_set_transform(e.pos, e.rot, Vector2(bank_scale, 1.0))
 	var tl: Array = e.d.get("turrets", [])
 	for i in tl.size():
 		var tt: Dictionary = tl[i]
-		var p: Vector2 = e.pos + Vector2(tt.x, tt.y).rotated(e.rot) * s
+		var p: Vector2 = e.pos + Vector2(tt.x * bank_scale, tt.y).rotated(e.rot) * s
 		var a: float = e.angs[i] if i < e.angs.size() else e.rot - PI / 2
 		var st = e.ts[i] if i < e.ts.size() else null
 		var rec: float = (st.r if st != null else 0.0) * tt.r * s * 0.4
 		var team: String = e.team
-		g.draw_set_transform(p, a)
+		g.draw_set_transform(p, a, Vector2(bank_scale, 1.0))
 		Art.draw_offset(g, "tur:%s:barrels:%s" % [tt.type, team], tt.r * s, Vector2(-rec, 0), Color(1, 1, 1, alpha))
 		Art.draw(g, "tur:%s:top:%s" % [tt.type, team], tt.r * s, Color(1, 1, 1, alpha))
 	g.draw_set_transform(Vector2.ZERO)
+
+func _draw_hull_damage(g: CanvasItem, e: Ent.Unit, s: float, alpha: float) -> void:
+	var hp_pct := clampf(e.hp / maxf(1.0, e.maxhp), 0.0, 1.0)
+	if hp_pct >= 0.75:
+		return
+	if e.damage_pts.is_empty():
+		var rng := RandomNumberGenerator.new()
+		rng.seed = hash("%s:%d" % [e.ship, e.id])
+		for part in e.d.parts:
+			if e.damage_pts.size() >= 5:
+				break
+			if not part.has("p") or not ["H", "P", "D"].has(str(part.get("c", ""))):
+				continue
+			var poly := PackedVector2Array()
+			for xy in part.p:
+				poly.append(Vector2(xy[0], xy[1]))
+			if poly.size() < 3:
+				continue
+			var box := Painter.box_of(poly)
+			for attempt in 12:
+				var q := Vector2(rng.randf_range(box.position.x, box.end.x), rng.randf_range(box.position.y, box.end.y))
+				if Geometry2D.is_point_in_polygon(q, poly):
+					e.damage_pts.append(q)
+					break
+	if e.damage_pts.is_empty():
+		return
+	var breach_count := 2 if hp_pct >= 0.45 else (3 if hp_pct >= 0.20 else 5)
+	for i in mini(breach_count, e.damage_pts.size()):
+		var q: Vector2 = e.damage_pts[i] * s
+		var pulse := 0.65 + 0.35 * sin(time * 4.0 + float(i) * 2.1)
+		var radius := (1.05 + float(i % 2) * 0.35) * s
+		g.draw_circle(q, radius * 1.8, Color(0.025, 0.035, 0.05, 0.94 * alpha))
+		g.draw_arc(q, radius * 1.45, 0, TAU, 20, Color(0.36, 0.22, 0.16, 0.75 * alpha), 0.48 * s, true)
+		g.draw_circle(q, radius * 0.55, Color(1.0, 0.25, 0.055, (0.28 + pulse * 0.34) * alpha))
+		if hp_pct < 0.45:
+			var flame := Vector2(0, -radius * (1.8 + pulse * 0.7)).rotated(sin(time * 6.0 + i) * 0.22)
+			g.draw_line(q, q + flame, Color(1.0, 0.38, 0.08, 0.7 * pulse * alpha), 0.9 * s, true)
+			g.draw_line(q + flame * 0.35, q + flame * 1.15, Color(1.0, 0.78, 0.34, 0.7 * pulse * alpha), 0.34 * s, true)
+			var arc := PackedVector2Array([q + Vector2(-radius * 2.0, -radius * 0.6), q + Vector2(-radius * 0.8, -radius * 0.9), q + Vector2(radius * 0.1, -radius * 0.2), q + Vector2(radius * 1.3, -radius * 0.5)])
+			g.draw_polyline(arc, Color(0.58, 0.92, 1.0, 0.48 * alpha), 0.34 * s, true)
+		if hp_pct < 0.20:
+			g.draw_circle(q, radius * (1.8 + pulse * 0.25), Color(1.0, 0.16, 0.025, 0.12 * alpha))
+			g.draw_circle(q, radius * 0.3, Color(1.0, 0.75, 0.26, 0.82 * pulse * alpha))
+
+
 
 ## Old One tentacles: eight limbs trailing from the mantle, each swaying in a slow travelling wave.
 func _tentacles(g: CanvasItem, e, s: float, alpha: float) -> void:
@@ -437,7 +487,9 @@ func _flames(g: CanvasItem, e, s: float, thrust: float, alpha := 1.0) -> void:
 		var ey: float = en[1] * s
 		var ew: float = en[2] * s
 		var flick := 1.0 + sin(time * 31.0 + i * 1.7) * 0.12 + sin(time * 13.0 + i) * 0.07
-		var lf: float = ew * 7.5 * flick * thrust
+		var hp_pct: float = e.hp / maxf(1.0, e.maxhp)
+		var misfire := 0.12 if hp_pct < 0.20 and sin(time * 43.0 + i * 3.1) > 0.15 else 1.0
+		var lf: float = ew * 7.5 * flick * thrust * misfire
 		# wide halo around the nozzle
 		g.draw_texture_rect(Art.dot, Rect2(Vector2(ex, ey + ew * 1.2) - Vector2(ew, ew) * 4.6, Vector2(ew, ew) * 9.2), false, Color(te, (0.4 + 0.35 * thrust) * alpha))
 		# faint long trail

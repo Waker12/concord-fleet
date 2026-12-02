@@ -6,6 +6,7 @@ extends Node
 
 const POOL := 28
 const GAP := 0.09
+const MAX_VOICES_PER_SOUND := 6
 ## name -> [bus, volume dB, pitch randomness]
 const MIX := {
 	"pew": ["Weapons", -6.0, 1.06], "laser": ["Weapons", -3.0, 1.05], "pd": ["Weapons", -8.0, 1.1], "drone": ["Weapons", -6.0, 1.08],
@@ -35,12 +36,14 @@ var _next_flat := 0
 var _presence: AudioStreamPlayer
 var _presence_target := 0.0
 var _clock := 0.0
+var _compressor_added := false
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_add_master_compressor()
 	for snd in MIX.keys():
 		var r := AudioStreamRandomizer.new()
-		r.random_pitch = MIX[snd][2]
+		r.random_pitch = true
 		r.random_volume_offset_db = 1.5
 		var k := 0
 		while ResourceLoader.exists("res://assets/sfx/%s_%d.wav" % [snd, k]):
@@ -81,11 +84,30 @@ func _process(dt: float) -> void:
 	elif _presence_target <= 0.01 and _presence.playing and _presence.volume_db < -50.0:
 		_presence.stop()
 
-## Play a positional sound in the world. Returns the player (for sustained sounds) or null.
+func _add_master_compressor() -> void:
+	if _compressor_added:
+		return
+	var effect := AudioEffectCompressor.new()
+	effect.threshold = -16.0
+	effect.ratio = 6.0
+	AudioServer.add_bus_effect(0, effect)
+	_compressor_added = true
+
+## Play a positional sound in the world. A per-sound cap prevents a single weapon volley
+## from consuming the whole shared pool; the global pool still steals the oldest voice.
 func play(snd: String, pos: Variant = null, vol_db := 0.0, gap := GAP) -> Node:
 	if not enabled or not _streams.has(snd):
 		return null
 	if gap > 0.0 and _clock - float(_last.get(snd, -9.0)) < gap:
+		return null
+	var active := 0
+	for player in _pool:
+		if player.playing and player.stream == _streams[snd]:
+			active += 1
+	for player in _flat:
+		if player.playing and player.stream == _streams[snd]:
+			active += 1
+	if active >= MAX_VOICES_PER_SOUND:
 		return null
 	_last[snd] = _clock
 	var m: Array = MIX[snd]
@@ -95,6 +117,7 @@ func play(snd: String, pos: Variant = null, vol_db := 0.0, gap := GAP) -> Node:
 		f.stream = _streams[snd]
 		f.bus = m[0]
 		f.volume_db = m[1] + vol_db
+		f.pitch_scale = randf_range(0.92, 1.08)
 		f.play()
 		return f
 	var p := _pool[_next]
@@ -102,6 +125,7 @@ func play(snd: String, pos: Variant = null, vol_db := 0.0, gap := GAP) -> Node:
 	p.stream = _streams[snd]
 	p.bus = m[0]
 	p.volume_db = m[1] + vol_db
+	p.pitch_scale = randf_range(0.92, 1.08)
 	p.global_position = pos
 	p.play()
 	return p
