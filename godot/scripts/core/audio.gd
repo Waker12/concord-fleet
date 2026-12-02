@@ -172,57 +172,60 @@ func _acquire_voice(positional: bool, priority: int) -> Node:
 	var mobile := _is_mobile_runtime()
 	var limit := MAX_GLOBAL_VOICES_MOBILE if mobile else MAX_GLOBAL_VOICES
 	var all := _all_players()
-	var active: Array = []
 	var target: Array = _pool if positional else _flat
+	var active: Array = []
 	var candidate: Node = null
+	var weakest: Node = null
+	var weakest_priority := 999
+	var weakest_started := INF
 	var weakest_target: Node = null
 	var weakest_target_priority := 999
 	var weakest_target_started := INF
-	for player in target:
+
+	for player in all:
 		if not player.playing:
-			if candidate == null:
+			if target.has(player) and candidate == null:
 				candidate = player
 			continue
-		var id: int = player.get_instance_id()
+		active.append(player)
+		var id: int = int(player.get_instance_id())
 		if not _voice_meta.has(id):
 			_voice_meta[id] = {"priority": 1, "started": 0.0, "snd": ""}
 		var meta: Dictionary = _voice_meta[id]
-		var p := int(meta.priority)
-		var started := float(meta.started)
-		if p < weakest_target_priority or (p == weakest_target_priority and started < weakest_target_started):
+		var voice_priority := int(meta.get("priority", 1))
+		var started := float(meta.get("started", 0.0))
+		if voice_priority < weakest_priority or (voice_priority == weakest_priority and started < weakest_started):
+			weakest = player
+			weakest_priority = voice_priority
+			weakest_started = started
+		if target.has(player) and (voice_priority < weakest_target_priority or (voice_priority == weakest_target_priority and started < weakest_target_started)):
 			weakest_target = player
-			weakest_target_priority = p
+			weakest_target_priority = voice_priority
 			weakest_target_started = started
-	if candidate == null:
-		candidate = weakest_target
-	if candidate == null and (weakest_target_priority > priority):
-		return null
-	if candidate == null:
-		return null
-	var candidate_was_playing: bool = candidate.playing
-	var candidate_priority := int(_voice_meta.get(candidate.get_instance_id(), {}).get("priority", 1))
+
 	if active.size() >= limit:
-		var weakest: Node = null
-		var weakest_priority := 999
-		var weakest_started := INF
-		for player in active:
-			var meta: Dictionary = _voice_meta[player.get_instance_id()]
-			var p := int(meta.priority)
-			var started := float(meta.started)
-			if p < weakest_priority or (p == weakest_priority and started < weakest_started):
-				weakest = player
-				weakest_priority = p
-				weakest_started = started
 		if weakest == null or priority < weakest_priority:
 			return null
-		if weakest != candidate:
+		if weakest == weakest_target and candidate == null:
+			candidate = weakest
 			weakest.stop()
 			_voice_meta.erase(weakest.get_instance_id())
-	if candidate_was_playing:
-		if priority < candidate_priority:
+		else:
+			weakest.stop()
+			_voice_meta.erase(weakest.get_instance_id())
+			if candidate == null:
+				candidate = weakest_target
+				if candidate == null or priority < weakest_target_priority:
+					return null
+				candidate.stop()
+				_voice_meta.erase(candidate.get_instance_id())
+	elif candidate == null:
+		if weakest_target == null or priority < weakest_target_priority:
 			return null
+		candidate = weakest_target
 		candidate.stop()
-	_voice_meta.erase(candidate.get_instance_id())
+		_voice_meta.erase(candidate.get_instance_id())
+
 	return candidate
 
 func ui(snd: String) -> void:
