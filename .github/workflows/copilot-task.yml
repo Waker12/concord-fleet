@@ -14,8 +14,8 @@ on:
         type: choice
         default: main
         options: ["main", "feature/strategic-war-flow"]
-  issues:
-    types: [labeled]
+  issue_comment:
+    types: [created]
 
 permissions:
   contents: read
@@ -28,8 +28,9 @@ jobs:
   copilot:
     if: >-
       github.event_name == 'workflow_dispatch' ||
-      (github.event_name == 'issues' &&
-       github.event.label.name == 'copilot-ready' &&
+      (github.event_name == 'issue_comment' &&
+       github.event.comment.body == '/copilot run' &&
+       github.event.comment.user.login == github.repository_owner &&
        contains(fromJSON('[17,18,19]'), github.event.issue.number))
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -59,7 +60,7 @@ jobs:
             19) title="Improve combat hit and bridge-damage visuals";;
             *) echo "Task is not on the approved allowlist."; exit 1;;
           esac
-          if [[ "$EVENT_NAME" == "issues" ]]; then
+          if [[ "$EVENT_NAME" == "issue_comment" ]]; then
             base_ref="main"
           else
             base_ref="${INPUT_BASE:-main}"
