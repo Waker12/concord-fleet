@@ -117,6 +117,7 @@ func _build() -> void:
 	_filter = OptionButton.new()
 	for label in ["All hulls", "Concord fleet", "Rust Clans", "Old Ones", "Utility & carrier craft"]:
 		_filter.add_item(label)
+	_filter.select(0)
 	_filter.custom_minimum_size = Vector2(190, 38)
 	_filter.item_selected.connect(func(_index: int): _refresh_roster())
 	toolbar.add_child(_filter)
