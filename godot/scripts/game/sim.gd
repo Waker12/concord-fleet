@@ -2987,6 +2987,7 @@ func launch_from(st: Ent.Station) -> void:
 
 # ------------------------------------------------------------------ update
 func update(dt: float) -> void:
+	BattlePerf.begin_step(dt)
 	if over != "":
 		fx.update(dt)
 		for u in units:

@@ -54,6 +54,7 @@ func clear() -> void:
 func spark(p: Vector2, n: int, col: Color, sp := 180.0, life := 0.32) -> void:
 	if not visible(p):
 		return
+	n = BattlePerf.consume_fx("particles", n)
 	for i in n:
 		var a = rnd(0, TAU)
 		var v = rnd(sp * 0.3, sp)
@@ -62,15 +63,16 @@ func spark(p: Vector2, n: int, col: Color, sp := 180.0, life := 0.32) -> void:
 func smoke(p: Vector2, n: int, r := 5.0, life := 0.8) -> void:
 	if not visible(p):
 		return
+	n = BattlePerf.consume_fx("particles", n)
 	for i in n:
 		parts.append({"k": "smoke", "p": p + Vector2(rnd(-r, r), rnd(-r, r)), "v": Vector2(rnd(-14, 14), rnd(-14, 14)), "life": rnd(life * 0.6, life), "max": life, "r": rnd(r * 0.6, r)})
 
 func flash(p: Vector2, r: float, col: Color, life := 0.08) -> void:
-	if visible(p, r + 20.0):
+	if visible(p, r + 20.0) and BattlePerf.consume_fx("flashes") > 0:
 		flashes.append({"k": "dot", "p": p, "r": r, "col": col, "life": life, "max": life})
 
 func ring(p: Vector2, r0: float, r1: float, col: Color, life := 0.4, w := 1.6) -> void:
-	if visible(p, r1 + 10.0):
+	if visible(p, r1 + 10.0) and BattlePerf.consume_fx("rings") > 0:
 		flashes.append({"k": "ring", "p": p, "r0": r0, "r1": r1, "col": col, "life": life, "max": life, "w": w})
 
 func shield_hit(e: Callable, a: float, cal := "m") -> void:
@@ -467,6 +469,7 @@ func nova(p: Vector2, R: float, c1: Color, life: float, on_ring: Callable) -> vo
 
 # ------------------------------------------------------------------ simulation
 func update(dt: float) -> void:
+	_trim_cosmetic_arrays()
 	t += dt
 	var i = q.size() - 1
 	while i >= 0:
@@ -675,19 +678,7 @@ func update(dt: float) -> void:
 	novas.resize(nova_write)
 	shake *= pow(0.0009, dt)
 
-	# Visual-only arrays are bounded so long battles cannot accumulate an unbounded
-	# tail of particles/fragments on mobile. Combat projectiles and callback-driven
-	# effects are deliberately not capped because they can carry gameplay outcomes.
-	var mobile := not Settings.is_desktop()
-	var part_cap := 420 if mobile else 900
-	var flash_cap := 180 if mobile else 360
-	var chunk_cap := 90 if mobile else 180
-	if parts.size() > part_cap:
-		parts = parts.slice(parts.size() - part_cap)
-	if flashes.size() > flash_cap:
-		flashes = flashes.slice(flashes.size() - flash_cap)
-	if chunks.size() > chunk_cap:
-		chunks = chunks.slice(chunks.size() - chunk_cap)
+	_trim_cosmetic_arrays()
 
 func shake_offset() -> Vector2:
 	return Vector2(rnd(-shake, shake), rnd(-shake, shake)) if shake > 0.1 else Vector2.ZERO
@@ -774,6 +765,19 @@ func _draw_frag(g: CanvasItem, c: Dictionary) -> void:
 			if Geometry2D.triangulate_polygon(pts).size() > 0:
 				g.draw_polygon(pts, PackedColorArray([core]), uvs, tex)
 	g.draw_set_transform(Vector2.ZERO)
+
+
+## Hard ceilings prevent long-lived fragments and overlapping impacts from growing without bound.
+## Keep newest effects so the current combat moment remains visually legible.
+func _trim_cosmetic_arrays() -> void:
+	# Only presentation-only collections may be discarded. Waves and novas can own
+	# on_tick/on_ring callbacks that apply weapon damage; specials may also own gameplay
+	# callbacks. Never cap those collections, even under critical frame-time pressure.
+	for pair in [[parts, "parts"], [flashes, "flashes"], [chunks, "chunks"]]:
+		var items: Array = pair[0]
+		var cap: int = BattlePerf.effect_cap(str(pair[1]))
+		while items.size() > cap:
+			items.pop_front()
 
 ## Glow pass over the fragments (additive), drawn in draw_over.
 func _frag_glow(g: CanvasItem) -> void:
