@@ -1180,6 +1180,21 @@ func _draw_top(g: CanvasItem) -> void:
 		var pulse: float = 0.72 + 0.28 * sin(time * 3.2)
 		var relay_mark: bool = tutorial_waypoint.kind == "relay"
 		var beacon_col := Color("#1fd4c8") if relay_mark else Color("#ffc861")
+		if sim.captain != null and sim.captain.alive:
+			g.draw_dashed_line(sim.captain.pos, wp, Color(beacon_col, 0.24), 1.6, 13.0)
+		# When the destination is outside the camera, keep a compass chevron pinned
+		# just inside the screen edge so the objective never disappears from view.
+		var viewport_size := get_viewport_rect().size
+		var screen_target := world_to_screen(wp)
+		var margin := 52.0
+		var inner := Rect2(Vector2(margin, margin), viewport_size - Vector2(margin * 2.0, margin * 2.0))
+		if not inner.has_point(screen_target):
+			var direction := (screen_target - viewport_size * 0.5).normalized()
+			var edge_t := minf((viewport_size.x * 0.5 - margin) / maxf(0.001, absf(direction.x)), (viewport_size.y * 0.5 - margin) / maxf(0.001, absf(direction.y)))
+			var edge_world := screen_to_world(viewport_size * 0.5 + direction * edge_t)
+			g.draw_set_transform(edge_world, direction.angle() + cam.rotation)
+			g.draw_colored_polygon(PackedVector2Array([Vector2(0, -13), Vector2(-9, 9), Vector2(0, 5), Vector2(9, 9)]), Color(beacon_col, 0.95))
+			g.draw_set_transform(Vector2.ZERO)
 		if relay_mark and Art.has("st:relay:blue"):
 			g.draw_circle(wp, 58.0 + 8.0 * pulse, Color(beacon_col, 0.10))
 			g.draw_set_transform(wp, time * 0.12)
