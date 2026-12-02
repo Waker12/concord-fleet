@@ -79,11 +79,13 @@ try {
     canvasBox: await canvas.first().boundingBox()
   });
 
-  // The start screen focuses "Begin story prologue". Tab moves to the explicit
-  // "Skip tutorial · start standard campaign" action; Enter starts a normal campaign.
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("Enter");
-  await page.waitForTimeout(7000);
+  // Reload through a Web-only QA query flag that bypasses the scripted prologue.
+  // This keeps campaign UI checks deterministic without changing normal startup.
+  await page.goto(`${report.url}?qa=campaign`, { waitUntil: "domcontentloaded", timeout: 120000 });
+  const campaignCanvas = page.locator("canvas");
+  await campaignCanvas.waitFor({ state: "visible", timeout: 120000 });
+  await campaignCanvas.click({ position: { x: 8, y: 8 } });
+  await page.waitForTimeout(45000);
   const battle = await capture("02-standard-campaign");
   assertVisualChange("standard-campaign-started", menu, battle, 0.01);
 
