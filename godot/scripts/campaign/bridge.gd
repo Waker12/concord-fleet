@@ -35,6 +35,9 @@ static func make_sim(camp: Campaign, diff: String, arrive := Vector2.INF) -> Sim
 		cfg["arrive"] = arrive
 	cfg["convoy"] = Missions.convoy_for(camp, camp.player.node)
 	var sim := Sim.new(diff, true, cfg)
+	if n.kind == "derelict" and not n.get("derelict_cleared", false):
+		sim.wrecks.append({"pos": Vector2(DB.CX, DB.H * 0.5), "key": "ship:paladin:blue",
+			"s": 1.05, "rot": PI, "t": 9999.0, "size": "l", "derelict": true, "investigated": false})
 	sim.credits = camp.credits
 	sim.wing_free = camp.wing_free
 	sim.salvage = camp.salvage
