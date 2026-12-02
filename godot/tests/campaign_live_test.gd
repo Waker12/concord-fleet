@@ -262,29 +262,29 @@ func _ready() -> void:
 	if not carried or not flare_ok:
 		fails += 1
 	# Rust Clans: leech drains shields, harpoon slows, flamer burns, magnet strips shields; bribes flip hostility
-	var peace_campaign := Campaign.new(15)
-	var peace_sim: Sim = CampaignBridge.make_sim(peace_campaign, "normal")
-	var vic: Ent.Unit = peace_sim.spawn("red", "vanguard", Vector2(DB.CX, peace_sim.captain.pos.y - 420), PI)[0]
-	var gn: Ent.Unit = peace_sim.spawn("pirate", "gnat", vic.pos + Vector2(40, 0), 0.0)[0]
-	var jk: Ent.Unit = peace_sim.spawn("pirate", "jackal", vic.pos + Vector2(-120, 0), 0.0)[0]
-	var tc: Ent.Unit = peace_sim.spawn("pirate", "torch", vic.pos + Vector2(0, 80), 0.0)[0]
+	var pc := Campaign.new(15)
+	var ps: Sim = CampaignBridge.make_sim(pc, "normal")
+	var vic: Ent.Unit = ps.spawn("red", "vanguard", Vector2(DB.CX, ps.captain.pos.y - 420), PI)[0]
+	var gn: Ent.Unit = ps.spawn("pirate", "gnat", vic.pos + Vector2(40, 0), 0.0)[0]
+	var jk: Ent.Unit = ps.spawn("pirate", "jackal", vic.pos + Vector2(-120, 0), 0.0)[0]
+	var tc: Ent.Unit = ps.spawn("pirate", "torch", vic.pos + Vector2(0, 80), 0.0)[0]
 	var sh0: float = vic.sh
-	peace_sim.fire_weapon(gn, gn.def.w[1], vic)
-	peace_sim.fire_weapon(jk, jk.def.w[1], vic)
-	peace_sim.fire_weapon(tc, tc.def.w[0], vic)
+	ps.fire_weapon(gn, gn.def.w[1], vic)
+	ps.fire_weapon(jk, jk.def.w[1], vic)
+	ps.fire_weapon(tc, tc.def.w[0], vic)
 	for i in 30:
-		peace_sim.update(1.0 / 30.0)
+		ps.update(1.0 / 30.0)
 	var drained: bool = vic.sh < sh0
 	var slowed: bool = vic.slow_t > 0.0
 	var burning: bool = vic.fire_t > 0.0
-	var mw: Ent.Unit = peace_sim.spawn("pirate", "maw", peace_sim.captain.pos + Vector2(0, -150), PI)[0]
-	peace_sim.captain.sh = peace_sim.captain.maxsh
-	peace_sim.fire_weapon(mw, mw.def.w[0], peace_sim.captain)
-	var stripped: bool = peace_sim.captain.sh == 0.0
-	var hostile_before: bool = peace_sim.foes("blue").has(gn)
-	peace_sim.pirates_hired = true
-	peace_sim._cache.clear()
-	var hostile_after: bool = peace_sim.foes("blue").has(gn)
+	var mw: Ent.Unit = ps.spawn("pirate", "maw", ps.captain.pos + Vector2(0, -150), PI)[0]
+	ps.captain.sh = ps.captain.maxsh
+	ps.fire_weapon(mw, mw.def.w[0], ps.captain)
+	var stripped: bool = ps.captain.sh == 0.0
+	var hostile_before: bool = ps.foes("blue").has(gn)
+	ps.pirates_hired = true
+	ps._cache.clear()
+	var hostile_after: bool = ps.foes("blue").has(gn)
 	print("pirate check: leech drained=%s, harpoon slowed=%s, flamer burning=%s, magnet stripped=%s, bribe: hostile %s -> %s" % [drained, slowed, burning, stripped, hostile_before, hostile_after])
 	if not (drained and slowed and burning and stripped and hostile_before and not hostile_after):
 		fails += 1
