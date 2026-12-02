@@ -39,6 +39,7 @@ var mcv_t := 2.0
 func _init(s, hz := "") -> void:
 	sim = s
 	hazard = hz
+	next_t = float(sim.cfg.get("director_delay", 30.0))
 	if hazard == "mines":
 		for i in 12:
 			var p := Vector2(randf_range(50.0, DB.W - 50.0), randf_range(DB.H * 0.3, DB.H * 0.7))
@@ -120,7 +121,9 @@ func _event() -> void:
 			opts.append(["defector", 0.6])
 		opts.append(["capital", 0.4])
 	# the big set pieces: a named commander's siege fleet, or two armies meeting edge to edge
-	if sim.t - big_t > 150.0:
+	# Large set pieces must be earned by an established fight, never injected into
+	# an empty opening sector. Let the first patrol-sized contact happen first.
+	if not reds.is_empty() and sim.t >= 240.0 and sim.t - big_t > 150.0:
 		opts.append(["siege_fleet", 0.25 + 0.25 * phase + (0.4 if ratio > 1.2 else 0.0)])
 		opts.append(["clash", 0.3 + 0.2 * phase + (0.3 if reds.size() <= 2 else 0.0)])
 		opts.append(["warzone", 0.25 + 0.1 * phase])
@@ -432,7 +435,7 @@ func _ev_siege_fleet() -> void:
 func _ev_clash() -> void:
 	big_t = sim.t
 	var blue_army: Array = army("blue", Sim.ally_name(2 + (1 if phase >= 2 else 0)))
-	var red_army: Array = army("red", "%s %s" % [COMMANDER_RANKS[randi() % COMMANDER_RANKS.size()], Sim.ACE_NAMES[randi() % Sim.ACE_NAMES.size()]], 1)
+	var red_army: Array = army("red", "%s %s" % [COMMANDER_RANKS[randi() % COMMANDER_RANKS.size()], Sim.ACE_NAMES[randi() % Sim.ACE_NAMES.size()]], 2)
 	var hold := 14.0
 	# two battle lines spanning the lane, edge to edge
 	sim.warp_line(sim.new_line("blue", hold, 220.0 + 60.0 * phase), blue_army)
