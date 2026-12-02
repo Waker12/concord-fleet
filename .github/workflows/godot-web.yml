@@ -148,9 +148,45 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  benchmark:
+    name: Simulation performance benchmark
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Godot 4.7.2
+        uses: ./.github/actions/setup-godot
+
+      - name: Import project resources
+        env:
+          GODOT_SILENCE_ROOT_WARNING: "1"
+        run: godot --headless --editor --path godot --import --quit
+
+      - name: Run simulation benchmarks
+        env:
+          GODOT_SILENCE_ROOT_WARNING: "1"
+          PERF_REPORT_PATH: ${{ runner.temp }}/concord-fleet-perf.json
+        shell: bash
+        run: |
+          set -euo pipefail
+          timeout 600s godot --headless --path godot res://tests/perf.tscn 2>&1 | tee "$RUNNER_TEMP/perf.log"
+          test -s "$PERF_REPORT_PATH"
+
+      - name: Upload benchmark report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: concord-fleet-performance-report
+          path: |
+            ${{ runner.temp }}/concord-fleet-perf.json
+            ${{ runner.temp }}/perf.log
+          if-no-files-found: warn
+          retention-days: 14
   deploy:
     name: Publish to GitHub Pages
-    needs: [qa, build]
+    needs: [qa, build, benchmark]
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-24.04
     steps:

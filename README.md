@@ -28,6 +28,7 @@ See [the agent workflow](.github/AGENT_WORKFLOW.md) and [task template](.github/
   - `./godot/dev.sh test bestiary` — run Bestiary UI and roster smoke tests.
   - `./godot/dev.sh test all` — checks plus all five QA suites.
   - `./godot/dev.sh qa` — same complete QA suite, with concise failure diagnostics.
+  - `./godot/dev.sh bench` — controlled 6/16/24-ship-per-side simulation benchmarks; writes JSON timing reports. Set `PERF_ENFORCE_P95_MS=16.67` to enforce a p95 simulation-step budget.
   - `./godot/dev.sh build web` — export the Web preset to `godot/build/web/`.
 - Set `GODOT_BIN=/path/to/godot` if the executable is not on PATH. Set `QA_LOG_DIR=/path/to/logs` to change where timestamped test logs are written.
 - The original individual test scenes remain runnable directly with Godot. A parse error in a test may otherwise be difficult to spot in long headless logs; the toolkit highlights script errors, assertions and the final log tail.

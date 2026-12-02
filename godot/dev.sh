@@ -21,6 +21,7 @@ Concord Fleet developer toolkit
   ./godot/dev.sh test prologue     Complete prologue flow
   ./godot/dev.sh test bestiary     Bestiary UI and roster smoke test
   ./godot/dev.sh test all          Run all five QA suites
+  ./godot/dev.sh bench              Run controlled simulation performance benchmarks
   ./godot/dev.sh qa                Run checks followed by all five QA suites
   ./godot/dev.sh build [web]       Export the Web preset
 
@@ -108,6 +109,11 @@ case "$command" in
     else
       run_suite "$suite"
     fi
+    ;;
+  bench)
+    report="$LOG_DIR/$(date -u +%Y%m%dT%H%M%SZ)-performance.json"
+    PERF_REPORT_PATH="$report" run_logged "Simulation performance benchmark" 600 "$GODOT_BIN" --headless --path "$ROOT" res://tests/perf.tscn
+    echo "Performance report: $report"
     ;;
   qa)
     check
