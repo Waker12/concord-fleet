@@ -216,30 +216,55 @@ func _hull(d: Dictionary, team: String, origin: Vector2, k: float) -> void:
 		draw_rect(Rect2(e[0] - w * 0.85, e[1] - 0.3, w * 1.7, 1.5), ec)
 		draw_rect(Rect2(e[0] - w * 0.5, e[1] + 0.2, w * 1.0, 0.9), Color(1, 1, 1, 0.9))
 
-#func _radiator_bay(pts: PackedVector2Array, box: Rect2) -> void:
+func _draw_clipped_line(a: Vector2, b: Vector2, polygon: PackedVector2Array, color: Color, width: float) -> void:
+	# Split a segment at every polygon edge intersection; draw only intervals whose midpoint
+	# lies inside the polygon. This keeps radiator slats and trusses clipped without shaders.
+	var direction := b - a
+	var length_sq := direction.length_squared()
+	if length_sq <= 0.0001 or polygon.size() < 3:
+		return
+	var cuts: Array[float] = [0.0, 1.0]
+	for i in polygon.size():
+		var c: Vector2 = polygon[i]
+		var d: Vector2 = polygon[(i + 1) % polygon.size()]
+		var edge := d - c
+		var denom := direction.cross(edge)
+		if absf(denom) < 0.00001:
+			continue
+		var t := (c - a).cross(edge) / denom
+		var u := (c - a).cross(direction) / denom
+		if t >= 0.0 and t <= 1.0 and u >= 0.0 and u <= 1.0:
+			cuts.append(t)
+	cuts.sort()
+	for i in range(cuts.size() - 1):
+		var t0: float = cuts[i]
+		var t1: float = cuts[i + 1]
+		if t1 - t0 < 0.0001:
+			continue
+		var mid := a + direction * ((t0 + t1) * 0.5)
+		if Geometry2D.is_point_in_polygon(mid, polygon):
+			draw_line(a + direction * t0, a + direction * t1, color, width, true)
+
+func _radiator_bay(pts: PackedVector2Array, box: Rect2) -> void:
 	var step := 1.35 if box.size.y > 4.0 else 0.95
 	var y := box.position.y + 0.6
 	while y < box.end.y - 0.3:
 		var slat := PackedVector2Array([Vector2(box.position.x - 1.0, y), Vector2(box.end.x + 1.0, y)])
-		for seg in Geometry2D.intersect_polyline_with_polygon(slat, pts):
-			draw_line(seg[0], seg[1], Color("#253142", 0.9), step * 0.46, true)
-			draw_line(seg[0] + Vector2(0, -0.18), seg[1] + Vector2(0, -0.18), Color(0.53, 0.63, 0.75, 0.28), 0.22, true)
+		_draw_clipped_line(slat[0], slat[1], pts, Color("#253142", 0.9), step * 0.46)
+		_draw_clipped_line(slat[0] + Vector2(0, -0.18), slat[1] + Vector2(0, -0.18), pts, Color(0.53, 0.63, 0.75, 0.28), 0.22)
 		y += step
 	var top_edge := PackedVector2Array([Vector2(box.position.x - 0.5, box.position.y + 0.35), Vector2(box.end.x + 0.5, box.position.y + 0.35)])
-	for seg in Geometry2D.intersect_polyline_with_polygon(top_edge, pts):
-		draw_line(seg[0], seg[1], Color(0.01, 0.02, 0.04, 0.8), 0.72, true)
+	_draw_clipped_line(top_edge[0], top_edge[1], pts, Color(0.01, 0.02, 0.04, 0.8), 0.72)
 
 func _exposed_truss(pts: PackedVector2Array, box: Rect2) -> void:
 	var x := box.position.x
 	while x < box.end.x:
 		var a := PackedVector2Array([Vector2(x, box.position.y - 1.0), Vector2(x + 3.5, box.end.y + 1.0)])
 		var b := PackedVector2Array([Vector2(x + 3.5, box.position.y - 1.0), Vector2(x, box.end.y + 1.0)])
-		for seg in Geometry2D.intersect_polyline_with_polygon(a, pts):
-			draw_line(seg[0], seg[1], Color("#0c1118", 0.82), 0.72, true)
-			draw_line(seg[0] + Vector2(-0.18, -0.18), seg[1] + Vector2(-0.18, -0.18), Color(0.72, 0.79, 0.88, 0.18), 0.24, true)
-		for seg in Geometry2D.intersect_polyline_with_polygon(b, pts):
-			draw_line(seg[0], seg[1], Color("#0c1118", 0.82), 0.72, true)
-			draw_line(seg[0] + Vector2(0.18, -0.18), seg[1] + Vector2(0.18, -0.18), Color(0.72, 0.79, 0.88, 0.18), 0.24, true)
+		_draw_clipped_line(a[0], a[1], pts, Color("#0c1118", 0.82), 0.72)
+		_draw_clipped_line(a[0] + Vector2(-0.18, -0.18), a[1] + Vector2(-0.18, -0.18), pts, Color(0.72, 0.79, 0.88, 0.18), 0.24)
+		_draw_clipped_line(b[0], b[1], pts, Color("#0c1118", 0.82), 0.72)
+		_draw_clipped_line(b[0] + Vector2(0.18, -0.18), b[1] + Vector2(0.18, -0.18), pts, Color(0.72, 0.79, 0.88, 0.18), 0.24)
 		x += 3.5
 
 func _centerline_ridge(pts: PackedVector2Array, box: Rect2) -> void:
