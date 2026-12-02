@@ -1686,7 +1686,7 @@ func fire_weapon(u, w: Dictionary, tg) -> float:   # u: a ship, or a weapon stat
 		var echo: Dictionary = w.duplicate()
 		echo["_echo"] = true
 		for i in int(w.ms):
-			fx.at(0.3 * (i + 1), func():
+			fx.at(1.05 + 0.35 * i, func():
 				if u.alive and tg != null and tg.alive:
 					fire_weapon(u, echo, tg))
 	var tt: Dictionary = u.d.turrets[w.tur] if w.has("tur") and int(w.tur) < u.d.turrets.size() else {}
