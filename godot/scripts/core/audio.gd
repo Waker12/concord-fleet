@@ -177,7 +177,7 @@ func _make_voice_room(priority: int) -> bool:
 		if not player.playing:
 			_voice_meta.erase(player.get_instance_id())
 			continue
-		var id := player.get_instance_id()
+		var id: int = player.get_instance_id()
 		if not _voice_meta.has(id):
 			_voice_meta[id] = {"priority": 1, "started": 0.0, "snd": ""}
 		active.append(player)
