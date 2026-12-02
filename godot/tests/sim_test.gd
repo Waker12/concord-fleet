@@ -180,5 +180,43 @@ func _ready() -> void:
 	print("captain check: %.0f px from its order after 12 s, overdrive=%s, death ends the run=%s" % [moved, od_ok, dead_ends])
 	if moved > 40.0 or not od_ok or not dead_ends:
 		fails += 1
+	# Hull impacts keep their shot direction, and a capital bridge failure is a one-shot visual event.
+	var impact_fx := FX.new()
+	var impact_from := Vector2(12.0, 18.0)
+	var impact_pos := Vector2(64.0, 43.0)
+	impact_fx.impact(impact_pos, "m", impact_from)
+	var impact_trace: Dictionary = impact_fx.beams[0] if not impact_fx.beams.is_empty() else {}
+	var impact_dir: Vector2 = (impact_pos - impact_from).normalized()
+	var trace_dir: Vector2 = (impact_trace.t - impact_trace.f).normalized() if not impact_trace.is_empty() else Vector2.ZERO
+	var directional_impact: bool = not impact_trace.is_empty() and impact_trace.t == impact_pos and trace_dir.dot(impact_dir) > 0.99 and impact_trace.life <= 0.1
+	var bridge_sim := Sim.new("normal", false)
+	var bridge_cap: Ent.Unit = bridge_sim.spawn("red", "paladin", Vector2(260.0, 700.0), PI)[0]
+	bridge_sim.fx.clear()
+	bridge_cap.sh = 0.0
+	bridge_cap.hp = bridge_cap.maxhp * 0.21
+	bridge_cap.dstate = 2
+	var bridge_from := bridge_cap.pos + Vector2(-80.0, -120.0)
+	var bridge_local := Vector2(0.0, bridge_cap.d.bounds.top + 8.0)
+	var bridge_pos: Vector2 = bridge_sim.l2w(bridge_cap, bridge_local.x, bridge_local.y)
+	bridge_sim.damage(bridge_cap, bridge_cap.maxhp * 0.02, "kinetic", bridge_from, "m")
+	var bridge_trace_found := false
+	for trace in bridge_sim.fx.beams:
+		if trace.get("k") != "rail" or trace.t.distance_to(bridge_pos) > 0.01:
+			continue
+		var bridge_trace_dir: Vector2 = (trace.t - trace.f).normalized()
+		bridge_trace_found = bridge_trace_dir.dot((bridge_pos - bridge_from).normalized()) > 0.99
+	var bridge_sparks := 0
+	for particle in bridge_sim.fx.parts:
+		if particle.get("k") == "spark":
+			bridge_sparks += 1
+	var bridge_debris: int = bridge_sim.fx.chunks.size()
+	var bridge_parts: int = bridge_sim.fx.parts.size()
+	var bridge_position: Vector2 = bridge_cap.pos
+	bridge_sim._damage_state(bridge_cap, bridge_from)
+	var bridge_once: bool = bridge_sim.fx.parts.size() == bridge_parts and bridge_sim.fx.chunks.size() == bridge_debris
+	var bridge_ok: bool = bridge_cap.dstate == 3 and bridge_cap.stun_t >= 2.5 and bridge_cap.pos == bridge_position and bridge_trace_found and bridge_sparks >= 11 and bridge_debris == 2 and bridge_once
+	print("hit feedback check: directional impact=%s, bridge state=%d, bridge trace=%s sparks=%d debris=%d one-shot=%s" % [directional_impact, bridge_cap.dstate, bridge_trace_found, bridge_sparks, bridge_debris, bridge_once])
+	if not directional_impact or not bridge_ok:
+		fails += 1
 	print("RESULT ", "FAIL" if fails else "PASS")
 	get_tree().quit(1 if fails else 0)

@@ -712,3 +712,9 @@ Next: node variety (siege / defend / assist / intercept framing, missions like B
 - Web: "Maximum call stack size exceeded" reported on a phone. The page no longer replaces window.fetch: pack_web.py
   patches Godot's `loadFetch` to call `cfFetch` (which unpacks engine.wasm / pack.wasm with its own native fetch).
   If it persists on iPhone it is likely WebKit's WebAssembly stack limit (see WebKit bugs 201028 / 284752).
+
+### Combat hit feedback and bridge damage (2026-12-02)
+- Hull-impact effects now sit closer to the struck hull edge and include a brief shot-direction streak; off-screen impact effects are culled.
+- Capital bridge failure receives a dedicated cyan/white impact with a directional trace, 11 short-lived sparks and two small debris bits, replacing the larger 36-spark burst. The persistent bridge beacon pulses more slowly.
+- The bridge failure still stuns for 2.5 s; hull motion, damage, cooldowns and weapon stats are unchanged. `tests/sim_test.gd` checks directional impacts, bridge cue direction, bounded debris and one-shot triggering.
+- Validation: Godot 4.7.2 check, combat QA, simulation benchmark and Web export passed. The visible benchmark under Xvfb/Mesa llvmpipe measured p50 frame times before/after of 35.28/36.11 ms (12 ships), 54.64/55.00 ms (28 ships), and 69.44/69.74 ms (42 ships). These software-renderer results are not representative of a phone or browser GPU; visual/device review remains outstanding.

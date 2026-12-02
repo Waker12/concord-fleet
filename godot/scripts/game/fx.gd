@@ -83,6 +83,8 @@ func shield_hit(e: Callable, a: float, cal := "m") -> void:
 ## Directional hull impacts: spark showers follow the incoming shot, making hits
 ## readable in crowded battles without adding expensive screen-wide effects.
 func impact(p: Vector2, cal := "m", from := Vector2.INF, weapon_type := "kinetic") -> void:
+	if not visible(p):
+		return
 	var incoming := (p - from).normalized() if from != Vector2.INF and p.distance_squared_to(from) > 0.01 else Vector2.RIGHT
 	var side := Vector2(-incoming.y, incoming.x)
 	var col := Color("#ffc078")
@@ -101,6 +103,7 @@ func impact(p: Vector2, cal := "m", from := Vector2.INF, weapon_type := "kinetic
 			parts.append({"k": "spark", "p": p, "v": Vector2(cos(a), sin(a)) * v, "life": rnd(0.12, 0.24), "max": 0.24, "col": Color("#eaf2fa")})
 		return
 	if cal == "m":
+		_impact_trace(p, incoming, col, 11.0, 1.2)
 		flash(p, 7.0, col, 0.11)
 		flash(p, 2.6, Color.WHITE, 0.045)
 		ring(p, 1.5, 9.0, col, 0.18, 0.9)
@@ -110,6 +113,7 @@ func impact(p: Vector2, cal := "m", from := Vector2.INF, weapon_type := "kinetic
 			parts.append({"k": "spark", "p": p, "v": Vector2(cos(a), sin(a)) * v + side * rnd(-24, 24), "life": rnd(0.16, 0.34), "max": 0.34, "col": col})
 		snd("hit_m", p)
 		return
+	_impact_trace(p, incoming, col, 16.0, 1.6)
 	flash(p, 14.0, col, 0.18)
 	flash(p, 4.5, Color.WHITE, 0.065)
 	ring(p, 2.0, 20.0, col, 0.29, 1.45)
@@ -125,6 +129,42 @@ func impact(p: Vector2, cal := "m", from := Vector2.INF, weapon_type := "kinetic
 		var a := incoming.angle() + rnd(-1.5, 1.5)
 		var v := rnd(35, 95)
 		chunks.append({"k": "bit", "p": p, "v": Vector2(cos(a), sin(a)) * v, "r": rnd(0, 6), "vr": rnd(-8, 8), "sz": rnd(1.2, 2.8), "life": rnd(0.5, 0.9), "max": 0.9})
+
+func _impact_trace(p: Vector2, incoming: Vector2, col: Color, length: float, width: float) -> void:
+	beams.append({
+		"k": "rail",
+		"f": p - incoming * length,
+		"t": p,
+		"life": 0.085,
+		"max": 0.085,
+		"col": col,
+		"w": width,
+		"core": Color("#fff5e8")
+	})
+
+func bridge_hit(p: Vector2, from: Vector2) -> void:
+	if not visible(p):
+		return
+	var incoming: Vector2 = (p - from).normalized() if from != Vector2.INF and p.distance_squared_to(from) > 0.01 else Vector2.RIGHT
+	var side := Vector2(-incoming.y, incoming.x)
+	var cyan := Color("#8feaff")
+	_impact_trace(p, incoming, cyan, 20.0, 2.0)
+	flash(p, 22.0, cyan, 0.18)
+	flash(p, 7.0, Color("#f4fdff"), 0.065)
+	ring(p, 2.0, 30.0, Color("#63dcff"), 0.34, 1.8)
+	ring(p, 1.0, 15.0, Color("#e5fbff"), 0.21, 1.0)
+	for i in 8:
+		var a: float = incoming.angle() + rnd(-0.9, 0.9)
+		var v: float = rnd(125.0, 210.0)
+		parts.append({"k": "spark", "p": p, "v": Vector2(cos(a), sin(a)) * v + side * rnd(-12.0, 12.0), "life": rnd(0.18, 0.34), "max": 0.34, "col": cyan if i % 3 != 0 else Color("#eafcff")})
+	for i in 3:
+		var a: float = incoming.angle() + rnd(-0.75, 0.75)
+		var v: float = rnd(85.0, 145.0)
+		parts.append({"k": "spark", "p": p, "v": Vector2(cos(a), sin(a)) * v, "life": rnd(0.16, 0.28), "max": 0.28, "col": Color("#ffb36b")})
+	for i in 2:
+		var a: float = incoming.angle() + rnd(-0.8, 0.8)
+		var v: float = rnd(28.0, 62.0)
+		chunks.append({"k": "bit", "p": p, "v": Vector2(cos(a), sin(a)) * v, "r": rnd(0.0, 6.0), "vr": rnd(-6.0, 6.0), "sz": rnd(1.4, 2.2), "life": rnd(0.3, 0.45), "max": 0.45})
 
 func text(p: Vector2, s: String, col: Color) -> void:
 	parts.append({"k": "text", "p": p, "v": Vector2(0, -16), "life": 1.3, "max": 1.3, "str": s, "col": col})

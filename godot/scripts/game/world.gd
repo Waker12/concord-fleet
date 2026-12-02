@@ -486,8 +486,8 @@ func _draw_hull_damage(g: CanvasItem, e: Ent.Unit, s: float, alpha: float) -> vo
 			"minotaur": bridge_local = Vector2(0.0, -59.0)
 			"leviathan": bridge_local = Vector2(0.0, -58.2)
 		var bridge := bridge_local * s
-		var pulse := 0.68 + 0.32 * sin(time * 13.0 + float(e.id) * 0.7)
-		var strobe := 0.5 + 0.5 * sin(time * 31.0 + float(e.id) * 2.3)
+		var pulse := 0.72 + 0.28 * sin(time * 3.2 + float(e.id) * 0.7)
+		var strobe := 0.76 + 0.24 * sin(time * 4.2 + float(e.id) * 2.3)
 		# Broad cyan spill, hot centre and a crisp emergency halo.
 		g.draw_circle(bridge, 13.0 * s, Color(0.08, 0.62, 0.95, 0.10 * pulse * alpha))
 		g.draw_circle(bridge, 7.0 * s, Color(0.18, 0.82, 1.0, 0.18 * pulse * alpha))
@@ -498,9 +498,9 @@ func _draw_hull_damage(g: CanvasItem, e: Ent.Unit, s: float, alpha: float) -> vo
 		# Short electrical filaments flicker from the bridge housing onto nearby plating.
 		for j in 4:
 			var a: float = time * (4.0 + float(j) * 0.3) + float(j) * TAU / 4.0 + float(e.id)
-			var reach := (5.0 + 2.0 * sin(time * 27.0 + float(j) * 3.1)) * s
+			var reach := (5.0 + 2.0 * sin(time * 9.0 + float(j) * 3.1)) * s
 			var tip := bridge + Vector2(cos(a), sin(a)) * reach
-			var mid := bridge.lerp(tip, 0.55) + Vector2(sin(a * 3.0 + time * 17.0), cos(a * 2.0 - time * 19.0)) * 1.4 * s
+			var mid := bridge.lerp(tip, 0.55) + Vector2(sin(a * 3.0 + time * 7.0), cos(a * 2.0 - time * 8.0)) * 1.4 * s
 			g.draw_line(bridge, mid, Color(0.35, 0.86, 1.0, 0.72 * strobe * alpha), 0.9 * s, true)
 			g.draw_line(mid, tip, Color(0.88, 0.98, 1.0, 0.92 * strobe * alpha), 0.55 * s, true)
 		# Red-orange warning lamps contrast with the cold electrical arc.
