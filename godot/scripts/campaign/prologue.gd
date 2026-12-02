@@ -39,9 +39,10 @@ func update(dt: float) -> void:
 		return
 	stage_t += dt
 	marker_t -= dt
-	if stage == Stage.OUTBOUND and marker_t <= 0.0:
-		marker_t = 4.0
-		sim.fx.ring(relay, 18.0, 56.0, Color("#1fd4c8"), 0.65, 2.2)
+	if stage in [Stage.OUTBOUND, Stage.RETURN_HOME] and marker_t <= 0.0:
+		marker_t = 3.0
+		var target: Vector2 = relay if stage == Stage.OUTBOUND else home
+		sim.fx.ring(target, 18.0, 64.0, Color("#1fd4c8"), 0.7, 2.5)
 	if sim.captain != null and not sim.captain.alive:
 		sim.captain.alive = true
 		sim.captain.hp = maxf(1.0, sim.captain.maxhp * 0.2)
@@ -61,6 +62,7 @@ func update(dt: float) -> void:
 				hud.comms_box.say("opening_patrol", "home", "")
 				sim.spawn_group("blue", [{"id": "aegis", "ace": "Commander Mira Solenne"}, {"id": "vanguard"}], DB.H * 0.67, false, true)
 				_spawn(["wasp", "vanguard", "hornet"], DB.H * 0.31)
+				hud.banner("PATROL ALERT · DEFEND EARTH STATION", Color("#1fd4c8"), 6.0)
 		Stage.PATROL:
 			if sim.units.filter(func(u): return u.alive and u.team == "red").is_empty():
 				stage = Stage.FALSE_ALARM
@@ -122,13 +124,15 @@ func _recover_relay() -> void:
 	hud.comms_box.say("opening_objective", "home", "")
 	stage = Stage.RETURN_HOME
 	stage_t = 0.0
-	hud.banner("NAVIGATION CORE RECOVERED · RETURN TO EARTH", Color("#1fd4c8"), 5.0)
+	hud.banner("OBJECTIVE: RETURN TO EARTH STATION · TAP OR CLICK TO SET COURSE", Color("#1fd4c8"), 7.0)
+	sim.fx.ring(home, 18.0, 64.0, Color("#1fd4c8"), 0.8, 3.0)
 
 func _accept_mission() -> void:
 	hud.get_tree().paused = false
 	stage = Stage.OUTBOUND
 	stage_t = 0.0
 	hud.show_toast("Mission accepted · Lunar Relay")
+	hud.banner("OBJECTIVE: REACH THE LUNAR RELAY · TAP OR CLICK TO SET COURSE", Color("#1fd4c8"), 7.0)
 
 ## Instruction cards freeze the complete simulation until the player acts.
 func _instruction(title: String, body: String, options: Array) -> void:
