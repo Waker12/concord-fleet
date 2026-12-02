@@ -1456,7 +1456,7 @@ func _update_loot(dt: float) -> void:
 	loot = loot.filter(func(l): return not l.get("picked", false) and (campaign or l.t < 45.0))
 	# Keep normal combat pickups available during the fight. Once every hostile ship and
 	# enemy structure is gone, automatically recover whatever remains in the sector.
-	if campaign and not loot.is_empty() and structures_left("red") == 0 and not flag.red.alive and enemies_of("blue").is_empty():
+	if campaign and not loot.is_empty() and structures_left("red") == 0 and not flag.red.alive and enemies_of("blue").is_empty() and not pending_warps.any(func(w): return hostile("blue", str(w.get("team", "")))):
 		var recovered: Dictionary = vacuum_loot()
 		var parts: Array[String] = []
 		if recovered.scrap > 0:
