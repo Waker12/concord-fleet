@@ -14,6 +14,28 @@ func _ready() -> void:
 	if strategy.wing_free:
 		printerr("wingmen should default to holding formation")
 		fails += 1
+	# Doctrine templates must land inside their named point bands and never detach
+	# a capital or large hull from its minimum escort complement.
+	var doctrine := Campaign.new(9020)
+	for tier in Campaign.FLEET_TIERS.keys():
+		for sample in 12:
+			doctrine.rng.seed = 9020 + sample * 97 + str(tier).length()
+			var ships: Array = doctrine.generate_doctrine_fleet(str(tier))
+			var points: int = doctrine.fleet_points(ships)
+			if doctrine.fleet_classification(ships) != tier:
+				printerr("doctrine tier mismatch: %s generated %d FP (%s)" % [tier, points, doctrine.fleet_classification(ships)])
+				fails += 1
+			var capitals := 0
+			var larges := 0
+			var escorts := 0
+			for sid in ships:
+				match DB.ship_class(str(sid)):
+					"capital": capitals += 1
+					"large": larges += 1
+					_: escorts += 1
+			if escorts < capitals * 2 + larges:
+				printerr("doctrine left a heavy hull under-escorted: %s (%d capitals, %d large, %d escorts)" % [tier, capitals, larges, escorts])
+				fails += 1
 	strategy.turn = Campaign.ARMADA_EVERY
 	strategy._ai_orders()
 	var muster: Dictionary = {}
