@@ -658,8 +658,8 @@ func _ai_orders() -> void:
 			a.path = _path(capital, target)
 			a["muster_until"] = turn + 1
 			known[capital] = true
-			_log("Enemy armada assembling at %s: %d ships. Sensors track its intended route toward %s; departure in one turn." % [nodes[capital].name, ships.size(), nodes[target].name])
-			news.append(["ENEMY ARMADA MUSTERING AT %s · %d SHIPS" % [nodes[capital].name.to_upper(), ships.size()], Color("#d8323c")])
+			_log("Enemy %s assembling at %s: %d ships / %d FP. Sensors track its route toward %s; departure in one turn." % [enemy_tier.to_lower(), nodes[capital].name, ships.size(), fleet_points(ships), nodes[target].name])
+			news.append(["%s MUSTERING AT %s · %d FP" % [enemy_tier.to_upper(), nodes[capital].name.to_upper(), fleet_points(ships)], Color("#d8323c")])
 	# allied counter-offensive, a little smaller than the enemy armada, so both sides keep pressing
 	if turn % ARMADA_EVERY == 3 and nodes[home].owner == TEAM_ALLY:
 		var allied_tier := "Patrol Squad" if turn < 8 else ("Small Fleet" if turn < 15 else ("Medium Fleet" if turn < 23 else "Large Fleet"))
@@ -668,7 +668,7 @@ func _ai_orders() -> void:
 		if tgt >= 0:
 			var af := _add_fleet(TEAM_ALLY, home, aships)
 			_send(af, tgt)
-			_log("An allied task force (%d ships) launches from home toward %s." % [aships.size(), nodes[tgt].name])
+			_log("An allied %s (%d ships / %d FP) launches from home toward %s." % [allied_tier.to_lower(), aships.size(), fleet_points(aships), nodes[tgt].name])
 	for f in fleets:
 		if not f.garrison or f.ships.size() < 4:
 			continue
