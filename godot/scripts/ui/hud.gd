@@ -604,7 +604,7 @@ func open_sheet(kind: String) -> void:
 						close_sheet()
 						world.focus(p)
 				var nm: String = DB.ships[o.id].name + (" ×%d" % o.n if o.n > 1 else "")
-				var t := _tile(Art.icon("ship:%s:blue" % o.id), "%d" % o.cost, "%s: %s (%d, cooldown %ds)" % [nm, _warp_text(o), o.cost, o.cd], do_warp, Color("#8fb8ff"))
+				var t := _tile(null, "%d" % o.cost, "%s: %s (%d, cooldown %ds)" % [nm, _warp_text(o), o.cost, o.cd], do_warp, Color("#8fb8ff"), false, "", "", str(o.id))
 				var b: Button = t.get_child(0)
 				b.set_meta("warp", o.id)
 				t.get_child(1).name = "wstate_" + o.id
@@ -1123,6 +1123,37 @@ func _in_combat() -> bool:
 		return true
 	return sim.captain != null and sim.captain.alive and sim.t - sim.captain.last_hit < 6.0
 
+## Compact ship preview used in warp tiles. Hull and every hardpoint are drawn together,
+## so the baked hull's turret sockets never appear as empty holes in the picker.
+class ShipIcon extends Control:
+	var ship_id := ""
+	func setup(id: String) -> void:
+		ship_id = id
+		custom_minimum_size = Vector2(58, 58)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+	func _draw() -> void:
+		var d: Dictionary = DB.U.get(ship_id, DB.ships.get(ship_id, {}))
+		if d.is_empty():
+			return
+		var b: Dictionary = d.get("bounds", {"hw": 16.0, "top": -20.0, "bot": 20.0})
+		var hull_h: float = float(b.bot) - float(b.top)
+		var sc: float = minf(0.62, 38.0 / maxf(float(b.hw) * 2.0, hull_h))
+		var center := size * 0.5
+		draw_set_transform(center, 0.0)
+		Art.draw(self, "ship:%s:blue" % ship_id, sc)
+		var turrets: Array = d.get("turrets", [])
+		for tt in turrets:
+			var p := Vector2(float(tt.get("x", 0.0)), float(tt.get("y", 0.0))) * sc
+			draw_set_transform(center + p, -PI / 2.0)
+			Art.draw(self, "tur:%s:barrels:blue" % str(tt.type), sc * float(tt.get("r", 2.8)))
+			Art.draw(self, "tur:%s:top:blue" % str(tt.type), sc * float(tt.get("r", 2.8)))
+		draw_set_transform(Vector2.ZERO)
+
+func _ship_icon(id: String) -> Control:
+	var icon := ShipIcon.new()
+	icon.setup(id)
+	return icon
+
 ## Your ship drawn big with its hardpoints as buttons: tap a cargo module, then a hardpoint, to fit it there.
 class HardpointView extends Control:
 	var hud
@@ -1334,7 +1365,7 @@ static func _mod_tur(id: String) -> String:
 	return m.tur if m.tur != "" else str(m.get("icon", "tur:pod")).split(":")[1]
 
 ## A square icon button with a tiny caption under it. With no texture, `glyph` is shown on the button.
-func _tile(tex: Texture2D, caption: String, tip: String, cb: Callable, col := UI.FG, dim := false, glyph := "", tur := "") -> Control:
+func _tile(tex: Texture2D, caption: String, tip: String, cb: Callable, col := UI.FG, dim := false, glyph := "", tur := "", ship_id := "") -> Control:
 	var v := UI.vbox(2)
 	var b := Button.new()
 	b.custom_minimum_size = Vector2(58, 58)
@@ -1348,7 +1379,9 @@ func _tile(tex: Texture2D, caption: String, tip: String, cb: Callable, col := UI
 	b.add_theme_stylebox_override("hover", UI.box(Color(0.1, 0.14, 0.2, 0.95), Color(col, 0.9), 8))
 	b.modulate = Color(1, 1, 1, 0.45 if dim else 1.0)
 	b.pressed.connect(cb)
-	if tur != "":
+	if ship_id != "":
+		b.add_child(_ship_icon(ship_id))
+	elif tur != "":
 		b.add_child(_tur_icon(tur, 9.0))
 	v.add_child(b)
 	if caption != "":
@@ -1506,7 +1539,9 @@ func _build_weapon_upgrades(e: Dictionary) -> void:
 				_eng_changed()
 			var cap: String = ("%d/%d" % [lv, int(ug.max)]) if c < 0 else ("%d/%d · %dt" % [lv, int(ug.max), c])
 			var tip: String = "%s (%s): %s. Level %d of %d%s" % [ug.name, m.name, ug.desc, lv, int(ug.max), "" if c < 0 else ", next costs %d tech" % c]
-			f.add_child(_tile(null, cap, tip, buy, UI.HEAL if lv > 0 else UI.FG, c < 0 or sim.tech < c, str(ug.glyph)))
+			var icon_type: String = {"ms": "pod", "rl": "battery", "rg": "dish", "hl": "cannon", "sl": "laser"}.get(tr, "battery")
+			var caption: String = "%s %d/%d" % [str(ug.name), lv, int(ug.max)]
+			f.add_child(_tile(null, caption, tip, buy, UI.HEAL if lv > 0 else UI.FG, c < 0 or sim.tech < c, "", icon_type))
 
 ## Station hub (click an allied Citadel or your HQ): missions, the module shop and research, as tabs.
 var hub_tab := "missions"
