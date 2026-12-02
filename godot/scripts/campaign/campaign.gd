@@ -53,6 +53,7 @@ var turn := 1
 var credits := 300               # minerals: build structures, recruit and warp in ships
 var salvage := 0                 # salvage from wrecks: modules, ship upgrades, bribes
 var player := {"node": 0, "hp": CAPTAIN_HP, "wing": []}   # wing: [{id, dmg}]
+var reserve_squad: Dictionary = {}  # one purchased squadron staged for the next strategic jump
 var log_lines: Array = []
 var over := ""                   # "" | "win" | "lose"
 var lost_by := ""
@@ -92,7 +93,7 @@ func to_save_data() -> Dictionary:
 		"wing_free": wing_free, "expand_ready": expand_ready, "req_turn": req_turn.duplicate(true),
 		"nodes": nodes.duplicate(true), "fleets": fleets.duplicate(true),
 		"home": home, "capital": capital, "turn": turn, "credits": credits, "salvage": salvage,
-		"player": player.duplicate(true), "log_lines": log_lines.duplicate(true), "over": over,
+		"player": player.duplicate(true), "reserve_squad": reserve_squad.duplicate(true), "log_lines": log_lines.duplicate(true), "over": over,
 		"lost_by": lost_by, "next_fleet": next_fleet, "live": live, "ups": ups.duplicate(true),
 		"tech": tech, "visited": visited.duplicate(true), "eng": eng.duplicate(true),
 		"distress_turn": distress_turn, "missions": missions.duplicate(true),
@@ -118,6 +119,7 @@ static func from_save_data(data: Dictionary) -> Campaign:
 	c.credits = int(data.get("credits", 300))
 	c.salvage = int(data.get("salvage", 0))
 	c.player = data.get("player", {"node": c.home, "hp": CAPTAIN_HP, "wing": []}).duplicate(true)
+	c.reserve_squad = data.get("reserve_squad", {}).duplicate(true)
 	c.log_lines = data.get("log_lines", []).duplicate(true)
 	c.over = str(data.get("over", ""))
 	c.lost_by = str(data.get("lost_by", ""))
@@ -614,18 +616,62 @@ func sensor_contacts(id: int) -> Dictionary:
 	return contacts
 
 func is_known(id: int) -> bool:
+	# Historical discovery is retained for campaign logic and mission progression.
+	if id < 0 or id >= nodes.size():
+		return false
 	if known.has(id) or nodes[id].owner == TEAM_ALLY:
 		return true
-	# Strategic intel reveals enemy fleets that are mustering for, or travelling toward,
-	# an allied-held sector. Their route is visible before they arrive.
 	for f in fleets:
 		if f.team != TEAM_ENEMY or int(f.get("goal", -1)) < 0:
 			continue
-		if nodes[int(f.goal)].owner != TEAM_ALLY:
-			continue
-		if id == f.node or id == f.goal or f.path.has(id):
+		if nodes[int(f.goal)].owner == TEAM_ALLY and (id == f.node or id == f.goal or f.path.has(id)):
 			return true
 	return false
+
+## Current tactical sensor coverage: the player and every allied fleet/base provide one node of range.
+## Historical visits and enemy strategic routes never override this live visibility boundary.
+func is_visible(id: int) -> bool:
+	if id < 0 or id >= nodes.size():
+		return false
+	var sources := {int(player.node): true}
+	for n in nodes:
+		if n.owner == TEAM_ALLY:
+			sources[int(n.id)] = true
+	for f in fleets:
+		if f.team == TEAM_ALLY and not f.ships.is_empty():
+			sources[int(f.node)] = true
+	for source in sources.keys():
+		if int(source) == id or nodes[int(source)].links.has(id):
+			return true
+	return false
+
+## Purchase one reserve squadron at an allied station with a functioning shipyard.
+func buy_reserve_squad(index: int) -> String:
+	if index < 0 or index >= RESERVE_SQUADRONS.size():
+		return "Unknown reserve squadron"
+	if not shop_here() or dock_builds(nodes[player.node]).is_empty():
+		return "An allied shipyard is required"
+	if not reserve_squad.is_empty():
+		return "A reserve squadron is already staged"
+	var spec: Dictionary = RESERVE_SQUADRONS[index]
+	if credits < int(spec.cost):
+		return "Not enough credits"
+	credits -= int(spec.cost)
+	reserve_squad = {"name": spec.name, "ships": spec.ships.duplicate(true), "bought_at": player.node}
+	_log("%s purchased at %s. Assign its arrival point on the starmap before your next jump." % [spec.name, nodes[player.node].name])
+	return ""
+
+## Convert the staged reserve into a strategic allied fleet at the destination.
+## It is added after jump-turn resolution so it cannot move before its planned arrival.
+func deploy_reserve_squad(node_id: int, at: Vector2) -> void:
+	if reserve_squad.is_empty() or node_id < 0 or node_id >= nodes.size():
+		return
+	var f := _add_fleet(TEAM_ALLY, node_id, reserve_squad.ships)
+	f["reserve_deploy"] = true
+	f["reserve_drop_at"] = at
+	f.garrison = false
+	_log("%s deployed with your arrival at %s." % [str(reserve_squad.get("name", "Reserve squadron")), nodes[node_id].name])
+	reserve_squad = {}
 
 ## You can jump one sector (1 turn) or two sectors away (2 turns).
 func can_jump(to: int) -> bool:
