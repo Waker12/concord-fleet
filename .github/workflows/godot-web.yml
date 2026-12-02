@@ -54,6 +54,9 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
 
+      - name: Validate local developer scripts
+        run: bash -n godot/dev.sh godot/run_qa.sh
+
       - name: Set up Godot 4.7.2
         uses: ./.github/actions/setup-godot
 
