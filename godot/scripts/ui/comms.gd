@@ -73,7 +73,8 @@ const LINES := {
 	"hail_report": ["{report}"],
 }
 const PILOT_NAMES := ["Rhee", "Okonkwo", "Varga", "Lindqvist", "Ito", "Sandoval", "Mbeki", "Petrov", "Achterberg", "Nakamura",
-	"Quinlan", "Haddad", "Ferreira", "Kowalski", "Osei", "Brandt", "Castillo", "Duarte", "Yilmaz", "Novak"]
+	"Quinlan", "Haddad", "Ferreira", "Kowalski", "Osei", "Brandt", "Castillo", "Duarte", "Yilmaz", "Novak", "Mensah", "Tanaka",
+	"Moreau", "Ibrahim", "Serrano", "Kovacs", "Bennett", "Diallo", "Park", "Silva", "Ndlovu", "Reyes", "Volkov", "Chandra"]
 const SPEAKER := {"red": "Enemy commander", "blue": "Concord command", "pirate": "Rust Clan", "home": "Earth Command", "old": "Unknown signal",
 	"command": "Fleet Command · Adm. Okafor",
 	"ally_pilot": "Allied pilot", "enemy_pilot": "Enemy pilot"}
@@ -93,7 +94,7 @@ func _ready() -> void:
 	custom_minimum_size = Vector2(0, 68)
 	var h := UI.hbox(10)
 	portrait = TextureRect.new()
-	portrait.custom_minimum_size = Vector2(46, 46)
+	portrait.custom_minimum_size = Vector2(44, 44)
 	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	portrait.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -158,7 +159,7 @@ func _next() -> void:
 	full = m.line
 	shown = 0.0
 	text_l.text = ""
-	life = clampf(2.4 + full.length() / 58.0, 2.8, 3.8)
+	life = clampf(2.5 + full.length() / 64.0, 2.8, 3.7)
 	add_theme_stylebox_override("panel", UI.box(Color(0.03, 0.045, 0.07, 0.94), Color(col, 0.7), 10))
 	modulate.a = 1.0
 	visible = true
