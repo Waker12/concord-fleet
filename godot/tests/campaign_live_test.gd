@@ -461,6 +461,11 @@ func _ready() -> void:
 	var waits_for_clear: bool = vs.loot.size() == 4 and vs.salvage == salvage_before
 	hostile.alive = false
 	vs._cache.clear()
+	vs.pending_warps.append({"team": "red"})
+	vs._update_loot(1.0 / 30.0)
+	var waits_for_arrival: bool = vs.loot.size() == 4 and vs.salvage == salvage_before
+	vs.pending_warps.clear()
+	vs._cache.clear()
 	vs._update_loot(1.0 / 30.0)
 	var auto_recovered: bool = vs.loot.is_empty() and vs.salvage == salvage_before + 40 and vs.tech >= 3 and vs.found.has("beam") and vs.blackboxes >= 1
 	var recovered_once: int = vs.salvage
@@ -473,8 +478,8 @@ func _ready() -> void:
 	var manual_once: bool = vs.loot.is_empty() and vs.salvage == manual_before + 12
 	vs._update_loot(1.0 / 30.0)
 	var manual_no_duplicate: bool = vs.salvage == manual_before + 12
-	print("auto salvage: waits for combat=%s, recovered scrap/tech/module/blackbox=%s, vacuum once=%s, manual pickup once=%s" % [waits_for_clear, auto_recovered, no_duplicate_pickup, manual_once and manual_no_duplicate])
-	if not (waits_for_clear and auto_recovered and no_duplicate_pickup and manual_once and manual_no_duplicate):
+	print("auto salvage: waits for combat/arrivals=%s/%s, recovered scrap/tech/module/blackbox=%s, vacuum once=%s, manual pickup once=%s" % [waits_for_clear, waits_for_arrival, auto_recovered, no_duplicate_pickup, manual_once and manual_no_duplicate])
+	if not (waits_for_clear and waits_for_arrival and auto_recovered and no_duplicate_pickup and manual_once and manual_no_duplicate):
 		fails += 1
 	print("RESULT ", "FAIL" if fails else "PASS")
 	get_tree().quit(1 if fails else 0)
