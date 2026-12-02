@@ -35,7 +35,6 @@ func _ready() -> void:
 					printerr("mustering route should reveal only connected, known nodes")
 					fails += 1
 				previous = route_node
-			fails += 1
 		strategy._move_fleets()
 		if muster.node != muster_node:
 			printerr("mustering armada moved before its departure turn")
