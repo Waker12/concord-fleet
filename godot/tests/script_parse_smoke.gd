@@ -6,7 +6,8 @@ func _initialize() -> void:
 		"res://scripts/game/sim.gd",
 		"res://scripts/ui/hud.gd",
 		"res://scripts/campaign/prologue.gd",
-		"res://scripts/main.gd"
+		"res://scripts/main.gd",
+		"res://tests/render_perf.gd"
 	]:
 		var resource = load(path)
 		if resource == null or not resource.can_instantiate():
