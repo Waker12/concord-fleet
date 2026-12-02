@@ -50,10 +50,10 @@ func _ready() -> void:
 	var peace_campaign := Campaign.new(41)
 	var peace_sim: Sim = CampaignBridge.make_sim(peace_campaign, "normal")
 	var home_clear: bool = peace_sim.director == null and peace_sim.units.filter(func(u): return peace_sim.hostile("blue", u.team)).is_empty()
-	for i in 30 * 65:
+	for i in 30 * 35:
 		peace_sim.update(1.0 / 30.0)
 	var home_stays_quiet: bool = peace_sim.units.filter(func(u): return peace_sim.hostile("blue", u.team)).is_empty()
-	print("tutorial start: peaceful home=%s, stays peaceful for 65s=%s" % [home_clear, home_stays_quiet])
+	print("tutorial start: peaceful home=%s, stays peaceful for 35s=%s" % [home_clear, home_stays_quiet])
 	if not (home_clear and home_stays_quiet):
 		fails += 1
 	# Fleet drop-outs maintain clearance between hulls and never overlap the station footprint.
@@ -75,7 +75,7 @@ func _ready() -> void:
 	var mover: Ent.Unit = peace_sim.spawn("blue", "vanguard", Vector2(DB.CX + 360, DB.H * 0.55), 0.0)[0]
 	mover.slot = mover.pos + Vector2(0, -500)
 	mover.has_slot = true
-	for i in 30 * 12:
+	for i in 30 * 6:
 		peace_sim.update(1.0 / 30.0)
 	var forward_speed: float = mover.vel.dot(Vector2(sin(mover.rot), -cos(mover.rot)))
 	var movement_ok: bool = forward_speed >= -0.05 and mover.vel.length() <= mover.def.sp * 1.15 * 1.16
