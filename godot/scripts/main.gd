@@ -35,7 +35,6 @@ func toggle_battle_speed() -> void:
 	if not playing or sim == null or paused or tac_pause or sim.over != "":
 		return
 	battle_speed = 1.5 if is_equal_approx(battle_speed, 1.0) else 1.0
-	Engine.time_scale = battle_speed
 	hud.set_speed_label(battle_speed)
 	Audio.ui("tap")
 
@@ -556,19 +555,20 @@ func _physics_process(dt: float) -> void:
 		return
 	if (bestiary != null and bestiary.visible) or paused or tac_pause or get_tree().paused:
 		return
+	var battle_dt: float = dt * battle_speed
 	# Standalone prologue owns its own gates; do not run campaign turn/reinforcement systems here.
 	if prologue != null and playing:
-		sim.update(dt)
-		prologue.update(dt)
+		sim.update(battle_dt)
+		prologue.update(battle_dt)
 		if prologue.finished:
 			_prologue_complete()
 		return
 	sim.update(dt)
 	if camp != null and playing and sim.over == "":
-		_relief(dt)
+		_relief(battle_dt)
 	if camp != null and playing:
 		if jump_to >= 0:
-			jump_t -= dt
+			jump_t -= battle_dt
 			hud.set_jump(jump_t, camp.nodes[jump_to].name)
 			if jump_t <= 0.0:
 				hud.set_jump(-1.0, "")
@@ -576,8 +576,8 @@ func _physics_process(dt: float) -> void:
 				return
 		else:
 			hud.set_jump(-1.0, "")
-		_live_reinforcements(dt)
-		live_t -= dt
+		_live_reinforcements(battle_dt)
+		live_t -= battle_dt
 		if live_t <= 0.0:
 			live_t = 1.0
 			CampaignBridge.live_update(camp, sim)
