@@ -5,6 +5,7 @@ extends Control
 ## on PC only.
 
 signal pause_pressed
+signal speed_pressed
 signal starmap_pressed
 signal cancel_jump
 signal distress_pressed
@@ -45,9 +46,6 @@ var fleet_l: Label
 var relay_l: Label
 var ship_l: Label
 var od_b: Button
-var wave_l: Label
-var timer_l: Label
-var wave_bar: ProgressBar
 var tier_l: Label
 var lab_l: Label
 var lab_bar: ProgressBar
@@ -55,6 +53,7 @@ var intel_l: Label
 var minimap: Minimap
 var side: VBoxContainer
 var sound_b: Button
+var speed_b: Button
 var bottom: HBoxContainer
 var stance_b = {}
 var warp_b: Button
@@ -215,18 +214,6 @@ func _build() -> void:
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top.add_child(sp)
-	var wv = UI.vbox(0)
-	wv.alignment = BoxContainer.ALIGNMENT_CENTER
-	wave_l = UI.label("Wave 1", 16, UI.FG, UI.display)
-	wave_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	timer_l = UI.label("0:06", 12, UI.ACCENT, UI.mono)
-	timer_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	wave_bar = _bar(UI.ACCENT)
-	wave_bar.custom_minimum_size.x = 80
-	wv.add_child(wave_l)
-	wv.add_child(timer_l)
-	wv.add_child(wave_bar)
-	top.add_child(wv)
 	var sp2 = Control.new()
 	sp2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sp2.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -286,6 +273,11 @@ func _build() -> void:
 		b.tooltip_text = spec[2]
 		b.add_theme_font_size_override("font_size", 18)
 		side.add_child(b)
+	speed_b = UI.button("1×", func(): speed_pressed.emit(), 36)
+	speed_b.custom_minimum_size.x = 44
+	speed_b.tooltip_text = "Battle speed: 1× / 1.5× (T)"
+	speed_b.add_theme_font_size_override("font_size", 13)
+	side.add_child(speed_b)
 	var menu_b := UI.button("MENU", func(): menu_pressed.emit(), 36)
 	menu_b.custom_minimum_size.x = 44
 	menu_b.add_theme_font_size_override("font_size", 10)
@@ -461,6 +453,10 @@ func _set_stance_buttons() -> void:
 		var g: Glyph = stance_b[k].get_meta("glyph")
 		g.col = Color("#04121f") if stance_b[k].button_pressed else UI.BLUE_L
 		g.queue_redraw()
+
+func set_speed_label(speed: float) -> void:
+	if speed_b != null:
+		speed_b.text = "1.5×" if speed > 1.0 else "1×"
 
 func _toggle_sound() -> void:
 	Audio.enabled = not Audio.enabled
@@ -2039,11 +2035,6 @@ func _process(dt: float) -> void:
 	_cap(od_b, ("%ds" % ceili(sim.od_cd)) if sim.od_cd > 0.0 else ("Q" if desktop else ""))
 	_cap(front_b, "F" if desktop else "")
 	_cap(starmap_b, "Tab" if desktop else "")
-	if camp != null:
-		var cn: Dictionary = camp.nodes[camp.player.node]
-		wave_l.text = "Turn %d · %s" % [camp.turn, cn.name]
-	else:
-		wave_l.text = "Round %d" % (sim.wave + 1) + ("  ·  Overtime +%d%%" % roundi((sim.overtime() - 1.0) * 100) if sim.overtime() > 1.0 else "")
 	starmap_b.visible = camp != null
 	distress_b.visible = camp != null
 	fleet_b.visible = camp != null
@@ -2058,10 +2049,6 @@ func _process(dt: float) -> void:
 	_cap(eng_b, "K" if desktop else "")
 	if camp != null:
 		_cap(distress_b, "E" if desktop else "")
-	timer_l.visible = camp == null
-	wave_bar.visible = camp == null
-	timer_l.text = "0:%02d" % ceili(sim.wave_t)
-	wave_bar.value = 1.0 - sim.wave_t / DB.WAVE
 	tier_l.text = ""
 	tier_l.visible = false
 	lab_l.get_parent().get_parent().get_parent().visible = camp == null
