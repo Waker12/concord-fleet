@@ -172,7 +172,6 @@ func _acquire_voice(positional: bool, priority: int) -> Node:
 	var mobile := _is_mobile_runtime()
 	var limit := MAX_GLOBAL_VOICES_MOBILE if mobile else MAX_GLOBAL_VOICES
 	var all := _all_players()
-	var target: Array = _pool if positional else _flat
 	var active: Array = []
 	var candidate: Node = null
 	var weakest: Node = null
@@ -183,8 +182,9 @@ func _acquire_voice(positional: bool, priority: int) -> Node:
 	var weakest_target_started := INF
 
 	for player in all:
+		var is_target: bool = (positional and player is AudioStreamPlayer2D) or (not positional and player is AudioStreamPlayer)
 		if not player.playing:
-			if target.has(player) and candidate == null:
+			if is_target and candidate == null:
 				candidate = player
 			continue
 		active.append(player)
@@ -198,7 +198,7 @@ func _acquire_voice(positional: bool, priority: int) -> Node:
 			weakest = player
 			weakest_priority = voice_priority
 			weakest_started = started
-		if target.has(player) and (voice_priority < weakest_target_priority or (voice_priority == weakest_target_priority and started < weakest_target_started)):
+		if is_target and (voice_priority < weakest_target_priority or (voice_priority == weakest_target_priority and started < weakest_target_started)):
 			weakest_target = player
 			weakest_target_priority = voice_priority
 			weakest_target_started = started
