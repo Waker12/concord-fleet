@@ -301,7 +301,7 @@ func _capture_scenario(scenario: Dictionary) -> Dictionary:
 	var clip_marker := "%s/%s-%s-attack.pending" % [OUTPUT_DIR, filename_id, team]
 	var marker_file := FileAccess.open(clip_marker, FileAccess.WRITE)
 	if marker_file != null:
-		marker_file.store_string(frames_dir + "\n")
+		marker_file.store_string(ProjectSettings.globalize_path(frames_dir) + "\n")
 		marker_file.close()
 
 	var states := await _export_states(sim, attacker, target, filename_id, team, upgrade_id, shield_recipient)
