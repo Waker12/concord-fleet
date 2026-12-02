@@ -282,8 +282,9 @@ func distress() -> Dictionary:
 	var here: int = player.node
 	var ordered := 0
 	var enemy_ordered := 0
+	var nearby_fleets: Array = fleets.duplicate()
 	for l in nodes[here].links:
-		for f in fleets:
+		for f in nearby_fleets:
 			if f.node != l or f.ships.is_empty():
 				continue
 			if f.team == TEAM_ALLY and f.path.is_empty():
