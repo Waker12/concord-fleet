@@ -27,6 +27,8 @@ var layers: Array[Layer] = []
 var view = Rect2()
 var time = 0.0
 var font: Font
+var _sorted_cache: Array = []
+var _sort_refresh_t := 0.0
 
 # input state
 var _touches = {}
@@ -170,6 +172,7 @@ func view_rect() -> Rect2:
 
 func _process(dt: float) -> void:
 	time += dt
+	_sort_refresh_t -= dt
 	if sim == null:
 		return
 	manual_t = maxf(0.0, manual_t - dt)
@@ -660,6 +663,16 @@ func _turret_glows(g: CanvasItem, e, s: float) -> void:
 		g.draw_texture_rect(Art.dot, Rect2(mz - Vector2(r, r) * (0.5 + st.c * 0.6), Vector2(r, r) * (1.0 + st.c * 1.2)), false, Color(col, minf(1.0, k)))
 		if st.c > 0:
 			g.draw_line(p + Vector2(cos(a), sin(a)) * r * 1.1, mz, Color(col, st.c * 0.35), r * 0.18, true)
+			if float(e.def.get("siege", 0.0)) > 0.0:
+				# Siege batteries visibly spool at the muzzle: pulsing containment rings
+				# and a hot barrel line make the long charge readable before the shot.
+				var pulse: float = 0.72 + 0.28 * sin(time * (8.0 + st.c * 18.0) + i)
+				var charge_col := Color("#ffb45f")
+				var muzzle_r: float = (3.0 + st.c * 5.0) * r * pulse
+				g.draw_circle(mz, muzzle_r * 1.8, Color(charge_col, st.c * 0.16))
+				g.draw_circle(mz, muzzle_r * 0.72, Color("#fff0c4", st.c * 0.82))
+				g.draw_arc(mz, muzzle_r * 1.55, time * 2.5, time * 2.5 + TAU * st.c, 20, Color(charge_col, st.c * 0.9), maxf(0.8, r * 0.12), true)
+				g.draw_line(p, mz, Color(charge_col, st.c * 0.28), maxf(1.0, r * 0.24), true)
 
 func _nav(g: CanvasItem, e, s: float, alpha := 1.0) -> void:
 	var lights: Array = e.d.get("lights", [])
@@ -755,11 +768,9 @@ func _draw_bg(g: CanvasItem) -> void:
 func _draw_ground(g: CanvasItem) -> void:
 	if sim == null:
 		return
-	# front line glow and hold line
+	# front line glow
 	if not sim.campaign:
 		g.draw_line(Vector2(40, sim.front), Vector2(DB.W - 40, sim.front), Color(0.94, 0.71, 0.3, 0.14), 1.0)
-	if sim.stance == "hold":
-		g.draw_dashed_line(Vector2(40, DB.LINES.blue.hold - 8), Vector2(DB.W - 40, DB.LINES.blue.hold - 8), Color(0.31, 0.7, 1, 0.35), 1.0, 6.0)
 	if not sim.place.is_empty():
 		_draw_field(g, "red", 0.05)
 		_draw_field(g, "blue", 0.12, [sim.place.pos, Sim.CTRL_OUTPOST] if sim.place.id == "outpost" else [])
@@ -904,9 +915,13 @@ func _cloak_alpha(u) -> float:
 	return base * (0.9 + sin(sim.t * 23.0 + u.jitter) * 0.1)
 
 func _sorted_units() -> Array:
-	var list = sim.units.duplicate()
-	list.sort_custom(func(a, b): return Sim.SIZE_ORDER[a.size] < Sim.SIZE_ORDER[b.size])
-	return list
+	# Sorting the full fleet every rendered frame is wasteful on phones. Hull sizes
+	# rarely change; refresh periodically and immediately when the roster changes.
+	if _sort_refresh_t <= 0.0 or _sorted_cache.size() != sim.units.size():
+		_sorted_cache = sim.units.duplicate()
+		_sorted_cache.sort_custom(func(a, b): return Sim.SIZE_ORDER[a.size] < Sim.SIZE_ORDER[b.size])
+		_sort_refresh_t = 0.35 if not Settings.is_desktop() else 0.12
+	return _sorted_cache
 
 func _draw_engines(g: CanvasItem) -> void:
 	if sim == null:
@@ -926,12 +941,12 @@ func _draw_ships(g: CanvasItem) -> void:
 		return
 	var list = _sorted_units()
 	for u in list:
-		if _vis(u.pos, u.length):
+		if u.alive and _vis(u.pos, u.length):
 			var ca = _cloak_alpha(u)
 			if ca > 0.5:
 				_shadow(g, u, u.s, Vector2(12, 20) if u.def.get("cap", 0) else Vector2(2 + u.s * 3, 3.5 + u.s * 5), ca)
 	for u in list:
-		if not _vis(u.pos, u.length):
+		if not u.alive or not _vis(u.pos, u.length):
 			continue
 		var ca = _cloak_alpha(u)
 		if u.arrive > 0:
@@ -996,7 +1011,15 @@ func _draw_glow(g: CanvasItem) -> void:
 		var def: Dictionary = u.def
 		if def.get("aura", 0):
 			g.draw_arc(u.pos, def.aura, 0, TAU, 64, Color(DB.TEAMS[u.team].e, 0.06), 1.0)
-		if def.get("barrier", 0) and u.bar > 0 and sim.units.any(func(e): return e.team != u.team and e.pos.distance_to(u.pos) < 320):
+		var barrier_nearby: bool = u.bar_fl > 0.05
+		# On mobile, avoid an O(ships²) proximity scan during large engagements.
+		# The barrier still flashes on impact; desktop retains the proximity arc.
+		if not barrier_nearby and (Settings.is_desktop() or sim.units.size() < 28):
+			for enemy in sim.units:
+				if enemy.team != u.team and enemy.alive and enemy.pos.distance_to(u.pos) < 320.0:
+					barrier_nearby = true
+					break
+		if def.get("barrier", 0) and u.bar > 0 and barrier_nearby:
 			var R: float = 46.0 * u.s
 			var a0: float = u.rot - PI / 2
 			var k: float = u.bar / def.barrier
@@ -1101,7 +1124,15 @@ func _draw_chaos(g: CanvasItem) -> void:
 				var sr: float = (2.2 + fposmod(k * 1.7, 1.6)) * u.s * (1.4 if u.size == "l" else 1.0)
 				g.draw_circle(sp, sr, Color(0.05, 0.04, 0.03, 0.55))
 				if hf < 0.33 and k % 2 == 0:
-					g.draw_circle(sp, sr * 0.45, Color(1.0, 0.55, 0.2, 0.5 + 0.3 * sin(time * 13.0 + k)))
+					var fire_phase: float = 0.5 + 0.5 * sin(time * 13.0 + k + u.id)
+					g.draw_circle(sp, sr * 0.45, Color(1.0, 0.55, 0.2, 0.5 + 0.3 * fire_phase))
+					if u.size == "l":
+						# Capital breaches vent a short, directional spray of hot fragments.
+						var vent_dir := Vector2(sin(time * 5.0 + k), -0.7).normalized()
+						var vent_end: Vector2 = sp + vent_dir * sr * (2.2 + fire_phase)
+						g.draw_line(sp, vent_end, Color("#ff9a43", 0.55 * fire_phase), maxf(1.0, sr * 0.22), true)
+						g.draw_circle(vent_end, sr * 0.34, Color("#ffd18a", 0.45 * fire_phase))
+						g.draw_circle(sp - vent_dir * sr * 0.7, sr * (0.65 + fire_phase * 0.25), Color(0.16, 0.13, 0.12, 0.16))
 		if (u.dstate <= 0 and u.fire_t <= 0.0):
 			continue
 		var b: Dictionary = u.d.bounds

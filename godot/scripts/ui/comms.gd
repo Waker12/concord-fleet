@@ -49,6 +49,8 @@ const LINES := {
 	"opening_anomaly": ["Wait. That signature didn't disappear. It was masking something behind it.", "No... those aren't echoes. Multiple capital-class signatures. They're coming through together!"],
 	"opening_nemesis": ["I am Admiral Kessa Vorn. You have mistaken this system's silence for safety. I have come to take your home apart.", "Concord command. Remember this voice, Captain. I am the one who will leave you nothing to return to."],
 	"opening_siege": ["Earth Station's core is gone! The siege fleet has destroyed our base. All surviving ships, evacuate!", "The station has fallen. Repeat, Earth Station is lost. Get every surviving crew member off the platform!"],
+	"opening_wave_two": ["More hostile signatures! A second siege group is entering the battlespace. Keep the station batteries focused on the Anvil.", "Command, another wave just translated in. They are screening the siege ships—do not let them reach the station unopposed."],
+	"opening_station_critical": ["Earth Station is below half structural integrity! Evacuation crews, prepare to launch. All ships, keep those siege batteries off the core!", "Station integrity is failing. We are losing shield sections and outer docks. Captain, this is no longer a holding action—prepare to evacuate."],
 	"opening_charge": ["Their spinal weapons are charging. Impact forecast in seconds. All batteries, concentrate fire!", "Station shields are collapsing under those siege lances. We need to break their firing cycle!"],
 	"opening_station_fall": ["Earth Station is breaking apart! Structural integrity is gone—evacuate the docks!", "Command is lost. Repeat, Earth Station has been breached. All surviving ships, fall back!"],
 	"opening_evac": ["Captain, this is Commander Solenne. I have a clear jump corridor. Get your ship to my marker—we are leaving now.", "We can't save the station. We can still save the people aboard. Follow my ship, Captain. Jump on my mark."],
@@ -105,7 +107,8 @@ var queue: Array = []
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	custom_minimum_size = Vector2(340, 0)
+	custom_minimum_size = Vector2.ZERO
+	clip_contents = true
 	var h := UI.hbox(10)
 	portrait = TextureRect.new()
 	portrait.custom_minimum_size = Vector2(46, 46)
@@ -119,7 +122,8 @@ func _ready() -> void:
 	v.add_child(name_l)
 	text_l = UI.label("", 12, UI.FG)
 	text_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	text_l.custom_minimum_size = Vector2(300, 0)
+	text_l.custom_minimum_size = Vector2.ZERO
+	text_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	text_l.max_lines_visible = 3
 	text_l.clip_text = true
 	v.add_child(text_l)

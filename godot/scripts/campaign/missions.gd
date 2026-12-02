@@ -32,7 +32,7 @@ static func offers_at(camp, node_id: int) -> Array:
 		camp.offer_turn[node_id] = camp.turn
 		var list: Array = []
 		var kinds: Array = KINDS.keys().filter(func(k): return k != "deploy" and k != "rift" and k != "construct")
-		kinds.shuffle()
+		kinds = _shuffle_with_campaign_rng(camp, kinds)
 		for k in kinds:
 			if list.size() >= 2:
 				break
@@ -53,6 +53,16 @@ static func offers_at(camp, node_id: int) -> Array:
 			d.title = "Expansion: escort the Concordia"
 			cur.push_front(d)
 	return cur
+
+## Fisher-Yates shuffle driven only by the campaign seed. Mission boards must replay identically.
+static func _shuffle_with_campaign_rng(camp, values: Array) -> Array:
+	var shuffled := values.duplicate()
+	for i in range(shuffled.size() - 1, 0, -1):
+		var j: int = camp.rng.randi_range(0, i)
+		var swap = shuffled[i]
+		shuffled[i] = shuffled[j]
+		shuffled[j] = swap
+	return shuffled
 
 static func _within(camp, from: int, lo: int, hi: int, filt: Callable) -> Array:
 	var out: Array = []
@@ -101,7 +111,7 @@ static func make(camp, kind: String, base: int) -> Dictionary:
 			var fog: Array = camp.nodes.filter(func(n): return not camp.is_known(n.id) and n.id != camp.capital).map(func(n): return n.id)
 			if fog.size() < 3:
 				return {}
-			fog.shuffle()
+			fog = _shuffle_with_campaign_rng(camp, fog)
 			m.nodes = fog.slice(0, 3)
 			m.target = m.nodes[0]
 			m.need = 3
@@ -151,9 +161,27 @@ static func make(camp, kind: String, base: int) -> Dictionary:
 			m.turns = 5
 			m.reward.rp = 1
 			m.reward.scrap = 80
+	m.brief = _brief_for(kind)
 	if m.target < 0:
 		return {}
 	return m
+
+static func _brief_for(kind: String) -> String:
+	return {
+		"escort": "Keep the convoy alive until it completes its route. Losses count against the objective.",
+		"hold": "Defend the allied sector until the operation timer expires. Losing the node fails the contract.",
+		"bounty": "Hunt down and destroy the named ace and its escort at the marked sector.",
+		"sabotage": "Capture the sector or destroy its enemy dock structure to disrupt hostile fleet production.",
+		"rescue": "Reach the stranded pilot and keep the rescue ship alive until it can join your fleet.",
+		"recon": "Visit all three marked unknown sectors to complete the survey.",
+		"clanwar": "Locate and destroy the Rust Clan hideout. Expect pirate raiders defending their salvage territory.",
+		"salvage": "Recover the required black boxes from the marked sector before the contract expires.",
+		"deploy": "Escort the Concordia task group to the target and keep the sector clear while it establishes a new allied base.",
+		"lab": "Capture the research sector or destroy its enemy laboratory to interrupt hostile technology development.",
+		"rift": "Travel to the marked rift and destroy its anchor structure to seal the breach.",
+		"construct": "Remain in the allied sector and keep enemy ships out while construction progresses."
+	}.get(kind, "Complete the assigned operation at the marked sector.")
+
 
 static func _rand_module(camp) -> String:
 	var ids: Array = Engineering.MODULES.keys()

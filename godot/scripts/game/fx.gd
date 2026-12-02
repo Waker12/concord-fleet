@@ -72,27 +72,59 @@ func ring(p: Vector2, r0: float, r1: float, col: Color, life := 0.4, w := 1.6) -
 func shield_hit(e: Callable, a: float, cal := "m") -> void:
 	var C: Array = {"s": [0.35, 1.2, 0.22], "m": [0.52, 1.8, 0.24], "l": [0.62, 2.4, 0.32]}.get(cal, [0.52, 1.8, 0.24])
 	flashes.append({"k": "shield", "e": e, "a": a, "span": C[0], "lw": C[1], "life": C[2], "max": C[2], "big": cal == "l"})
+	# A quick expanding ripple makes shield hits read as energy absorption, not hull damage.
+	var q0: Dictionary = e.call()
+	var hit_pos: Vector2 = q0.c + Vector2(cos(a) * q0.rx, sin(a) * q0.ry)
+	flash(hit_pos, 4.0 if cal == "s" else (7.0 if cal == "m" else 12.0), Color("#a9eaff"), 0.12 if cal != "l" else 0.18)
+	ring(hit_pos, 2.0, 8.0 if cal == "s" else (14.0 if cal == "m" else 23.0), Color("#74cfff"), 0.2 if cal != "l" else 0.3, 1.2 if cal != "l" else 2.0)
+	if cal == "l":
+		kick(1.4)
 
-func impact(p: Vector2, cal := "m") -> void:
+## Directional hull impacts: spark showers follow the incoming shot, making hits
+## readable in crowded battles without adding expensive screen-wide effects.
+func impact(p: Vector2, cal := "m", from := Vector2.INF, weapon_type := "kinetic") -> void:
+	var incoming := (p - from).normalized() if from != Vector2.INF and p.distance_squared_to(from) > 0.01 else Vector2.RIGHT
+	var side := Vector2(-incoming.y, incoming.x)
+	var col := Color("#ffc078")
+	match weapon_type:
+		"laser", "ion", "beam":
+			col = Color("#8feaff")
+		"plasma", "photon":
+			col = Color("#aaa0ff")
+		"ap":
+			col = Color("#fff0c2")
 	if cal == "s":
-		flash(p, 3, Color("#ffe6c0"), 0.08)
-		spark(p, 3, Color("#ffd9a0"), 90, 0.25)
+		flash(p, 3.5, Color("#e9f5ff"), 0.07)
+		for i in 3:
+			var a := incoming.angle() + rnd(-0.9, 0.9)
+			var v := rnd(70, 135)
+			parts.append({"k": "spark", "p": p, "v": Vector2(cos(a), sin(a)) * v, "life": rnd(0.12, 0.24), "max": 0.24, "col": Color("#eaf2fa")})
 		return
 	if cal == "m":
-		flash(p, 6, Color("#fff0d0"), 0.12)
-		spark(p, 5, Color("#ffc888"), 120, 0.32)
+		flash(p, 7.0, col, 0.11)
+		flash(p, 2.6, Color.WHITE, 0.045)
+		ring(p, 1.5, 9.0, col, 0.18, 0.9)
+		for i in 6:
+			var a := incoming.angle() + rnd(-1.15, 1.15)
+			var v := rnd(95, 175)
+			parts.append({"k": "spark", "p": p, "v": Vector2(cos(a), sin(a)) * v + side * rnd(-24, 24), "life": rnd(0.16, 0.34), "max": 0.34, "col": col})
 		snd("hit_m", p)
 		return
-	flash(p, 10, Color("#ffd9a8"), 0.16)
-	flash(p, 4, Color.WHITE, 0.06)
-	spark(p, 8, Color("#ffb060"), 160, 0.45)
-	smoke(p, 1, 4, 0.8)
-	ring(p, 2, 13, Color(1, 0.78, 0.55), 0.25, 1)
+	flash(p, 14.0, col, 0.18)
+	flash(p, 4.5, Color.WHITE, 0.065)
+	ring(p, 2.0, 20.0, col, 0.29, 1.45)
+	ring(p, 1.0, 11.0, Color("#fff1d6"), 0.2, 0.85)
+	for i in 11:
+		var a := incoming.angle() + rnd(-1.35, 1.35)
+		var v := rnd(115, 235)
+		parts.append({"k": "spark", "p": p, "v": Vector2(cos(a), sin(a)) * v + side * rnd(-30, 30), "life": rnd(0.2, 0.48), "max": 0.48, "col": col if i % 3 != 0 else Color.WHITE})
+	smoke(p, 2, 4.5, 0.85)
+	kick(2.0)
 	snd("hit_l", p)
-	for i in 2:
-		var a = rnd(0, TAU)
-		var v = rnd(30, 80)
-		chunks.append({"k": "bit", "p": p, "v": Vector2(cos(a), sin(a)) * v, "r": rnd(0, 6), "vr": rnd(-8, 8), "sz": rnd(1.2, 2.4), "life": rnd(0.5, 0.9), "max": 0.9})
+	for i in 3:
+		var a := incoming.angle() + rnd(-1.5, 1.5)
+		var v := rnd(35, 95)
+		chunks.append({"k": "bit", "p": p, "v": Vector2(cos(a), sin(a)) * v, "r": rnd(0, 6), "vr": rnd(-8, 8), "sz": rnd(1.2, 2.8), "life": rnd(0.5, 0.9), "max": 0.9})
 
 func text(p: Vector2, s: String, col: Color) -> void:
 	parts.append({"k": "text", "p": p, "v": Vector2(0, -16), "life": 1.3, "max": 1.3, "str": s, "col": col})
@@ -348,11 +380,15 @@ func break_ship(key: String, d: Dictionary, p: Vector2, s: float, rot: float) ->
 
 func shield_break(e: Callable) -> void:
 	var q0: Dictionary = e.call()
-	for i in 18:
-		var a: float = i / 18.0 * TAU + rnd(-0.1, 0.1)
+	for i in 24:
+		var a: float = i / 24.0 * TAU + rnd(-0.08, 0.08)
 		var p: Vector2 = q0.c + Vector2(cos(a) * q0.rx, sin(a) * q0.ry)
-		parts.append({"k": "shard", "p": p, "v": Vector2(cos(a), sin(a)) * rnd(60, 140), "a": a + PI / 2, "life": rnd(0.35, 0.6), "max": 0.6, "len": rnd(4, 8)})
-	flashes.append({"k": "shieldpop", "e": e, "life": 0.3, "max": 0.3})
+		parts.append({"k": "shard", "p": p, "v": Vector2(cos(a), sin(a)) * rnd(75, 165), "a": a + PI / 2, "life": rnd(0.4, 0.72), "max": 0.72, "len": rnd(5, 10)})
+	# The shield implodes for a beat, then throws a bright expanding fracture wave.
+	flashes.append({"k": "shieldpop", "e": e, "life": 0.48, "max": 0.48})
+	flash(q0.c, maxf(q0.rx, q0.ry) * 0.22, Color("#bceeff"), 0.16)
+	ring(q0.c, maxf(q0.rx, q0.ry) * 0.72, maxf(q0.rx, q0.ry) * 1.32, Color("#75d9ff"), 0.42, 2.2)
+	kick(2.4 if maxf(q0.rx, q0.ry) > 35.0 else 1.2)
 	snd("shield_break", q0.c)
 
 func launch(p: Vector2, team: String) -> void:
@@ -617,12 +653,16 @@ func update(dt: float) -> void:
 	# Visual-only arrays are bounded so long battles cannot accumulate an unbounded
 	# tail of particles/fragments on mobile. Combat projectiles and callback-driven
 	# effects are deliberately not capped because they can carry gameplay outcomes.
-	if parts.size() > 900:
-		parts = parts.slice(parts.size() - 900)
-	if flashes.size() > 360:
-		flashes = flashes.slice(flashes.size() - 360)
-	if chunks.size() > 180:
-		chunks = chunks.slice(chunks.size() - 180)
+	var mobile := not Settings.is_desktop()
+	var part_cap := 420 if mobile else 900
+	var flash_cap := 180 if mobile else 360
+	var chunk_cap := 90 if mobile else 180
+	if parts.size() > part_cap:
+		parts = parts.slice(parts.size() - part_cap)
+	if flashes.size() > flash_cap:
+		flashes = flashes.slice(flashes.size() - flash_cap)
+	if chunks.size() > chunk_cap:
+		chunks = chunks.slice(chunks.size() - chunk_cap)
 
 func shake_offset() -> Vector2:
 	return Vector2(rnd(-shake, shake), rnd(-shake, shake)) if shake > 0.1 else Vector2.ZERO
@@ -863,7 +903,17 @@ func draw_over(g: CanvasItem) -> void:
 					g.draw_line(e.c + Vector2(cos(an) * (e.rx + 3.0), sin(an) * (e.ry + 3.0)), e.c + Vector2(cos(an + 1.047) * (e.rx + 3.0), sin(an + 1.047) * (e.ry + 3.0)), Color(DB.WC.shield, a * 0.25), 1.0)
 			"shieldpop":
 				var e: Dictionary = f.e.call()
-				_ellipse_arc(g, e.c, e.rx * (1.25 - k * 0.25), e.ry * (1.25 - k * 0.25), 0, TAU, Color(DB.WC.shield, k), 2.5 * k + 0.5, 40)
+				var collapse: float = 1.0 - k
+				var radius: float = 1.0 + collapse * 0.34
+				var fracture_col := Color("#a9eaff")
+				_ellipse_arc(g, e.c, e.rx * radius, e.ry * radius, 0, TAU, Color(DB.WC.shield, k * 0.8), 3.2 * k + 0.5, 48)
+				_ellipse_arc(g, e.c, e.rx * (0.72 + collapse * 0.52), e.ry * (0.72 + collapse * 0.52), 0, TAU, Color(fracture_col, k * 0.55), 1.3 * k, 40)
+				for j in range(0, 8, 2):
+					var a0: float = j * TAU / 8.0 + collapse * 0.28
+					var a1: float = a0 + 0.42
+					var p0: Vector2 = e.c + Vector2(cos(a0) * e.rx * 0.9, sin(a0) * e.ry * 0.9)
+					var p1: Vector2 = e.c + Vector2(cos(a1) * e.rx * 1.18, sin(a1) * e.ry * 1.18)
+					g.draw_line(p0, p1, Color(fracture_col, k * 0.72), 1.8 * k + 0.4, true)
 			"boom":
 				var r: float = f.r * (1.15 - k * 0.6)
 				_dot(g, f.p, r * 1.6, Color(1, (160.0 + k * 80.0) / 255.0, 0.35, k * 0.85))

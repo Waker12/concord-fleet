@@ -2,15 +2,18 @@ name: Build Godot Web
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, feature/strategic-war-flow]
     paths:
       - "godot/**"
       - ".github/workflows/godot-web.yml"
+      - ".github/workflows/copilot-task.yml"
+      - ".github/actions/setup-godot/**"
   push:
     branches: [main, "fix/mobile-webgl-context-loss"]
     paths:
       - "godot/**"
       - ".github/workflows/godot-web.yml"
+      - ".github/actions/setup-godot/**"
   workflow_dispatch:
 
 permissions:
@@ -21,49 +24,112 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build:
-    name: Export with Godot 4.7.2
+  qa:
+    name: QA · ${{ matrix.name }}
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Combat simulation regression
+            scene: res://tests/sim_test.tscn
+            timeout: 600
+            parse_smoke: true
+          - name: Campaign progression and seeded runs
+            scene: res://tests/campaign_test.tscn
+            timeout: 300
+            parse_smoke: false
+          - name: Live campaign integration and strategic war
+            scene: res://tests/campaign_live_test.tscn
+            timeout: 240
+            parse_smoke: false
+          - name: Complete prologue flow
+            scene: res://tests/prologue_flow_test.tscn
+            timeout: 120
+            parse_smoke: false
+          - name: Bestiary UI and roster smoke test
+            scene: res://tests/bestiary_ui_smoke.tscn
+            timeout: 120
+            parse_smoke: false
     steps:
       - name: Check out source
         uses: actions/checkout@v4
 
-      - name: Install Godot 4.7.2 and Web export templates
-        shell: bash
+      - name: Validate local developer scripts
         run: |
-          set -euo pipefail
-          GODOT_VERSION="4.7.2"
-          mkdir -p "${RUNNER_TEMP}/godot" "${HOME}/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
+          bash -n godot/dev.sh godot/run_qa.sh
+          python3 -c "import ast, pathlib; ast.parse(pathlib.Path('godot/tools/summarize_qa.py').read_text())"
 
-          curl --fail --location --retry 3 \
-            "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip" \
-            --output "${RUNNER_TEMP}/godot/godot.zip"
-          unzip -q "${RUNNER_TEMP}/godot/godot.zip" -d "${RUNNER_TEMP}/godot"
-          GODOT_BIN="$(find "${RUNNER_TEMP}/godot" -maxdepth 1 -type f -name 'Godot*' -print -quit)"
-          test -n "${GODOT_BIN}"
-          chmod +x "${GODOT_BIN}"
-          sudo mv "${GODOT_BIN}" /usr/local/bin/godot
-          godot --version
-          godot --version | grep -F "${GODOT_VERSION}.stable"
+      - name: Set up Godot 4.7.2
+        uses: ./.github/actions/setup-godot
 
-          curl --fail --location --retry 3 \
-            "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_export_templates.tpz" \
-            --output "${RUNNER_TEMP}/godot/export_templates.tpz"
-          mkdir -p "${RUNNER_TEMP}/godot/templates"
-          unzip -q "${RUNNER_TEMP}/godot/export_templates.tpz" -d "${RUNNER_TEMP}/godot/templates"
-          test -d "${RUNNER_TEMP}/godot/templates/templates"
-          cp -a "${RUNNER_TEMP}/godot/templates/templates/." \
-            "${HOME}/.local/share/godot/export_templates/${GODOT_VERSION}.stable/"
+      - name: Restore imported resource cache
+        uses: actions/cache@v4
+        with:
+          path: godot/.godot
+          key: godot-import-${{ runner.os }}-${{ hashFiles('godot/project.godot', 'godot/**/*.gd', 'godot/**/*.tscn', 'godot/**/*.tres', 'godot/**/*.res', 'godot/**/*.png', 'godot/**/*.svg', 'godot/**/*.json') }}
 
       - name: Import project resources
         env:
           GODOT_SILENCE_ROOT_WARNING: "1"
         run: godot --headless --editor --path godot --import --quit
 
-      - name: Run campaign integration tests
+      - name: Run ${{ matrix.name }}
+        id: qa
         env:
           GODOT_SILENCE_ROOT_WARNING: "1"
-        run: timeout 180s godot --headless --path godot res://tests/campaign_live_test.tscn
+          QA_PARSE_SMOKE: ${{ matrix.parse_smoke }}
+          QA_SCENE: ${{ matrix.scene }}
+          QA_TIMEOUT: ${{ matrix.timeout }}
+        shell: bash
+        run: |
+          set -uo pipefail
+          log="$RUNNER_TEMP/godot-qa.log"
+          status=0
+          if [[ "$QA_PARSE_SMOKE" == "true" ]]; then
+            timeout 120s godot --headless --path godot --script res://tests/script_parse_smoke.gd 2>&1 | tee "$log" || status=$?
+          fi
+          if (( status == 0 )); then
+            timeout "${QA_TIMEOUT}s" godot --headless --path godot "$QA_SCENE" 2>&1 | tee -a "$log" || status=$?
+          fi
+          echo "exit_code=$status" >> "$GITHUB_OUTPUT"
+          exit "$status"
+
+      - name: Summarize Godot failures
+        if: always()
+        env:
+          GODOT_QA_LOG: ${{ runner.temp }}/godot-qa.log
+        run: python3 godot/tools/summarize_qa.py "$GODOT_QA_LOG"
+
+      - name: Upload raw Godot QA log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: godot-qa-log-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/godot-qa.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+  build:
+    name: Export Godot Web build
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Godot 4.7.2
+        uses: ./.github/actions/setup-godot
+
+      - name: Restore imported resource cache
+        uses: actions/cache@v4
+        with:
+          path: godot/.godot
+          key: godot-import-${{ runner.os }}-${{ hashFiles('godot/project.godot', 'godot/**/*.gd', 'godot/**/*.tscn', 'godot/**/*.tres', 'godot/**/*.res', 'godot/**/*.png', 'godot/**/*.svg', 'godot/**/*.json') }}
+
+      - name: Import project resources
+        env:
+          GODOT_SILENCE_ROOT_WARNING: "1"
+        run: godot --headless --editor --path godot --import --quit
 
       - name: Export Web build
         env:
@@ -83,11 +149,50 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  benchmark:
+    name: Simulation performance benchmark
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Godot 4.7.2
+        uses: ./.github/actions/setup-godot
+
+      - name: Import project resources
+        env:
+          GODOT_SILENCE_ROOT_WARNING: "1"
+        run: godot --headless --editor --path godot --import --quit
+
+      - name: Run simulation benchmarks
+        env:
+          GODOT_SILENCE_ROOT_WARNING: "1"
+          PERF_REPORT_PATH: ${{ runner.temp }}/concord-fleet-perf.json
+        shell: bash
+        run: |
+          set -euo pipefail
+          timeout 600s godot --headless --path godot res://tests/perf.tscn 2>&1 | tee "$RUNNER_TEMP/perf.log"
+          test -s "$PERF_REPORT_PATH"
+
+      - name: Upload benchmark report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: concord-fleet-performance-report
+          path: |
+            ${{ runner.temp }}/concord-fleet-perf.json
+            ${{ runner.temp }}/perf.log
+          if-no-files-found: warn
+          retention-days: 14
   deploy:
-    name: Publish to GitHub Pages
-    needs: build
+    name: Publish production build to GitHub Pages
+    needs: [qa, build, benchmark]
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-24.04
+    concurrency:
+      group: github-pages-publish
+      cancel-in-progress: false
     steps:
       - name: Download exported Web build
         uses: actions/download-artifact@v4
@@ -104,4 +209,35 @@ jobs:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_branch: gh-pages
           publish_dir: ./public
-          force_orphan: true
+          # Keep PR preview folders when publishing the production root.
+          keep_files: true
+          force_orphan: false
+
+  preview:
+    name: Publish PR preview to GitHub Pages
+    needs: [qa, build, benchmark]
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    concurrency:
+      group: github-pages-publish
+      cancel-in-progress: false
+    steps:
+      - name: Download exported Web build
+        uses: actions/download-artifact@v4
+        with:
+          name: concord-fleet-godot-web
+          path: public
+
+      - name: Preserve GitHub Pages configuration
+        run: touch public/.nojekyll
+
+      - name: Deploy isolated PR preview
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_branch: gh-pages
+          publish_dir: ./public
+          destination_dir: previews/pr-${{ github.event.pull_request.number }}
+          # Never replace the production root or other PR previews.
+          keep_files: true
+          force_orphan: false

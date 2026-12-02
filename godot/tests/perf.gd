@@ -1,20 +1,120 @@
 extends Node
-## Measures simulation cost per fixed step during a busy battle (headless, no rendering).
+## Reproducible headless simulation benchmark.
+## Measures Sim.update() CPU time only; it does not measure rendering, GPU or device frame rate.
+const DT := 1.0 / 60.0
+const WARMUP_STEPS := 180
+const SAMPLE_STEPS := 900
+const SIXTY_FPS_BUDGET_MS := 1000.0 / 60.0
+const THIRTY_FPS_BUDGET_MS := 1000.0 / 30.0
+const ROSTER := ["heimdall", "paladin", "falchion", "condor", "warden", "bombard", "vanguard", "wasp", "anvil", "breacher", "auger"]
+const PROFILES := [
+	{"name": "skirmish", "ships_per_side": 6},
+	{"name": "fleet_clash", "ships_per_side": 16},
+	{"name": "heavy_engagement", "ships_per_side": 24}
+]
+
 func _ready() -> void:
-	var sim := Sim.new("hard")
-	for i in 30 * 100: sim.update(1.0 / 60.0 * 2.0)
-	sim.credits = 20000
-	sim.spawn("blue", "heimdall", sim.flag.blue.pos + Vector2(0, -320), 0.0)  # experimentals come from the Gantry now
-	var worst := 0
-	var total := 0
-	var n := 60 * 60
-	var peak := 0
-	for i in n:
-		var t0 := Time.get_ticks_usec()
-		sim.update(1.0 / 60.0)
-		var d := Time.get_ticks_usec() - t0
-		total += d
-		worst = maxi(worst, d)
-		peak = maxi(peak, sim.units.size() + sim.drones.size())
-	print("avg %.2f ms/step, worst %.2f ms, peak units+drones %d, fx bolts %d parts %d" % [total / 1000.0 / n, worst / 1000.0, peak, sim.fx.bolts.size(), sim.fx.parts.size()])
-	get_tree().quit()
+	var reports: Array[Dictionary] = []
+	var failed := false
+	var enforce_p95 := OS.get_environment("PERF_ENFORCE_P95_MS")
+	var enforced_budget := float(enforce_p95) if enforce_p95.is_valid_float() else 0.0
+	for profile in PROFILES:
+		var report := _run_profile(profile)
+		reports.append(report)
+		print("PERF %s: ships %d -> %d, p50 %.3f ms, p95 %.3f ms, p99 %.3f ms, max %.3f ms, >16.67ms %d/%d, peak FX %d" % [
+			report.name, report.start_units, report.end_units, report.p50_ms, report.p95_ms,
+			report.p99_ms, report.max_ms, report.over_60fps, SAMPLE_STEPS, report.peak_fx
+		])
+		if enforced_budget > 0.0 and float(report.p95_ms) > enforced_budget:
+			failed = true
+			printerr("PERF BUDGET FAIL: %s p95 %.3f ms exceeds configured %.3f ms" % [report.name, report.p95_ms, enforced_budget])
+	var result := {
+		"benchmark": "concord_fleet_simulation",
+		"version": 1,
+		"engine": Engine.get_version_info().get("string", "unknown"),
+		"os": OS.get_name(),
+		"processor": OS.get_processor_name(),
+		"processor_count": OS.get_processor_count(),
+		"dt_ms": DT * 1000.0,
+		"sixty_fps_budget_ms": SIXTY_FPS_BUDGET_MS,
+		"thirty_fps_budget_ms": THIRTY_FPS_BUDGET_MS,
+		"warmup_steps": WARMUP_STEPS,
+		"sample_steps": SAMPLE_STEPS,
+		"enforced_p95_ms": enforced_budget,
+		"profiles": reports,
+		"result": "FAIL" if failed else "PASS"
+	}
+	_write_report(result)
+	print("PERFORMANCE BENCHMARK ", "FAIL" if failed else "PASS")
+	get_tree().quit(1 if failed else 0)
+
+func _run_profile(profile: Dictionary) -> Dictionary:
+	var ships_per_side := int(profile.ships_per_side)
+	seed(20261202 + ships_per_side)
+	# Disable unrelated base-building AI/director while retaining ship movement, targeting, weapons and FX.
+	var sim := Sim.new("normal", false, {"disable_director": true, "blue": [], "red": []})
+	for side_value in ["blue", "red"]:
+		var side: String = str(side_value)
+		for i in range(ships_per_side):
+			var ship: String = ROSTER[i % ROSTER.size()]
+			var x := 58.0 + float(i % 7) * 70.0
+			var row := int(i / 7)
+			var y := (875.0 + float(row) * 42.0) if side == "blue" else (785.0 - float(row) * 42.0)
+			var angle := 0.0 if side == "blue" else PI
+			sim.spawn(side, ship, Vector2(x, y), angle)
+	var start_units := sim.units.size()
+	for _i in range(WARMUP_STEPS):
+		sim.update(DT)
+	var samples: Array[float] = []
+	samples.resize(SAMPLE_STEPS)
+	var total := 0.0
+	var peak_units := sim.units.size()
+	var peak_fx := _fx_count(sim.fx)
+	var over_60 := 0
+	var over_30 := 0
+	for i in range(SAMPLE_STEPS):
+		var start_usec := Time.get_ticks_usec()
+		sim.update(DT)
+		var elapsed_ms := float(Time.get_ticks_usec() - start_usec) / 1000.0
+		samples[i] = elapsed_ms
+		total += elapsed_ms
+		peak_units = maxi(peak_units, sim.units.size())
+		peak_fx = maxi(peak_fx, _fx_count(sim.fx))
+		if elapsed_ms > SIXTY_FPS_BUDGET_MS:
+			over_60 += 1
+		if elapsed_ms > THIRTY_FPS_BUDGET_MS:
+			over_30 += 1
+	samples.sort()
+	return {
+		"name": str(profile.name), "ships_per_side": ships_per_side,
+		"start_units": start_units, "end_units": sim.units.size(),
+		"peak_units": peak_units, "peak_fx": peak_fx,
+		"avg_ms": total / SAMPLE_STEPS,
+		"p50_ms": _percentile(samples, 0.50),
+		"p95_ms": _percentile(samples, 0.95),
+		"p99_ms": _percentile(samples, 0.99),
+		"max_ms": samples.back(),
+		"over_60fps": over_60, "over_30fps": over_30,
+		"sample_count": SAMPLE_STEPS
+	}
+
+func _percentile(sorted_samples: Array[float], percentile: float) -> float:
+	var index := clampi(int(ceil(float(sorted_samples.size()) * percentile)) - 1, 0, sorted_samples.size() - 1)
+	return sorted_samples[index]
+
+func _fx_count(fx: FX) -> int:
+	return (fx.q.size() + fx.bolts.size() + fx.beams.size() + fx.parts.size()
+		+ fx.flashes.size() + fx.missiles.size() + fx.charges.size() + fx.chunks.size()
+		+ fx.waves.size() + fx.specials.size() + fx.novas.size())
+
+func _write_report(report: Dictionary) -> void:
+	var path := OS.get_environment("PERF_REPORT_PATH")
+	if path.is_empty():
+		path = "user://concord-fleet-perf.json"
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	if file == null:
+		printerr("Could not write performance report to %s (error %s)" % [path, error_string(FileAccess.get_open_error())])
+		return
+	file.store_string(JSON.stringify(report, "\t") + "\n")
+	file.close()
+	print("PERFORMANCE REPORT: ", path)

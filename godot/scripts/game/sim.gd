@@ -552,7 +552,7 @@ func damage(tg, amt: float, type: String, from: Vector2, cal: String = "m", by =
 		if show:
 			var p = edge(tg, from, 0.55) + Vector2(randf_range(-2, 2), randf_range(-2, 2))
 			var deflect: bool = tg.ar >= 4 and raw < tg.ar * 1.5
-			fx.impact(p, "s" if deflect else cal)
+			fx.impact(p, "s" if deflect else cal, from, type)
 			if deflect:
 				fx.spark(p, 2, Color("#e8eef5"), 110, 0.2)
 	if tg.hp <= 0:
@@ -1346,7 +1346,7 @@ func defect(u: Ent.Unit) -> void:
 
 ## A broken ship warps out (it survives and regroups next door).
 func flee(u: Ent.Unit) -> void:
-	fled.append({"team": u.team, "id": u.ship, "dmg": Campaign.ship_hp(u.ship) * (1.0 - u.hp / maxf(1.0, u.maxhp)), "ace": u.ace})
+	fled.append({"team": u.team, "id": u.ship, "dmg": Campaign.ship_hp(u.ship) * (1.0 - u.hp / maxf(1.0, u.maxhp)), "ace": u.ace, "fleet_tag": u.fleet_tag})
 	warp_out(u)
 
 ## Any ship leaving the sector jumps out visibly: a flash, a ring and a streak along its heading.
