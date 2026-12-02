@@ -61,8 +61,8 @@ func _collect_ships() -> void:
 	_base_ids.sort_custom(func(a: String, b: String) -> bool:
 		var da: Dictionary = DB.ships[a]
 		var db: Dictionary = DB.ships[b]
-		var ta := TIER_ORDER.get(str(da.get("tier", "")), 99)
-		var tb := TIER_ORDER.get(str(db.get("tier", "")), 99)
+		var ta: int = int(TIER_ORDER.get(str(da.get("tier", "")), 99))
+		var tb: int = int(TIER_ORDER.get(str(db.get("tier", "")), 99))
 		if ta != tb:
 			return ta < tb
 		return str(da.get("name", a)) < str(db.get("name", b))
@@ -530,7 +530,7 @@ func _behaviour_lines(id: String, unit: Dictionary) -> Array[String]:
 	if unit.is_empty():
 		lines.append("Utility craft; no standard combat movement or target-selection profile is registered.")
 		return lines
-	var role_name := {"front": "Front line", "mid": "Midline / escort", "back": "Rear line / support"}.get(str(unit.get("role", "")), "Standard formation")
+	var role_name: String = str({"front": "Front line", "mid": "Midline / escort", "back": "Rear line / support"}.get(str(unit.get("role", "")), "Standard formation"))
 	lines.append("Formation role: %s. Uses the shared fleet steering and movement controller." % role_name)
 	if unit.get("siege", 0) > 0:
 		lines.append("Targeting: structure-first siege selection; hostile ships are deprioritised.")
