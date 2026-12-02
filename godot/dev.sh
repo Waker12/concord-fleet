@@ -55,7 +55,11 @@ run_logged() {
   fi
   echo "FAIL: $label (exit $status)"
   echo "--- Relevant diagnostics ---"
-  grep -Ein -m 30 'SCRIPT ERROR|Parse Error|ERROR:|Assertion|assertion|FAILED|FAIL:|Timed out|timeout' "$log" || true
+  if command -v python3 >/dev/null 2>&1 && [[ -f "$ROOT/tools/summarize_qa.py" ]]; then
+    python3 "$ROOT/tools/summarize_qa.py" "$log" || true
+  else
+    grep -Ein -m 30 'SCRIPT ERROR|Parse Error|ERROR:|Assertion|assertion|FAILED|FAIL:|Timed out|timeout' "$log" || true
+  fi
   echo "--- Log tail ---"
   tail -n 35 "$log" || true
   return "$status"
