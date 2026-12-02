@@ -871,6 +871,52 @@ func warp_fleet_in(at: Vector2, wing: Array) -> void:
 				u.vel = Vector2(0, -70)
 				u.th = 2.0)
 
+## Find a clear drop-out point: ships must not materialise inside another hull or a station.
+func _safe_spawn_position(origin: Vector2, radius: float, exclude = null, reserved: Array = [], avoid_ships := true) -> Vector2:
+	for ring in range(0, 10):
+		var samples := 1 if ring == 0 else 12
+		for k in samples:
+			var offset := Vector2.ZERO if ring == 0 else Vector2(cos(TAU * float(k) / 12.0), sin(TAU * float(k) / 12.0)) * float(ring) * (radius + 46.0)
+			var candidate := Vector2(clampf(origin.x + offset.x, radius + 18.0, DB.W - radius - 18.0), clampf(origin.y + offset.y, radius + 18.0, DB.H - radius - 18.0))
+			var blocked := false
+			for st in stations:
+				if st.alive and st.pos.distance_to(candidate) < footprint(st.sid) + radius + 48.0:
+					blocked = true
+					break
+			if blocked:
+				continue
+			for tm in ["blue", "red"]:
+				var fl: Ent.Flag = flag[tm]
+				if fl.alive and fl.pos.distance_to(candidate) < fl.rad + radius + 48.0:
+					blocked = true
+					break
+			if blocked:
+				continue
+			if avoid_ships:
+				for u in units:
+					if u != exclude and u.alive and u.pos.distance_to(candidate) < u.rad + radius + 44.0:
+						blocked = true
+						break
+				if blocked:
+					continue
+				for w in pending_warps:
+					var sid := str(w.ship.get("id", ""))
+					var wr := 30.0
+					if DB.U.has(sid):
+						wr = DB.ships[sid].bounds.hw * float(DB.U[sid].sc) + 12.0
+					if w.pos.distance_to(candidate) < wr + radius + 44.0:
+						blocked = true
+						break
+				if blocked:
+					continue
+			for q in reserved:
+				if q[0].distance_to(candidate) < float(q[1]) + radius + 42.0:
+					blocked = true
+					break
+			if not blocked:
+				return candidate
+	return Vector2(clampf(origin.x + radius + 60.0, radius + 18.0, DB.W - radius - 18.0), clampf(origin.y + radius + 60.0, radius + 18.0, DB.H - radius - 18.0))
+
 ## Campaign: put ships into the node. `ships` = [{id, dmg}]; arriving ones warp in.
 func spawn_group(team: String, ships: Array, y: float, wing := false, warp := false) -> Array:
 	var out: Array = []
@@ -913,10 +959,14 @@ func spawn_group(team: String, ships: Array, y: float, wing := false, warp := fa
 ## New arrivals take their formation slot directly (no time lost re-forming after a warp-in).
 func _place_in_formation(team: String, fresh: Array) -> void:
 	formation(team, 0.0)
+	var reserved: Array = []
 	for u in fresh:
 		if u.has_slot:
-			u.pos = u.slot
+			var clear := _safe_spawn_position(u.slot, u.rad, u, reserved, true)
+			u.pos = clear
+			u.slot = clear
 			u.vel = Vector2.ZERO
+			reserved.append([clear, u.rad])
 
 ## First fleet-formation slot not taken by a wingman (-1 when full).
 func free_wing_slot() -> int:
@@ -1038,19 +1088,7 @@ func warp_group(team: String, ships: Array, mode := "", tag := -1) -> String:
 		row_n += 1
 		row_depth = maxf(row_depth, ll)
 		p = Vector2(clampf(p.x, 30.0, DB.W - 30.0), clampf(p.y, 50.0, DB.H - 50.0))
-		for tries in 6:
-			var clash := false
-			for o in units:
-				if o.alive and o.pos.distance_to(p) < o.rad + rr:
-					clash = true
-					break
-			for q in placed + pending_warps.map(func(w): return [w.pos, 30.0]):
-				if q[0].distance_to(p) < q[1] + rr:
-					clash = true
-					break
-			if not clash:
-				break
-			p.x = clampf(p.x + (rr * 1.5) * (1.0 if tries % 2 == 0 else -1.0) * (tries + 1), 30.0, DB.W - 30.0)
+		p = _safe_spawn_position(p, rr, null, placed, true)
 		placed.append([p, rr])
 		var rot: float = 0.0 if team == "blue" else PI
 		var dur: float = WARP_T[cl] + k * 0.25
@@ -2521,9 +2559,9 @@ func formation(team: String, dt: float) -> void:
 			var tot = 0.0
 			for u in row:
 				depth = maxf(depth, u.length)
-				ws.append(u.rad * 2.0 + 34.0)
-				tot += u.rad * 2.0 + 34.0
-			off = off + prev_depth / 2.0 + depth / 2.0 + 28.0 if prev_depth > 0 else 0.0
+				ws.append(u.rad * 2.0 + 66.0)
+				tot += u.rad * 2.0 + 66.0
+			off = off + prev_depth / 2.0 + depth / 2.0 + 62.0 if prev_depth > 0 else 0.0
 			prev_depth = depth
 			half_max = maxf(half_max, tot / 2.0)
 			var x: float = DB.CX - tot / 2.0
@@ -2541,6 +2579,10 @@ func formation(team: String, dt: float) -> void:
 		var idx = j >> 1
 		u.slot = Vector2(clampf(DB.CX + side * (half_max + 46.0 + idx * 22.0), 16, DB.W - 16), Fm.ay - fw * (14.0 + idx * 24.0))
 		u.has_slot = true
+	# Formation slots are also kept clear of station footprints and flagships.
+	for u in all:
+		if u.has_slot:
+			u.slot = _safe_spawn_position(u.slot, u.rad, u, [], false)
 	var outgunned = power(team) < power(other(team)) * 0.65
 	if campaign and team == "red" and structures_left("red") == 0 and not flag.red.alive:
 		outgunned = false   # attackers hunt; they don't wait around
@@ -2627,9 +2669,8 @@ func steer_ship(u: Ent.Unit, dt: float, has_target) -> void:
 	var target = Vector2(slot.x, slot.y + fw * u.adv)
 	var dv = target - u.pos
 	var d = maxf(dv.length(), 0.001)
-	var max_v: float = def.sp * u.sp_k * (0.6 if u.slow_t > 0.0 else 1.0) * (1.25 if u.team == "blue" and stance == "retreat" else 1.0)
-	var behind = (dv.x * sin(fwd_h) - dv.y * cos(fwd_h)) / d < -0.2
-	var far = d > 45 and not (behind and d < 170)
+	var max_v: float = def.sp * 1.15 * u.sp_k * (0.6 if u.slow_t > 0.0 else 1.0) * (1.25 if u.team == "blue" and stance == "retreat" else 1.0)
+	var far = d > 18.0
 	# ships handle like ships at sea: the hull points where it's going, turning needs way on, and big hulls
 	# turn slowly. Only fixed-gun ships swing the hull to aim.
 	var want: float
@@ -2642,7 +2683,7 @@ func steer_ship(u: Ent.Unit, dt: float, has_target) -> void:
 	var sp0 = u.vel.length()
 	var turn_cap: float = {"s": 1.5, "m": 0.75, "l": 0.3}.get(u.size, 0.75) * (1.4 if u.captain else 1.0)
 	var turn_max: float = minf(def.turn, turn_cap)
-	var turn_eff: float = turn_max * (0.2 + 0.8 * minf(1.0, sp0 / maxf(1.0, max_v) + (0.0 if far else 0.25)))
+	var turn_eff: float = turn_max * (0.05 + 0.95 * minf(1.0, sp0 / maxf(1.0, max_v)))
 	var t_av = clampf(wrapa(want - u.rot) * 1.5, -turn_eff, turn_eff)
 	u.av += (t_av - u.av) * minf(1.0, dt * 1.8)
 	u.rot += u.av * dt
@@ -2651,13 +2692,14 @@ func steer_ship(u: Ent.Unit, dt: float, has_target) -> void:
 	var fv = Vector2(sin(u.rot), -cos(u.rot))
 	var lv = Vector2(cos(u.rot), sin(u.rot))
 	var align = maxf(0.0, cos(wrapa(atan2(dv.x, -dv.y) - u.rot)))
-	var ds: float = max_v * minf(1.0, d / 80.0) * ((0.25 + 0.75 * align) if far else (0.6 if behind else 1.0))
+	var ds: float = max_v * minf(1.0, d / 80.0) * ((0.25 + 0.75 * align) if far else 1.0)
 	var acc = dv / d * ds - u.vel
-	var af = clampf(acc.dot(fv), -def.acc * (0.7 if behind and not far else 0.35), def.acc)
+	# No reverse thrusters: ships brake, turn with momentum, then accelerate ahead.
+	var af = clampf(acc.dot(fv), -def.acc * 0.08, def.acc)
 	var al = clampf(acc.dot(lv), -def.acc * 0.12, def.acc * 0.12)
 	u.vel += (fv * af + lv * al) * dt
 	# keel: sideways drift bleeds off, the hull carries its way forward
-	u.vel = fv * u.vel.dot(fv) + lv * u.vel.dot(lv) * pow(0.2, dt)
+	u.vel = fv * maxf(0.0, u.vel.dot(fv)) + lv * u.vel.dot(lv) * pow(0.2, dt)
 	var sp = u.vel.length()
 	if sp > max_v * 1.15 and not (u.warp_t > 0):
 		u.vel *= max_v * 1.15 / sp
