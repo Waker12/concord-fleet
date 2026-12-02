@@ -751,3 +751,9 @@ Next: node variety (siege / defend / assist / intercept framing, missions like B
 - The campaign serializer stores every persistent campaign field plus the RNG state, so a loaded campaign continues with the same map, fleets, missions, refit, resources, fog of war and deterministic random stream. The live Sim is deliberately rebuilt on load.
 - Start menu exposes Continue when an autosave exists. Pause menu exposes manual Save / Load, Save checkpoint and Restore checkpoint. Skirmish runs are not included in this campaign save system.
 - Automated campaign tests cover in-memory round-trip, disk round-trip, player progression, map/fleet preservation and RNG continuation. Re-run the Godot Web workflow and browser playthrough before merging.
+
+
+## Player-triggered derelicts and comms polish (2026-12-02)
+- Derelict capital contacts are dormant wrecks, not automatic hostile spawns. The player must select the wreck and explicitly reboot its reactor to start a fight; scanning instead grants salvage and tech. Campaign derelict nodes surface the same interaction. Skirmish director contacts are also dormant until investigated.
+- The generic arrival event is suppressed on derelict campaign nodes to avoid stacking two discovery prompts.
+- Dialogue cards use responsive, compact widths and tighter spacing. Comms fit the available HUD width, anonymous radio traffic no longer invents a different pilot name on every line, and chatter cadence is slower. Named commanders use a larger pool and avoid reusing active enemy commander names; campaign allied officers avoid duplicate names within the current roster.
