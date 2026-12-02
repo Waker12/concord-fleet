@@ -35,7 +35,7 @@ func _ready() -> void:
 	var refit_probe := Engineering.fresh()
 	refit_probe.w[0] = "kinetic"
 	Engineering.upgrade_weapon(refit_probe, "kinetic", "ms")
-	var refit_stats: Dictionary = DB.ships.falchion.duplicate(true)
+	var refit_stats: Dictionary = DB.U.falchion.duplicate(true)
 	var refit_hull: Dictionary = DB.ships.falchion.duplicate(true)
 	Engineering.apply(refit_stats, refit_hull, refit_probe)
 	var multishot_weapons: Array = refit_stats.w.filter(func(w): return w.get("mod", "") == "kinetic")
