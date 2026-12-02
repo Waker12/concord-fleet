@@ -60,11 +60,6 @@ jobs:
           GODOT_SILENCE_ROOT_WARNING: "1"
         run: godot --headless --editor --path godot --import --quit
 
-      - name: Parse campaign script
-        env:
-          GODOT_SILENCE_ROOT_WARNING: "1"
-        run: timeout 45s godot --headless --path godot --check-only --script res://scripts/campaign/campaign.gd
-
       - name: Run campaign integration tests
         env:
           GODOT_SILENCE_ROOT_WARNING: "1"
