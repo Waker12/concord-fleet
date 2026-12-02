@@ -6,7 +6,25 @@ extends Node
 
 const POOL := 28
 const GAP := 0.09
-const MAX_VOICES_PER_SOUND := 6
+const MAX_VOICES_PER_SOUND := 4
+const MAX_VOICES_PER_SOUND_MOBILE := 2
+const MAX_GLOBAL_VOICES := 20
+const MAX_GLOBAL_VOICES_MOBILE := 10
+## Important events can displace routine fire; low-priority weapon chatter is dropped first.
+const PRIORITY := {
+	"pew": 0, "laser": 0, "pd": 0, "drone": 0, "zap": 0,
+	"battery_charge": 1, "battery_charge_laser": 1, "battery_fire": 1, "battery_fire_laser": 1,
+	"flak_fire": 1, "flak_burst": 1, "launch": 1, "plasma": 1, "ion": 1, "beam": 1,
+	"hit_l": 1, "pop": 1, "clunk": 1,
+	"hit_m": 2, "hit_hull": 2, "shield_break": 2, "heal": 2, "mine": 2,
+	"battery_fire_heavy": 2, "wave_charge": 2, "wave_fire": 2, "hammer_charge": 2,
+	"battery_fire_huge": 3, "hammer_fire": 3, "beam_long": 3, "boom": 3,
+	"death_s": 2, "death_m": 3, "death_l": 4, "warp_in": 3, "warp_boom": 4,
+	"horn_foe": 3, "horn_ally": 3, "raid_horn": 3, "warp_heavy": 4, "old_roar": 4,
+	"build": 2, "refit": 2, "launch_ship": 2, "deploy": 2, "klaxon": 4,
+	"comms": 3, "mission_ok": 4, "mission_fail": 4, "alert": 3, "tap": 2, "error": 3,
+	"cloak": 2, "decloak": 2, "dome": 2
+}
 ## name -> [bus, volume dB, pitch randomness]
 const MIX := {
 	"pew": ["Weapons", -6.0, 1.06], "laser": ["Weapons", -3.0, 1.05], "pd": ["Weapons", -8.0, 1.1], "drone": ["Weapons", -6.0, 1.08],
@@ -37,6 +55,7 @@ var _presence: AudioStreamPlayer
 var _presence_target := 0.0
 var _clock := 0.0
 var _compressor_added := false
+var _voice_meta: Dictionary = {}
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -100,14 +119,16 @@ func play(snd: String, pos: Variant = null, vol_db := 0.0, gap := GAP) -> Node:
 		return null
 	if gap > 0.0 and _clock - float(_last.get(snd, -9.0)) < gap:
 		return null
+	var mobile := _is_mobile_runtime()
+	var per_sound_limit := MAX_VOICES_PER_SOUND_MOBILE if mobile else MAX_VOICES_PER_SOUND
 	var active := 0
-	for player in _pool:
+	for player in _all_players():
 		if player.playing and player.stream == _streams[snd]:
 			active += 1
-	for player in _flat:
-		if player.playing and player.stream == _streams[snd]:
-			active += 1
-	if active >= MAX_VOICES_PER_SOUND:
+	if active >= per_sound_limit:
+		return null
+	var priority := int(PRIORITY.get(snd, 1))
+	if not _make_voice_room(priority):
 		return null
 	_last[snd] = _clock
 	var m: Array = MIX[snd]
@@ -119,6 +140,7 @@ func play(snd: String, pos: Variant = null, vol_db := 0.0, gap := GAP) -> Node:
 		f.volume_db = m[1] + vol_db
 		f.pitch_scale = randf_range(0.92, 1.08)
 		f.play()
+		_track_voice(f, snd, priority)
 		return f
 	var p := _pool[_next]
 	_next = (_next + 1) % POOL
@@ -128,7 +150,55 @@ func play(snd: String, pos: Variant = null, vol_db := 0.0, gap := GAP) -> Node:
 	p.pitch_scale = randf_range(0.92, 1.08)
 	p.global_position = pos
 	p.play()
+	_track_voice(p, snd, priority)
 	return p
+
+func _is_mobile_runtime() -> bool:
+	return OS.has_feature("mobile") or OS.has_feature("web") or OS.has_feature("web_android") or OS.has_feature("web_ios")
+
+func _all_players() -> Array:
+	var players: Array = []
+	players.append_array(_pool)
+	players.append_array(_flat)
+	return players
+
+func _track_voice(player: Node, snd: String, priority: int) -> void:
+	_voice_meta[player.get_instance_id()] = {
+		"priority": priority,
+		"started": _clock,
+		"snd": snd
+	}
+
+func _make_voice_room(priority: int) -> bool:
+	var mobile := _is_mobile_runtime()
+	var limit := MAX_GLOBAL_VOICES_MOBILE if mobile else MAX_GLOBAL_VOICES
+	var active: Array = []
+	for player in _all_players():
+		if not player.playing:
+			_voice_meta.erase(player.get_instance_id())
+			continue
+		var id := player.get_instance_id()
+		if not _voice_meta.has(id):
+			_voice_meta[id] = {"priority": 1, "started": 0.0, "snd": ""}
+		active.append(player)
+	if active.size() < limit:
+		return true
+	var weakest: Node = null
+	var weakest_priority := 999
+	var weakest_started := INF
+	for player in active:
+		var meta: Dictionary = _voice_meta[player.get_instance_id()]
+		var p := int(meta.priority)
+		var started := float(meta.started)
+		if p < weakest_priority or (p == weakest_priority and started < weakest_started):
+			weakest = player
+			weakest_priority = p
+			weakest_started = started
+	if weakest == null or priority < weakest_priority:
+		return false
+	weakest.stop()
+	_voice_meta.erase(weakest.get_instance_id())
+	return true
 
 func ui(snd: String) -> void:
 	play(snd, null, 0.0, 0.0)
@@ -138,6 +208,7 @@ func presence(level: float) -> void:
 	_presence_target = clampf(level, 0.0, 1.5) * 0.5
 
 func stop_all() -> void:
-	for p in _pool:
+	for p in _all_players():
 		p.stop()
+	_voice_meta.clear()
 	_presence_target = 0.0
