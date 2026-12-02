@@ -51,6 +51,10 @@ jobs:
             scene: res://tests/bestiary_ui_smoke.tscn
             timeout: 120
             parse_smoke: false
+          - name: Refit UI and equipment smoke test
+            scene: res://tests/refit_ui_smoke.tscn
+            timeout: 120
+            parse_smoke: false
     steps:
       - name: Check out source
         uses: actions/checkout@v4
