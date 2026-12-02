@@ -801,6 +801,30 @@ func _class_ships(cl: String) -> Array:
 func warp_cost(sid: String) -> int:
 	return int(DB.COST.get(sid, 150))
 
+func _reinforce_ship(ship_id: String, cost: int) -> void:
+	if sim.credits < cost:
+		show_toast("Not enough minerals (%d)" % cost)
+		Audio.ui("error")
+		return
+	if sim.captain == null or not sim.captain.alive:
+		return
+	var slot: int = sim.free_wing_slot()
+	if slot < 0:
+		show_toast("Your formation is full")
+		return
+	var entry := {"id": ship_id, "dmg": 0.0, "slot": slot}
+	var spawn_at: Vector2 = sim.wing_pos(slot)
+	sim.credits -= cost
+	if camp != null:
+		camp.credits = int(sim.credits)
+		camp.player.wing.append(entry)
+	var created: Array = sim.spawn_group("blue", [entry], spawn_at.y, true, true)
+	for unit in created:
+		unit.pos = spawn_at
+		sim.fx.warp_in(spawn_at, unit.rot, unit.length, DB.TEAMS.blue.e, 1.0)
+	Audio.ui("build")
+	open_sheet("fleet")
+
 func _build_fleet() -> void:
 	sheet_title.text = "Fleet"
 	var wings: Array = sim.units.filter(func(u): return u.alive and u.wing)
@@ -845,30 +869,7 @@ func _build_fleet() -> void:
 		info.add_child(UI.label(DB.ships[sid].name, 14, UI.FG, UI.display_bold))
 		info.add_child(UI.label("%s · %s" % [DB.class_name_of(sid), str(DB.ships[sid].get("role", ""))], 11, UI.MUTED))
 		row.add_child(info)
-		var reinforce := UI.button("Reinforce\n%d" % cost, func():
-			if sim.credits < cost:
-				show_toast("Not enough minerals (%d)" % cost)
-				Audio.ui("error")
-				return
-			if sim.captain == null or not sim.captain.alive:
-				return
-			var slot: int = sim.free_wing_slot()
-			if slot < 0:
-				show_toast("Your formation is full")
-				return
-			var entry := {"id": ship_id, "dmg": 0.0, "slot": slot}
-			var spawn_at: Vector2 = sim.wing_pos(slot)
-			sim.credits -= cost
-			if camp != null:
-				camp.credits = int(sim.credits)
-				camp.player.wing.append(entry)
-			var created: Array = sim.spawn_group("blue", [entry], spawn_at.y, true, true)
-			for unit in created:
-				unit.pos = spawn_at
-				sim.fx.warp_in(spawn_at, unit.rot, unit.length, DB.TEAMS.blue.e, 1.0)
-			Audio.ui("build")
-			open_sheet("fleet")
-		, 42)
+		var reinforce := UI.button("Reinforce\n%d" % cost, _reinforce_ship.bind(ship_id, cost), 42)
 		reinforce.disabled = sim.credits < cost
 		row.add_child(reinforce)
 		sheet_rows.add_child(row)
