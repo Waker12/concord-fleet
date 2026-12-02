@@ -199,7 +199,7 @@ const allShips = Object.keys(HULLS).map(id => {
   return {id:id,hull:hull,unit:unit,info:info,className:className,size:size,tier:hull.tier || "—",faction:info.faction || "Unassigned",status:info.status || "Unfielded"};
 });
 const orderedStatus = {"Recruitable":0,"Campaign encounter":1,"Utility craft":2,"Unfielded":3,"Data-only":4};
-allShips.sort((a,b)=>(orderedStatus[a.status]??9)-(orderedStatus[b.status]??9) || a.name.localeCompare(b.name));
+allShips.sort((a,b)=>(orderedStatus[a.status]??9)-(orderedStatus[b.status]??9) || a.hull.name.localeCompare(b.hull.name));
 const byId = Object.fromEntries(allShips.map(s=>[s.id,s]));
 const rosterList = document.getElementById("rosterList");
 const heroCanvas = document.getElementById("heroCanvas");
