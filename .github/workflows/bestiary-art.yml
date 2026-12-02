@@ -1,0 +1,92 @@
+name: Build Bestiary Hull Artwork
+
+on:
+  push:
+    branches: [feature/ship-bestiary-codex]
+    paths:
+      - "godot/data/ships.json"
+      - "godot/scripts/art/**"
+      - "godot/scripts/core/db.gd"
+      - "godot/tests/bestiary_art_export.gd"
+      - "godot/tests/bestiary_art_export.tscn"
+      - "godot/tests/bestiary_ship_renderer.gd"
+      - ".github/workflows/bestiary-art.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: bestiary-art-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  export:
+    name: Bake in-game hull artwork
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out feature branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+
+      - name: Install Godot 4.7.2 and virtual display
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y xvfb libgl1 libglu1-mesa
+          mkdir -p "${RUNNER_TEMP}/godot"
+          curl --fail --location --retry 3 \
+            "https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip" \
+            --output "${RUNNER_TEMP}/godot/godot.zip"
+          unzip -q "${RUNNER_TEMP}/godot/godot.zip" -d "${RUNNER_TEMP}/godot"
+          GODOT_BIN="$(find "${RUNNER_TEMP}/godot" -maxdepth 1 -type f -name 'Godot*' -print -quit)"
+          test -n "${GODOT_BIN}"
+          chmod +x "${GODOT_BIN}"
+          sudo mv "${GODOT_BIN}" /usr/local/bin/godot
+          godot --version
+          godot --version | grep -F "4.7.2.stable"
+
+      - name: Import project resources
+        env:
+          GODOT_SILENCE_ROOT_WARNING: "1"
+        run: godot --headless --editor --path godot --import --quit
+
+      - name: Bake the same hull and turret textures used in battle
+        env:
+          GODOT_SILENCE_ROOT_WARNING: "1"
+        run: xvfb-run -a godot --path godot --resolution 1280x800 --windowed res://tests/bestiary_art_export.tscn
+
+      - name: Verify the image set
+        shell: bash
+        run: |
+          set -euo pipefail
+          COUNT="$(find godot/bestiary-art -maxdepth 1 -type f -name '*.png' | wc -l)"
+          echo "Exported ${COUNT} rendered hull images"
+          test "${COUNT}" -ge 70
+          du -sh godot/bestiary-art
+
+      - name: Commit rendered artwork to this feature branch
+        shell: bash
+        env:
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add godot/bestiary-art/*.png
+          if git diff --cached --quiet; then
+            echo "Rendered artwork is already up to date."
+            exit 0
+          fi
+          git commit -m "Add hull artwork rendered by the Godot painter"
+          git push origin "HEAD:${BRANCH}"
+
+      - name: Upload a copy of the rendered images
+        uses: actions/upload-artifact@v4
+        with:
+          name: concord-fleet-bestiary-art
+          path: godot/bestiary-art/*.png
+          if-no-files-found: error
+          retention-days: 14
