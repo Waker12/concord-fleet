@@ -3,6 +3,34 @@ extends Node
 ## stalled game. Run: godot --headless --path . tests/sim_test.tscn
 func _ready() -> void:
 	var fails := 0
+	var fx_probe := FX.new()
+	fx_probe.view = Rect2(10000, 10000, 10, 10)
+	fx_probe.waves = [
+		{"life": 0.05, "max": 0.5, "ph": 0.0, "p": Vector2.ZERO, "v": Vector2.ZERO, "hist": [], "n": 18, "on_tick": null, "c1": Color.WHITE, "c2": Color.WHITE, "w": 1.0},
+		{"life": 0.5, "max": 0.5, "ph": 0.0, "p": Vector2.ONE, "v": Vector2.ZERO, "hist": [], "n": 18, "on_tick": null, "c1": Color.WHITE, "c2": Color.WHITE, "w": 1.0}
+	]
+	var fx_end_calls := [0]
+	fx_probe.specials = [
+		{"k": "storm", "life": 0.05, "max": 0.5, "p": Vector2.ZERO, "v": Vector2.ZERO, "on_tick": null,
+			"on_end": func(_s: Dictionary): fx_end_calls[0] += 1},
+		{"k": "storm", "life": 0.5, "max": 0.5, "p": Vector2.ONE, "v": Vector2.ZERO, "on_tick": null}
+	]
+	var nova_callbacks := [0]
+	var on_nova_ring := func(_n: Dictionary): nova_callbacks[0] += 1
+	fx_probe.novas = [
+		{"life": 0.05, "max": 0.5, "r": 4.0, "R": 90.0, "on_ring": on_nova_ring},
+		{"life": 0.5, "max": 0.5, "r": 4.0, "R": 90.0, "on_ring": on_nova_ring}
+	]
+	fx_probe.update(0.1)
+	var fx_lifecycle_ok: bool = (
+		fx_probe.waves.size() == 1 and fx_probe.waves[0].p == Vector2.ONE
+		and fx_probe.specials.size() == 1 and fx_probe.specials[0].p == Vector2.ONE
+		and fx_end_calls[0] == 1
+		and fx_probe.novas.size() == 1 and nova_callbacks[0] == 2
+	)
+	print("FX lifecycle check: in-place expiry preserves active effects and callbacks=%s" % fx_lifecycle_ok)
+	if not fx_lifecycle_ok:
+		fails += 1
 	# Every game script must compile (the headless sims never load the UI scripts on their own).
 	for path in ["res://scripts/main.gd", "res://scripts/ui/hud.gd", "res://scripts/ui/menus.gd", "res://scripts/ui/minimap.gd", "res://scripts/ui/ui.gd", "res://scripts/game/world.gd", "res://scripts/game/fx.gd", "res://scripts/game/sim.gd", "res://scripts/art/painter.gd", "res://scripts/art/art.gd", "res://scripts/campaign/campaign.gd", "res://scripts/campaign/starmap.gd", "res://scripts/campaign/bridge.gd", "res://scripts/campaign/transit.gd", "res://scripts/campaign/engineering.gd", "res://scripts/campaign/missions.gd", "res://scripts/game/director.gd", "res://scripts/ui/glyph.gd", "res://scripts/ui/comms.gd"]:
 		var sc = load(path)
@@ -10,54 +38,72 @@ func _ready() -> void:
 			printerr("script failed to compile: " + path)
 			fails += 1
 	# A parse error in an autoload doesn't stop the run, so check every autoload actually loaded.
-	for a in ["DB", "Settings", "Audio", "Art"]:
+	for a in ["DB", "Settings", "Audio", "Art", "BattlePerf"]:
 		var n := get_node_or_null("/root/" + a)
 		if n == null or n.get_script() == null:
 			printerr("autoload %s failed to load" % a)
 			fails += 1
+	# Adaptive presentation limits must never discard callback-driven weapon effects.
+	var saved_tier: int = BattlePerf.tier
+	BattlePerf.tier = BattlePerf.Tier.CRITICAL
+	var callback_probe := FX.new()
+	callback_probe.view = Rect2(10000, 10000, 10, 10)
+	var wave_ticks := [0]
+	var special_ticks := [0]
+	var nova_ticks := [0]
+	for i in 12:
+		callback_probe.waves.append({"life": 1.0, "max": 1.0, "ph": 0.0, "p": Vector2.ZERO, "v": Vector2.ZERO, "hist": [], "n": 2, "on_tick": func(_w: Dictionary): wave_ticks[0] += 1, "c1": Color.WHITE, "c2": Color.WHITE, "w": 1.0})
+		callback_probe.specials.append({"k": "storm", "life": 1.0, "max": 1.0, "p": Vector2.ZERO, "v": Vector2.ZERO, "on_tick": func(_s: Dictionary, _dt: float): special_ticks[0] += 1})
+		callback_probe.novas.append({"life": 1.0, "max": 1.0, "r": 4.0, "R": 90.0, "on_ring": func(_n: Dictionary): nova_ticks[0] += 1})
+	callback_probe.update(0.01)
+	var gameplay_fx_ok: bool = wave_ticks[0] == 12 and special_ticks[0] == 12 and nova_ticks[0] == 12
+	print("BattlePerf safety: callback-driven waves/specials/novas preserved at CRITICAL tier=%s" % gameplay_fx_ok)
+	if not gameplay_fx_ok:
+		fails += 1
+	BattlePerf.tier = saved_tier
 	for diff in ["normal"]:
 		var sim := Sim.new(diff)
 		var over := [""]
 		sim.game_over.connect(func(w): over[0] = w)
 		var peak := 0
 		var types := {}
-		var dt := 1.0 / 30.0
+		var dt := 1.0 / 30.0 * 1.5
 		var steps := 0
-		while steps < 30 * 600 and over[0] == "":
+		while steps < 20 * 600 and over[0] == "":
 			sim.update(dt)
 			steps += 1
 			peak = maxi(peak, sim.units.size())
 			for u in sim.units: types[u.ship] = true
 			# a scripted player: research, build a lab + outpost, warp a capital, switch stance
-			if steps == 30 * 5: sim.buy_research("lancer_cap")
-			if steps == 30 * 20:
+			if steps == 20 * 5: sim.buy_research("lancer_cap")
+			if steps == 20 * 20:
 				var p := sim.find_spot("blue", "lab", sim.flag.blue.pos + Vector2(0, -150))
 				if sim.try_build("lab", "", 250, p) != "": push_warning("lab placement failed")
-			if steps == 30 * 30:
+			if steps == 20 * 30:
 				var p := sim.find_spot("blue", "outpost", sim.flag.blue.pos + Vector2(0, -330))
 				sim.try_build("outpost", "", 250, p)
-			if steps == 30 * 110:
+			if steps == 20 * 110:
 				sim.credits += 3000
 				sim.buy_warp("wraith")
 				var gp := sim.find_spot("blue", "gantry", sim.flag.blue.pos + Vector2(0, -200))
 				var gm := sim.try_build("gantry", "minotaur", 2000, gp)
 				if gm != "": push_warning("gantry placement failed: " + gm)
-			if steps == 30 * 150:
+			if steps == 20 * 150:
 				for s2 in sim.stations:
 					if s2.team == "blue" and s2.sid == "heavydock":
 						sim.credits += 60
 						sim.retool(s2, "bombard")
 						break
-			if steps == 30 * 200: sim.stance = "hold"
-			if steps == 30 * 260: sim.stance = "push"
-		for i in 30 * 4: sim.update(dt)
+			if steps == 20 * 200: sim.stance = "hold"
+			if steps == 20 * 260: sim.stance = "push"
+		for i in 20 * 4: sim.update(dt)
 		print("%-6s t=%5.0fs wave=%2d winner=%-4s units now=%d peak=%d fx(bolts=%d parts=%d) kills=%d lost=%d structs blue=%d red=%d flags=%s/%s ships=%s" % [diff, sim.t, sim.wave, sim.over if sim.over != "" else "-", sim.units.size(), peak, sim.fx.bolts.size(), sim.fx.parts.size(), sim.stats.kills, sim.stats.lost, sim.structures_left("blue"), sim.structures_left("red"), sim.flag.blue.alive, sim.flag.red.alive, ",".join(types.keys())])
 		if peak < 8: fails += 1
 	# win condition: killing the flagship alone must not end the match; levelling every structure must
 	var ws := Sim.new("normal")
 	var res := [""]
 	ws.game_over.connect(func(w): res[0] = w)
-	ws.update(1.0 / 30.0)
+	ws.update(1.0 / 30.0 * 1.5)
 	ws.flag.red.sh = 0.0
 	ws.damage(ws.flag.red, 1e9, "kinetic", ws.flag.red.pos)
 	if ws.flag.red.alive:
@@ -92,16 +138,16 @@ func _ready() -> void:
 	var rs := Sim.new("normal")
 	var mid: Dictionary = rs.relays[0]
 	var bu: Ent.Unit = rs.spawn("blue", "vanguard", mid.pos, 0.0)[0]
-	for i in 30 * 18:
+	for i in 20 * 18:
 		bu.pos = mid.pos
-		rs._update_relays(1.0 / 30.0)
+		rs._update_relays(1.0 / 30.0 * 1.5)
 	var cap_ok: bool = mid.owner == "blue" and rs.cap_of("blue") == rs.cap.blue + 1
 	bu.alive = false
 	rs.units.erase(bu)
 	var ru: Ent.Unit = rs.spawn("red", "vanguard", mid.pos, PI)[0]
-	for i in 30 * 11:
+	for i in 20 * 11:
 		ru.pos = mid.pos
-		rs._update_relays(1.0 / 30.0)
+		rs._update_relays(1.0 / 30.0 * 1.5)
 	print("relay check: captured=%s, reverted owner='%s' prog=%.2f" % [cap_ok, mid.owner, mid.prog])
 	if not cap_ok or mid.owner != "":
 		fails += 1
@@ -113,14 +159,14 @@ func _ready() -> void:
 		for k in atk.cds.size():
 			atk.cds[k] = 0.5 + k * 0.3
 		var h_0: float = tgt.hp + tgt.sh
-		for i in 30 * 12:
+		for i in 20 * 12:
 			atk.pos = Vector2(260, 1000)
 			atk.vel = Vector2.ZERO
 			tgt.pos = Vector2(260, 840)
 			for k in tgt.cds.size():
 				tgt.cds[k] = 99.0
 			tgt.vel = Vector2.ZERO
-			ws2.update(1.0 / 30.0)
+			ws2.update(1.0 / 30.0 * 1.5)
 			if not tgt.alive:
 				break
 		var dealt: float = h_0 - (tgt.hp + tgt.sh if tgt.alive else 0.0)
@@ -146,7 +192,7 @@ func _ready() -> void:
 			ss2.F.blue.ay = st2.pos.y + 120.0  # front line has reached the base
 		var s0: float = st2.hp + st2.sh
 		var d0: float = decoy.hp + decoy.sh
-		for i in 30 * 25:
+		for i in 20 * 25:
 			decoy.pos = Vector2(230, 1000)
 			decoy.vel = Vector2.ZERO
 			for k in decoy.cds.size():
@@ -158,7 +204,7 @@ func _ready() -> void:
 			ss2.drones.clear()
 			if sid == "auger":
 				ss2.F.blue.ay = st2.pos.y + 120.0
-			ss2.update(1.0 / 30.0)
+			ss2.update(1.0 / 30.0 * 1.5)
 		var sd: float = s0 - (st2.hp + st2.sh if st2.alive else 0.0)
 		var dd: float = d0 - (decoy.hp + decoy.sh)
 		print("siege type check: %s structure dmg %.0f, ship dmg %.0f" % [sid, sd, dd])
@@ -169,13 +215,13 @@ func _ready() -> void:
 	var c0: Ent.Unit = cs.captain
 	var start: Vector2 = c0.pos
 	cs.order_move(start + Vector2(-120, -260))
-	for i in 30 * 12:
-		cs.update(1.0 / 30.0)
+	for i in 20 * 12:
+		cs.update(1.0 / 30.0 * 1.5)
 	var moved: float = c0.pos.distance_to(start + Vector2(-120, -260))
 	var od_ok: bool = cs.overdrive() and c0.od_t > 0.0 and not cs.overdrive()
 	c0.sh = 0.0
 	cs.damage(c0, 1e9, "kinetic", c0.pos)
-	cs.update(1.0 / 30.0)
+	cs.update(1.0 / 30.0 * 1.5)
 	var dead_ends: bool = cs.over == "red" and cs.lost_by == "captain"
 	print("captain check: %.0f px from its order after 12 s, overdrive=%s, death ends the run=%s" % [moved, od_ok, dead_ends])
 	if moved > 40.0 or not od_ok or not dead_ends:
