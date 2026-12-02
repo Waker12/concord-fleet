@@ -1600,7 +1600,53 @@ func _build_station() -> void:
 func _build_requests() -> void:
 	var here: int = camp.player.node
 	var cd: int = camp.request_cooldown(here)
-	sheet_note.text = "Send allied fleets from this station, paid in salvage (%d). One fleet every 4 turns per station.%s" % [sim.salvage, "" if cd == 0 else " Ready in %d turn%s." % [cd, "" if cd == 1 else "s"]]
+	sheet_note.text = "Buy a reserve squadron with credits and assign its own arrival point on the starmap. Strike and siege orders below cost salvage (%d)." % sim.salvage
+	_head("RESERVE SQUADRON · %d CREDITS" % int(sim.credits))
+	if not camp.reserve_squad.is_empty():
+		var staged: Dictionary = camp.reserve_squad
+		sheet_rows.add_child(UI.label("%s staged · %d ships. On the starmap, move the green RESERVE marker to choose its drop zone." % [str(staged.get("name", "Reserve")), staged.get("ships", []).size()], 12, Color("#5be08a")))
+		var staged_row := _flow()
+		for ship in staged.get("ships", []):
+			var ic := TextureRect.new()
+			ic.texture = Art.icon("ship:%s:blue" % str(ship.id))
+			ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			ic.custom_minimum_size = Vector2(38, 38)
+			ic.tooltip_text = DB.ships[str(ship.id)].name
+			staged_row.add_child(ic)
+		sheet_rows.add_child(staged_row)
+	else:
+		var can_buy := not camp.dock_builds(camp.nodes[here]).is_empty()
+		for i in Campaign.RESERVE_SQUADRONS.size():
+			var spec: Dictionary = Campaign.RESERVE_SQUADRONS[i]
+			var row := _flow()
+			for sid in spec.ships:
+				var ic := TextureRect.new()
+				ic.texture = Art.icon("ship:%s:blue" % sid)
+				ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+				ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+				ic.custom_minimum_size = Vector2(34, 34)
+				ic.tooltip_text = DB.ships[sid].name
+				row.add_child(ic)
+			sheet_rows.add_child(row)
+			var ii := i
+			var buy := func():
+				camp.credits = int(sim.credits)
+				var msg := camp.buy_reserve_squad(ii)
+				sim.credits = camp.credits
+				if msg != "":
+					show_toast(msg)
+					Audio.ui("error")
+					return
+				Audio.ui("build")
+				banner("%s PURCHASED · ASSIGN ITS DROP ZONE ON THE STARMAP" % str(Campaign.RESERVE_SQUADRONS[ii].name).to_upper(), Color("#5be08a"))
+				open_sheet("station")
+			var b := UI.button("Buy %s · %d" % [str(spec.name), int(spec.cost)], buy, 38)
+			b.disabled = not can_buy or sim.credits < int(spec.cost)
+			sheet_rows.add_child(b)
+		if not can_buy:
+			sheet_rows.add_child(UI.label("Requires an allied shipyard at this station.", 11, UI.MUTED))
+	_head("STATION ORDERS")
 	for kind in ["attack", "siege"]:
 		var rq: Dictionary = Campaign.REQUESTS[kind]
 		_head("%s · %d SALVAGE" % [str(rq.name).to_upper(), int(rq.cost)])
