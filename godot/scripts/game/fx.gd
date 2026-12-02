@@ -70,7 +70,7 @@ func ring(p: Vector2, r0: float, r1: float, col: Color, life := 0.4, w := 1.6) -
 		flashes.append({"k": "ring", "p": p, "r0": r0, "r1": r1, "col": col, "life": life, "max": life, "w": w})
 
 func shield_hit(e: Callable, a: float, cal := "m") -> void:
-	var C: Array = {"s": [0.3, 1.0, 0.24], "m": [0.45, 1.4, 0.32], "l": [0.6, 2.0, 0.4]}.get(cal, [0.45, 1.4, 0.32])
+	var C: Array = {"s": [0.35, 1.2, 0.22], "m": [0.52, 1.8, 0.24], "l": [0.62, 2.4, 0.32]}.get(cal, [0.52, 1.8, 0.24])
 	flashes.append({"k": "shield", "e": e, "a": a, "span": C[0], "lw": C[1], "life": C[2], "max": C[2], "big": cal == "l"})
 
 func impact(p: Vector2, cal := "m") -> void:
