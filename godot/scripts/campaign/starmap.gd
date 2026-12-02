@@ -311,7 +311,7 @@ func _draw_feature_marker(center: Vector2, kind: String, phase: float, compact :
 		draw_arc(center, radius * 0.65, phase, phase + PI * 1.45, 18, col, 2.0 * s, true)
 		draw_circle(center, 1.7 * s, col)
 	else:
-		draw_string(UI.mono, center + Vector2(-5.5, 4.5) * s, glyph, HORIZONTAL_ALIGNMENT_CENTER, 11 * s, 10 * s, col)
+		draw_string(UI.mono, center + Vector2(-5.5, 4.5) * s, glyph, HORIZONTAL_ALIGNMENT_CENTER, int(11.0 * s), int(10.0 * s), col)
 
 func _draw_fleet_marker(center: Vector2, team: String, ships: Array, phase: float, compact := false) -> void:
 	if ships.is_empty():
