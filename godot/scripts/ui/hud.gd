@@ -412,7 +412,8 @@ func _layout() -> void:
 	bottom.position = Vector2(m, vs.y - 44 - m)
 	bottom.size = Vector2(vs.x - m * 2, 44)
 	build_b.position = Vector2(m, vs.y - 44 - m - 50)
-	comms_box.position = Vector2(m, vs.y - 44 - m - 50 - 96)
+	comms_box.position = Vector2(m, vs.y - 44 - m - 50 - 88)
+	comms_box.size = Vector2(minf(360.0, vs.x - m * 2.0), 80.0)
 	placebar.position = Vector2(m, vs.y - 52 - m)
 	placebar.size = Vector2(vs.x - m * 2, 52)
 	placebar.custom_minimum_size = placebar.size
@@ -484,9 +485,9 @@ func show_event(title: String, body: String, opts: Array) -> void:
 		ev_card.queue_free()
 	ev_card = PanelContainer.new()
 	ev_card.add_theme_stylebox_override("panel", UI.box(Color(0.03, 0.045, 0.07, 0.96), Color("#1fd4c8"), 12))
-	var v := UI.vbox(10)
-	v.add_child(UI.label(title, 18, UI.FG, UI.display_bold))
-	var bl := UI.label(body, 13, UI.MUTED)
+	var v := UI.vbox(6)
+	v.add_child(UI.label(title, 16, UI.FG, UI.display_bold))
+	var bl := UI.label(body, 12, UI.MUTED)
 	bl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(bl)
 	var row := HFlowContainer.new()
@@ -504,9 +505,10 @@ func show_event(title: String, body: String, opts: Array) -> void:
 	ev_card.add_child(v)
 	add_child(ev_card)
 	var vs := get_viewport_rect().size
-	ev_card.custom_minimum_size = Vector2(440, 0)
-	ev_card.size = Vector2(440, 0)
-	ev_card.position = Vector2((vs.x - 440.0) / 2.0, vs.y * 0.28)
+	var card_w: float = minf(420.0, vs.x - 24.0)
+	ev_card.custom_minimum_size = Vector2(card_w, 0)
+	ev_card.size = Vector2(card_w, 0)
+	ev_card.position = Vector2((vs.x - card_w) / 2.0, maxf(68.0, vs.y * 0.24))
 
 func show_toast(msg: String) -> void:
 	toast_l.text = msg
@@ -978,6 +980,32 @@ func _hail(u: Ent.Unit) -> void:
 		line += "Good to have you with us."
 	comms_box.say("ally_warp", "blue", u.ship, {"ace": u.ace} if u.ace != "" else {})
 	show_event(u.ace if u.ace != "" else "Allied task group", line, [["Understood", func(): pass]])
+
+## A dormant capital hulk: the player chooses whether to salvage it or risk waking its reactor.
+func _derelict_card(wreck: Dictionary) -> void:
+	if wreck.get("investigated", false):
+		return
+	var scan := func():
+		if wreck.get("investigated", false):
+			return
+		wreck["investigated"] = true
+		wreck["t"] = 0.1
+		sim.salvage += 65
+		sim.tech += 2
+		if camp != null:
+			camp.salvage = sim.salvage
+			camp.tech = sim.tech
+			camp.nodes[camp.player.node]["derelict_cleared"] = true
+			camp._log("Recovered the black box and reactor stores from a derelict capital.")
+		banner("DERELICT SALVAGE RECOVERED · +65 SALVAGE · +2 TECH", Color("#d2a66b"))
+	var reboot := func():
+		if sim.director != null:
+			sim.director.activate_derelict(wreck)
+		if camp != null:
+			camp.nodes[camp.player.node]["derelict_cleared"] = true
+			camp._log("The derelict capital's reactor was restarted. A hostile warship is active.")
+	show_event("Dormant battleship", "A capital-class hull drifts without power. Its black box and reactor stores may still be intact. A controlled reboot could restore its weapons — or wake something dangerous.",
+		[["Recover data + salvage", scan], ["Reboot reactor", reboot], ["Leave it", func(): pass]])
 
 ## A civilian colony: trade, or ask for a volunteer ship (once per visit, only when it's safe).
 var volunteer_turn := -1
@@ -1814,7 +1842,9 @@ func on_tap(p: Vector2) -> void:
 		Audio.ui("tap")
 		return
 	if not it.is_empty():
-		if it.act == "attack":
+		if it.act == "derelict":
+			_derelict_card(it.ent)
+		elif it.act == "attack":
 			close_sheet()
 			sim.order_attack(it.ent)
 		elif it.act == "bribe":
@@ -1850,6 +1880,9 @@ func on_tap(p: Vector2) -> void:
 ## What clicking at world point p does (Battlevoid style: interact by clicking things, not buttons).
 ## {act, ent, pos, r, txt, col} or {} for "move here".
 func interact_at(p: Vector2) -> Dictionary:
+	for wreck in sim.wrecks:
+		if wreck.get("derelict", false) and not wreck.get("investigated", false) and wreck.pos.distance_to(p) < 48.0:
+			return {"act": "derelict", "ent": wreck, "pos": wreck.pos, "r": 52.0, "txt": "Investigate", "col": Color("#d2a66b")}
 	var cp = sim.captain
 	if camp != null and cp != null and cp.alive and cp.pos.distance_to(p) < cp.rad + 8.0:
 		return {"act": "eng", "ent": cp, "pos": cp.pos, "r": cp.rad + 14.0, "txt": "Refit", "col": UI.HEAL}
