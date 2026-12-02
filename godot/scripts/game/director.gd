@@ -153,15 +153,19 @@ func mixed(team: String, n: int) -> Array:
 	for i in n:
 		var pool: Array = mid if randf() < [0.35, 0.5, 0.6][phase] else small
 		out.append({"id": pool[randi() % pool.size()]})
-	# Heavy hulls are never standalone: attach escorts immediately after their command ship.
+	# Keep each heavy escort group aligned to a fresh three-ship warp row.
+	while out.size() % 3 != 0:
+		out.append({"id": small[randi() % small.size()]})
 	if randf() < [0.3, 0.6, 0.75][phase]:
 		out.append({"id": big[randi() % big.size()]})
 		out.append({"id": mid[randi() % mid.size()]})
 		out.append({"id": small[randi() % small.size()]})
 	if phase >= 1 and randf() < [0.0, 0.2, 0.4][phase]:
+		# Capital command group: large + medium escorts, with two light screens.
 		out.append({"id": caps[randi() % caps.size()]})
 		out.append({"id": big[randi() % big.size()]})
 		out.append({"id": mid[randi() % mid.size()]})
+		out.append({"id": small[randi() % small.size()]})
 		out.append({"id": small[randi() % small.size()]})
 	return out
 
