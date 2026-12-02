@@ -89,7 +89,7 @@ var queue: Array = []
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	custom_minimum_size = Vector2(360, 0)
+	custom_minimum_size = Vector2(0, 76)
 	var h := UI.hbox(10)
 	portrait = TextureRect.new()
 	portrait.custom_minimum_size = Vector2(56, 56)
@@ -103,7 +103,7 @@ func _ready() -> void:
 	v.add_child(name_l)
 	text_l = UI.label("", 14, UI.FG)
 	text_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	text_l.custom_minimum_size = Vector2(270, 0)
+	text_l.custom_minimum_size = Vector2(0, 0)
 	v.add_child(text_l)
 	h.add_child(v)
 	add_child(h)
@@ -121,13 +121,24 @@ func say(kind: String, side: String, ship: String, data := {}) -> void:
 		line = line.replace("{%s}" % k, str(data[k]))
 	var who: String = str(data.get("ace", "")) if data.has("ace") else SPEAKER.get(side, "Comms")
 	if kind.begins_with("chatter") or (data.has("pilot") and not data.has("ace")):
-		# named pilots: a fresh voice each time
-		who = "%s %s" % [["Lt.", "Ens.", "Sgt."][randi() % 3], PILOT_NAMES[randi() % PILOT_NAMES.size()]]
+		# Anonymous radio traffic stays anonymous; only persistent officers get names.
+		who = "Concord pilot" if side == "blue" else "Hostile pilot"
 	if kind == "ally_capital" and data.has("ship"):
 		who = "%s, %s" % [str(data.ship), SPEAKER.blue]
-	queue.append({"who": who, "line": line, "side": side, "ship": ship, "kind": kind, "pos": data.get("pos", Vector2.INF)})
-	if queue.size() > 3:
-		queue.pop_front()
+	var message := {"who": who, "line": line, "side": side, "ship": ship, "kind": kind, "pos": data.get("pos", Vector2.INF)}
+	if queue.size() >= 4:
+		var chatter_index := -1
+		for i in queue.size():
+			if str(queue[i].kind).begins_with("chatter"):
+				chatter_index = i
+				break
+		if chatter_index >= 0:
+			queue.remove_at(chatter_index)
+		elif kind.begins_with("chatter"):
+			return
+		else:
+			queue.pop_front()
+	queue.append(message)
 	if not visible:
 		_next()
 
