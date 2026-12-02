@@ -6,12 +6,11 @@ extends Node2D
 const OUTPUT_DIR := "res://bestiary-art"
 const FRAME_DIR := "res://bestiary-motion"
 const RENDERER_SCRIPT := preload("res://tests/bestiary_ship_renderer.gd")
-const FRAME_RATE := 8
-const CLIP_SECONDS := 4
+const FRAME_RATE := 6
+const CLIP_SECONDS := 5
 const FRAMES := FRAME_RATE * CLIP_SECONDS
-const SIM_STEPS_PER_FRAME := 4 # 32 Hz fixed-step simulation, 8 rendered frames per second.
-const SIM_DT := 1.0 / 32.0
-const VIEW_SIZE := Vector2i(960, 600)
+const SIM_STEPS_PER_FRAME := 5 # 30 Hz simulation, sampled at 6 fps.
+const SIM_DT := 1.0 / 30.0
 
 var preview_world: World
 
@@ -178,7 +177,7 @@ func _capture_scenario(scenario: Dictionary) -> Dictionary:
 	preview_world.cam_goal = Vector2.INF
 	preview_world.cam_vel = Vector2.ZERO
 	preview_world.cam.rotation = 0.0
-	preview_world.zoom_k = 1.0
+	preview_world.zoom_k = 1.9
 	preview_world._apply_zoom()
 
 	var unit_def: Dictionary = sim.def_for(team, ship_id)
@@ -228,6 +227,7 @@ func _capture_scenario(scenario: Dictionary) -> Dictionary:
 
 	# Menders require a damaged friendly hull to demonstrate their actual repair beam.
 	var support_target: Ent.Unit = null
+	var shield_recipient: Ent.Unit = null
 	if ship_id == "mender":
 		support_target = sim.spawn(team, "lancer", ship_pos + Vector2(52, 28), 0.0)[0]
 		support_target.has_slot = true
@@ -236,6 +236,14 @@ func _capture_scenario(scenario: Dictionary) -> Dictionary:
 		support_target.hold_p = support_target.pos
 		support_target.hp = support_target.maxhp * 0.38
 		support_target.sh = 0.0
+	if upgrade_id == "aegis_bulwark":
+		shield_recipient = sim.spawn(team, "lancer", ship_pos + Vector2(54, 24), 0.0)[0]
+		shield_recipient.has_slot = true
+		shield_recipient.slot = shield_recipient.pos
+		shield_recipient.hold_t = 999.0
+		shield_recipient.hold_p = shield_recipient.pos
+		shield_recipient.hp = shield_recipient.maxhp * 0.42
+		shield_recipient.sh = shield_recipient.maxsh * 0.2
 
 	preview_world.cam.position = (ship_pos + target_pos) * 0.5
 	preview_world.view = preview_world.view_rect()
@@ -261,6 +269,7 @@ func _capture_scenario(scenario: Dictionary) -> Dictionary:
 		await get_tree().process_frame
 		await RenderingServer.frame_post_draw
 		var image: Image = get_viewport().get_texture().get_image()
+		image.resize(640, 400, Image.INTERPOLATE_LANCZOS)
 		var frame_path := "%s/frame-%03d.png" % [frames_dir, frame]
 		var err := image.save_png(ProjectSettings.globalize_path(frame_path))
 		if err != OK:
@@ -279,30 +288,44 @@ func _capture_scenario(scenario: Dictionary) -> Dictionary:
 		marker_file.store_string(frames_dir + "\n")
 		marker_file.close()
 
-	var states := await _export_states(sim, attacker, target, filename_id, team, upgrade_id)
+	var states := await _export_states(sim, attacker, target, filename_id, team, upgrade_id, shield_recipient)
 	if previous_upgrade != null:
 		DB.upg_of_ship[ship_id] = str(previous_upgrade)
 	else:
 		DB.upg_of_ship.erase(ship_id)
 	return {"clip": true, "states": states}
 
-func _save_runtime_state(name: String) -> bool:
+func _save_runtime_state(name: String, ship: Ent.Unit, art_team: String) -> bool:
+	var previous_team := ship.team
+	var previous_key := ship.key
+	ship.team = art_team
+	ship.key = "ship:%s:%s" % [ship.d.id, art_team]
 	for layer in preview_world.layers:
 		layer.queue_redraw()
 	await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	var image: Image = get_viewport().get_texture().get_image()
-	var path := "%s/%s.png" % [OUTPUT_DIR, name]
+	image.resize(640, 400, Image.INTERPOLATE_LANCZOS)
+	var path := "%s/%s-%s.png" % [OUTPUT_DIR, name, art_team]
 	var error := image.save_png(ProjectSettings.globalize_path(path))
+	ship.team = previous_team
+	ship.key = previous_key
 	if error != OK:
 		push_error("Could not save runtime state " + path)
 		return false
 	return true
 
-func _export_states(sim: Sim, u: Ent.Unit, target: Ent.Unit, filename_id: String, team: String, upgrade_id: String) -> int:
+func _save_state_for_teams(name: String, ship: Ent.Unit, teams: Array[String]) -> int:
+	var count := 0
+	for art_team in teams:
+		if await _save_runtime_state(name, ship, art_team):
+			count += 1
+	return count
+
+func _export_states(sim: Sim, u: Ent.Unit, target: Ent.Unit, filename_id: String, team: String, upgrade_id: String, shield_recipient: Ent.Unit) -> int:
 	var exported := 0
-	var faction := team
-	var id := "%s-%s" % [filename_id, faction]
+	var state_teams: Array[String] = ["blue", "red"] if team == "blue" or team == "red" else [team]
+	var name := "%s" % filename_id
 
 	u.sh = 0.0
 	u.hp = u.maxhp * 0.52
@@ -312,8 +335,7 @@ func _export_states(sim: Sim, u: Ent.Unit, target: Ent.Unit, filename_id: String
 	u.last_hit = sim.t
 	if u.size == "l":
 		sim._damage_state(u)
-	if await _save_runtime_state(id + "-damaged"):
-		exported += 1
+	exported += await _save_state_for_teams(name + "-damaged", u, state_teams)
 
 	u.hp = u.maxhp * 0.18
 	u.sh = 0.0
@@ -322,44 +344,42 @@ func _export_states(sim: Sim, u: Ent.Unit, target: Ent.Unit, filename_id: String
 	u.wdis.clear()
 	if u.size == "l":
 		sim._damage_state(u)
-	if await _save_runtime_state(id + "-critical"):
-		exported += 1
+	exported += await _save_state_for_teams(name + "-critical", u, state_teams)
 
 	if u.maxsh > 0.0:
 		u.hp = u.maxhp
 		u.sh = u.maxsh
 		u.dstate = 0
 		u.fire_t = 0.0
+		u.last_hit = sim.t
 		sim.fx.clear()
 		var hit_from := u.pos + Vector2(-u.rad - 18.0, -u.length * 0.25)
 		sim.damage(u, minf(24.0, u.maxsh * 0.2), "kinetic", hit_from, "m")
-		if await _save_runtime_state(id + "-shieldhit"):
-			exported += 1
+		exported += await _save_state_for_teams(name + "-shieldhit", u, state_teams)
 
 	if u.def.get("barrier", 0) > 0:
 		u.bar = float(u.def.barrier)
+		u.bar_down = 0.0
 		u.hp = u.maxhp
 		u.sh = u.maxsh
-		if await _save_runtime_state(id + "-barrier"):
-			exported += 1
+		exported += await _save_state_for_teams(name + "-barrier", u, state_teams)
 
 	if u.def.get("dome", 0) > 0:
 		u.hp = u.maxhp
 		u.sh = u.maxsh
-		if await _save_runtime_state(id + "-dome"):
-			exported += 1
+		exported += await _save_state_for_teams(name + "-dome", u, state_teams)
 
-	if upgrade_id == "aegis_bulwark":
-		u.bubble = 120.0
-		u.bubble_t = 6.0
+	if upgrade_id == "aegis_bulwark" and shield_recipient != null:
+		shield_recipient.bubble = 120.0
+		shield_recipient.bubble_t = 6.0
 		sim.fx.clear()
+		var protected := shield_recipient
 		sim.fx.bubble(func(): return {
-			"c": u.pos,
-			"rx": u.rad,
-			"ry": u.length * 0.4,
-			"alive": u.alive
+			"c": protected.pos,
+			"rx": protected.rad,
+			"ry": protected.length * 0.4,
+			"alive": protected.alive
 		}, 6.0)
-		if await _save_runtime_state(id + "-shieldbubble"):
-			exported += 1
+		exported += await _save_state_for_teams(name + "-shieldbubble", u, state_teams)
 
 	return exported
