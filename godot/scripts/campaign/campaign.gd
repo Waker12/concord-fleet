@@ -294,7 +294,7 @@ func generate_doctrine_fleet(tier: String) -> Array:
 			var pattern := rng.randi_range(0, 2)
 			if pattern == 0:
 				ships = [_pick_hull(CAPITAL_HULLS), _pick_hull(LARGE_HULLS), _pick_hull(MEDIUM_HULLS)]
-				for i in rng.randi_range(0, 2): ships.append(_pick_hull(LIGHT_HULLS))
+				for i in 2: ships.append(_pick_hull(LIGHT_HULLS))
 			elif pattern == 1:
 				ships = [_pick_hull(LARGE_HULLS), _pick_hull(MEDIUM_HULLS), _pick_hull(MEDIUM_HULLS)]
 				for i in rng.randi_range(0, 5): ships.append(_pick_hull(LIGHT_HULLS))
