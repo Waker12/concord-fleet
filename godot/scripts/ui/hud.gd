@@ -1134,6 +1134,7 @@ class ShipIcon extends Control:
 	func setup(id: String) -> void:
 		ship_id = id
 		custom_minimum_size = Vector2(58, 58)
+		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 	func _draw() -> void:
 		var d: Dictionary = DB.U.get(ship_id, DB.ships.get(ship_id, {}))
