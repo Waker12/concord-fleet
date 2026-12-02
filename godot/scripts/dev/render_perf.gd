@@ -70,6 +70,7 @@ var render_gpu_samples: Array[float] = []
 var sim_update_cpu_samples: Array[float] = []
 var reports: Array[Dictionary] = []
 var last_raf: Dictionary = {}
+var raf_sampling_started := false
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -123,6 +124,7 @@ func _start_profile(index: int) -> void:
 	render_gpu_samples.clear()
 	sim_update_cpu_samples.clear()
 	last_raf = {}
+	raf_sampling_started = false
 	_reset_browser_probe()
 	var profile: Dictionary = PROFILES[index]
 	sim = Sim.new("normal", false, {"disable_director": true, "blue": [], "red": []})
@@ -164,6 +166,10 @@ func _process(delta: float) -> void:
 		return
 	elapsed += delta
 	var measuring := elapsed >= WARMUP_SECONDS
+	if measuring and not raf_sampling_started:
+		# Align browser RAF samples with the post-warmup Godot measurement window.
+		_reset_browser_probe()
+		raf_sampling_started = true
 	if measuring:
 		frame_samples.append(delta * 1000.0)
 		draw_samples.append(float(_canvas_render_info(RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME)))
