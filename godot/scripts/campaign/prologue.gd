@@ -3,8 +3,8 @@ extends RefCounted
 ## Deterministic opening scenario, isolated from the generated Campaign lifecycle.
 
 enum Stage { OUTBOUND, RETURN_HOME, PATROL, FALSE_ALARM, SIEGE, EVACUATION, COMPLETE }
-const HOME := Vector2(DB.CX, DB.by(1712.0))
-const RELAY := Vector2(DB.CX + 230.0, DB.H * 0.52)
+var home := Vector2.ZERO
+var relay := Vector2.ZERO
 const NEMESIS := "Admiral Kessa Vorn"
 var stage: Stage = Stage.OUTBOUND
 var sim: Sim
@@ -26,6 +26,8 @@ func create_sim(difficulty: String) -> Sim:
 func begin(battle: Sim, interface: Hud) -> void:
 	sim = battle
 	hud = interface
+	home = Vector2(DB.CX, DB.by(1712.0))
+	relay = Vector2(DB.CX + 230.0, DB.H * 0.52)
 	hud.comms_box.say("opening_station", "home", "")
 	hud.comms_box.say("opening_refit", "command", "")
 	hud.comms_box.say("opening_mission", "home", "", {"node": "Lunar Relay"})
@@ -43,13 +45,13 @@ func update(dt: float) -> void:
 		sim.lost_by = ""
 	match stage:
 		Stage.OUTBOUND:
-			if sim.captain.pos.distance_to(RELAY) < 105.0:
+			if sim.captain != null and sim.captain.pos.distance_to(relay) < 105.0:
 				stage = Stage.RETURN_HOME
 				stage_t = 0.0
 				hud.comms_box.say("opening_objective", "home", "")
 				hud.banner("NAVIGATION CORE RECOVERED · RETURN TO EARTH", Color("#1fd4c8"), 5.0)
 		Stage.RETURN_HOME:
-			if sim.captain.pos.distance_to(HOME) < 210.0:
+			if sim.captain != null and sim.captain.pos.distance_to(home) < 210.0:
 				stage = Stage.PATROL
 				stage_t = 0.0
 				hud.comms_box.say("opening_return", "home", "")
