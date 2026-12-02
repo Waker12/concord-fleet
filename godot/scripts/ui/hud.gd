@@ -789,38 +789,6 @@ func _ship_card(sid: String, action: String, cb: Callable, can: bool, note: Stri
 	sheet_rows.add_child(card)
 	return card
 
-func _build_recruit_one() -> void:
-	var u: Ent.Unit = recruit_unit
-	if u == null or not u.alive:
-		close_sheet()
-		return
-	var cost := recruit_cost(u.ship)
-	sheet_title.text = "Recruit"
-	sheet_note.text = "An allied ship in this sector. It joins your fleet at once and follows you between sectors."
-	var go := func():
-		_recruit(u)
-		close_sheet()
-	_ship_card(u.ship, "Recruit · %d minerals" % cost if cost > 0 else "Recruit · free", go, sim.credits >= cost,
-		"Hull %d%%%s" % [roundi(100.0 * u.hp / maxf(1.0, u.maxhp)), "  ·  ace: " + u.ace if u.ace != "" else ""])
-
-## Recruiting: an allied ship already in this sector joins your fleet at once, for half its price in minerals.
-func recruit_cost(sid: String) -> int:
-	return 0 if sid == "concordia" else int(DB.COST.get(sid, 150) * 0.5)
-
-func _recruit(u: Ent.Unit) -> void:
-	var cost := recruit_cost(u.ship)
-	if sim.credits < cost:
-		show_toast("Not enough minerals (%d)" % cost)
-		Audio.ui("error")
-		return
-	if not sim.recruit_unit(u):
-		show_toast("Your fleet formation is full")
-		Audio.ui("error")
-		return
-	sim.credits -= cost
-	camp.credits = int(sim.credits)
-	banner("%s JOINS YOUR FLEET" % DB.ships[u.ship].name.to_upper(), Color("#ffc861"))
-
 ## Ships of a class you can warp in (no capitals, Concordias or pirate hulls).
 func _class_ships(cl: String) -> Array:
 	var out: Array = []
@@ -1174,9 +1142,6 @@ class FormationView extends Control:
 			draw_set_transform(q, PI / 2.0)
 			Art.draw(self, "ship:%s:blue" % u.ship, 0.75)
 			draw_set_transform(Vector2.ZERO)
-		var font: Font = UI.mono
-			var pq: Vector2 = to_panel(hud.pick_off)
-			draw_arc(pq, 18.0, 0, TAU, 24, Color("#ffe27a"), 2.0, true)
 
 var fit_pick := -1                 # Refit: cargo module waiting for a hardpoint
 var inspect_ent = null             # long-press details target
