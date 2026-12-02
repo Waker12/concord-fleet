@@ -136,10 +136,10 @@ func _instruction(title: String, body: String, options: Array) -> void:
 	for option in options:
 		var action: Callable = option[1]
 		wrapped.append([option[0], func():
-			get_tree().paused = false
+			hud.get_tree().paused = false
 			action.call()
 		])
-	get_tree().paused = true
+	hud.get_tree().paused = true
 	hud.show_event(title, body, wrapped)
 
 func _spawn(ids: Array, y: float, name_nemesis := false) -> void:
