@@ -212,7 +212,8 @@ func _roster_button(id: String) -> Button:
 	b.custom_minimum_size = Vector2(0, 62)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.focus_mode = Control.FOCUS_ALL
-	b.add_theme_stylebox_override("normal", UI.box(Color("#0a1119"), Color("#243749"), 7))
+	b.set_meta("ship_id", id)
+	b.add_theme_stylebox_override("normal", UI.box(Color("#0a1119"), UI.ACCENT if id == _selected_id else Color("#243749"), 7))
 	b.add_theme_stylebox_override("hover", UI.box(Color("#172636"), Color("#52718b"), 7))
 	b.add_theme_stylebox_override("pressed", UI.box(Color(0.15, 0.22, 0.3), UI.ACCENT, 7))
 	b.add_theme_stylebox_override("focus", UI.box(Color("#111c28"), UI.ACCENT, 7))
@@ -397,8 +398,7 @@ func _refresh_roster_selection() -> void:
 	for i in _roster.get_children():
 		if i is Button:
 			var b := i as Button
-			b.queue_redraw()
-			b.add_theme_stylebox_override("normal", UI.box(Color("#0a1119"), UI.ACCENT if b.get_meta("ship_id", "") == _selected_id else Color("#243749"), 7))
+			b.add_theme_stylebox_override("normal", UI.box(Color("#0a1119"), UI.ACCENT if str(b.get_meta("ship_id", "")) == _selected_id else Color("#243749"), 7))
 
 func _variants_for(id: String) -> Array[String]:
 	var result: Array[String] = []
@@ -420,32 +420,36 @@ func _metric(label_text: String, value: String, color: Color) -> Control:
 	card.add_child(v)
 	return card
 
-func _section(title: String, subtitle: String) -> VBoxContainer:
-	var card := UI.vbox(6)
+func _section(title: String, subtitle: String) -> PanelContainer:
+	var card := PanelContainer.new()
 	card.add_theme_stylebox_override("panel", UI.box(Color("#0b1520"), Color("#263b4e"), 7))
-	card.add_theme_constant_override("separation", 6)
-	card.add_child(UI.label(title, 10, UI.ACCENT, UI.mono))
+	var body := UI.vbox(6)
+	body.add_theme_constant_override("separation", 6)
+	card.add_child(body)
+	body.add_child(UI.label(title, 10, UI.ACCENT, UI.mono))
 	if subtitle != "":
-		card.add_child(UI.label(subtitle, 9, UI.MUTED, UI.mono))
+		body.add_child(UI.label(subtitle, 9, UI.MUTED, UI.mono))
+	card.set_meta("content", body)
 	return card
 
-func _section_text(title: String, body: String) -> VBoxContainer:
+func _section_text(title: String, body_text: String) -> PanelContainer:
 	var card := _section(title, "")
-	var l := UI.label(body, 12, UI.FG)
+	var body := card.get_meta("content") as VBoxContainer
+	var l := UI.label(body_text, 12, UI.FG)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	card.add_child(l)
-	_detail.add_child(card)
+	body.add_child(l)
 	return card
 
-func _section_lines(title: String, lines: Array[String]) -> VBoxContainer:
+func _section_lines(title: String, lines: Array[String]) -> PanelContainer:
 	var card := _section(title, "")
+	var body := card.get_meta("content") as VBoxContainer
 	if lines.is_empty():
-		card.add_child(UI.label("No separate records are defined.", 12, UI.MUTED))
+		body.add_child(UI.label("No separate records are defined.", 12, UI.MUTED))
 	else:
 		for line in lines:
 			var l := UI.label("• " + line, 12, UI.FG)
 			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			card.add_child(l)
+			body.add_child(l)
 	return card
 
 func _weapon_lines(d: Dictionary, unit: Dictionary) -> Array[String]:
