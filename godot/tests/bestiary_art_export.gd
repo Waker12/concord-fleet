@@ -355,7 +355,12 @@ func _save_state_for_teams(name: String, ship: Ent.Unit, teams: Array[String], e
 
 func _export_states(sim: Sim, u: Ent.Unit, target: Ent.Unit, filename_id: String, team: String, upgrade_id: String, shield_recipient: Ent.Unit) -> int:
 	var exported := 0
-	var state_teams: Array[String] = ["blue", "red"] if team == "blue" or team == "red" else [team]
+	var state_teams: Array[String] = []
+	if team == "blue" or team == "red":
+		state_teams.append("blue")
+		state_teams.append("red")
+	else:
+		state_teams.append(team)
 	var name := "%s" % filename_id
 
 	u.sh = 0.0
