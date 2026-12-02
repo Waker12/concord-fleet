@@ -286,7 +286,7 @@ func generate_doctrine_fleet(tier: String) -> Array:
 		"Patrol Squad":
 			if rng.randf() < 0.5:
 				ships = [_pick_hull(LARGE_HULLS), _pick_hull(MEDIUM_HULLS)]
-				for i in rng.randi_range(1, 3): ships.append(_pick_hull(LIGHT_HULLS))
+				for i in rng.randi_range(1, 2): ships.append(_pick_hull(LIGHT_HULLS))
 			else:
 				for i in 3: ships.append(_pick_hull(MEDIUM_HULLS))
 				for i in 2: ships.append(_pick_hull(LIGHT_HULLS))
@@ -335,7 +335,7 @@ func garrison_core_size(ships: Array) -> int:
 	if ships.is_empty():
 		return 0
 	var lead: String = str(ships[0].get("id", "")) if ships[0] is Dictionary else str(ships[0])
-	match DB.ship_class(lead) if DB.U.has(lead) else "light":
+	match (DB.ship_class(lead) if DB.U.has(lead) else "light"):
 		"capital": return mini(3, ships.size())
 		"large": return mini(2, ships.size())
 		_: return 1
@@ -1115,9 +1115,12 @@ func _reinforce_borders() -> void:
 					safe = false
 			if not safe:
 				continue
+			var held := garrison_core_size(f.ships)
+			if f.ships.size() <= held + 1:
+				continue
 			var go := _add_fleet(team, f.node, [])
-			go.ships = f.ships.slice(1)
-			f.ships = [f.ships[0]]
+			go.ships = f.ships.slice(held)
+			f.ships = f.ships.slice(0, held)
 			_send(go, best)
 			if team == TEAM_ALLY:
 				_log("Allied reinforcements (%d ships) head for %s." % [go.ships.size(), b.name])
