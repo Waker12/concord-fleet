@@ -220,19 +220,19 @@ func _info_icons(n: Dictionary) -> void:
 	features.add_theme_constant_override("h_separation", 8)
 	features.add_theme_constant_override("v_separation", 5)
 	if n.kind == "derelict":
-		features.add_child(_gl("wreck", Color("#b9c4ce"), "DERELICT", "Derelict vessel"))
+		features.add_child(_gl("ship", Color("#b9c4ce"), "DERELICT", "Derelict vessel"))
 	if n.get("hideout", false) or n.kind == "hideout":
-		features.add_child(_gl("pirate", DB.TEAMS.pirate.t, "PIRATE NEST", "Rust Clan hideout"))
+		features.add_child(_gl("distress", DB.TEAMS.pirate.t, "PIRATE NEST", "Rust Clan hideout"))
 	if n.get("rift", false) or n.kind == "rift":
-		features.add_child(_gl("rift", DB.TEAMS.old.t, "TERROR RIFT", "Old One rift"))
+		features.add_child(_gl("research", DB.TEAMS.old.t, "TERROR RIFT", "Old One rift"))
 	if n.get("colony", false):
-		features.add_child(_gl("colony", DB.TEAMS.civ.t, "COLONY", "Civilian colony"))
+		features.add_child(_gl("recruit", DB.TEAMS.civ.t, "COLONY", "Civilian colony"))
 	if n.kind == "resource":
-		features.add_child(_gl("resource", NEUTRAL, "RESOURCE", "Resource field"))
+		features.add_child(_gl("scrap", NEUTRAL, "RESOURCE", "Resource field"))
 	if n.kind == "nebula":
-		features.add_child(_gl("nebula", Color("#b58cff"), "NEBULA", "Nebula"))
+		features.add_child(_gl("warp", Color("#b58cff"), "NEBULA", "Nebula"))
 	if n.get("corrupted", false) or n.kind == "corrupted":
-		features.add_child(_gl("corrupt", DB.TEAMS.old.t, "CORRUPTED", "Corrupted sector"))
+		features.add_child(_gl("refit", DB.TEAMS.old.t, "CORRUPTED", "Corrupted sector"))
 	if features.get_child_count() > 0:
 		info_box.add_child(features)
 	# Every structure gets a generic marker. The preview deliberately does not reveal exact ship or station rosters.
