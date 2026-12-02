@@ -145,7 +145,7 @@ func _event() -> void:
 ## Enemy squad warps in: often into your back line, sometimes straight into the fight.
 ## A mixed squadron for this phase of the war: small ships, plus heavy ones later on.
 func mixed(team: String, n: int) -> Array:
-	var small: Array = ["wasp", "lancer", "hornet", "falchion", "aegis"] if team != "blue" else ["lancer", "aegis", "vanguard", "hornet", "falchion"]
+	var small: Array = ["wasp", "lancer", "hornet", "aegis"]
 	var mid := ["vanguard", "prism", "warden", "falchion", "tempest", "cinder", "pike", "harrier"]
 	var big := ["paladin", "bastion", "leviathan", "condor"]
 	var caps := ["minotaur", "dominion", "tyrant", "halo", "heimdall"]
@@ -153,10 +153,16 @@ func mixed(team: String, n: int) -> Array:
 	for i in n:
 		var pool: Array = mid if randf() < [0.35, 0.5, 0.6][phase] else small
 		out.append({"id": pool[randi() % pool.size()]})
+	# Heavy hulls are never standalone: attach escorts immediately after their command ship.
 	if randf() < [0.3, 0.6, 0.75][phase]:
 		out.append({"id": big[randi() % big.size()]})
+		out.append({"id": mid[randi() % mid.size()]})
+		out.append({"id": small[randi() % small.size()]})
 	if phase >= 1 and randf() < [0.0, 0.2, 0.4][phase]:
 		out.append({"id": caps[randi() % caps.size()]})
+		out.append({"id": big[randi() % big.size()]})
+		out.append({"id": mid[randi() % mid.size()]})
+		out.append({"id": small[randi() % small.size()]})
 	return out
 
 ## A battle-line army for this phase of the war. Early wars are thin lines of single ships; later wars field
@@ -214,7 +220,11 @@ func _ev_ally_squad() -> void:
 
 func _ev_ally_capital() -> void:
 	var big: String = ["paladin", "bastion", "leviathan", "hive"][randi() % 4] if randf() < 0.8 else ["minotaur", "halo", "dominion"][randi() % 3]
-	sim.warp_group("blue", [{"id": big, "ace": Sim.ally_name(2 if DB.ship_class(big) == "capital" else 1)}, {"id": "aegis"}], ["midst", "line"][randi() % 2])
+	var escort_group: Array = [{"id": big, "ace": Sim.ally_name(2 if DB.ship_class(big) == "capital" else 1)}, {"id": "aegis"}]
+	if DB.ship_class(big) == "capital":
+		escort_group.append({"id": "aegis"})
+		escort_group.append({"id": "vanguard"})
+	sim.warp_group("blue", escort_group, ["midst", "line"][randi() % 2])
 	sim.announce.emit("FRIENDLY CAPITAL SIGNATURE: %s INBOUND" % DB.ships[big].name.to_upper(), Color("#1fd4c8"))
 	sim.comms.emit("ally_capital", "blue", big, {"ship": DB.ships[big].name})
 	Audio.play("warp_heavy")
