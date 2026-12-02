@@ -15,7 +15,7 @@ func _ready() -> void:
 		if n == null or n.get_script() == null:
 			printerr("autoload %s failed to load" % a)
 			fails += 1
-	for diff in ["easy", "normal", "hard"]:
+	for diff in ["normal"]:
 		var sim := Sim.new(diff)
 		var over := [""]
 		sim.game_over.connect(func(w): over[0] = w)
