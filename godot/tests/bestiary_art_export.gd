@@ -192,7 +192,7 @@ func _capture_scenario(scenario: Dictionary) -> Dictionary:
 	preview_world.follow_on = false
 	preview_world.cam_goal = Vector2.INF
 	preview_world.cam_vel = Vector2.ZERO
-	preview_world.cam.rotation = 0.0
+	# Keep World._on_resize's actual in-game landscape rotation (-90 degrees).
 	preview_world.zoom_k = 1.9
 	preview_world._apply_zoom()
 
