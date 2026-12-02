@@ -204,21 +204,23 @@ func _acquire_voice(positional: bool, priority: int) -> Node:
 			weakest_target_started = started
 
 	if active.size() >= limit:
+		# Preflight every required eviction before stopping any voice. When the target
+		# player pool is exhausted, a global-cap victim and a type-compatible victim
+		# may be different players; never cut one unless all required victims qualify.
 		if weakest == null or priority < weakest_priority:
 			return null
-		if weakest == weakest_target and candidate == null:
-			candidate = weakest
-			weakest.stop()
-			_voice_meta.erase(weakest.get_instance_id())
-		else:
-			weakest.stop()
-			_voice_meta.erase(weakest.get_instance_id())
-			if candidate == null:
-				candidate = weakest_target
-				if candidate == null or priority < weakest_target_priority:
-					return null
-				candidate.stop()
-				_voice_meta.erase(candidate.get_instance_id())
+		if candidate == null:
+			if weakest_target == null or priority < weakest_target_priority:
+				return null
+			if weakest != weakest_target:
+				weakest.stop()
+				_voice_meta.erase(weakest.get_instance_id())
+			candidate = weakest_target
+			candidate.stop()
+			_voice_meta.erase(candidate.get_instance_id())
+			return candidate
+		weakest.stop()
+		_voice_meta.erase(weakest.get_instance_id())
 	elif candidate == null:
 		if weakest_target == null or priority < weakest_target_priority:
 			return null
