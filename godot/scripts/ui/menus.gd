@@ -4,6 +4,7 @@ extends Control
 
 signal start_game(difficulty: String)
 signal start_campaign
+signal skip_tutorial
 signal resume
 signal restart
 signal to_menu
@@ -111,6 +112,9 @@ func show_start() -> void:
 	camp_b.custom_minimum_size.y = 56
 	camp_b.add_theme_font_size_override("font_size", 20)
 	box.add_child(camp_b)
+	var skip_b = UI.button("Skip tutorial · start standard campaign", func(): skip_tutorial.emit(), 42)
+	skip_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.add_child(skip_b)
 	var row2 = UI.hbox(8)
 	var go = UI.button("Skirmish", func(): start_game.emit(Settings.difficulty))
 	go.size_flags_horizontal = Control.SIZE_EXPAND_FILL
