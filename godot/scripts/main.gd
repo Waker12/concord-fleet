@@ -228,18 +228,12 @@ func _enter_node(arrive := Vector2.INF) -> void:
 	if n.get("hazard", "") != "":
 		var hz: String = Director.HAZARD_NAMES[n.hazard]
 		sim.fx.at(3.0, func(): hud.banner("HAZARD: " + hz.to_upper(), Color("#ff9a3c")))
-	# arriving in a quiet sector: sometimes an ambush, sometimes something to decide
-	# sometimes you drop into somebody else's war: contested and besieged sectors
-	if arrive != Vector2.INF and sim.director != null and (n.siege > 0 or (n.owner == Campaign.TEAM_ENEMY and randf() < 0.2) or randf() < 0.12):
-		var s0w := sim
-		sim.fx.at(1.5, func(): if sim == s0w and sim.over == "": sim.director._ev_warzone())
-	elif arrive != Vector2.INF and reds == 0 and sim.director != null:
-		var roll := randf()
-		if roll < 0.15:
-			sim.director.schedule_ambush(4.5)
-		elif roll < 0.45:
-			var s0 := sim
-			sim.fx.at(2.5, func(): if sim == s0 and sim.over == "": _sector_event())
+	# Campaign arrivals never invent a battle or warp in an untracked fleet. Any clash here
+	# must come from fleets already present in the strategic node state. Quiet arrivals may
+	# still offer a non-combat event; a trap only occurs if the player chooses to investigate.
+	if arrive != Vector2.INF and reds == 0 and sim.director != null and randf() < 0.30:
+		var s0 := sim
+		sim.fx.at(2.5, func(): if sim == s0 and sim.over == "": _sector_event())
 
 func show_starmap(on: bool) -> void:
 	if camp == null or (on and not playing):
