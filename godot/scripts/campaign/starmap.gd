@@ -223,7 +223,8 @@ func _info_icons(n: Dictionary) -> void:
 			var h := UI.hbox(4)
 			var c: Color = ALLY if team == "ally" else ENEMY
 			h.add_child(_gl("fleet", c, "%d" % f.ships.size(), "%s fleet" % ("Allied" if team == "ally" else "Enemy")))
-			var seen := {}
+			h.add_child(UI.label("%s · %d FP" % [camp.fleet_classification(f.ships).to_upper(), camp.fleet_points(f.ships)], 10, Color(c, 0.85), UI.mono))
+			var seen := {};
 			for sh in f.ships:
 				if not seen.has(sh.id) and seen.size() < 5:
 					seen[sh.id] = true
