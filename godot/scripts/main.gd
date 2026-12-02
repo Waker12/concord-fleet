@@ -216,6 +216,8 @@ func _enter_node(arrive := Vector2.INF) -> void:
 	menus.visible = false
 	playing = true
 	set_paused(false)
+	if sim.campaign_engagement != "none" and sim.director != null:
+		sim.director.announce_campaign_engagement(sim.campaign_engagement, sim.campaign_blue_points, sim.campaign_red_points)
 	if arrive != Vector2.INF:
 		world.cam.position = arrive + Vector2(0, -40)
 		world.manual_t = 2.4   # hold the camera on the arrival point while the fleet drops in
