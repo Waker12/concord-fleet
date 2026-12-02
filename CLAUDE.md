@@ -106,3 +106,12 @@ vertex-gradient (no per-pixel normal maps); no music yet; no save/replay.
 - Derelict warships remain dormant contacts. Only an explicit player interaction can reboot one into a hostile capital; allies, timers and random event selection must never activate the ship.
 - A derelict campaign node exposes one dormant hulk interaction, with a safe scan/salvage choice or a risky reactor reboot. Do not stack a generic arrival event on top of it.
 - Keep dialogue cards compact and responsive. Anonymous chatter must not receive random pseudo-names; use persistent officer names only. Keep ambient chatter sparse and avoid duplicate active commander names.
+
+
+## Derelict, comms, ship previews and refit polish (2026-12-02)
+- Derelict capital contacts are passive scene objects. A player must explicitly tap and choose a recovery or reactor-reboot option; no ally AI or timer can activate the hulk.
+- Derelict recovery now offers distinct black-box and weapons-stripping rewards, alongside the risky manual reactor reboot.
+- Warp-in ship tiles use a composite preview that draws the hull and its turret hardpoints, avoiding empty socket/hole previews.
+- Weapon refit upgrades use weapon-system icons and readable full labels instead of two-letter abbreviations.
+- Multishot repeats are delayed until the original weapon's charge cycle has cleared; the campaign test verifies the refit reaches the live weapon definition.
+- Hail/comms panels use a compact responsive width and shorter message duration. Ambient chatter is less frequent and never queues behind an active message.
