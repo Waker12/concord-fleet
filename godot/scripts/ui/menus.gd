@@ -132,13 +132,16 @@ func show_start() -> void:
 	box.add_child(row2)
 	camp_b.grab_focus.call_deferred()
 
-func show_pause(info: String) -> void:
+func show_pause(info: String, tutorial_active := false) -> void:
 	_screen = "pause"
 	_clear()
 	_title("BATTLE PAUSED", "Paused")
 	_text(info)
 	var r = UI.accent_button("Resume", func(): resume.emit())
 	box.add_child(r)
+	if tutorial_active:
+		var skip = UI.button("Skip tutorial · start standard campaign", func(): skip_tutorial.emit(), 42)
+		box.add_child(skip)
 	var codex = UI.button("Ship bestiary", func(): open_bestiary.emit(), 42)
 	box.add_child(codex)
 	var row = UI.hbox(8)
