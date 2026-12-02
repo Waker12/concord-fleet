@@ -905,7 +905,7 @@ func launch_concordia(target: int) -> Dictionary:
 func request_targets(from: int, kind: String) -> Array:
 	var out: Array = []
 	for n in nodes:
-		if not is_known(n.id) or n.id == from:
+		if not is_visible(n.id) or n.id == from:
 			continue
 		var ok: bool = (n.owner == TEAM_ENEMY and not side_structs(n, TEAM_ENEMY).is_empty()) if kind == "siege" else not ships_at(TEAM_ENEMY, n.id).is_empty()
 		var d := _path(from, n.id).size()
