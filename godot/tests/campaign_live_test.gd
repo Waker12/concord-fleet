@@ -71,6 +71,41 @@ func _ready() -> void:
 	print("warp spacing: separated hulls=%s, clear of station footprints=%s" % [spaced, clear_of_stations])
 	if not (spaced and clear_of_stations):
 		fails += 1
+	# Exercise the real delayed warp paths too (both tactical groups and director battle lines).
+	var warp_start: int = peace_sim.pending_warps.size()
+	peace_sim.warp_group("red", [{"id": "vanguard"}, {"id": "aegis"}, {"id": "bombard"}, {"id": "breacher"}], "edge")
+	var actual_warps: Array = peace_sim.pending_warps.slice(warp_start)
+	var actual_warp_clear := actual_warps.size() == 4
+	for i in actual_warps.size():
+		var wi: Dictionary = actual_warps[i]
+		var ri: float = DB.ships[wi.ship.id].bounds.hw * float(DB.U[wi.ship.id].sc) + 14.0
+		for j in range(i + 1, actual_warps.size()):
+			var wj: Dictionary = actual_warps[j]
+			var rj: float = DB.ships[wj.ship.id].bounds.hw * float(DB.U[wj.ship.id].sc) + 14.0
+			if wi.pos.distance_to(wj.pos) < ri + rj + 40.0:
+				actual_warp_clear = false
+		for st in peace_sim.stations:
+			if st.alive and wi.pos.distance_to(st.pos) < peace_sim.footprint(st.sid) + ri + 48.0:
+				actual_warp_clear = false
+	var line_start: int = peace_sim.pending_warps.size()
+	var line_id: int = peace_sim.new_line("red", 14.0, 220.0)
+	peace_sim.warp_line(line_id, [{"squad": [{"id": "vanguard"}, {"id": "aegis"}, {"id": "lancer"}]}, {"squad": [{"id": "bombard"}, {"id": "breacher"}]}])
+	var line_warps: Array = peace_sim.pending_warps.slice(line_start)
+	var line_clear := line_warps.size() == 5
+	for i in line_warps.size():
+		var wi: Dictionary = line_warps[i]
+		var ri: float = DB.ships[wi.ship.id].bounds.hw * float(DB.U[wi.ship.id].sc) + 14.0
+		for j in range(i + 1, line_warps.size()):
+			var wj: Dictionary = line_warps[j]
+			var rj: float = DB.ships[wj.ship.id].bounds.hw * float(DB.U[wj.ship.id].sc) + 14.0
+			if wi.pos.distance_to(wj.pos) < ri + rj + 40.0:
+				line_clear = false
+		for st in peace_sim.stations:
+			if st.alive and wi.pos.distance_to(st.pos) < peace_sim.footprint(st.sid) + ri + 48.0:
+				line_clear = false
+	print("actual warp clearance: tactical group=%s (%d/4), battle line=%s (%d/5)" % [actual_warp_clear, actual_warps.size(), line_clear, line_warps.size()])
+	if not (actual_warp_clear and line_clear):
+		fails += 1
 	# Movement is forward-thrust only; speed is boosted without changing weapon damage.
 	var mover: Ent.Unit = peace_sim.spawn("blue", "vanguard", Vector2(DB.CX + 360, DB.H * 0.55), 0.0)[0]
 	mover.slot = mover.pos + Vector2(0, -500)

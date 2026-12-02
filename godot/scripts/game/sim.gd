@@ -873,10 +873,10 @@ func warp_fleet_in(at: Vector2, wing: Array) -> void:
 
 ## Find a clear drop-out point: ships must not materialise inside another hull or a station.
 func _safe_spawn_position(origin: Vector2, radius: float, exclude = null, reserved: Array = [], avoid_ships := true) -> Vector2:
-	for ring in range(0, 10):
-		var samples := 1 if ring == 0 else 12
+	for ring in range(0, 24):
+		var samples := 1 if ring == 0 else 16
 		for k in samples:
-			var offset := Vector2.ZERO if ring == 0 else Vector2(cos(TAU * float(k) / 12.0), sin(TAU * float(k) / 12.0)) * float(ring) * (radius + 46.0)
+			var offset := Vector2.ZERO if ring == 0 else Vector2(cos(TAU * float(k) / 16.0), sin(TAU * float(k) / 16.0)) * float(ring) * (radius + 46.0)
 			var candidate := Vector2(clampf(origin.x + offset.x, radius + 18.0, DB.W - radius - 18.0), clampf(origin.y + offset.y, radius + 18.0, DB.H - radius - 18.0))
 			var blocked := false
 			for st in stations:
@@ -915,7 +915,9 @@ func _safe_spawn_position(origin: Vector2, radius: float, exclude = null, reserv
 					break
 			if not blocked:
 				return candidate
-	return Vector2(clampf(origin.x + radius + 60.0, radius + 18.0, DB.W - radius - 18.0), clampf(origin.y + radius + 60.0, radius + 18.0, DB.H - radius - 18.0))
+	# Never use an unchecked fallback: a crowded sector delays this arrival rather
+	# than materialising a ship inside a station, flagship or another hull.
+	return Vector2.INF
 
 ## Campaign: put ships into the node. `ships` = [{id, dmg}]; arriving ones warp in.
 func spawn_group(team: String, ships: Array, y: float, wing := false, warp := false) -> Array:
@@ -1089,6 +1091,8 @@ func warp_group(team: String, ships: Array, mode := "", tag := -1) -> String:
 		row_depth = maxf(row_depth, ll)
 		p = Vector2(clampf(p.x, 30.0, DB.W - 30.0), clampf(p.y, 50.0, DB.H - 50.0))
 		p = _safe_spawn_position(p, rr, null, placed, true)
+		if p == Vector2.INF:
+			continue
 		placed.append([p, rr])
 		var rot: float = 0.0 if team == "blue" else PI
 		var dur: float = WARP_T[cl] + k * 0.25
@@ -1165,6 +1169,7 @@ func warp_line(id: int, items: Array, instant := false) -> void:
 	var col: Color = DB.TEAMS[team].e
 	var k := 0
 	var big := 0
+	var placed: Array = []
 	var rot: float = 0.0 if team == "blue" else PI
 	for r in rows:
 		var row: Array = r[0]
@@ -1181,6 +1186,13 @@ func warp_line(id: int, items: Array, instant := false) -> void:
 				var o: Vector2 = SQUAD_OFF[mini(j, SQUAD_OFF.size() - 1)] * sk
 				var lo := Vector2(clampf(x + o.x, 20.0, DB.W - 20.0), dy + o.y)
 				var p := Vector2(lo.x, clampf(float(L.y) - fw * lo.y, 50.0, DB.H - 50.0))
+				var rr: float = DB.ships[sid].bounds.hw * float(DB.U[sid].sc) + 14.0
+				p = _safe_spawn_position(p, rr, null, placed, true)
+				if p == Vector2.INF:
+					continue
+				placed.append([p, rr])
+				# Preserve the actual safe drop-out point as this ship's line slot.
+				lo = Vector2(p.x, (float(L.y) - p.y) * fw)
 				var cl: String = DB.ship_class(sid)
 				var dur: float = WARP_T[cl] + k * 0.1
 				var ln: float = (DB.ships[sid].bounds.bot - DB.ships[sid].bounds.top) * float(DB.U[sid].sc)

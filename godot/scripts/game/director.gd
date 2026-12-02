@@ -430,12 +430,21 @@ func _ev_siege_fleet() -> void:
 			Audio.play("klaxon")
 			sim.announce.emit("SIEGE WAVE %d WARPING IN BEHIND %s" % [kk + 2, nm.to_upper()], Color("#d8323c")))
 
+func _army_ship_count(items: Array) -> int:
+	var total := 0
+	for item in items:
+		total += item.squad.size() if item.has("squad") else 1
+	return total
+
 ## Clash: a big allied army and a bigger enemy one warp in at opposite edges, form up, then charge each other.
 ## Your fleet can tip the scales.
 func _ev_clash() -> void:
 	big_t = sim.t
 	var blue_army: Array = army("blue", Sim.ally_name(2 + (1 if phase >= 2 else 0)))
 	var red_army: Array = army("red", "%s %s" % [COMMANDER_RANKS[randi() % COMMANDER_RANKS.size()], Sim.ACE_NAMES[randi() % Sim.ACE_NAMES.size()]], 2)
+	# Squad composition varies; enforce the intended numerical advantage after generation.
+	while _army_ship_count(red_army) <= _army_ship_count(blue_army):
+		red_army.append({"squad": [{"id": "vanguard"}, {"id": "aegis"}]})
 	var hold := 14.0
 	# two battle lines spanning the lane, edge to edge
 	sim.warp_line(sim.new_line("blue", hold, 220.0 + 60.0 * phase), blue_army)
