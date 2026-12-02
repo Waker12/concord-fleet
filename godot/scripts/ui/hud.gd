@@ -682,43 +682,54 @@ func _build_tech() -> void:
 
 func _build_tech_list() -> void:
 	var known: int = camp.enemy_ups.size() - 1
-	sheet_note.text = "You have %d research points (earned from missions). Upgrades refit every ship of that class: yours, your wingmen and your allies. The enemy has %d upgrades; its next one lands in about %d turns." % [camp.rp, known, maxi(1, camp.enemy_tech_t)]
-	var rows: Array = DB.upgrades.filter(func(x): return x.id != "t3")
-	rows.sort_custom(func(a, b): return int(camp.ups.has(a.id)) < int(camp.ups.has(b.id)))
-	for u in rows:
-		var key = "st:capyard:blue"
-		if u.ship != null:
-			key = "ship:%s+%s:blue" % [u.ship, u.id]
-		elif u.id == "logistics":
-			key = "st:miningdock:blue"
-		var have: bool = camp.ups.has(u.id)
-		var cost := Campaign.rp_cost(u.id)
-		var uid: String = u.id
-		var buy := func():
-			var msg: String = camp.research(uid)
-			if msg != "":
-				show_toast(msg)
-				Audio.ui("error")
-				return
-			sim.finish_research({"team": "blue", "id": uid})
-			Audio.play("mission_ok")
-			banner("RESEARCH COMPLETE: " + str(DB.upg[uid].name).to_upper(), UI.HEAL)
-			open_sheet("tech")
-		var who: String = ("%s · %s" % [DB.ships[u.ship].name, DB.class_name_of(u.ship)]) if u.ship != null else "Fleet-wide"
-		var tags: Array = [who]
-		if camp.enemy_ups.has(u.id):
-			tags.append("the enemy already has this")
-		var b: Button
-		if have:
-			b = UI.button("Researched", func(): pass, 40)
-			b.disabled = true
-		else:
-			b = UI.button("Research\n%d RP" % cost, buy, 48)
-			b.disabled = camp.rp < cost
-		b.custom_minimum_size.x = 96
-		b.add_theme_font_size_override("font_size", 12)
-		_row(key, str(u.name), " · ".join(tags) + "\n" + str(u.desc), [b])
-	return
+	sheet_note.text = "%d research points · upgrades unlock new ship systems and fleet capabilities. The enemy has %d upgrades; its next one lands in about %d turns." % [camp.rp, known, maxi(1, camp.enemy_tech_t)]
+	var branches := ["Fleet Command", "Ordnance", "Fire Control", "Defensive Systems", "Mobility"]
+	for branch in branches:
+		var rows: Array = DB.upgrades.filter(func(x): return x.id != "t3" and str(x.get("branch", "Other")) == branch)
+		if rows.is_empty():
+			continue
+		sheet_rows.add_child(UI.label(branch.to_upper(), 11, UI.ACCENT, UI.mono))
+		for u in rows:
+			var key = "st:capyard:blue"
+			if u.ship != null:
+				key = "ship:%s+%s:blue" % [u.ship, u.id]
+			elif u.id == "logistics":
+				key = "st:miningdock:blue"
+			var have: bool = camp.ups.has(u.id)
+			var missing: Array = []
+			for requirement in u.get("requires", []):
+				if not camp.ups.has(str(requirement)):
+					missing.append(str(DB.upg.get(str(requirement), {}).get("name", requirement)))
+			var cost := Campaign.rp_cost(u.id)
+			var uid: String = u.id
+			var buy := func():
+				var msg: String = camp.research(uid)
+				if msg != "":
+					show_toast(msg)
+					Audio.ui("error")
+					return
+				sim.finish_research({"team": "blue", "id": uid})
+				Audio.play("mission_ok")
+				banner("RESEARCH COMPLETE: " + str(DB.upg[uid].name).to_upper(), UI.HEAL)
+				open_sheet("tech")
+			var who: String = ("%s · %s" % [DB.ships[u.ship].name, DB.class_name_of(u.ship)]) if u.ship != null else "Fleet-wide"
+			var tags: Array = [who]
+			if camp.enemy_ups.has(u.id):
+				tags.append("enemy researched")
+			var button: Button
+			if have:
+				button = UI.button("Researched", func(): pass, 40)
+				button.disabled = true
+			elif not missing.is_empty():
+				button = UI.button("Locked", func(): pass, 40)
+				button.disabled = true
+				tags.append("Requires " + ", ".join(missing))
+			else:
+				button = UI.button("Research\n%d RP" % cost, buy, 48)
+				button.disabled = camp.rp < cost
+			button.custom_minimum_size.x = 96
+			button.add_theme_font_size_override("font_size", 12)
+			_row(key, str(u.name), " · ".join(tags) + "\n" + str(u.desc), [button])
 
 func _build_tech_icons() -> void:
 	var known: int = camp.enemy_ups.size() - 1

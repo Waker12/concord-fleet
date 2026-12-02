@@ -46,6 +46,10 @@ static func make_sim(camp: Campaign, diff: String, arrive := Vector2.INF, peacef
 	sim.salvage = camp.salvage
 	sim.tech = camp.tech
 	sim.ups.blue = camp.ups.duplicate()
+	# Fleet Logistics is a campaign-wide unlock. Reapply its fleet-cap bonus
+	# whenever a new sector battle is created, not just in the battle where it was researched.
+	if camp.ups.has("logistics"):
+		sim.cap.blue += 3
 	sim.ups.red = camp.enemy_ups.duplicate()
 	if arrive != Vector2.INF:
 		sim.warp_fleet_in(arrive, camp.player.wing)   # you jumped in: drop out of hyperspace at the chosen point

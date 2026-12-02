@@ -763,7 +763,7 @@ func _enemy_research() -> void:
 	if enemy_tech_t > 0:
 		return
 	enemy_tech_t = 7
-	var opts: Array = DB.upgrades.filter(func(u): return u.id != "t3" and not enemy_ups.has(u.id))
+	var opts: Array = DB.upgrades.filter(func(u): return u.id != "t3" and not enemy_ups.has(u.id) and prerequisites_met(enemy_ups, u.id))
 	if opts.is_empty():
 		return
 	var up: Dictionary = opts[rng.randi() % opts.size()]
@@ -777,9 +777,27 @@ static func rp_cost(id: String) -> int:
 	var c: int = int(u.get("cost", 200))
 	return 1 if c < 200 else (2 if c < 300 else 3)
 
+static func prerequisites_met(owned: Dictionary, id: String) -> bool:
+	var upgrade: Dictionary = DB.upg.get(id, {})
+	for requirement in upgrade.get("requires", []):
+		if not owned.has(str(requirement)):
+			return false
+	return true
+
+func can_research(id: String) -> bool:
+	return DB.upg.has(id) and not ups.has(id) and prerequisites_met(ups, id) and rp >= rp_cost(id)
+
 func research(id: String) -> String:
+	if not DB.upg.has(id):
+		return "Unknown research"
 	if ups.has(id):
 		return "Already researched"
+	var missing: Array = []
+	for requirement in DB.upg[id].get("requires", []):
+		if not ups.has(str(requirement)):
+			missing.append(str(DB.upg.get(str(requirement), {}).get("name", requirement)))
+	if not missing.is_empty():
+		return "Requires: " + ", ".join(missing)
 	var cost := rp_cost(id)
 	if rp < cost:
 		return "Need %d research points" % cost

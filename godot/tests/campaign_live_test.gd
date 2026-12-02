@@ -109,6 +109,19 @@ func _ready() -> void:
 	print("fleet persistence: separate IDs and doctrines survive tactical round-trip=%s" % (inv_preserved and relief_preserved))
 	if not (inv_preserved and relief_preserved):
 		fails += 1
+	# Research is a deliberate branch choice; advanced refits stay locked until their
+	# prerequisite is completed, and a purchased fleet-wide unlock persists across sectors.
+	var progression := Campaign.new(46)
+	progression.rp = 20
+	var locked_before: bool = not progression.can_research("herald_uplink")
+	var command_bought: String = progression.research("logistics")
+	var command_unlocked: bool = progression.can_research("herald_uplink")
+	var logistics_sim: Sim = CampaignBridge.make_sim(progression, "normal")
+	var logistics_cap: int = logistics_sim.cap.blue
+	var progression_ok: bool = locked_before and command_bought == "" and command_unlocked and logistics_cap == 11
+	print("research progression: prerequisites gate advanced refits=%s; logistics persists into new battles=%s" % [locked_before, logistics_cap == 11])
+	if not progression_ok:
+		fails += 1
 	# Fleet drop-outs maintain clearance between hulls and never overlap the station footprint.
 	var drop: Array = peace_sim.spawn_group("red", [{"id": "vanguard"}, {"id": "aegis"}, {"id": "bombard"}, {"id": "breacher"}], DB.H * 0.28, false, true)
 	var spaced := true
