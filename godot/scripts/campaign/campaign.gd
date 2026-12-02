@@ -86,6 +86,67 @@ func _init(seed_value := 0) -> void:
 	_generate()
 	_log("Turn 1. Your ship waits at %s. Recruit wingmen at allied shipyards and break the enemy capital." % nodes[home].name)
 
+## Complete campaign state, including the RNG stream, for deterministic save/resume.
+func to_save_data() -> Dictionary:
+	return {
+		"wing_free": wing_free, "expand_ready": expand_ready, "req_turn": req_turn.duplicate(true),
+		"nodes": nodes.duplicate(true), "fleets": fleets.duplicate(true),
+		"home": home, "capital": capital, "turn": turn, "credits": credits, "salvage": salvage,
+		"player": player.duplicate(true), "log_lines": log_lines.duplicate(true), "over": over,
+		"lost_by": lost_by, "next_fleet": next_fleet, "live": live, "ups": ups.duplicate(true),
+		"tech": tech, "visited": visited.duplicate(true), "eng": eng.duplicate(true),
+		"distress_turn": distress_turn, "missions": missions.duplicate(true),
+		"offers": offers.duplicate(true), "offer_turn": offer_turn.duplicate(true),
+		"aces_killed": aces_killed.duplicate(true), "armada_skip": armada_skip,
+		"news": news.duplicate(true), "rp": rp, "last_phase": last_phase,
+		"nemesis": nemesis, "nemesis_dead": nemesis_dead, "rift_opened": rift_opened,
+		"rift_plan": rift_plan, "old_spawn_turn": old_spawn_turn,
+		"enemy_ups": enemy_ups.duplicate(true), "enemy_tech_t": enemy_tech_t,
+		"known": known.duplicate(true), "rng_state": rng.state,
+	}
+
+static func from_save_data(data: Dictionary) -> Campaign:
+	var c := Campaign.new(1)
+	c.wing_free = bool(data.get("wing_free", false))
+	c.expand_ready = bool(data.get("expand_ready", true))
+	c.req_turn = data.get("req_turn", {}).duplicate(true)
+	c.nodes = data.get("nodes", []).duplicate(true)
+	c.fleets = data.get("fleets", []).duplicate(true)
+	c.home = int(data.get("home", 0))
+	c.capital = int(data.get("capital", 0))
+	c.turn = int(data.get("turn", 1))
+	c.credits = int(data.get("credits", 300))
+	c.salvage = int(data.get("salvage", 0))
+	c.player = data.get("player", {"node": c.home, "hp": CAPTAIN_HP, "wing": []}).duplicate(true)
+	c.log_lines = data.get("log_lines", []).duplicate(true)
+	c.over = str(data.get("over", ""))
+	c.lost_by = str(data.get("lost_by", ""))
+	c.next_fleet = int(data.get("next_fleet", 1))
+	c.live = false
+	c.ups = data.get("ups", {"t3": true}).duplicate(true)
+	c.tech = int(data.get("tech", 0))
+	c.visited = data.get("visited", {}).duplicate(true)
+	c.eng = data.get("eng", Engineering.fresh()).duplicate(true)
+	c.distress_turn = int(data.get("distress_turn", -1))
+	c.missions = data.get("missions", []).duplicate(true)
+	c.offers = data.get("offers", {}).duplicate(true)
+	c.offer_turn = data.get("offer_turn", {}).duplicate(true)
+	c.aces_killed = data.get("aces_killed", []).duplicate(true)
+	c.armada_skip = int(data.get("armada_skip", 0))
+	c.news = data.get("news", []).duplicate(true)
+	c.rp = int(data.get("rp", 0))
+	c.last_phase = int(data.get("last_phase", 0))
+	c.nemesis = str(data.get("nemesis", ""))
+	c.nemesis_dead = bool(data.get("nemesis_dead", false))
+	c.rift_opened = bool(data.get("rift_opened", false))
+	c.rift_plan = int(data.get("rift_plan", -1))
+	c.old_spawn_turn = int(data.get("old_spawn_turn", -99))
+	c.enemy_ups = data.get("enemy_ups", {"t3": true}).duplicate(true)
+	c.enemy_tech_t = int(data.get("enemy_tech_t", 6))
+	c.known = data.get("known", {}).duplicate(true)
+	c.rng.state = int(data.get("rng_state", c.rng.state))
+	return c
+
 func _generate() -> void:
 	var cols := [1, 3, 4, 4, 4, 3, 1]
 	# real solar-system bodies, ordered outward from Earth (home) to the far edge (enemy capital)
