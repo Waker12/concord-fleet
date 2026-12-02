@@ -5,6 +5,8 @@ on:
     branches: [feature/ship-bestiary-codex]
     paths:
       - "godot/scripts/main.gd"
+      - "godot/scripts/game/sim.gd"
+      - "godot/scripts/campaign/prologue.gd"
       - "godot/scripts/ui/**"
       - "godot/scripts/art/**"
       - "godot/scripts/core/db.gd"
@@ -54,7 +56,14 @@ jobs:
       - name: Import and parse project scripts
         env:
           GODOT_SILENCE_ROOT_WARNING: "1"
-        run: godot --headless --editor --path godot --import --quit
+        shell: bash
+        run: |
+          set -euo pipefail
+          godot --headless --editor --path godot --import --quit 2>&1 | tee "${RUNNER_TEMP}/godot-import.log"
+          if grep -E "SCRIPT ERROR:|Parse Error:|Failed to load script" "${RUNNER_TEMP}/godot-import.log"; then
+            echo "Godot reported script parse/load errors."
+            exit 1
+          fi
 
       - name: Open bestiary and verify menu navigation
         env:
