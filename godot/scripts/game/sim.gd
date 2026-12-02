@@ -2688,7 +2688,7 @@ func steer_ship(u: Ent.Unit, dt: float, has_target) -> void:
 	u.av += (t_av - u.av) * minf(1.0, dt * 1.8)
 	u.rot += u.av * dt
 	u.bank = clampf(u.av / maxf(0.01, turn_max), -1, 1)
-	# thrust: full along the nose, 35% retro, 25% lateral; the hull coasts on its momentum
+	# Thrust is forward-only; lateral drift bleeds off while the hull coasts on its momentum
 	var fv = Vector2(sin(u.rot), -cos(u.rot))
 	var lv = Vector2(cos(u.rot), sin(u.rot))
 	var align = maxf(0.0, cos(wrapa(atan2(dv.x, -dv.y) - u.rot)))
