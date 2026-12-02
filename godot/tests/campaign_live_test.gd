@@ -53,8 +53,50 @@ func _ready() -> void:
 	for i in 30 * 90:
 		peace_sim.update(1.0 / 30.0)
 	var home_stays_quiet: bool = peace_sim.units.filter(func(u): return peace_sim.hostile("blue", u.team)).is_empty() and peace_sim.lines.is_empty()
-	print("post-tutorial opening: director active=%s, no hostile ships or clash lines for 90s=%s" % [home_clear, home_stays_quiet])
-	if not (home_clear and home_stays_quiet):
+	var unit_count_before_director_test: int = peace_sim.units.size()
+	peace_sim.director.next_t = 0.0
+	for i in 30 * 90:
+		peace_sim.update(1.0 / 30.0)
+	var no_timed_arrivals: bool = peace_sim.units.size() == unit_count_before_director_test and peace_sim.pending_warps.is_empty()
+	print("post-tutorial opening: director active=%s, no hostiles/clash lines=%s, no timed tactical arrivals=%s" % [home_clear, home_stays_quiet, no_timed_arrivals])
+	if not (home_clear and home_stays_quiet and no_timed_arrivals):
+		fails += 1
+	# A major invasion is visible while assembling, then moves one node per strategic turn.
+	var war_campaign := Campaign.new(42)
+	war_campaign.turn = Campaign.ARMADA_EVERY - 1
+	war_campaign._ai_orders()
+	var invasions: Array = war_campaign.fleets.filter(func(f):
+		return f.team == Campaign.TEAM_ENEMY and f.get("doctrine", "") == "invasion" and f.get("status", "") == "assembling")
+	var invasion_staged: bool = invasions.size() == 1 and invasions[0].node == war_campaign.capital and invasions[0].goal >= 0
+	var invasion_composition := false
+	var invasion_moved := false
+	if invasion_staged:
+		var capitals: int = invasions[0].ships.filter(func(sh): return DB.ship_class(sh.id) == "capital").size()
+		var larges: int = invasions[0].ships.filter(func(sh): return DB.ship_class(sh.id) == "large").size()
+		invasion_composition = capitals == 1 and larges == 2 and war_campaign.is_known(war_campaign.capital)
+		war_campaign.turn += 1
+		war_campaign._launch_ready_fleets()
+		var first_hop: int = invasions[0].path[0] if not invasions[0].path.is_empty() else -1
+		war_campaign._move_fleets()
+		invasion_moved = invasions[0].status == "travelling" and first_hop >= 0 and invasions[0].node == first_hop
+	print("strategic invasion: staged at capital=%s, doctrine composition=%s, moved by one map node=%s" % [invasion_staged, invasion_composition, invasion_moved])
+	if not (invasion_staged and invasion_composition and invasion_moved):
+		fails += 1
+	# Separate fleet IDs and doctrine survive the live-battle write-back.
+	var identity_campaign := Campaign.new(43)
+	var identity_target: int = identity_campaign.nodes[identity_campaign.home].links[0]
+	var inv_fleet := identity_campaign._add_fleet(Campaign.TEAM_ENEMY, identity_campaign.home, ["vanguard"])
+	var relief_fleet := identity_campaign._add_fleet(Campaign.TEAM_ENEMY, identity_campaign.home, ["aegis"])
+	identity_campaign._send(inv_fleet, identity_target, "invasion")
+	identity_campaign._send(relief_fleet, identity_target, "reinforcement")
+	var inv_id: int = inv_fleet.id
+	var relief_id: int = relief_fleet.id
+	var identity_sim: Sim = CampaignBridge.make_sim(identity_campaign, "normal")
+	CampaignBridge.write_back(identity_campaign, identity_sim)
+	var inv_preserved: bool = identity_campaign.fleets.any(func(f): return f.id == inv_id and f.get("doctrine", "") == "invasion")
+	var relief_preserved: bool = identity_campaign.fleets.any(func(f): return f.id == relief_id and f.get("doctrine", "") == "reinforcement")
+	print("fleet persistence: separate IDs and doctrines survive tactical round-trip=%s" % (inv_preserved and relief_preserved))
+	if not (inv_preserved and relief_preserved):
 		fails += 1
 	# Fleet drop-outs maintain clearance between hulls and never overlap the station footprint.
 	var drop: Array = peace_sim.spawn_group("red", [{"id": "vanguard"}, {"id": "aegis"}, {"id": "bombard"}, {"id": "breacher"}], DB.H * 0.28, false, true)
@@ -169,13 +211,16 @@ func _ready() -> void:
 	# distress: an allied fleet next door warps straight into formation; one call per turn
 	var dc := Campaign.new(4)
 	var nb: int = dc.nodes[dc.home].links[0]
-	dc._add_fleet(Campaign.TEAM_ALLY, nb, ["vanguard", "lancer", "aegis"])
+	var distress_fleet := dc._add_fleet(Campaign.TEAM_ALLY, nb, ["vanguard", "lancer", "aegis"])
+	dc._send(distress_fleet, dc.home, "reinforcement")
 	var ds: Sim = CampaignBridge.make_sim(dc, "normal")
 	var old: Array = ds.units.filter(func(u): return u.team == "blue" and not u.captain and not u.wing)
 	var before: int = old.size()
 	var res: Dictionary = dc.distress()
-	for ships in res.ally:
-		ds.spawn_group("blue", ships, DB.LINES.blue.start, false, true)
+	for i in res.ally.size():
+		var arrivals: Array = ds.spawn_group("blue", res.ally[i], DB.LINES.blue.start, false, true)
+		for u in arrivals:
+			u.fleet_tag = res.ally_ids[i]
 	var fresh: Array = ds.units.filter(func(u): return u.team == "blue" and not u.captain and not u.wing)
 	var off := 0.0
 	for u in fresh:
@@ -230,7 +275,8 @@ func _ready() -> void:
 			far_ok = false   # red "behind" = behind the blue line (larger y)
 	var mc := Campaign.new(8)
 	var nb2: int = mc.nodes[mc.home].links[0]
-	mc._add_fleet(Campaign.TEAM_ENEMY, nb2, ["wasp", "lancer"])
+	var inbound_enemy := mc._add_fleet(Campaign.TEAM_ENEMY, nb2, ["wasp", "lancer"])
+	mc._send(inbound_enemy, mc.home, "invasion")
 	var pulled: Array = mc.pull_neighbor(Campaign.TEAM_ENEMY)
 	print("drop check: modes %s, behind lands past our line=%s, neighbour pulled %d ships" % [modes.values(), far_ok, pulled.size()])
 	if not far_ok or pulled.size() < 2:
