@@ -21,7 +21,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: copilot-task-${{ github.event_name == 'issues' && github.event.issue.number || inputs.task }}
+  group: copilot-task-${{ github.event_name == 'issue_comment' && github.event.issue.number || inputs.task }}
   cancel-in-progress: false
 
 jobs:
