@@ -7,6 +7,11 @@ signal start_campaign
 signal resume
 signal restart
 signal to_menu
+signal continue_campaign
+signal save_slot(slot: String)
+signal load_slot(slot: String)
+signal save_checkpoint
+signal load_checkpoint(index: int)
 
 var panel: PanelContainer
 var box: VBoxContainer
@@ -106,6 +111,10 @@ func show_start() -> void:
 		b.button_pressed = Settings.difficulty == d[0]
 		row.add_child(b)
 	box.add_child(row)
+	if SaveManager.has_autosave():
+		var cont := UI.accent_button("Continue campaign", func(): continue_campaign.emit())
+		cont.custom_minimum_size.y = 50
+		box.add_child(cont)
 	var camp_b = UI.accent_button("New campaign", func(): start_campaign.emit())
 	camp_b.custom_minimum_size.y = 56
 	camp_b.add_theme_font_size_override("font_size", 20)
@@ -124,13 +133,21 @@ func show_start() -> void:
 	box.add_child(row2)
 	camp_b.grab_focus.call_deferred()
 
-func show_pause(info: String) -> void:
+func show_pause(info: String, campaign := false) -> void:
 	_screen = "pause"
 	_clear()
 	_title("BATTLE PAUSED", "Paused")
 	_text(info)
 	var r = UI.accent_button("Resume", func(): resume.emit())
 	box.add_child(r)
+	if campaign:
+		var saves := UI.hbox(6)
+		for spec in [["Save", func(): show_save_load("save")], ["Load", func(): show_save_load("load")], ["Checkpoint", func(): save_checkpoint.emit()]]:
+			var sb := UI.button(spec[0], spec[1])
+			sb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			saves.add_child(sb)
+		box.add_child(saves)
+		box.add_child(UI.button("Restore checkpoint", func(): show_checkpoint_load()))
 	var row = UI.hbox(8)
 	for spec in [["Settings", func(): show_settings("pause")], ["Restart", func(): restart.emit()], ["Main menu", func(): to_menu.emit()]]:
 		var b = UI.button(spec[0], spec[1])
@@ -149,6 +166,55 @@ func show_over(win: bool, info: String) -> void:
 	box.add_child(b)
 	box.add_child(UI.button("Main menu", func(): to_menu.emit()))
 	b.grab_focus.call_deferred()
+
+
+func show_save_load(mode: String) -> void:
+	_screen = "save_load"
+	_clear()
+	var saving := mode == "save"
+	_title("CAMPAIGN DATA", "Save campaign" if saving else "Load campaign")
+	_text("Three manual slots are kept separately from the automatic checkpoint history.")
+	for i in 3:
+		var slot := "slot_%d" % (i + 1)
+		var info: Dictionary = SaveManager.slot_info(slot)
+		var row := UI.hbox(8)
+		var details := UI.vbox(2)
+		details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		details.add_child(UI.label("SLOT %d · %s" % [i + 1, str(info.label)], 13, UI.FG))
+		if info.exists:
+			var sub := UI.label(str(info.detail), 10, UI.MUTED)
+			details.add_child(sub)
+		row.add_child(details)
+		var action := UI.button("Save" if saving else "Load", func():
+			if saving:
+				save_slot.emit(slot)
+			else:
+				load_slot.emit(slot))
+		action.disabled = not saving and not info.exists
+		row.add_child(action)
+		box.add_child(row)
+	box.add_child(UI.button("Back", func(): show_pause("Campaign paused", true)))
+
+func show_checkpoint_load() -> void:
+	_screen = "checkpoints"
+	_clear()
+	_title("RECOVERY", "Restore checkpoint")
+	_text("Automatic checkpoints are created on sector arrival and after every strategic turn. The newest is first.")
+	for i in 3:
+		var slot := "checkpoint_%d" % i
+		var info: Dictionary = SaveManager.slot_info(slot)
+		var row := UI.hbox(8)
+		var details := UI.vbox(2)
+		details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		details.add_child(UI.label("CHECKPOINT %d · %s" % [i + 1, str(info.label)], 13, UI.FG))
+		if info.exists:
+			details.add_child(UI.label(str(info.detail), 10, UI.MUTED))
+		row.add_child(details)
+		var action := UI.button("Restore", func(): load_checkpoint.emit(i))
+		action.disabled = not info.exists
+		row.add_child(action)
+		box.add_child(row)
+	box.add_child(UI.button("Back", func(): show_pause("Campaign paused", true)))
 
 func show_settings(back: String) -> void:
 	_back = back
