@@ -613,7 +613,17 @@ func _physics_process(dt: float) -> void:
 				hud.comms_box.say("mcv", "home", "concordia")
 		if had_hostiles and not cleared_shown and sim.units.filter(func(u): return u.team == "red" and u.alive).is_empty() and sim.structures_left("red") == 0 and not sim.flag.red.alive:
 			cleared_shown = true
-			hud.banner("SECTOR CLEARED!", Color("#2fa86a"))
+			var recovered: Dictionary = sim.vacuum_loot()
+			var haul: Array[String] = []
+			if recovered.scrap > 0:
+				haul.append("+%d salvage" % recovered.scrap)
+			if recovered.tech > 0:
+				haul.append("+%d tech" % recovered.tech)
+			if recovered.modules > 0:
+				haul.append("%d module%s" % [recovered.modules, "" if recovered.modules == 1 else "s"])
+			if recovered.blackboxes > 0:
+				haul.append("%d black box%s" % [recovered.blackboxes, "" if recovered.blackboxes == 1 else "es"])
+			hud.banner("SECTOR CLEARED!" + (" · AUTO-RECOVERED " + " / ".join(haul).to_upper() if not haul.is_empty() else ""), Color("#2fa86a"))
 	# campaign: levelling the enemy capital live wins the run
 	if camp != null and camp.player.node == camp.capital and sim.over == "" and not sim.flag.red.alive and sim.structures_left("red") == 0:
 		CampaignBridge.write_back(camp, sim)
