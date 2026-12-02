@@ -8,7 +8,7 @@ const PREVIEW_SCRIPT = preload("res://scripts/ui/bestiary_preview.gd")
 const PIRATE_IDS := ["gnat", "jackal", "magpie", "torch", "scrapmother", "maw"]
 const OLD_IDS := ["kraken", "brood"]
 const SUPPORT_IDS := ["prospector", "builder", "fighter", "bombercraft"]
-const TIER_ORDER := {"T1": 0, "T2": 1, "T3": 2, "EXP": 3, "CMD": 4, "X": 5, "O": 6, "P": 7}
+const CLASS_ORDER := {"light": 0, "medium": 1, "large": 2, "capital": 3}
 
 var _base_ids: Array[String] = []
 var _visible_ids: Array[String] = []
@@ -16,13 +16,19 @@ var _selected_id := "wasp"
 var _selected_variant := ""
 var _team_color := "blue"
 var _search: LineEdit
-var _filter: OptionButton
+var _faction_filter: OptionButton
+var _class_filter: OptionButton
 var _count_label: Label
-var _roster: VBoxContainer
+var _roster: HFlowContainer
 var _detail: VBoxContainer
 var _preview_canvas: Control
 var _preview: Node2D
 var _current_preview_id := ""
+var _dossier_shade: ColorRect
+var _dossier_panel: PanelContainer
+var _dossier_title: Label
+var _previous_button: Button
+var _next_button: Button
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -40,6 +46,7 @@ func open() -> void:
 		_search.grab_focus.call_deferred()
 
 func close() -> void:
+	_close_dossier()
 	visible = false
 	closed.emit()
 
@@ -48,7 +55,10 @@ func _input(event: InputEvent) -> void:
 		return
 	var key := event as InputEventKey
 	if key.pressed and not key.echo and (key.physical_keycode == KEY_ESCAPE or key.physical_keycode == KEY_BACK):
-		close()
+		if _dossier_panel != null and _dossier_panel.visible:
+			_close_dossier()
+		else:
+			close()
 		get_viewport().set_input_as_handled()
 
 func _collect_ships() -> void:
@@ -59,136 +69,163 @@ func _collect_ships() -> void:
 		if not d.has("base"):
 			_base_ids.append(id)
 	_base_ids.sort_custom(func(a: String, b: String) -> bool:
-		var da: Dictionary = DB.ships[a]
-		var db: Dictionary = DB.ships[b]
-		var ta: int = int(TIER_ORDER.get(str(da.get("tier", "")), 99))
-		var tb: int = int(TIER_ORDER.get(str(db.get("tier", "")), 99))
-		if ta != tb:
-			return ta < tb
-		return str(da.get("name", a)) < str(db.get("name", b))
+		var ca := DB.ship_class(a)
+		var cb := DB.ship_class(b)
+		if CLASS_ORDER.get(ca, 99) != CLASS_ORDER.get(cb, 99):
+			return int(CLASS_ORDER.get(ca, 99)) < int(CLASS_ORDER.get(cb, 99))
+		return str(DB.ships[a].get("name", a)) < str(DB.ships[b].get("name", b))
 	)
 
 func _build() -> void:
 	var dim := ColorRect.new()
-	dim.color = Color(0.008, 0.016, 0.028, 0.94)
+	dim.color = Color(0.008, 0.016, 0.028, 0.96)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(dim)
 
 	var frame := PanelContainer.new()
 	frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	frame.offset_left = 16
-	frame.offset_top = 14
-	frame.offset_right = -16
-	frame.offset_bottom = -14
+	frame.offset_left = 10
+	frame.offset_top = 8
+	frame.offset_right = -10
+	frame.offset_bottom = -8
 	frame.add_theme_stylebox_override("panel", UI.box(Color("#0b1420"), Color("#40566d"), 14))
 	add_child(frame)
 
 	var margin := MarginContainer.new()
 	for side in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 14)
+		margin.add_theme_constant_override("margin_" + side, 10)
 	frame.add_child(margin)
 
-	var root := UI.vbox(10)
+	var root := UI.vbox(9)
 	margin.add_child(root)
 
 	var header := UI.hbox(12)
 	var title_box := UI.vbox(1)
 	title_box.add_child(UI.label("CONCORD FLEET  /  INTELLIGENCE ARCHIVE", 10, UI.ACCENT, UI.mono))
-	title_box.add_child(UI.label("SHIP BESTIARY", 30, UI.FG, UI.display_bold))
+	title_box.add_child(UI.label("SHIP BESTIARY", 28, UI.FG, UI.display_bold))
 	header.add_child(title_box)
 	var header_spacer := Control.new()
 	header_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(header_spacer)
-	var close_button := UI.button("CLOSE  ×", close, 38)
+	var close_button := UI.button("CLOSE  ×", close, 36)
 	close_button.add_theme_color_override("font_color", UI.ACCENT)
 	header.add_child(close_button)
 	root.add_child(header)
 
-	var toolbar := UI.hbox(8)
+	var toolbar := UI.hbox(7)
 	_search = LineEdit.new()
-	_search.placeholder_text = "Search hull name, ID or role..."
+	_search.placeholder_text = "Search hull, class or role..."
 	_search.clear_button_enabled = true
-	_search.custom_minimum_size = Vector2(260, 38)
+	_search.custom_minimum_size = Vector2(180, 38)
 	_search.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_search.text_changed.connect(func(_value: String): _refresh_roster())
 	toolbar.add_child(_search)
 
-	_filter = OptionButton.new()
-	for label in ["All hulls", "Concord fleet", "Rust Clans", "Old Ones", "Utility & carrier craft"]:
-		_filter.add_item(label)
-	_filter.select(0)
-	_filter.custom_minimum_size = Vector2(190, 38)
-	_filter.item_selected.connect(func(_index: int): _refresh_roster())
-	toolbar.add_child(_filter)
+	_faction_filter = OptionButton.new()
+	for label in ["All factions", "Concord Fleet", "Rust Clans", "Old Ones", "Utility craft"]:
+		_faction_filter.add_item(label)
+	_faction_filter.select(0)
+	_faction_filter.custom_minimum_size = Vector2(150, 38)
+	_faction_filter.item_selected.connect(func(_index: int): _refresh_roster())
+	toolbar.add_child(_faction_filter)
+
+	_class_filter = OptionButton.new()
+	for label in ["All classes", "Light", "Medium", "Large", "Capital"]:
+		_class_filter.add_item(label)
+	_class_filter.select(0)
+	_class_filter.custom_minimum_size = Vector2(120, 38)
+	_class_filter.item_selected.connect(func(_index: int): _refresh_roster())
+	toolbar.add_child(_class_filter)
 
 	_count_label = UI.label("%d HULLS" % _base_ids.size(), 10, UI.MUTED, UI.mono)
 	_count_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	toolbar.add_child(_count_label)
 	root.add_child(toolbar)
 
-	var content := UI.hbox(10)
-	content.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	root.add_child(content)
-
-	var list_panel := PanelContainer.new()
-	list_panel.custom_minimum_size = Vector2(280, 0)
-	list_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	list_panel.add_theme_stylebox_override("panel", UI.box(Color("#101c29"), UI.LINE, 10))
-	content.add_child(list_panel)
-
-	var list_margin := MarginContainer.new()
-	for side in ["left", "right", "top", "bottom"]:
-		list_margin.add_theme_constant_override("margin_" + side, 8)
-	list_panel.add_child(list_margin)
-	var list_box := UI.vbox(6)
-	list_margin.add_child(list_box)
-	var list_header := UI.label("REGISTERED HULLS", 10, UI.MUTED, UI.mono)
-	list_box.add_child(list_header)
-	var list_scroll := ScrollContainer.new()
-	list_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	list_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	list_box.add_child(list_scroll)
-	_roster = UI.vbox(4)
+	var catalogue_label := UI.label("REGISTERED HULLS  ·  SELECT A CARD TO OPEN ITS DOSSIER", 9, UI.MUTED, UI.mono)
+	root.add_child(catalogue_label)
+	var grid_scroll := ScrollContainer.new()
+	grid_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	grid_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	root.add_child(grid_scroll)
+	_roster = HFlowContainer.new()
 	_roster.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	list_scroll.add_child(_roster)
+	_roster.add_theme_constant_override("h_separation", 9)
+	_roster.add_theme_constant_override("v_separation", 9)
+	grid_scroll.add_child(_roster)
 
-	var detail_panel := PanelContainer.new()
-	detail_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	detail_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	detail_panel.add_theme_stylebox_override("panel", UI.box(Color("#101c29"), UI.LINE, 10))
-	content.add_child(detail_panel)
+	# Dossier is a modal layer over the catalogue. Existing data/detail sections remain intact.
+	_dossier_shade = ColorRect.new()
+	_dossier_shade.color = Color(0.008, 0.014, 0.024, 0.88)
+	_dossier_shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_dossier_shade.visible = false
+	_dossier_shade.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(_dossier_shade)
 
-	var detail_margin := MarginContainer.new()
+	_dossier_panel = PanelContainer.new()
+	_dossier_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_dossier_panel.offset_left = 18
+	_dossier_panel.offset_top = 14
+	_dossier_panel.offset_right = -18
+	_dossier_panel.offset_bottom = -14
+	_dossier_panel.add_theme_stylebox_override("panel", UI.box(Color("#0b1420"), Color("#64829b"), 12))
+	_dossier_panel.visible = false
+	add_child(_dossier_panel)
+
+	var dossier_margin := MarginContainer.new()
 	for side in ["left", "right", "top", "bottom"]:
-		detail_margin.add_theme_constant_override("margin_" + side, 12)
-	detail_panel.add_child(detail_margin)
-	var detail_scroll := ScrollContainer.new()
-	detail_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	detail_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	detail_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	detail_margin.add_child(detail_scroll)
+		dossier_margin.add_theme_constant_override("margin_" + side, 12)
+	_dossier_panel.add_child(dossier_margin)
+
+	var dossier_root := UI.vbox(8)
+	dossier_margin.add_child(dossier_root)
+	var dossier_header := UI.hbox(8)
+	var back_button := UI.button("‹  CATALOGUE", _close_dossier, 36)
+	dossier_header.add_child(back_button)
+	_dossier_title = UI.label("SHIP DOSSIER", 22, UI.FG, UI.display_bold)
+	_dossier_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dossier_header.add_child(_dossier_title)
+	_previous_button = UI.button("‹ PREV", _previous_ship, 34)
+	dossier_header.add_child(_previous_button)
+	_next_button = UI.button("NEXT ›", _next_ship, 34)
+	dossier_header.add_child(_next_button)
+	var dossier_close := UI.button("×", _close_dossier, 34)
+	dossier_close.add_theme_color_override("font_color", UI.ACCENT)
+	dossier_header.add_child(dossier_close)
+	dossier_root.add_child(dossier_header)
+
+	var dossier_scroll := ScrollContainer.new()
+	dossier_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	dossier_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dossier_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	dossier_root.add_child(dossier_scroll)
 	_detail = UI.vbox(10)
 	_detail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	detail_scroll.add_child(_detail)
+	dossier_scroll.add_child(_detail)
 
 func _refresh_roster() -> void:
 	_visible_ids.clear()
 	var query := _search.text.strip_edges().to_lower()
-	var filter_index := _filter.selected
+	var faction_index := _faction_filter.selected
+	var class_index := _class_filter.selected
+	var class_keys := ["", "light", "medium", "large", "capital"]
+	var required_class: String = class_keys[class_index] if class_index >= 0 and class_index < class_keys.size() else ""
 	for id in _base_ids:
 		var d: Dictionary = DB.ships[id]
 		var category := _category(id)
-		var haystack := "%s %s %s %s %s" % [
-			id, str(d.get("name", "")), str(d.get("cls", "")), str(d.get("role", "")), str(d.get("look", ""))
+		var haystack := "%s %s %s %s %s %s" % [
+			id, str(d.get("name", "")), str(d.get("cls", "")), str(DB.class_name_of(id)), str(d.get("role", "")), str(d.get("look", ""))
 		]
-		var filter_ok := filter_index == 0
-		match filter_index:
-			1: filter_ok = not PIRATE_IDS.has(id) and not OLD_IDS.has(id) and not SUPPORT_IDS.has(id)
-			2: filter_ok = category == "RUST CLANS"
-			3: filter_ok = category == "OLD ONES"
-			4: filter_ok = SUPPORT_IDS.has(id)
-		if filter_ok and (query == "" or haystack.to_lower().contains(query)):
+		var faction_ok := faction_index == 0
+		match faction_index:
+			1: faction_ok = not PIRATE_IDS.has(id) and not OLD_IDS.has(id) and not SUPPORT_IDS.has(id)
+			2: faction_ok = category == "RUST CLANS"
+			3: faction_ok = category == "OLD ONES"
+			4: faction_ok = SUPPORT_IDS.has(id)
+		var class_ok := required_class == "" or DB.ship_class(id) == required_class
+		if faction_ok and class_ok and (query == "" or haystack.to_lower().contains(query)):
 			_visible_ids.append(id)
 
 	for child in _roster.get_children():
@@ -197,7 +234,7 @@ func _refresh_roster() -> void:
 
 	_count_label.text = "%d / %d HULLS" % [_visible_ids.size(), _base_ids.size()]
 	if _visible_ids.is_empty():
-		_roster.add_child(UI.label("NO HULLS MATCH THIS SEARCH.", 11, UI.MUTED, UI.mono))
+		_roster.add_child(UI.label("NO HULLS MATCH THESE FILTERS.", 11, UI.MUTED, UI.mono))
 	else:
 		for id in _visible_ids:
 			_roster.add_child(_roster_button(id))
@@ -205,44 +242,88 @@ func _refresh_roster() -> void:
 	if not _visible_ids.has(_selected_id):
 		_selected_id = _visible_ids[0] if not _visible_ids.is_empty() else ""
 		_selected_variant = ""
-	_render_detail()
+	if _dossier_panel != null and _dossier_panel.visible:
+		_render_detail()
 
 func _roster_button(id: String) -> Button:
 	var d: Dictionary = DB.ships[id]
 	var b := Button.new()
-	b.custom_minimum_size = Vector2(0, 62)
-	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.custom_minimum_size = Vector2(194, 164)
+	b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	b.focus_mode = Control.FOCUS_ALL
 	b.set_meta("ship_id", id)
-	b.add_theme_stylebox_override("normal", UI.box(Color("#0a1119"), UI.ACCENT if id == _selected_id else Color("#243749"), 7))
-	b.add_theme_stylebox_override("hover", UI.box(Color("#172636"), Color("#52718b"), 7))
-	b.add_theme_stylebox_override("pressed", UI.box(Color(0.15, 0.22, 0.3), UI.ACCENT, 7))
-	b.add_theme_stylebox_override("focus", UI.box(Color("#111c28"), UI.ACCENT, 7))
-	var row := UI.hbox(8)
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_theme_stylebox_override("normal", UI.box(Color("#101b29"), Color("#334b60"), 8))
+	b.add_theme_stylebox_override("hover", UI.box(Color("#172a3c"), UI.ACCENT, 8))
+	b.add_theme_stylebox_override("pressed", UI.box(Color("#1e3449"), UI.ACCENT, 8))
+	b.add_theme_stylebox_override("focus", UI.box(Color("#111c28"), UI.ACCENT, 8))
+	var card := UI.vbox(4)
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var image_frame := PanelContainer.new()
+	image_frame.custom_minimum_size = Vector2(0, 104)
+	image_frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	image_frame.add_theme_stylebox_override("panel", UI.box(Color("#070d14"), Color("#24394d"), 5))
+	image_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var pic := TextureRect.new()
 	pic.texture = Art.icon("ship:%s:%s" % [id, _ship_team(id)])
-	pic.custom_minimum_size = Vector2(54, 48)
 	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	pic.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	pic.offset_left = 7
+	pic.offset_top = 4
+	pic.offset_right = -7
+	pic.offset_bottom = -4
 	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_child(pic)
-	var copy := UI.vbox(1)
-	copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	image_frame.add_child(pic)
+	card.add_child(image_frame)
 	var name_label := UI.label(str(d.get("name", id)), 14, UI.FG, UI.display_bold)
 	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	copy.add_child(name_label)
-	copy.add_child(UI.label("%s  ·  %s" % [str(d.get("tier", "—")), str(d.get("cls", "UNCLASSIFIED"))], 9, UI.MUTED, UI.mono))
-	b.add_child(row)
+	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	card.add_child(name_label)
+	card.add_child(UI.label("%s  ·  %s" % [DB.class_name_of(id).to_upper(), DB.hull_name(id).to_upper()], 8, UI.ACCENT, UI.mono))
+	b.add_child(card)
 	b.pressed.connect(func(): _select_ship(id))
 	return b
 
 func _select_ship(id: String) -> void:
+	if not DB.ships.has(id):
+		return
 	_selected_id = id
 	_selected_variant = ""
-	_refresh_roster()
+	_render_detail()
+	_dossier_shade.visible = true
+	_dossier_panel.visible = true
+
+func _close_dossier() -> void:
+	if _dossier_shade != null:
+		_dossier_shade.visible = false
+	if _dossier_panel != null:
+		_dossier_panel.visible = false
+
+func _previous_ship() -> void:
+	var index := _visible_ids.find(_selected_id)
+	if index > 0:
+		_selected_id = _visible_ids[index - 1]
+		_selected_variant = ""
+		_render_detail()
+
+func _next_ship() -> void:
+	var index := _visible_ids.find(_selected_id)
+	if index >= 0 and index < _visible_ids.size() - 1:
+		_selected_id = _visible_ids[index + 1]
+		_selected_variant = ""
+		_render_detail()
+
+func _update_dossier_navigation() -> void:
+	if _dossier_title != null:
+		_dossier_title.text = str(DB.ships.get(_selected_id, {}).get("name", "SHIP DOSSIER")).to_upper()
+	if _previous_button != null:
+		_previous_button.disabled = _visible_ids.find(_selected_id) <= 0
+	if _next_button != null:
+		var index := _visible_ids.find(_selected_id)
+		_next_button.disabled = index < 0 or index >= _visible_ids.size() - 1
 
 func _render_detail() -> void:
+	_update_dossier_navigation()
 	for child in _detail.get_children():
 		_detail.remove_child(child)
 		child.queue_free()
@@ -276,7 +357,7 @@ func _render_detail() -> void:
 	identity.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	identity.add_child(UI.label(str(d.get("name", display_id)), 28, UI.FG, UI.display_bold))
 	identity.add_child(UI.label("%s  ·  %s  ·  %s" % [
-		str(d.get("tier", "—")), str(d.get("cls", DB.hull_name(_selected_id))), category
+		DB.class_name_of(_selected_id).to_upper(), str(d.get("cls", DB.hull_name(_selected_id))), category
 	], 10, UI.ACCENT, UI.mono))
 	var role := UI.label(str(d.get("role", "No role description is recorded.")), 13, UI.FG)
 	role.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -388,6 +469,7 @@ func _fit_preview() -> void:
 
 func _set_team(team: String) -> void:
 	_team_color = team
+	_render_detail()
 	_refresh_roster()
 
 func _set_variant(id: String) -> void:
