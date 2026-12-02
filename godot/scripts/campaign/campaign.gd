@@ -862,7 +862,7 @@ func _nemesis() -> void:
 		tech += 3
 		news.append(["NEMESIS DESTROYED: %s" % nemesis.to_upper(), Color("#2fa86a")])
 	for f in fleets:
-		if f.get("nemesis", false) and f.node != player.node and f.get("status", "") not in ["assembling", "engaged"] and f.goal != player.node:
+		if f.get("nemesis", false) and f.node != player.node and not ["assembling", "engaged"].has(f.get("status", "")) and f.goal != player.node:
 			_stage_fleet(f, player.node, "hunt", true)
 
 func nemesis_fleet():
