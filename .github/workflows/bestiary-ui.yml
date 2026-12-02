@@ -11,6 +11,7 @@ on:
       - "godot/scripts/art/**"
       - "godot/scripts/core/db.gd"
       - "godot/tests/bestiary_ui_smoke.gd"
+      - "godot/tests/script_parse_smoke.gd"
       - "godot/tests/bestiary_ui_smoke.tscn"
       - "godot/data/ships.json"
       - "godot/data/game.json"
@@ -64,6 +65,11 @@ jobs:
             echo "Godot reported script parse/load errors."
             exit 1
           fi
+
+      - name: Load all changed gameplay scripts
+        env:
+          GODOT_SILENCE_ROOT_WARNING: "1"
+        run: godot --headless --path godot --script res://tests/script_parse_smoke.gd
 
       - name: Open bestiary and verify menu navigation
         env:
