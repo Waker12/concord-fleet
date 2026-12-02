@@ -126,7 +126,6 @@ func _event() -> void:
 	var ratio: float = blue_p / maxf(1.0, red_p)
 	var opts: Array = []
 	if reds.is_empty():
-		opts.append(["derelict", 0.6])
 		opts.append(["enemy_wave", 1.0])      # quiet sector: something finds you
 	elif ratio < 0.6:
 		# you're losing: sometimes help arrives, sometimes it doesn't (time to fall back and recoup)
