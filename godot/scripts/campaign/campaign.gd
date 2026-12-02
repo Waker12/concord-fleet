@@ -172,7 +172,9 @@ func _generate() -> void:
 					_setup(id, ["resource", "empty", "nebula", "derelict"][rng.randi() % 4], "neutral", [])
 					break
 	for n in nodes:
-		n["hazard"] = "" if n.id == home or n.id == capital else _hazard_for(n)
+		# Campaign sectors no longer roll random combat penalties. Sector identity
+		# and enemy/fleet pressure provide the challenge instead.
+		n["hazard"] = ""
 	# two Rust Clan hideouts in open sectors of the middle columns
 	var hide: Array = []
 	for c in range(2, cols.size() - 2):
