@@ -55,7 +55,9 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Validate local developer scripts
-        run: |\n          bash -n godot/dev.sh godot/run_qa.sh\n          python3 -m py_compile godot/tools/summarize_qa.py
+        run: |
+          bash -n godot/dev.sh godot/run_qa.sh
+          python3 -c "import ast, pathlib; ast.parse(pathlib.Path('godot/tools/summarize_qa.py').read_text())"
 
       - name: Set up Godot 4.7.2
         uses: ./.github/actions/setup-godot
