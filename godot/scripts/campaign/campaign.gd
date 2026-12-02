@@ -235,7 +235,7 @@ func _add_fleet(team: String, node: int, ships: Array, garrison := false) -> Dic
 	return f
 
 # Fleet doctrine: points classify the force; templates determine believable composition.
-const LIGHT_HULLS := ["wasp", "lancer", "aegis", "hornet"]
+const LIGHT_HULLS := ["wasp", "lancer", "aegis", "warden"]
 const MEDIUM_HULLS := ["vanguard", "falchion", "tempest", "cinder", "pike", "harrier", "prism", "warden"]
 const LARGE_HULLS := ["paladin", "bastion", "leviathan", "condor", "hive"]
 const CAPITAL_HULLS := ["minotaur", "dominion", "tyrant", "halo", "heimdall"]
