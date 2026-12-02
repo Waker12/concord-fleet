@@ -26,6 +26,7 @@ driver/output_latency=30
 DB="*res://scripts/core/db.gd"
 Settings="*res://scripts/core/settings.gd"
 Audio="*res://scripts/core/audio.gd"
+SaveManager="*res://scripts/core/save_manager.gd"
 Art="*res://scripts/art/art.gd"
 
 [display]
