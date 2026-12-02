@@ -372,10 +372,10 @@ func _ally_calls() -> void:
 
 ## A capital ship died on screen: a short slow-motion beat.
 func _slowmo() -> void:
-	if Engine.time_scale < battle_speed:
+	if Engine.time_scale < 1.0:
 		return
-	Engine.time_scale = battle_speed * 0.35
-	get_tree().create_timer(0.5, true, false, true).timeout.connect(func(): Engine.time_scale = battle_speed)
+	Engine.time_scale = 0.35
+	get_tree().create_timer(0.5, true, false, true).timeout.connect(func(): Engine.time_scale = 1.0)
 
 ## Starmap event cards (FTL-style): a choice on arrival in a quiet sector.
 func _sector_event() -> void:
