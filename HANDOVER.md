@@ -712,3 +712,10 @@ Next: node variety (siege / defend / assist / intercept framing, missions like B
 - Web: "Maximum call stack size exceeded" reported on a phone. The page no longer replaces window.fetch: pack_web.py
   patches Godot's `loadFetch` to call `cfFetch` (which unpacks engine.wasm / pack.wasm with its own native fetch).
   If it persists on iPhone it is likely WebKit's WebAssembly stack limit (see WebKit bugs 201028 / 284752).
+
+### Fleet refit UI polish (2026-12-02)
+- Refit now labels installed equipment, available cargo and resulting stats separately; cargo selection previews stay visible with module names, descriptions and stat effects.
+- Hardpoint hit targets are 56 logical pixels, selected modules highlight only compatible mounts, and successful fit/swap/unfit actions show a confirmation toast. Failed tier checks keep the module selected.
+- Removed nested cargo scrolling in favor of the sheet's single scroll surface. Refit panels stack on compact viewports and return to a two-column workstation on wide viewports.
+- Allied station module offers show names, category, tier, effect, description and salvage price without relying on hover tooltips. Purchase rules and equipment data remain unchanged.
+- Added `./godot/dev.sh test refit`; its headless UI smoke test covers fit state, compatibility, confirmation, and the station-shop cargo flow. Xvfb screenshots were inspected at 1280×720, scaled 852×393 landscape, and compact 720×360 (stacked layout); actual-device touch/scroll feel, safe-area behavior and desktop mouse interaction remain manual checks.
