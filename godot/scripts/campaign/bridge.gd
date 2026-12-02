@@ -52,6 +52,8 @@ static func make_sim(camp: Campaign, diff: String, arrive := Vector2.INF, peacef
 	else:
 		sim.spawn_group("blue", camp.player.wing, 0.0, true, true)
 	for f in camp.ships_at(Campaign.TEAM_ALLY, camp.player.node):
+		if f.get("status", "") == "assembling":
+			continue
 		var us: Array = sim.spawn_group("blue", f.ships, DB.LINES.blue.start)
 		for u in us:
 			u.fleet_tag = f.id
@@ -62,14 +64,18 @@ static func make_sim(camp: Campaign, diff: String, arrive := Vector2.INF, peacef
 	# Enemy units are present only when their strategic fleet reaches this node.
 	if not peaceful_opening:
 		for f in camp.ships_at(Campaign.TEAM_ENEMY, camp.player.node):
+			if f.get("status", "") == "assembling":
+				continue
 			var us: Array = sim.spawn_group("red", f.ships, DB.LINES.red.start)
 			for u in us:
 				u.fleet_tag = f.id
 	if sim.director != null:
 		for f in camp.ships_at(Campaign.TEAM_PIRATE, camp.player.node):
-			sim.director.spawn_pirate_fleet(f.ships, f.id)
+			if f.get("status", "") != "assembling":
+				sim.director.spawn_pirate_fleet(f.ships, f.id)
 		for f in camp.ships_at(Campaign.TEAM_OLD, camp.player.node):
-			sim.director.spawn_old(f.ships, f.id)
+			if f.get("status", "") != "assembling":
+				sim.director.spawn_old(f.ships, f.id)
 	var has_enemy_force: bool = sim.units.any(func(u): return u.alive and sim.hostile("blue", u.team)) or sim.structures_left("red") > 0
 	var has_blue_force: bool = sim.captain != null or sim.stations.any(func(st): return st.alive and st.team == "blue")
 	if has_enemy_force and has_blue_force:
@@ -164,7 +170,7 @@ static func write_back(camp: Campaign, sim: Sim) -> void:
 	# routes, doctrines and intelligence while carrying actual battle losses forward.
 	var retained: Array = []
 	for f in camp.fleets:
-		if f.node != n.id:
+		if f.node != n.id or f.get("status", "") == "assembling":
 			retained.append(f)
 			continue
 		f.ships = tagged.get(f.id, [])
@@ -301,7 +307,7 @@ static func sync(camp: Campaign, sim: Sim) -> void:
 	# Match every fleet by its stable campaign ID; never merge armies just because
 	# they share a faction or happen to contain the same hull types.
 	for f in camp.fleets:
-		if f.node != n.id:
+		if f.node != n.id or f.get("status", "") == "assembling":
 			continue
 		var want := _count(f.ships)
 		var have := {}

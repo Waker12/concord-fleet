@@ -86,9 +86,8 @@ func _relief(dt: float) -> void:
 			ids.append(u.ship)
 			sim.warp_out(u)
 		var relief := camp._add_fleet(Campaign.TEAM_ALLY, here, ids)
-		for u in go:
-			u.fleet_tag = relief.id
-		camp._send(relief, n.id, "reinforcement")
+		camp._stage_fleet(relief, n.id, "reinforcement")
+		camp._log("Relief ships assemble before departure.")
 		camp._log("%d allied ships depart %s for %s (%d strategic jump%s)." % [
 			ids.size(), camp.nodes[here].name, n.name, relief.path.size(), "" if relief.path.size() == 1 else "s"])
 		hud.comms_box.say("reinforce_out", "command", ids[0], {"node": n.name})

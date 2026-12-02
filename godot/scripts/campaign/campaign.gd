@@ -1074,7 +1074,7 @@ func _send(f: Dictionary, target: int, doctrine := "") -> void:
 
 func _move_fleets() -> void:
 	for f in fleets:
-		if f.get("status", "") == "assembling" or f.garrison or f.path.is_empty() or (live and f.node == player.node):
+		if f.get("status", "") == "assembling" or f.garrison or f.path.is_empty() or (live and f.node == player.node and f.get("status", "") == "engaged"):
 			continue
 		# a fleet besieging a node stays until it falls
 		var here: Dictionary = nodes[f.node]
