@@ -85,3 +85,11 @@ vertex-gradient (no per-pixel normal maps); no music yet; no save/replay.
 - Starmap fleet rosters and reinforcement warnings display the point classification. Keep tactical warp signatures (SMALL/MEDIUM/LARGE/CAPITAL-SCALE) as a separate hull/formation warning.
 - Tactical reinforcement generation must append escorts to large/capital hulls. Keep sub-formations coherent on warp-in; use battle-line wedge squads for set-piece formations. Combat formations are adaptive; strategic travel remains node-to-node, one campaign turn at a time.
 - Tests must verify every classification band and escort minimums, in addition to existing campaign movement, sensor-contact and distress-response tests.
+
+
+## Campaign clash integration (user decision, 2026-12-02)
+- Major tactical/strategic fleet clashes require at least 15 FP on BOTH sides (Small Fleet threshold). Allied FP includes player ship + wing + allied fleets in the node; enemy FP includes enemy fleets. Structures do not count toward fleet thresholds.
+- Below threshold, classify opposing forces as a patrol skirmish; ordinary combat and structure sieges remain possible. One-sided sectors are not clashes.
+- Use Campaign.engagement_type() as the shared source of truth. CampaignBridge computes actual node force totals and stores them on Sim. Main delegates presentation to Director.
+- The campaign clash presentation must use existing strategic fleets already present in the node and their existing formations. Never invoke the random army() generator or spawn/teleport replacement fleets for campaign clashes. Skirmishes and major clashes are presentation classes, not permission to create extra units.
+- Preserve the existing adaptive battle formations and node-to-node strategic movement.
