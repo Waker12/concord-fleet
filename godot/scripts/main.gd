@@ -20,6 +20,7 @@ var bestiary: Bestiary
 var sim: Sim
 var fps: Label
 var playing := false
+var tutorial_skipped := false
 var paused := false
 var tac_pause := false   # tactical pause: the battle freezes, the camera and taps still work (tap ships for details)
 var _last_pan := 0
@@ -182,7 +183,7 @@ func _start_campaign_skipped() -> void:
 func _begin_campaign(skip_tutorial: bool) -> void:
 	jump_to = -1
 	camp = Campaign.new()
-	camp["tutorial_skipped"] = skip_tutorial
+	tutorial_skipped = skip_tutorial
 	_enter_node()
 	show_starmap(false)
 
