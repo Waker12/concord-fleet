@@ -64,6 +64,16 @@ func _commander_name() -> String:
 		available = Sim.ACE_NAMES
 	return "%s %s" % [COMMANDER_RANKS[randi() % COMMANDER_RANKS.size()], available[randi() % available.size()]]
 
+func _ally_commander_name(rank := 0) -> String:
+	var used := {}
+	for u in sim.units:
+		if u.alive and u.team == "blue" and u.ace != "":
+			used[u.ace] = true
+	var available: Array = Sim.ALLY_NAMES.filter(func(candidate): return not used.has(candidate))
+	if available.is_empty():
+		available = Sim.ALLY_NAMES
+	return "%s %s" % [Sim.ALLY_RANKS[clampi(rank, 0, Sim.ALLY_RANKS.size() - 1)], available[randi() % available.size()]]
+
 func quiet_for() -> float:
 	return sim.t - last_event
 
@@ -229,7 +239,7 @@ func _ev_enemy_wave() -> void:
 func _ev_ally_squad() -> void:
 	var ships: Array = mixed("blue", 3 + phase)
 	if randf() < 0.5:
-		ships[0]["ace"] = Sim.ally_name(0)   # a named squadron leader
+		ships[0]["ace"] = _ally_commander_name(0)   # a named squadron leader
 	var mode: String = ["midst", "line", "flank"][randi() % 3]
 	sim.warp_group("blue", ships, mode)
 	sim.comms.emit("ally_warp", "blue", ships[0].id, {})
@@ -237,7 +247,7 @@ func _ev_ally_squad() -> void:
 
 func _ev_ally_capital() -> void:
 	var big: String = ["paladin", "bastion", "leviathan", "hive"][randi() % 4] if randf() < 0.8 else ["minotaur", "halo", "dominion"][randi() % 3]
-	var escort_group: Array = [{"id": big, "ace": Sim.ally_name(2 if DB.ship_class(big) == "capital" else 1)}, {"id": "aegis"}]
+	var escort_group: Array = [{"id": big, "ace": _ally_commander_name(2 if DB.ship_class(big) == "capital" else 1)}, {"id": "aegis"}]
 	if DB.ship_class(big) == "capital":
 		escort_group.append({"id": "aegis"})
 		escort_group.append({"id": "vanguard"})
@@ -513,7 +523,7 @@ func _ev_clash() -> void:
 	if sim.campaign:
 		return
 	big_t = sim.t
-	var blue_army: Array = army("blue", Sim.ally_name(2 + (1 if phase >= 2 else 0)))
+	var blue_army: Array = army("blue", _ally_commander_name(2 + (1 if phase >= 2 else 0)))
 	var red_army: Array = army("red", "%s %s" % [COMMANDER_RANKS[randi() % COMMANDER_RANKS.size()], Sim.ACE_NAMES[randi() % Sim.ACE_NAMES.size()]], 1)
 	var hold := 4.0
 	# two battle lines spanning the lane, edge to edge
