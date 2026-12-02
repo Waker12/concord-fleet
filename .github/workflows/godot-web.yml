@@ -6,11 +6,13 @@ on:
     paths:
       - "godot/**"
       - ".github/workflows/godot-web.yml"
+      - ".github/actions/setup-godot/**"
   push:
     branches: [main, "fix/mobile-webgl-context-loss"]
     paths:
       - "godot/**"
       - ".github/workflows/godot-web.yml"
+      - ".github/actions/setup-godot/**"
   workflow_dispatch:
 
 permissions:
@@ -21,65 +23,82 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build:
-    name: Export with Godot 4.7.2
+  qa:
+    name: QA · ${{ matrix.name }}
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Combat simulation regression
+            scene: res://tests/sim_test.tscn
+            timeout: 600
+            parse_smoke: true
+          - name: Campaign progression and seeded runs
+            scene: res://tests/campaign_test.tscn
+            timeout: 300
+            parse_smoke: false
+          - name: Live campaign integration and strategic war
+            scene: res://tests/campaign_live_test.tscn
+            timeout: 240
+            parse_smoke: false
+          - name: Complete prologue flow
+            scene: res://tests/prologue_flow_test.tscn
+            timeout: 120
+            parse_smoke: false
+          - name: Bestiary UI and roster smoke test
+            scene: res://tests/bestiary_ui_smoke.tscn
+            timeout: 120
+            parse_smoke: false
     steps:
       - name: Check out source
         uses: actions/checkout@v4
 
-      - name: Install Godot 4.7.2 and Web export templates
-        shell: bash
-        run: |
-          set -euo pipefail
-          GODOT_VERSION="4.7.2"
-          mkdir -p "${RUNNER_TEMP}/godot" "${HOME}/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
+      - name: Set up Godot 4.7.2
+        uses: ./.github/actions/setup-godot
 
-          curl --fail --location --retry 3 \
-            "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip" \
-            --output "${RUNNER_TEMP}/godot/godot.zip"
-          unzip -q "${RUNNER_TEMP}/godot/godot.zip" -d "${RUNNER_TEMP}/godot"
-          GODOT_BIN="$(find "${RUNNER_TEMP}/godot" -maxdepth 1 -type f -name 'Godot*' -print -quit)"
-          test -n "${GODOT_BIN}"
-          chmod +x "${GODOT_BIN}"
-          sudo mv "${GODOT_BIN}" /usr/local/bin/godot
-          godot --version
-          godot --version | grep -F "${GODOT_VERSION}.stable"
-
-          curl --fail --location --retry 3 \
-            "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_export_templates.tpz" \
-            --output "${RUNNER_TEMP}/godot/export_templates.tpz"
-          mkdir -p "${RUNNER_TEMP}/godot/templates"
-          unzip -q "${RUNNER_TEMP}/godot/export_templates.tpz" -d "${RUNNER_TEMP}/godot/templates"
-          test -d "${RUNNER_TEMP}/godot/templates/templates"
-          cp -a "${RUNNER_TEMP}/godot/templates/templates/." \
-            "${HOME}/.local/share/godot/export_templates/${GODOT_VERSION}.stable/"
+      - name: Restore imported resource cache
+        uses: actions/cache@v4
+        with:
+          path: godot/.godot
+          key: godot-import-${{ runner.os }}-${{ hashFiles('godot/project.godot', 'godot/**/*.gd', 'godot/**/*.tscn', 'godot/**/*.tres', 'godot/**/*.res', 'godot/**/*.png', 'godot/**/*.svg', 'godot/**/*.json') }}
 
       - name: Import project resources
         env:
           GODOT_SILENCE_ROOT_WARNING: "1"
         run: godot --headless --editor --path godot --import --quit
 
-      - name: Run headless QA suite
+      - name: Run ${{ matrix.name }}
         env:
           GODOT_SILENCE_ROOT_WARNING: "1"
         shell: bash
         run: |
           set -euo pipefail
-          run_test() {
-            local label="$1"
-            local timeout_seconds="$2"
-            local scene="$3"
-            echo "::group::${label}"
-            timeout "${timeout_seconds}s" godot --headless --path godot "${scene}"
-            echo "::endgroup::"
-          }
-          timeout 120s godot --headless --path godot --script res://tests/script_parse_smoke.gd
-          run_test "Combat simulation regression" 600 res://tests/sim_test.tscn
-          run_test "Campaign progression and seeded runs" 300 res://tests/campaign_test.tscn
-          run_test "Live campaign integration and strategic war" 240 res://tests/campaign_live_test.tscn
-          run_test "Complete prologue flow" 120 res://tests/prologue_flow_test.tscn
-          run_test "Bestiary UI and roster smoke test" 120 res://tests/bestiary_ui_smoke.tscn
+          if [[ "${{ matrix.parse_smoke }}" == "true" ]]; then
+            timeout 120s godot --headless --path godot --script res://tests/script_parse_smoke.gd
+          fi
+          timeout "${{ matrix.timeout }}s" godot --headless --path godot "${{ matrix.scene }}"
+
+  build:
+    name: Export Godot Web build
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Godot 4.7.2
+        uses: ./.github/actions/setup-godot
+
+      - name: Restore imported resource cache
+        uses: actions/cache@v4
+        with:
+          path: godot/.godot
+          key: godot-import-${{ runner.os }}-${{ hashFiles('godot/project.godot', 'godot/**/*.gd', 'godot/**/*.tscn', 'godot/**/*.tres', 'godot/**/*.res', 'godot/**/*.png', 'godot/**/*.svg', 'godot/**/*.json') }}
+
+      - name: Import project resources
+        env:
+          GODOT_SILENCE_ROOT_WARNING: "1"
+        run: godot --headless --editor --path godot --import --quit
 
       - name: Export Web build
         env:
@@ -101,7 +120,7 @@ jobs:
 
   deploy:
     name: Publish to GitHub Pages
-    needs: build
+    needs: [qa, build]
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-24.04
     steps:

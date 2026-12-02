@@ -1,0 +1,48 @@
+name: Set up Godot
+description: Install or restore the pinned Godot version and Web export templates
+runs:
+  using: composite
+  steps:
+    - name: Restore Godot executable and export templates
+      id: godot-cache
+      uses: actions/cache@v4
+      with:
+        path: |
+          .godot-ci
+          ~/.local/share/godot/export_templates/4.7.2.stable
+        key: godot-${{ runner.os }}-4.7.2-web-templates-v1
+
+    - name: Download Godot 4.7.2 and Web export templates
+      if: steps.godot-cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        set -euo pipefail
+        GODOT_VERSION="4.7.2"
+        mkdir -p .godot-ci/bin "${RUNNER_TEMP}/godot" \
+          "${HOME}/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
+
+        curl --fail --location --retry 3 \
+          "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip" \
+          --output "${RUNNER_TEMP}/godot/godot.zip"
+        unzip -q "${RUNNER_TEMP}/godot/godot.zip" -d "${RUNNER_TEMP}/godot"
+        GODOT_BIN="$(find "${RUNNER_TEMP}/godot" -maxdepth 1 -type f -name 'Godot*' -print -quit)"
+        test -n "${GODOT_BIN}"
+        install -m 0755 "${GODOT_BIN}" .godot-ci/bin/godot
+
+        curl --fail --location --retry 3 \
+          "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_export_templates.tpz" \
+          --output "${RUNNER_TEMP}/godot/export_templates.tpz"
+        mkdir -p "${RUNNER_TEMP}/godot/templates"
+        unzip -q "${RUNNER_TEMP}/godot/export_templates.tpz" -d "${RUNNER_TEMP}/godot/templates"
+        test -d "${RUNNER_TEMP}/godot/templates/templates"
+        cp -a "${RUNNER_TEMP}/godot/templates/templates/." \
+          "${HOME}/.local/share/godot/export_templates/${GODOT_VERSION}.stable/"
+
+    - name: Verify Godot and add it to PATH
+      shell: bash
+      run: |
+        set -euo pipefail
+        test -x .godot-ci/bin/godot
+        echo "${GITHUB_WORKSPACE}/.godot-ci/bin" >> "${GITHUB_PATH}"
+        .godot-ci/bin/godot --version | grep -F "4.7.2.stable"
+        test -d "${HOME}/.local/share/godot/export_templates/4.7.2.stable"
