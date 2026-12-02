@@ -17,6 +17,10 @@ on:
       - ".github/workflows/bestiary-ui.yml"
   workflow_dispatch:
 
+concurrency:
+  group: bestiary-ui-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -24,6 +28,7 @@ jobs:
   smoke-test:
     name: Parse and open the in-game bestiary
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
     steps:
       - name: Check out feature branch
         uses: actions/checkout@v4
@@ -54,4 +59,4 @@ jobs:
       - name: Open bestiary and verify menu navigation
         env:
           GODOT_SILENCE_ROOT_WARNING: "1"
-        run: godot --headless --path godot res://tests/bestiary_ui_smoke.tscn
+        run: timeout 120s godot --headless --path godot res://tests/bestiary_ui_smoke.tscn

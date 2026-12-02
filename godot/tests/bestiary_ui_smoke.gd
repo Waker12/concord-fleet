@@ -8,7 +8,9 @@ func _ready() -> void:
 		_fail("Could not load the main or menu script.")
 		return
 
-	await Art.bake_all()
+	var watchdog := get_tree().create_timer(90.0)
+	watchdog.timeout.connect(func(): _fail("Smoke test timed out."))
+	print("[BESTIARY_UI] checking menu entry points...")
 
 	var menu := Menus.new()
 	add_child(menu)
@@ -26,6 +28,7 @@ func _ready() -> void:
 		_fail("Main menu bestiary button did not emit its request.")
 		return
 
+	print("[BESTIARY_UI] main menu action passed.")
 	menu.show_pause("Smoke test · round 1")
 	var pause_button := _find_button(menu, "Ship bestiary")
 	if pause_button == null:
@@ -36,11 +39,13 @@ func _ready() -> void:
 		_fail("Pause menu bestiary button did not emit its request.")
 		return
 
+	print("[BESTIARY_UI] pause menu action passed.")
 	var archive := Bestiary.new()
 	add_child(archive)
 	await get_tree().process_frame
 	archive.open()
 	await get_tree().process_frame
+	print("[BESTIARY_UI] archive opened with %d hulls." % archive._base_ids.size())
 	if not archive.visible:
 		_fail("Bestiary did not open.")
 		return
