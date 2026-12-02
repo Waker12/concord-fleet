@@ -53,6 +53,22 @@ func _ready() -> void:
 	print("fog check: %d of %d sectors hidden at start, capital hidden=%s" % [hidden, fc.nodes.size(), capital_hidden])
 	if hidden < 3 or not capital_hidden:
 		fails += 1
+	# Jumpable but unexplored sectors should return fleet-only sensor contacts to the preview.
+	var sc := Campaign.new(27)
+	var unknown_jump := -1
+	for nn in sc.nodes:
+		if sc.can_jump(nn.id) and not sc.is_known(nn.id):
+			unknown_jump = nn.id
+			break
+	if unknown_jump >= 0:
+		sc._add_fleet(Campaign.TEAM_ENEMY, unknown_jump, ["vanguard", "lancer"])
+		var contacts := sc.sensor_contacts(unknown_jump)
+		print("sensor preview: unknown jump target %s reports %d hostile ships" % [sc.nodes[unknown_jump].name, contacts.enemy])
+		if contacts.enemy != 2:
+			fails += 1
+	else:
+		printerr("no unexplored jumpable sector available for sensor preview test")
+		fails += 1
 	# loot: a destroyed enemy drops salvage; the captain collects it by flying over
 	var lc := Campaign.new(5)
 	var ls: Sim = CampaignBridge.make_sim(lc, "normal")
@@ -114,6 +130,21 @@ func _ready() -> void:
 	var again: bool = dc.distress().is_empty()
 	print("distress check: allied ships %d -> %d, worst offset from formation slot %.0f px, second call blocked=%s" % [before, fresh.size(), off, again])
 	if fresh.size() < before + 3 or off > 1.0 or not again:
+		fails += 1
+	# Enemy fleets can intercept the signal too; they must be ordered toward us, not teleported into battle.
+	var hostile_answered := false
+	for seed_i in range(1, 21):
+		var hc := Campaign.new(seed_i)
+		for link in hc.nodes[hc.home].links:
+			var hostile := hc._add_fleet(Campaign.TEAM_ENEMY, link, ["vanguard", "lancer", "aegis"])
+			hostile.garrison = false
+		hc.rng.seed = seed_i * 7919
+		var answer: Dictionary = hc.distress()
+		if int(answer.get("ordered_enemy", 0)) > 0:
+			hostile_answered = hc.fleets.any(func(f): return f.team == Campaign.TEAM_ENEMY and f.goal == hc.home and not f.path.is_empty() and f.path.back() == hc.home)
+			break
+	print("hostile distress response: enemy fleet ordered along route=%s" % hostile_answered)
+	if not hostile_answered:
 		fails += 1
 	# engineering: fitting modules adds turrets and weapons; a hull tier raises hull; salvage reaches the hold
 	var ec := Campaign.new(6)
