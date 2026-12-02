@@ -28,7 +28,7 @@ var wait_b: Button
 var legend_l: Label
 var picker: SectorPick
 var arrive := Vector2(0.5, 0.81)   # captain's drop-out point, normalized to the sector
-var reserve_arrive := Vector2(0.5, 0.43) # reserve squadron's independent drop-out point
+var reserve_arrive := Vector2(0.5, 0.62) # reserve squadron's independent drop-out point
 var reserve_mode := false
 var reserve_b: Button
 
@@ -147,7 +147,7 @@ func setup(c: Campaign) -> void:
 	camp = c
 	sel = camp.player.node
 	reserve_mode = false
-	reserve_arrive = Vector2(0.5, 0.43)
+	reserve_arrive = Vector2(0.5, 0.62)
 	var r := Rect2(camp.nodes[0].pos, Vector2.ZERO)
 	for n in camp.nodes:
 		r = r.expand(n.pos)
