@@ -240,15 +240,15 @@ func _begin_campaign(skip_tutorial: bool) -> void:
 	camp = Campaign.new()
 	tutorial_skipped = skip_tutorial
 	tutorial_active = false # enabled by the guided prologue controller when it is installed
-	_enter_node()
+	_enter_node(Vector2.INF, true)
 	show_starmap(false)
 
 ## Build and play the battle of the node the player is in.
-func _enter_node(arrive := Vector2.INF) -> void:
+func _enter_node(arrive := Vector2.INF, peaceful_opening := false) -> void:
 	Audio.stop_all()
 	Audio.enabled = true
 	reinf_t = 40.0
-	sim = CampaignBridge.make_sim(camp, Settings.difficulty, arrive)
+	sim = CampaignBridge.make_sim(camp, Settings.difficulty, arrive, peaceful_opening)
 	sim.game_over.connect(_on_over)
 	sim.announce.connect(func(t, c): hud.banner(t, c))
 	sim.slowmo.connect(_slowmo)
@@ -351,7 +351,7 @@ const DROP_TXT := {"midst": "INTO THE FIGHT", "flank": "ON THE FLANK", "behind":
 ## While you fight, neighbouring fleets may join: enemies 35% and allies 20% every ~40 s of combat.
 func _live_reinforcements(dt: float) -> void:
 	# Earth is a protected tutorial/home sector: no opportunistic warp-ins here.
-	if camp.player.node == camp.home or sim.over != "" or not in_combat():
+	if (camp.player.node == camp.home and camp.turn <= 1) or sim.over != "" or not in_combat():
 		return
 	if sim.director != null and sim.director.quiet_for() < 15.0:
 		return   # the director just threw something in: don't stack
