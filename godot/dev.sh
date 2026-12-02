@@ -20,10 +20,11 @@ Concord Fleet developer toolkit
   ./godot/dev.sh test strategic    Live campaign integration and strategic war
   ./godot/dev.sh test prologue     Complete prologue flow
   ./godot/dev.sh test bestiary     Bestiary UI and roster smoke test
-  ./godot/dev.sh test all          Run all five QA suites
+  ./godot/dev.sh test refit        Refit UI and equipment smoke test
+  ./godot/dev.sh test all          Run all six QA suites
   ./godot/dev.sh bench              Run controlled headless simulation performance benchmarks
   ./godot/dev.sh bench-render       Run visible renderer stress test on target device/browser
-  ./godot/dev.sh qa                Run checks followed by all five QA suites
+  ./godot/dev.sh qa                Run checks followed by all six QA suites
   ./godot/dev.sh build [web]       Export the Web preset
 
 Environment:
@@ -81,7 +82,8 @@ run_suite() {
     strategic) scene="campaign_live_test.tscn"; label="Live campaign integration and strategic war"; seconds=240 ;;
     prologue) scene="prologue_flow_test.tscn"; label="Complete prologue flow"; seconds=120 ;;
     bestiary) scene="bestiary_ui_smoke.tscn"; label="Bestiary UI and roster smoke test"; seconds=120 ;;
-    *) die "Unknown test suite '$suite'. Choose combat, campaign, strategic, prologue, bestiary or all." ;;
+    refit) scene="refit_ui_smoke.tscn"; label="Refit UI and equipment smoke test"; seconds=120 ;;
+    *) die "Unknown test suite '$suite'. Choose combat, campaign, strategic, prologue, bestiary, refit or all." ;;
   esac
   run_logged "$label" "$seconds" "$GODOT_BIN" --headless --path "$ROOT" "res://tests/$scene"
 }
@@ -106,7 +108,7 @@ case "$command" in
     [[ -n "$suite" ]] || die "Specify a test suite. Run ./godot/dev.sh help."
     if [[ "$suite" == "all" ]]; then
       check
-      test_suites combat campaign strategic prologue bestiary
+      test_suites combat campaign strategic prologue bestiary refit
     else
       run_suite "$suite"
     fi
@@ -123,7 +125,7 @@ case "$command" in
     ;;
   qa)
     check
-    test_suites combat campaign strategic prologue bestiary
+    test_suites combat campaign strategic prologue bestiary refit
     echo
     echo "ALL CONCORD FLEET QA CHECKS PASSED"
     ;;
