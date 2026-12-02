@@ -12,6 +12,8 @@ const ROSTER := ["heimdall", "paladin", "falchion", "condor", "warden", "bombard
 var world: World
 var sim: Sim
 var overlay: Label
+var download_button: Button
+var report_json := ""
 var profile_index := 0
 var elapsed := 0.0
 var effect_timer := 0.0
@@ -35,6 +37,12 @@ func _ready() -> void:
 	layer.layer = 20
 	add_child(layer)
 	layer.add_child(overlay)
+	download_button = Button.new()
+	download_button.text = "DOWNLOAD JSON REPORT"
+	download_button.position = Vector2(18, 210)
+	download_button.visible = false
+	download_button.pressed.connect(_download_report)
+	layer.add_child(download_button)
 	world = World.new()
 	add_child(world)
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
@@ -118,9 +126,12 @@ func _process(delta: float) -> void:
 			_start_profile(profile_index + 1)
 		else:
 			_write_report()
-			overlay.text = "RENDER BENCHMARK COMPLETE\nReport saved to user://concord-fleet-render-perf.json\nSee Godot output for per-profile results."
+			overlay.text = "RENDER BENCHMARK COMPLETE\nReport saved. Download the JSON report below."
 			print("RENDER PERFORMANCE BENCHMARK PASS")
-			get_tree().quit()
+			if OS.has_feature("web"):
+				download_button.visible = true
+			else:
+				get_tree().quit()
 
 func _finish_profile(profile: Dictionary) -> Dictionary:
 	var sorted_frames := frame_samples.duplicate()
@@ -207,9 +218,11 @@ func _write_report() -> void:
 	if file == null:
 		printerr("Could not write rendered performance report: ", path)
 		return
-	var json_text := JSON.stringify(report, "\t") + "\n"
-	file.store_string(json_text)
+	report_json = JSON.stringify(report, "\t") + "\n"
+	file.store_string(report_json)
 	file.close()
-	if OS.has_feature("web"):
-		JavaScriptBridge.download_buffer(json_text.to_utf8_buffer(), "concord-fleet-render-perf.json", "application/json")
 	print("RENDER PERFORMANCE REPORT: ", path)
+
+func _download_report() -> void:
+	if OS.has_feature("web") and not report_json.is_empty():
+		JavaScriptBridge.download_buffer(report_json.to_utf8_buffer(), "concord-fleet-render-perf.json", "application/json")
