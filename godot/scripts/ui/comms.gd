@@ -105,10 +105,10 @@ var queue: Array = []
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	custom_minimum_size = Vector2(360, 0)
+	custom_minimum_size = Vector2(340, 0)
 	var h := UI.hbox(10)
 	portrait = TextureRect.new()
-	portrait.custom_minimum_size = Vector2(56, 56)
+	portrait.custom_minimum_size = Vector2(46, 46)
 	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	portrait.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -117,9 +117,11 @@ func _ready() -> void:
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_l = UI.label("", 12, UI.FG, UI.mono)
 	v.add_child(name_l)
-	text_l = UI.label("", 14, UI.FG)
+	text_l = UI.label("", 12, UI.FG)
 	text_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	text_l.custom_minimum_size = Vector2(270, 0)
+	text_l.custom_minimum_size = Vector2(220, 0)
+	text_l.max_lines_visible = 3
+	text_l.clip_text = true
 	v.add_child(text_l)
 	h.add_child(v)
 	add_child(h)
