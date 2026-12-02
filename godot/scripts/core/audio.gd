@@ -183,7 +183,7 @@ func _make_voice_room(priority: int) -> bool:
 		active.append(player)
 	if active.size() < limit:
 		return true
-	var weakest: Node = null
+	var weakest = null
 	var weakest_priority := 999
 	var weakest_started := INF
 	for player in active:
