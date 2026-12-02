@@ -372,12 +372,12 @@ func refresh() -> void:
 		return
 	var n: Dictionary = camp.nodes[sel]
 	var visible_node := camp.is_visible(sel)
-	title_l.text = (n.name if visible_node else ("Enemy Capital" if sel == camp.capital else "Unknown sector")) + ("  (you are here)" if sel == camp.player.node else "")
+	title_l.text = (n.name if visible_node else "Unknown sector") + ("  (you are here)" if sel == camp.player.node else "")
 	reserve_b.visible = not camp.reserve_squad.is_empty()
 	reserve_b.disabled = not camp.can_jump(sel)
 	reserve_b.text = "Tap map to place reserve" if reserve_mode else "Move reserve marker"
 	if not visible_node:
-		info_l.text = "Outside current sensor range" + (" · enemy capital" if sel == camp.capital else "")
+		info_l.text = "Outside current sensor range"
 		for ch in info_box.get_children():
 			ch.queue_free()
 		if camp.can_jump(sel):
@@ -533,13 +533,10 @@ func _draw() -> void:
 	for n in camp.nodes:
 		var p := P(n.id)
 		if not camp.is_visible(n.id):
-			# fog of war: a dark marker, nothing else (the capital's position is known from intelligence)
-			var cap: bool = n.id == camp.capital
-			draw_circle(p, 20.0 if cap else 11.0, Color(0.12, 0.16, 0.18, 0.9))
-			draw_arc(p, 20.0 if cap else 11.0, 0, TAU, 24, Color(ENEMY, 0.6) if cap else Color(0.4, 0.5, 0.52, 0.5), 1.4, true)
+			# All nodes outside active sensor range are indistinguishable, including the enemy core.
+			draw_circle(p, 11.0, Color(0.12, 0.16, 0.18, 0.9))
+			draw_arc(p, 11.0, 0, TAU, 24, Color(0.4, 0.5, 0.52, 0.5), 1.4, true)
 			draw_string(font, p + Vector2(-40, 5), "?", HORIZONTAL_ALIGNMENT_CENTER, 80, 13, Color(0.6, 0.7, 0.72))
-			if cap:
-				draw_string(font, p + Vector2(-70, -30), "ENEMY CAPITAL", HORIZONTAL_ALIGNMENT_CENTER, 140, 11, Color(ENEMY, 0.8))
 			if n.id == sel:
 				draw_arc(p, 24.0, 0, TAU, 36, Color(1, 1, 1, 0.9), 1.4, true)
 			continue
