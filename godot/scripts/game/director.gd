@@ -450,6 +450,25 @@ func _ev_siege_fleet() -> void:
 			Audio.play("klaxon")
 			sim.announce.emit("SIEGE WAVE %d WARPING IN BEHIND %s" % [kk + 2, nm.to_upper()], Color("#d8323c")))
 
+## Present a clash using the campaign fleets already deployed in this sector.
+## Unlike the skirmish director event, this never creates or teleports extra ships.
+func announce_campaign_engagement(kind: String, blue_points: int, red_points: int) -> void:
+	if not sim.campaign or kind == "none":
+		return
+	if kind == "clash":
+		big_t = sim.t
+		Audio.play("warp_heavy")
+		Audio.play("alert")
+		sim.cinematic.emit(Vector2(DB.CX, DB.H * 0.5))
+		sim.announce.emit("FLEETS FORMING UP · %d vs %d FP" % [blue_points, red_points], Color("#ffc861"))
+		sim.comms.emit("ally_warp", "blue", "vanguard", {})
+		sim.fx.at(2.5, func():
+			if sim.over == "":
+				Audio.play("klaxon")
+				sim.announce.emit("FLEETS ENGAGE", Color("#ffc861")))
+	else:
+		sim.announce.emit("PATROL SKIRMISH · %d vs %d FP" % [blue_points, red_points], Color("#8fc9df"))
+
 ## Clash: a big allied army and a bigger enemy one warp in at opposite edges, form up, then charge each other.
 ## Your fleet can tip the scales.
 func _ev_clash() -> void:
