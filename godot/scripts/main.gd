@@ -563,7 +563,7 @@ func _physics_process(dt: float) -> void:
 		if prologue.finished:
 			_prologue_complete()
 		return
-	sim.update(dt)
+	sim.update(battle_dt)
 	if camp != null and playing and sim.over == "":
 		_relief(battle_dt)
 	if camp != null and playing:
