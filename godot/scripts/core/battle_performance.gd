@@ -93,19 +93,18 @@ func _set_quality(level: int, reason: String) -> void:
 func fx_caps() -> Dictionary:
 	return MOBILE_FX_CAPS[quality_level] if is_mobile_runtime else DESKTOP_FX_CAPS[quality_level]
 
-func trim_visual_effects(parts: Array, flashes: Array, chunks: Array) -> void:
+func trim_visual_effects(fx: RefCounted) -> void:
 	var caps := fx_caps()
+	var parts: Array = fx.get("parts")
+	var flashes: Array = fx.get("flashes")
+	var chunks: Array = fx.get("chunks")
 	if parts.size() > int(caps.parts):
-		parts = parts.slice(parts.size() - int(caps.parts))
+		fx.set("parts", parts.slice(parts.size() - int(caps.parts)))
 	if flashes.size() > int(caps.flashes):
-		flashes = flashes.slice(flashes.size() - int(caps.flashes))
+		fx.set("flashes", flashes.slice(flashes.size() - int(caps.flashes)))
 	if chunks.size() > int(caps.chunks):
-		chunks = chunks.slice(chunks.size() - int(caps.chunks))
-	fx_counts = {
-		"parts": parts.size(), "flashes": flashes.size(), "chunks": chunks.size(),
-		"bolts": fx_counts.bolts, "missiles": fx_counts.missiles, "beams": fx_counts.beams
-	}
-	return
+		fx.set("chunks", chunks.slice(chunks.size() - int(caps.chunks)))
+	report_fx(fx)
 
 func report_fx(fx: RefCounted) -> void:
 	fx_counts = {
