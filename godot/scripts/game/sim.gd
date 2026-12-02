@@ -19,7 +19,10 @@ const WING_SLOTS := [Vector2(-52, -62), Vector2(0, -80), Vector2(52, -62), Vecto
 const WING_MAX := 8
 ## Allied officers who lead squadrons, task groups and battle lines.
 const ALLY_NAMES := ["Mira Solenne", "Tobin Hale", "Ayla Brecht", "Corin Vash", "Nadia Quell", "Rhys Calder",
-	"Senna Mori", "Jalen Okoro", "Petra Lune", "Idris Kael", "Wren Halloway", "Soren Adeyemi"]
+	"Senna Mori", "Jalen Okoro", "Petra Lune", "Idris Kael", "Wren Halloway", "Soren Adeyemi",
+	"Leona Vey", "Darius Kade", "Mina Orlov", "Cassian Holt", "Talia Ren", "Elias Mercer",
+	"Anika Sato", "Rafiq Dane", "Kira Voss", "Malik Arden", "Sera Quinn", "Jonas Vale",
+	"Amara Keene", "Niko Serrat", "Ilya Cross", "Vera Sol", "Tomas Rhee", "Zara Mbeki"]
 const ALLY_RANKS := ["Captain", "Commander", "Commodore", "Admiral"]
 
 static func ally_name(rank := 0) -> String:
