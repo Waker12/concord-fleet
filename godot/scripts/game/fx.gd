@@ -72,6 +72,13 @@ func ring(p: Vector2, r0: float, r1: float, col: Color, life := 0.4, w := 1.6) -
 func shield_hit(e: Callable, a: float, cal := "m") -> void:
 	var C: Array = {"s": [0.35, 1.2, 0.22], "m": [0.52, 1.8, 0.24], "l": [0.62, 2.4, 0.32]}.get(cal, [0.52, 1.8, 0.24])
 	flashes.append({"k": "shield", "e": e, "a": a, "span": C[0], "lw": C[1], "life": C[2], "max": C[2], "big": cal == "l"})
+	# A quick expanding ripple makes shield hits read as energy absorption, not hull damage.
+	var q0: Dictionary = e.call()
+	var hit_pos: Vector2 = q0.c + Vector2(cos(a) * q0.rx, sin(a) * q0.ry)
+	flash(hit_pos, 4.0 if cal == "s" else (7.0 if cal == "m" else 12.0), Color("#a9eaff"), 0.12 if cal != "l" else 0.18)
+	ring(hit_pos, 2.0, 8.0 if cal == "s" else (14.0 if cal == "m" else 23.0), Color("#74cfff"), 0.2 if cal != "l" else 0.3, 1.2 if cal != "l" else 2.0)
+	if cal == "l":
+		kick(1.4)
 
 func impact(p: Vector2, cal := "m") -> void:
 	if cal == "s":
@@ -79,20 +86,26 @@ func impact(p: Vector2, cal := "m") -> void:
 		spark(p, 3, Color("#ffd9a0"), 90, 0.25)
 		return
 	if cal == "m":
-		flash(p, 6, Color("#fff0d0"), 0.12)
-		spark(p, 5, Color("#ffc888"), 120, 0.32)
+		flash(p, 7, Color("#fff0d0"), 0.13)
+		flash(p, 2.5, Color.WHITE, 0.045)
+		spark(p, 6, Color("#ffc888"), 135, 0.34)
+		ring(p, 1.5, 9.0, Color("#ffca86"), 0.19, 1.0)
 		snd("hit_m", p)
 		return
-	flash(p, 10, Color("#ffd9a8"), 0.16)
-	flash(p, 4, Color.WHITE, 0.06)
-	spark(p, 8, Color("#ffb060"), 160, 0.45)
-	smoke(p, 1, 4, 0.8)
-	ring(p, 2, 13, Color(1, 0.78, 0.55), 0.25, 1)
+	# Heavy hits have a sharp white core, a hot expanding shock ring and a brief
+	# camera impulse. Keep the debris count deliberately low for mobile battles.
+	flash(p, 13, Color("#ffd9a8"), 0.19)
+	flash(p, 5, Color.WHITE, 0.055)
+	ring(p, 3, 24, Color("#ffbd75"), 0.34, 1.8)
+	ring(p, 1, 12, Color("#fff0d0"), 0.2, 1.1)
+	spark(p, 12, Color("#ffb060"), 190, 0.48)
+	smoke(p, 2, 5, 0.9)
+	kick(2.0)
 	snd("hit_l", p)
-	for i in 2:
+	for i in 3:
 		var a = rnd(0, TAU)
-		var v = rnd(30, 80)
-		chunks.append({"k": "bit", "p": p, "v": Vector2(cos(a), sin(a)) * v, "r": rnd(0, 6), "vr": rnd(-8, 8), "sz": rnd(1.2, 2.4), "life": rnd(0.5, 0.9), "max": 0.9})
+		var v = rnd(38, 105)
+		chunks.append({"k": "bit", "p": p, "v": Vector2(cos(a), sin(a)) * v, "r": rnd(0, 6), "vr": rnd(-8, 8), "sz": rnd(1.4, 2.8), "life": rnd(0.5, 0.9), "max": 0.9})
 
 func text(p: Vector2, s: String, col: Color) -> void:
 	parts.append({"k": "text", "p": p, "v": Vector2(0, -16), "life": 1.3, "max": 1.3, "str": s, "col": col})
