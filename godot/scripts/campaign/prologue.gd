@@ -17,6 +17,7 @@ var _disposed := false
 var _siege_wave_two := false
 var _siege_charge_said := false
 var _base_fall_said := false
+var _siege_reinforce_at := 40.0
 
 func create_sim(difficulty: String) -> Sim:
 	var cfg := {"blue_flag": true, "blue": [{"id": "citadel", "frac": 1.0}], "red_flag": false,
@@ -144,6 +145,10 @@ func _recover_relay() -> void:
 	stage_t = 0.0
 	hud.world.set_tutorial_waypoint(home, "EARTH STATION · RETURN", "home")
 	hud.banner("RETURN TO EARTH STATION · CLICK IN SPACE TO SET COURSE", Color("#1fd4c8"), 7.0)
+	_instruction("RETURN FLIGHT · NAVIGATION", "Follow the gold waypoint back to Earth Station. Click open space to plot a course; your ship turns before it accelerates.", [["Understood · return", _resume_flight]])
+
+func _resume_flight() -> void:
+	hud.get_tree().paused = false
 
 func _accept_mission() -> void:
 	hud.get_tree().paused = false
@@ -152,6 +157,7 @@ func _accept_mission() -> void:
 	hud.show_toast("Mission accepted · Lunar Relay")
 	hud.world.set_tutorial_waypoint(relay, "LUNAR RELAY · NAVIGATION CORE", "relay")
 	hud.banner("REACH THE LUNAR RELAY · CLICK IN SPACE TO SET COURSE", Color("#1fd4c8"), 7.0)
+	_instruction("FLIGHT CONTROLS · PLOT A COURSE", "Click open space to set your destination. The Falcon must turn to face its course before accelerating. Follow the cyan Lunar Relay waypoint.", [["Understood · begin flight", _resume_flight]])
 
 ## Instruction cards freeze the complete simulation until the player acts.
 func _instruction(title: String, body: String, options: Array) -> void:
