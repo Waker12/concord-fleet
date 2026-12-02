@@ -1450,9 +1450,25 @@ func _update_loot(dt: float) -> void:
 					tech += l.amt
 					fx.text(l.pos, "+%d tech" % l.amt, Color("#6dff9e"))
 				fx.snd("pop", l.pos)
+				l["picked"] = true
 				break
 		l.pos += l.vel * dt
-	loot = loot.filter(func(l): return campaign or l.t < 45.0)
+	loot = loot.filter(func(l): return not l.get("picked", false) and (campaign or l.t < 45.0))
+	# Keep normal combat pickups available during the fight. Once every hostile ship and
+	# enemy structure is gone, automatically recover whatever remains in the sector.
+	if campaign and not loot.is_empty() and structures_left("red") == 0 and not flag.red.alive and enemies_of("blue").is_empty() and not pending_warps.any(func(w): return hostile("blue", str(w.get("team", "")))):
+		var recovered: Dictionary = vacuum_loot()
+		var parts: Array[String] = []
+		if recovered.scrap > 0:
+			parts.append("%d salvage" % recovered.scrap)
+		if recovered.tech > 0:
+			parts.append("%d tech" % recovered.tech)
+		if recovered.modules > 0:
+			parts.append("%d module%s" % [recovered.modules, "" if recovered.modules == 1 else "s"])
+		if recovered.blackboxes > 0:
+			parts.append("%d black box%s" % [recovered.blackboxes, "" if recovered.blackboxes == 1 else "es"])
+		if not parts.is_empty():
+			announce.emit("SECTOR CLEAR · AUTO-RECOVERED " + " · ".join(parts), Color("#1fd4c8"))
 
 ## Player order: fly here (weapons keep firing at anything in range).
 func order_move(p: Vector2) -> void:
