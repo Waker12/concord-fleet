@@ -1,0 +1,96 @@
+name: Godot Bestiary UI Smoke Test
+
+on:
+  push:
+    branches: [feature/ship-bestiary-codex]
+    paths:
+      - "godot/scripts/main.gd"
+      - "godot/scripts/game/sim.gd"
+      - "godot/scripts/campaign/prologue.gd"
+      - "godot/scripts/ui/**"
+      - "godot/scripts/art/**"
+      - "godot/scripts/core/db.gd"
+      - "godot/scripts/core/audio.gd"
+      - "godot/scripts/game/entities.gd"
+      - "godot/scripts/game/world.gd"
+      - "godot/scripts/game/fx.gd"
+      - "godot/tools/export_data.js"
+      - "godot/data/stations.json"
+      - "art/ships.js"
+      - "art/render.js"
+      - "art/fx.js"
+      - "art/sfx.js"
+      - "art/game.js"
+      - "godot/tests/bestiary_ui_smoke.gd"
+      - "godot/tests/script_parse_smoke.gd"
+      - "godot/tests/bestiary_ui_smoke.tscn"
+      - "godot/data/ships.json"
+      - "godot/data/game.json"
+      - "godot/data/upgrades.json"
+      - "godot/project.godot"
+      - ".github/workflows/bestiary-ui.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: bestiary-ui-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  smoke-test:
+    name: Parse and open the in-game bestiary
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check out feature branch
+        uses: actions/checkout@v4
+
+      - name: Install Godot 4.7.2
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y unzip libgl1 libglu1-mesa
+          mkdir -p "${RUNNER_TEMP}/godot"
+          curl --fail --location --retry 3 \
+            "https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip" \
+            --output "${RUNNER_TEMP}/godot/godot.zip"
+          unzip -q "${RUNNER_TEMP}/godot/godot.zip" -d "${RUNNER_TEMP}/godot"
+          GODOT_BIN="$(find "${RUNNER_TEMP}/godot" -maxdepth 1 -type f -name 'Godot*' -print -quit)"
+          test -n "${GODOT_BIN}"
+          chmod +x "${GODOT_BIN}"
+          sudo mv "${GODOT_BIN}" /usr/local/bin/godot
+          godot --version
+          godot --version | grep -F "4.7.2.stable"
+
+      - name: Check prototype JavaScript syntax
+        run: |
+          node --check art/ships.js
+          node --check art/render.js
+          node --check art/fx.js
+          node --check art/sfx.js
+          node --check art/game.js
+
+      - name: Import and parse project scripts
+        env:
+          GODOT_SILENCE_ROOT_WARNING: "1"
+        shell: bash
+        run: |
+          set -euo pipefail
+          godot --headless --editor --path godot --import --quit 2>&1 | tee "${RUNNER_TEMP}/godot-import.log"
+          if grep -E "SCRIPT ERROR:|Parse Error:|Failed to load script" "${RUNNER_TEMP}/godot-import.log"; then
+            echo "Godot reported script parse/load errors."
+            exit 1
+          fi
+
+      - name: Load all changed gameplay scripts
+        env:
+          GODOT_SILENCE_ROOT_WARNING: "1"
+        run: godot --headless --path godot --script res://tests/script_parse_smoke.gd
+
+      - name: Open bestiary and verify menu navigation
+        env:
+          GODOT_SILENCE_ROOT_WARNING: "1"
+        run: timeout 120s godot --headless --path godot res://tests/bestiary_ui_smoke.tscn

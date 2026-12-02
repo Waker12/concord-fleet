@@ -16,9 +16,13 @@ var had_hostiles := false
 var cleared_shown := false
 var hud: Hud
 var menus: Menus
+var bestiary: Bestiary
 var sim: Sim
 var fps: Label
 var playing := false
+var tutorial_skipped := false
+var tutorial_active := false
+var prologue: Prologue = null
 var paused := false
 var tac_pause := false   # tactical pause: the battle freezes, the camera and taps still work (tap ships for details)
 var _last_pan := 0
@@ -106,6 +110,7 @@ func _ready() -> void:
 	hud.menu_pressed.connect(func(): set_paused(true))
 	menus.start_game.connect(_on_start)
 	menus.start_campaign.connect(_start_campaign)
+	menus.skip_tutorial.connect(_start_campaign_skipped)
 	starmap = StarmapView.new()
 	starmap.visible = false
 	ui.add_child(starmap)
@@ -118,6 +123,10 @@ func _ready() -> void:
 	transit = TransitView.new()
 	transit.visible = false
 	ui.add_child(transit)
+	bestiary = Bestiary.new()
+	bestiary.visible = false
+	ui.add_child(bestiary)
+	menus.open_bestiary.connect(func(): bestiary.open())
 	menus.resume.connect(func(): set_paused(false))
 	menus.restart.connect(_restart)
 	menus.to_menu.connect(_to_menu)
@@ -160,15 +169,77 @@ func _attract() -> void:
 	hud.visible = false
 
 func _restart() -> void:
-	if camp != null:
+	if prologue != null:
+		_start_prologue()
+	elif camp != null:
 		_start_campaign()
 	else:
 		_on_start(Settings.difficulty)
 
 # ------------------------------------------------------------------ campaign
 func _start_campaign() -> void:
+	_start_prologue()
+
+func _start_prologue() -> void:
+	_clear_prologue()
+	camp = null
+	hud.camp = null
+	jump_to = -1
+	paused = false
+	tac_pause = false
+	get_tree().paused = false
+	Audio.stop_all()
+	Audio.enabled = true
+	prologue = Prologue.new()
+	sim = prologue.create_sim(Settings.difficulty)
+	sim.announce.connect(func(t, c): hud.banner(t, c))
+	sim.slowmo.connect(_slowmo)
+	sim.comms.connect(func(k, sd, sh, d): hud.comms_box.say(k, sd, sh, d))
+	sim.cinematic.connect(func(p): world.cine(p))
+	world.set_backdrop("Earth")
+	world.start(sim)
+	hud.setup(sim, world)
+	hud.camp = null
+	hud.visible = true
+	menus.visible = false
+	playing = true
+	tutorial_active = true
+	set_paused(false)
+	prologue.begin(sim, hud)
+
+## Tear down temporary UI and pause state before any mode handoff.
+func _clear_prologue() -> void:
+	if prologue != null:
+		prologue.dispose()
+	if hud != null and hud.ev_card != null:
+		hud.ev_card.queue_free()
+		hud.ev_card = null
+	prologue = null
+	tutorial_active = false
+	paused = false
+	get_tree().paused = false
+
+func _prologue_complete() -> void:
+	if prologue == null:
+		return
+	hud.comms_box.say("opening_last_words", "home", "")
+	hud.banner("EARTH LOST · EVACUATION COMPLETE", Color("#1fd4c8"), 5.0)
+	_clear_prologue()
+	var handoff := get_tree().create_timer(4.5, true)
+	handoff.timeout.connect(func():
+		if playing and camp == null and prologue == null:
+			_begin_campaign(true))
+
+## Bypass the guided opening and enter the regular generated campaign immediately.
+func _start_campaign_skipped() -> void:
+	_clear_prologue()
+	_begin_campaign(true)
+
+func _begin_campaign(skip_tutorial: bool) -> void:
 	jump_to = -1
 	camp = Campaign.new()
+	tutorial_skipped = skip_tutorial
+	tutorial_active = false # enabled by the guided prologue controller when it is installed
 	_enter_node()
 	show_starmap(false)
 
@@ -197,7 +268,7 @@ func _enter_node(arrive := Vector2.INF) -> void:
 		world.manual_t = 2.4   # hold the camera on the arrival point while the fleet drops in
 	var n: Dictionary = camp.nodes[camp.player.node]
 	var reds: int = sim.units.filter(func(u): return u.team == "red").size()
-	had_hostiles = reds > 0 or sim.structures_left("red") > 0 or sim.flag.red.alive
+	had_hostiles = sim.units.any(func(u): return u.alive and sim.hostile("blue", u.team)) or sim.structures_left("red") > 0 or sim.flag.red.alive
 	cleared_shown = false
 	if reds > 0:
 		hud.banner("HOSTILE FLEET PRESENT!", Color("#d8323c"))
@@ -444,6 +515,7 @@ func _on_start(diff: String) -> void:
 	set_paused(false)
 
 func _to_menu() -> void:
+	_clear_prologue()
 	camp = null
 	hud.camp = null
 	starmap.visible = false
@@ -475,7 +547,7 @@ func set_paused(on: bool) -> void:
 	get_tree().paused = on
 	if on:
 		Audio.stop_all()
-		menus.show_pause("%s · round %d · %d:%02d" % [Settings.difficulty.capitalize(), sim.wave + 1, int(sim.t / 60), int(fmod(sim.t, 60))])
+		menus.show_pause("%s · round %d · %d:%02d" % [Settings.difficulty.capitalize(), sim.wave + 1, int(sim.t / 60), int(fmod(sim.t, 60))], tutorial_active)
 	else:
 		menus.visible = false
 
@@ -487,7 +559,14 @@ func _notification(what: int) -> void:
 func _physics_process(dt: float) -> void:
 	if sim == null or not Art.is_ready:
 		return
-	if paused or tac_pause:
+	if (bestiary != null and bestiary.visible) or paused or tac_pause or get_tree().paused:
+		return
+	# Standalone prologue owns its own gates; do not run campaign turn/reinforcement systems here.
+	if prologue != null and playing:
+		sim.update(dt)
+		prologue.update(dt)
+		if prologue.finished:
+			_prologue_complete()
 		return
 	sim.update(dt)
 	if camp != null and playing and sim.over == "":
@@ -532,9 +611,19 @@ func _physics_process(dt: float) -> void:
 				Audio.play("warp_heavy")
 			if str(nw[0]).begins_with("NEW CONCORDIA"):
 				hud.comms_box.say("mcv", "home", "concordia")
-		if had_hostiles and not cleared_shown and sim.units.filter(func(u): return u.team == "red" and u.alive).is_empty() and sim.structures_left("red") == 0 and not sim.flag.red.alive:
+		if had_hostiles and not cleared_shown and not sim.units.any(func(u): return u.alive and sim.hostile("blue", u.team)) and sim.structures_left("red") == 0 and not sim.flag.red.alive:
 			cleared_shown = true
-			hud.banner("SECTOR CLEARED!", Color("#2fa86a"))
+			var recovered: Dictionary = sim.vacuum_loot()
+			var haul: Array[String] = []
+			if recovered.scrap > 0:
+				haul.append("+%d salvage" % recovered.scrap)
+			if recovered.tech > 0:
+				haul.append("+%d tech" % recovered.tech)
+			if recovered.modules > 0:
+				haul.append("%d module%s" % [recovered.modules, "" if recovered.modules == 1 else "s"])
+			if recovered.blackboxes > 0:
+				haul.append("%d black box%s" % [recovered.blackboxes, "" if recovered.blackboxes == 1 else "es"])
+			hud.banner("SECTOR CLEARED!" + (" · AUTO-RECOVERED " + " / ".join(haul).to_upper() if not haul.is_empty() else ""), Color("#2fa86a"))
 	# campaign: levelling the enemy capital live wins the run
 	if camp != null and camp.player.node == camp.capital and sim.over == "" and not sim.flag.red.alive and sim.structures_left("red") == 0:
 		CampaignBridge.write_back(camp, sim)
@@ -557,6 +646,10 @@ func _physics_process(dt: float) -> void:
 
 func _unhandled_input(ev: InputEvent) -> void:
 	if not ev.is_pressed() or ev.is_echo():
+		return
+	if bestiary != null and bestiary.visible and ev.is_action("pause"):
+		bestiary.close()
+		get_viewport().set_input_as_handled()
 		return
 	if camp != null and starmap.visible and ev is InputEventKey and (ev.physical_keycode == KEY_TAB or ev.physical_keycode == KEY_ESCAPE):
 		show_starmap(false)
@@ -598,7 +691,6 @@ func _unhandled_input(ev: InputEvent) -> void:
 	elif ev is InputEventKey and ev.physical_keycode == KEY_E and camp != null: _distress()
 	elif ev is InputEventKey and ev.physical_keycode == KEY_K and camp != null: hud.toggle_sheet("eng")
 	elif ev is InputEventKey and ev.physical_keycode == KEY_V and camp != null:
-		hud.pick_slot = -1
 		hud.toggle_sheet("fleet")
 	elif ev is InputEventKey and ev.physical_keycode == KEY_F9 and OS.is_debug_build() and sim.director != null:
 		sim.t = maxf(sim.t, 16.0)   # debug: the director acts now

@@ -192,7 +192,7 @@ func _init(difficulty := "normal", with_captain := true, config := {}) -> void:
 	flag["civ"] = cf
 	if use_captain and not cfg.has("arrive"):
 		_spawn_captain()
-	if campaign:
+	if campaign and not cfg.get("disable_director", false):
 		director = Director.new(self, str(cfg.get("hazard", "")))
 		director.phase = int(cfg.get("phase", 0))
 		if cfg.get("rift", false):
@@ -1386,6 +1386,29 @@ func _drop_loot(u: Ent.Unit) -> void:
 		var ids: Array = Engineering.MODULES.keys()
 		loot.append({"pos": u.pos + Vector2(randf_range(-12, 12), randf_range(-12, 12)), "vel": u.vel * 0.3, "kind": "module", "amt": 0, "mod": ids[randi() % ids.size()], "t": 0.0})
 
+## Vacuum all remaining pickups after the enemy sector is fully cleared.
+func vacuum_loot() -> Dictionary:
+	var total := {"scrap": 0, "tech": 0, "modules": 0, "blackboxes": 0}
+	for item in loot:
+		match str(item.get("kind", "")):
+			"scrap":
+				var scrap_amount := int(item.get("amt", 0))
+				salvage += scrap_amount
+				total.scrap += scrap_amount
+			"tech":
+				var tech_amount := int(item.get("amt", 0))
+				tech += tech_amount
+				total.tech += tech_amount
+			"module":
+				if Engineering.MODULES.has(item.get("mod", "")):
+					found.append(item.mod)
+					total.modules += 1
+			"blackbox":
+				blackboxes += 1
+				total.blackboxes += 1
+	loot.clear()
+	return total
+
 ## Your captain and wingmen pick up salvage by flying near it (it drifts toward them when close).
 func _update_loot(dt: float) -> void:
 	var grabbers: Array = units.filter(func(x): return x.alive and (x.captain or x.wing))
@@ -1413,7 +1436,7 @@ func _update_loot(dt: float) -> void:
 				fx.snd("pop", l.pos)
 				break
 		l.pos += l.vel * dt
-	loot = loot.filter(func(l): return l.t < 45.0)
+	loot = loot.filter(func(l): return campaign or l.t < 45.0)
 
 ## Player order: fly here (weapons keep firing at anything in range).
 func order_move(p: Vector2) -> void:
@@ -1850,9 +1873,18 @@ func fire_weapon(u, w: Dictionary, tg) -> float:   # u: a ship, or a weapon stat
 					var pa: float = float(w.get("aoe", 0.0))
 					if pa > 0.0:
 						fx.ring(to, 6.0, pa, DB.WC.plasma, 0.35, 2.0)
-						for e in enemies_of(u.team):
-							if e != tg and e.pos.distance_to(to) < pa + e.rad:
-								damage_w(w, e, w.dmg * 0.4, "plasma", to, "m", u)})
+						if u.def.get("siege", 0):
+							# Siege plasma is a building breaker, never an anti-ship splash weapon.
+							for building in stations:
+								if building.team != u.team and building.alive and building != tg and building.pos.distance_to(to) < pa + building.rad:
+									damage_w(w, building, w.dmg * 0.4, "plasma", to, "m", u)
+							var enemy_flag: Ent.Flag = flag[other(u.team)]
+							if enemy_flag.alive and enemy_flag != tg and enemy_flag.pos.distance_to(to) < pa + enemy_flag.rad:
+								damage_w(w, enemy_flag, w.dmg * 0.4, "plasma", to, "m", u)
+						else:
+							for e in enemies_of(u.team):
+								if e != tg and e.pos.distance_to(to) < pa + e.rad:
+									damage_w(w, e, w.dmg * 0.4, "plasma", to, "m", u)})
 				fx.snd("plasma", f))
 			return w.cd
 		"leech":  # pirate clamp: drains the target's shields and patches the Gnat

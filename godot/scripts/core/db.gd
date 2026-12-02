@@ -132,10 +132,10 @@ const SHADE_OLD := {
 	"V": [Color("#0a0410"), Color("#05020a"), Color("#020104")],
 }
 const SHADE := {
-	"H": [Color("#d3dae3"), Color("#949fae"), Color("#465160")],
-	"D": [Color("#717c8c"), Color("#4a5563"), Color("#232a34")],
-	"P": [Color("#b6c0cc"), Color("#7d8999"), Color("#434e5e")],
-	"V": [Color("#080b10"), Color("#030508"), Color("#010203")],
+	"H": [Color("#e6e4dc"), Color("#8f9eb2"), Color("#2b3749")],
+	"D": [Color("#657080"), Color("#374252"), Color("#151b26")],
+	"P": [Color("#c2c9d2"), Color("#6f7e92"), Color("#273244")],
+	"V": [Color("#0e1520"), Color("#080d14"), Color("#04070c")],
 }
 const GLOWC := {"ion": Color("#6f9cff"), "mine": Color("#ff7050"), "hammer": Color("#ffb04a"), "wave": Color("#c4d4ff"),
 	"plasma": Color("#b38cff"), "warp": Color("#8fb8ff"), "glass": Color("#7fc4ef"), "mtip": Color("#ff9a3c"), "W": Color("#e6f5ff"),

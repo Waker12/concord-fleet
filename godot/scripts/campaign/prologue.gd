@@ -1,0 +1,151 @@
+class_name Prologue
+extends RefCounted
+## Deterministic opening scenario, isolated from the generated Campaign lifecycle.
+
+enum Stage { REFIT, ACCEPT_MISSION, OUTBOUND, RELAY_INTERACTION, RETURN_HOME, PATROL, FALSE_ALARM, SIEGE, EVACUATION, COMPLETE }
+var home := Vector2.ZERO
+var relay := Vector2.ZERO
+const NEMESIS := "Admiral Kessa Vorn"
+var stage: Stage = Stage.REFIT
+var sim: Sim
+var hud: Hud
+var stage_t := 0.0
+var siege_t := 0.0
+var marker_t := 0.0
+var finished := false
+var _disposed := false
+var _siege_wave_two := false
+
+func create_sim(difficulty: String) -> Sim:
+	var cfg := {"blue_flag": true, "blue": [{"id": "citadel", "frac": 1.0}], "red_flag": false,
+		"red": [], "lane": DB.H0, "width": DB.W0, "disable_director": true, "eng": {}}
+	var battle := Sim.new(difficulty, true, cfg)
+	battle.stance = "hold"
+	battle.spawn_group("blue", [{"id": "vanguard"}, {"id": "aegis"}], DB.H * 0.68, false, true)
+	return battle
+
+func begin(battle: Sim, interface: Hud) -> void:
+	sim = battle
+	hud = interface
+	home = Vector2(DB.CX, DB.by(1712.0))
+	relay = Vector2(DB.CX + 230.0, DB.H * 0.52)
+	hud.comms_box.say("opening_station", "home", "")
+	hud.banner("PROLOGUE · EARTH STATION", Color("#1fd4c8"), 5.0)
+	sim.fx.ring(relay, 18.0, 56.0, Color("#1fd4c8"), 0.8, 3.0)
+	_instruction("ENGINEERING · REFIT BAY", "Before departure, fit the supplied Kinetic Battery to your Falcon's first weapon hardpoint.", [["Fit Kinetic Battery", _perform_refit]])
+
+func update(dt: float) -> void:
+	if _disposed or finished or sim == null:
+		return
+	stage_t += dt
+	marker_t -= dt
+	if stage == Stage.OUTBOUND and marker_t <= 0.0:
+		marker_t = 4.0
+		sim.fx.ring(relay, 18.0, 56.0, Color("#1fd4c8"), 0.65, 2.2)
+	if sim.captain != null and not sim.captain.alive:
+		sim.captain.alive = true
+		sim.captain.hp = maxf(1.0, sim.captain.maxhp * 0.2)
+		sim.over = ""
+		sim.lost_by = ""
+	match stage:
+		Stage.OUTBOUND:
+			if sim.captain != null and sim.captain.pos.distance_to(relay) < 105.0:
+				stage = Stage.RELAY_INTERACTION
+				_instruction("LUNAR RELAY · INTERACTION", "The beacon is within reach. Recover the navigation core from its signal cache.", [["Recover navigation core", _recover_relay]])
+		Stage.RETURN_HOME:
+			if sim.captain != null and sim.captain.pos.distance_to(home) < 210.0:
+				stage = Stage.PATROL
+				stage_t = 0.0
+				hud.comms_box.say("opening_return", "home", "")
+				hud.comms_box.say("opening_contact", "command", "")
+				hud.comms_box.say("opening_patrol", "home", "")
+				sim.spawn_group("blue", [{"id": "aegis", "ace": "Commander Mira Solenne"}, {"id": "vanguard"}], DB.H * 0.67, false, true)
+				_spawn(["wasp", "vanguard", "hornet"], DB.H * 0.31)
+		Stage.PATROL:
+			if sim.units.filter(func(u): return u.alive and u.team == "red").is_empty():
+				stage = Stage.FALSE_ALARM
+				stage_t = 0.0
+				hud.comms_box.say("opening_false_alarm", "home", "")
+				hud.banner("PATROL CLEARED · ALL CLEAR", Color("#1fd4c8"), 4.0)
+		Stage.FALSE_ALARM:
+			if stage_t >= 5.0:
+				stage = Stage.SIEGE
+				stage_t = 0.0
+				siege_t = 0.0
+				hud.comms_box.say("opening_anomaly", "command", "")
+				hud.comms_box.say("opening_nemesis", "red", "", {"ace": NEMESIS})
+				hud.comms_box.say("opening_siege", "home", "")
+				_spawn(["vanguard", "aegis", "bombard", "breacher"], DB.H * 0.24, true)
+		Stage.SIEGE:
+			siege_t += dt
+			if not _siege_wave_two and siege_t >= 17.0:
+				_siege_wave_two = true
+				_spawn(["anvil", "bombard", "breacher", "aegis"], DB.H * 0.16)
+				hud.comms_box.say("opening_charge", "home", "")
+			if siege_t >= 42.0 or not sim.flag.blue.alive:
+				stage = Stage.EVACUATION
+				stage_t = 0.0
+				if sim.flag.blue.alive:
+					sim.flag_down(sim.flag.blue)
+				for structure in sim.stations.duplicate():
+					if structure.team == "blue":
+						sim.station_down(structure)
+				for ally in sim.units:
+					if ally.alive and ally.team == "blue" and not ally.captain:
+						sim.warp_out(ally)
+				hud.comms_box.say("opening_station_fall", "home", "")
+				hud.comms_box.say("opening_evac", "blue", "falchion")
+				hud.banner("EARTH STATION DESTROYED · EVACUATE", Color("#d8323c"), 8.0)
+		Stage.EVACUATION:
+			if stage_t >= 9.0:
+				finished = true
+				stage = Stage.COMPLETE
+
+func _offer_mission() -> void:
+	stage = Stage.ACCEPT_MISSION
+	hud.comms_box.say("opening_mission", "home", "", {"node": "Lunar Relay"})
+	_instruction("EARTH COMMAND · NEW ASSIGNMENT", "Accept the routine retrieval: travel to the Lunar Relay, recover its navigation core, and return to Earth Station.", [["Accept mission", _accept_mission]])
+
+func _perform_refit() -> void:
+	hud.get_tree().paused = false
+	var refit := Engineering.fresh()
+	var result := Engineering.fit_at(refit, 0, "w", 0)
+	if result == "":
+		sim.refit_captain(refit)
+		hud.comms_box.say("opening_refit", "command", "")
+		_offer_mission()
+	else:
+		hud.show_toast(result)
+
+func _recover_relay() -> void:
+	hud.get_tree().paused = false
+	hud.comms_box.say("opening_objective", "home", "")
+	stage = Stage.RETURN_HOME
+	stage_t = 0.0
+	hud.banner("NAVIGATION CORE RECOVERED · RETURN TO EARTH", Color("#1fd4c8"), 5.0)
+
+func _accept_mission() -> void:
+	hud.get_tree().paused = false
+	stage = Stage.OUTBOUND
+	stage_t = 0.0
+	hud.show_toast("Mission accepted · Lunar Relay")
+
+## Instruction cards freeze the complete simulation until the player acts.
+func _instruction(title: String, body: String, options: Array) -> void:
+	hud.get_tree().paused = true
+	hud.show_event(title, body, options)
+
+func _spawn(ids: Array, y: float, name_nemesis := false) -> void:
+	var ships: Array = []
+	for sid in ids:
+		if DB.U.has(sid):
+			ships.append({"id": sid})
+	if name_nemesis and not ships.is_empty():
+		ships[ships.size() - 1]["ace"] = NEMESIS
+	if not ships.is_empty():
+		sim.spawn_group("red", ships, y, false, true)
+
+func dispose() -> void:
+	_disposed = true
+	sim = null
+	hud = null

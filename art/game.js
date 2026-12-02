@@ -361,6 +361,11 @@ function createGame(root,opts={}){const DIFF={easy:{cap:6,warp:1.5,res:1.5,dmg:.
       if(u.warpT>0){u.warpT-=dt;u.vx*=Math.pow(.12,dt);u.vy*=Math.pow(.12,dt);}if(u.arrive>0)u.arrive=Math.max(0,u.arrive-dt*1.1);
       if(u.stunT>0)u.stunT-=dt;
       if(def.cloak){u.decT=(u.decT||0)-dt;const wantC=u.decT>0?0:1;if(wantC&&u.wasDec){u.wasDec=0;fx.snd('cloak');}if(!wantC)u.wasDec=1;u.cl+=(wantC-u.cl)*Math.min(1,dt*3);}
+      const hpFrac=u.hp/Math.max(1,u.maxhp);
+      if(hpFrac<.45&&S.t>(u.fireSmokeAt||0)){
+        u.fireSmokeAt=S.t+(hpFrac<.2?.4:.8);
+        fx.fireSmoke(u.x+rnd(-u.rad*.18,u.rad*.18),u.y+rnd(-u.rad*.18,u.rad*.18),hpFrac<.2?2:1,Math.max(2,u.rad*.18),1.15,true);
+      }
       if(u.ship==='heimdall'&&u.orbSt==='out'&&u.orbO){const o=u.orbO;o.t+=dt;const goal=o.st==='go'&&o.tg.alive?[o.tg.x,o.tg.y]:L2W(u,0,-30),ox=goal[0]-o.x,oy=goal[1]-o.y,od=Math.hypot(ox,oy)||1,osp=o.st==='go'?170:150;o.x+=ox/od*Math.min(od,osp*dt);o.y+=oy/od*Math.min(od,osp*dt);
         if(o.st==='go'&&(od<(o.tg.rad||10)+4||!o.tg.alive||o.t>3)){if(o.tg.alive)damage(o.tg,70,'kinetic',[o.x,o.y],'m',u);o.st='back';}else if(o.st==='back'&&od<3){u.orbSt='att';u.orbO=null;}}
       {const hf=u.hp/u.maxhp,th=def.cap?.2:.3;if(!u.fall&&hf<th&&S.t-u.lastHit<6){u.fall=1;}if(u.fall&&hf>.6)u.fall=0;if(u.fall&&S.t-u.lastHit>4)u.hp=Math.min(u.maxhp,u.hp+u.maxhp*.025*dt);}
@@ -439,7 +444,7 @@ function createGame(root,opts={}){const DIFF={easy:{cap:6,warp:1.5,res:1.5,dmg:.
         g.globalAlpha=.25*k;g.lineWidth=.8;for(let i=-3;i<=3;i++){const a=a0+i*.18;g.beginPath();g.moveTo(u.x+Math.cos(a)*(R-3),u.y+Math.sin(a)*(R-3));g.lineTo(u.x+Math.cos(a)*(R+3),u.y+Math.sin(a)*(R+3));g.stroke();}g.restore();}});
     S.units.slice().sort((a,b)=>SIZE_ORDER[a.def.size]-SIZE_ORDER[b.def.size]).forEach(u=>{if(!vis(u.x,u.y,u.len))return;const ca=u.cl>.02?(u.team==='blue'?1-.6*u.cl:(detected('blue',u)?1-.5*u.cl:1-.93*u.cl))*(.9+Math.sin(S.t*23+u.seed)*.1):1;
       if(u.arrive>0){for(let k=4;k>=1;k--){const o=u.arrive*u.len*.55*k;drawShip(g,u.d,u.team,u.x-Math.sin(u.rot)*o,u.y+Math.cos(u.rot)*o,u.s,u.rot,u.angs,S.t,{alpha:.18*(1-k/5)*u.arrive,shadow:false,thrust:0,nav:false,orb:false});}}
-      drawShip(g,u.d,u.team,u.x,u.y,u.s,u.rot,u.angs,S.t+u.seed,{thrust:u.th,bank:u.bank,ts:u.ts,flash:u.flash,alpha:ca,shadow:ca>.5,orb:u.orbSt==='att',shadowOff:u.def.cap?[12,20]:undefined});
+      drawShip(g,u.d,u.team,u.x,u.y,u.s,u.rot,u.angs,S.t+u.seed,{thrust:u.th,bank:u.bank,hpPct:u.hp/Math.max(1,u.maxhp),ts:u.ts,flash:u.flash,alpha:ca,shadow:ca>.5,orb:u.orbSt==='att',shadowOff:u.def.cap?[12,20]:undefined});
       if(u.orbSt==='out'&&u.orbO)R2.drawOrb(g,u.orbO.x,u.orbO.y,4.2*u.s,S.t);
       if(u.stunT>0){g.save();g.globalCompositeOperation='lighter';for(let i=0;i<3;i++){const a1=rnd(0,6.28),a2=a1+rnd(.6,1.6);fx.arc(g,u.x+Math.cos(a1)*u.rad,u.y+Math.sin(a1)*u.len*.4,u.x+Math.cos(a2)*u.rad,u.y+Math.sin(a2)*u.len*.4,WC.ion);}g.restore();}
       if(u.rank){const cy=u.y+(u.team==='blue'?-1:1)*(u.len/2+5),w=4;g.strokeStyle='#ffc861';g.lineWidth=1.1;for(let r=0;r<u.rank;r++){const yy=cy+(u.team==='blue'?-r*2.6:r*2.6);g.beginPath();g.moveTo(u.x-w,yy+1.6);g.lineTo(u.x,yy-.6);g.lineTo(u.x+w,yy+1.6);g.stroke();}}

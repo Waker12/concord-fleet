@@ -141,7 +141,9 @@ func _hull(d: Dictionary, team: String, origin: Vector2, k: float) -> void:
 		var area := box.size.x * box.size.y
 		# raised parts cast a short shadow down-right onto the decks below (clipped to the hull)
 		if idx > nozzles.size() and p.c != "V":
-			_cast_shadow(pts, shadow_dir * clampf(sqrt(area) / 10.0, 0.45, 1.0), sil)
+			var shadow_offset := shadow_dir * clampf(sqrt(area) / 10.0, 0.45, 1.0)
+			_cast_shadow(pts, shadow_offset, sil)
+			_cast_shadow(pts, shadow_offset * 0.52, sil)
 		# inner shadow: darker fill, then the lit fill inset a little
 		var inset: Array = Geometry2D.offset_polygon(pts, -minf(0.9, minf(box.size.x, box.size.y) * 0.18))
 		if inset.is_empty():
@@ -153,6 +155,14 @@ func _hull(d: Dictionary, team: String, origin: Vector2, k: float) -> void:
 		if (p.c == "H" or p.c == "P") and area > 40.0 and team != "old":
 			_plating(pts, box, rng)
 			_details(p, pts, box, rng, idx < nozzles.size() + 3 and L > 60.0 and p.c == "H", L)
+		if p.c == "V":
+			_radiator_bay(pts, box)
+		if p.get("truss", false):
+			_exposed_truss(pts, box)
+		if p.c == "H" and box.size.x > 6.0 and absf(box.position.x + box.end.x) < 0.6:
+			_centerline_ridge(pts, box)
+		if (p.c == "H" or p.c == "P") and area > 34.0:
+			_micro_grain(pts, box, rng)
 		# rim light on edges facing the key light
 		var rim_src: PackedVector2Array = inset[0] if not inset.is_empty() else pts
 		var rim_a := 0.26 if p.c != "V" else 0.1
@@ -180,20 +190,24 @@ func _hull(d: Dictionary, team: String, origin: Vector2, k: float) -> void:
 				for v in q:
 					cs.append(Color(0.02, 0.02, 0.03, 0.22 * clampf(1.0 - (e[1] - v.y) / (w * 5.0), 0.0, 1.0)))
 				draw_polygon(q, cs)
-	# turret mounts: a recessed ring under every gun so hardpoints read from above
+	# Flush, faceted hardpoints for primary weapons. PD, flak and utility mounts sit directly on deck.
 	for t in d.get("turrets", []):
-		var r: float = t.r * 1.3
+		if ["pd", "flak", "dish", "heal"].has(str(t.get("type", ""))):
+			continue
+		var r: float = t.r * 1.06
 		if r < 2.0:
 			continue
 		var c := Vector2(t.x, t.y)
-		var disc := PackedVector2Array()
-		for i in 24:
-			disc.append(c + Vector2(cos(TAU * i / 24.0), sin(TAU * i / 24.0)) * r)
+		var socket := PackedVector2Array()
+		for i in 8:
+			socket.append(c + Vector2(cos(TAU * (i + 0.5) / 8.0), sin(TAU * (i + 0.5) / 8.0)) * r)
 		for piece in sil:
-			for q in Geometry2D.intersect_polygons(disc, piece):
-				_fill(q, Color("#151b23"))
-		draw_arc(c, r - 0.35, PI * 0.15, PI * 1.15, 18, Color(0, 0, 0, 0.55), 0.6)
-		draw_arc(c, r - 0.35, PI * 1.15, PI * 2.15, 18, Color(1, 1, 1, 0.22), 0.5)
+			for q in Geometry2D.intersect_polygons(socket, piece):
+				_fill(q, Color("#252f3c", 0.72))
+		var seam := socket.duplicate()
+		seam.append(seam[0])
+		draw_polyline(seam, Color("#0a0f18", 0.64), 0.62, true)
+		draw_polyline(seam, Color("#d6e0eb", 0.12), 0.28, true)
 	# nozzle throats glow in the team's engine color even when idle
 	var ec: Color = DB.TEAMS[team].e
 	for e in d.get("engines", []):
@@ -202,7 +216,76 @@ func _hull(d: Dictionary, team: String, origin: Vector2, k: float) -> void:
 		draw_rect(Rect2(e[0] - w * 0.85, e[1] - 0.3, w * 1.7, 1.5), ec)
 		draw_rect(Rect2(e[0] - w * 0.5, e[1] + 0.2, w * 1.0, 0.9), Color(1, 1, 1, 0.9))
 
-## Top-down plating: an armor seam that follows the deck's own outline a little inside its edge, and a
+func _draw_clipped_line(a: Vector2, b: Vector2, polygon: PackedVector2Array, color: Color, width: float) -> void:
+	# Split a segment at every polygon edge intersection; draw only intervals whose midpoint
+	# lies inside the polygon. This keeps radiator slats and trusses clipped without shaders.
+	var direction := b - a
+	var length_sq := direction.length_squared()
+	if length_sq <= 0.0001 or polygon.size() < 3:
+		return
+	var cuts: Array[float] = [0.0, 1.0]
+	for i in polygon.size():
+		var c: Vector2 = polygon[i]
+		var d: Vector2 = polygon[(i + 1) % polygon.size()]
+		var edge := d - c
+		var denom := direction.cross(edge)
+		if absf(denom) < 0.00001:
+			continue
+		var t := (c - a).cross(edge) / denom
+		var u := (c - a).cross(direction) / denom
+		if t >= 0.0 and t <= 1.0 and u >= 0.0 and u <= 1.0:
+			cuts.append(t)
+	cuts.sort()
+	for i in range(cuts.size() - 1):
+		var t0: float = cuts[i]
+		var t1: float = cuts[i + 1]
+		if t1 - t0 < 0.0001:
+			continue
+		var mid := a + direction * ((t0 + t1) * 0.5)
+		if Geometry2D.is_point_in_polygon(mid, polygon):
+			draw_line(a + direction * t0, a + direction * t1, color, width, true)
+
+func _radiator_bay(pts: PackedVector2Array, box: Rect2) -> void:
+	var step := 1.35 if box.size.y > 4.0 else 0.95
+	var y := box.position.y + 0.6
+	while y < box.end.y - 0.3:
+		var slat := PackedVector2Array([Vector2(box.position.x - 1.0, y), Vector2(box.end.x + 1.0, y)])
+		_draw_clipped_line(slat[0], slat[1], pts, Color("#253142", 0.9), step * 0.46)
+		_draw_clipped_line(slat[0] + Vector2(0, -0.18), slat[1] + Vector2(0, -0.18), pts, Color(0.53, 0.63, 0.75, 0.28), 0.22)
+		y += step
+	var top_edge := PackedVector2Array([Vector2(box.position.x - 0.5, box.position.y + 0.35), Vector2(box.end.x + 0.5, box.position.y + 0.35)])
+	_draw_clipped_line(top_edge[0], top_edge[1], pts, Color(0.01, 0.02, 0.04, 0.8), 0.72)
+
+func _exposed_truss(pts: PackedVector2Array, box: Rect2) -> void:
+	var x := box.position.x
+	while x < box.end.x:
+		var a := PackedVector2Array([Vector2(x, box.position.y - 1.0), Vector2(x + 3.5, box.end.y + 1.0)])
+		var b := PackedVector2Array([Vector2(x + 3.5, box.position.y - 1.0), Vector2(x, box.end.y + 1.0)])
+		_draw_clipped_line(a[0], a[1], pts, Color("#0c1118", 0.82), 0.72)
+		_draw_clipped_line(a[0] + Vector2(-0.18, -0.18), a[1] + Vector2(-0.18, -0.18), pts, Color(0.72, 0.79, 0.88, 0.18), 0.24)
+		_draw_clipped_line(b[0], b[1], pts, Color("#0c1118", 0.82), 0.72)
+		_draw_clipped_line(b[0] + Vector2(0.18, -0.18), b[1] + Vector2(0.18, -0.18), pts, Color(0.72, 0.79, 0.88, 0.18), 0.24)
+		x += 3.5
+
+func _centerline_ridge(pts: PackedVector2Array, box: Rect2) -> void:
+	var left := PackedVector2Array([Vector2(box.position.x - 1.0, box.position.y - 1.0), Vector2(0, box.position.y - 1.0), Vector2(0, box.end.y + 1.0), Vector2(box.position.x - 1.0, box.end.y + 1.0)])
+	var right := PackedVector2Array([Vector2(0, box.position.y - 1.0), Vector2(box.end.x + 1.0, box.position.y - 1.0), Vector2(box.end.x + 1.0, box.end.y + 1.0), Vector2(0, box.end.y + 1.0)])
+	for q in Geometry2D.intersect_polygons(pts, left):
+		_fill(q, Color(1.0, 0.985, 0.94, 0.075))
+	for q in Geometry2D.intersect_polygons(pts, right):
+		_fill(q, Color(0.03, 0.055, 0.095, 0.22))
+
+func _micro_grain(pts: PackedVector2Array, box: Rect2, rng: RandomNumberGenerator) -> void:
+	var n := mini(18, int(box.size.x * box.size.y / 90.0))
+	for i in n:
+		var q := Vector2(box.position.x + rng.randf() * box.size.x, box.position.y + rng.randf() * box.size.y)
+		if not Geometry2D.is_point_in_polygon(q, pts):
+			continue
+		var w := 0.3 + rng.randf() * 0.7
+		var col := Color(1, 1, 1, 0.055) if rng.randf() < 0.52 else Color(0, 0, 0, 0.075)
+		draw_line(q, q + Vector2(w, rng.randf() * 0.16), col, 0.22, true)
+
+# Top-down plating: an armor seam that follows the deck's own outline a little inside its edge, and a
 ## few panels tinted lighter / darker so a deck reads as assembled plates, not one flat fill.
 func _plating(pts: PackedVector2Array, box: Rect2, rng: RandomNumberGenerator) -> void:
 	var size := minf(box.size.x, box.size.y)
@@ -563,18 +646,21 @@ func _turret(type: String, team: String, origin: Vector2, k: float, layer: int) 
 				_housing(_rect_pts(0.42, -0.34, 0.92, 0.34), 0.06, T_SLOPE.lightened(0.12))
 				draw_circle(Vector2(-0.22, 0), 0.16, Color(DB.WC.laser, 0.85))
 				draw_rect(Rect2(-0.8, -0.08, 0.12, 0.16), tc)
-		"flak":  # boxy mount, twin short guns, drum magazines on the sides
+		"flak":  # low-profile welded octagonal casemate, no circular bullseye drums
 			if layer == 0:
 				for sd in [-1.0, 1.0]:
 					_barrel(sd * 0.28, 0.7, 1.5, 0.24, [], 0.22)
 			else:
 				for sd in [-1.0, 1.0]:
-					draw_circle(Vector2(-0.25, sd * 0.86), 0.34, T_OUT)
-					draw_circle(Vector2(-0.25, sd * 0.86), 0.27, T_SLOPE)
-					draw_circle(Vector2(-0.25, sd * 0.86), 0.15, T_ROOF)
-				_housing(PackedVector2Array([Vector2(-0.9, -0.7), Vector2(0.8, -0.7), Vector2(0.94, -0.56), Vector2(0.94, 0.56), Vector2(0.8, 0.7), Vector2(-0.9, 0.7)]))
-				_hatch(Vector2(-0.4, 0.0), 0.18)
-				draw_rect(Rect2(-0.86, -0.1, 0.13, 0.2), tc)
+					var mag := PackedVector2Array([
+						Vector2(-0.38, sd * 0.48), Vector2(-0.18, sd * 0.72), Vector2(0.12, sd * 0.72),
+						Vector2(0.32, sd * 0.48), Vector2(0.22, sd * 0.30), Vector2(-0.28, sd * 0.30)
+					])
+					_housing(mag, 0.12, T_SLOPE)
+				_housing(PackedVector2Array([Vector2(-0.92, -0.46), Vector2(-0.62, -0.78), Vector2(0.46, -0.78), Vector2(0.86, -0.46), Vector2(0.86, 0.46), Vector2(0.46, 0.78), Vector2(-0.62, 0.78), Vector2(-0.92, 0.46)]), 0.16)
+				_housing(_rect_pts(0.58, -0.52, 1.08, 0.52), 0.1, T_SLOPE.lightened(0.08))
+				_vents(Vector2(-0.12, -0.12), 3)
+				draw_rect(Rect2(-0.88, -0.1, 0.12, 0.2), tc)
 		"pd":  # rotary close-in gun: barrel cluster with a clamp, small radar box behind
 			if layer == 0:
 				_tpoly(_rect_pts(0.45, -0.24, 1.9, 0.24), T_BARREL, 0.06)

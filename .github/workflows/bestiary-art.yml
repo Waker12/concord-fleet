@@ -1,0 +1,144 @@
+name: Build Bestiary Hull Artwork
+
+on:
+  push:
+    branches: [feature/ship-bestiary-codex]
+    paths:
+      - "godot/data/ships.json"
+      - "godot/data/upgrades.json"
+      - "godot/data/game.json"
+      - "godot/scripts/art/**"
+      - "godot/scripts/core/db.gd"
+      - "godot/scripts/game/**"
+      - "godot/tests/bestiary_art_export.gd"
+      - "godot/tests/bestiary_art_export.tscn"
+      - "godot/tests/bestiary_ship_renderer.gd"
+      - ".github/workflows/bestiary-art.yml"
+      - "fleet-codex.html"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: bestiary-art-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  export:
+    name: Render Godot hulls, attack clips and combat states
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out feature branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+
+      - name: Install Godot 4.7.2, virtual display and media encoders
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y xvfb libgl1 libglu1-mesa ffmpeg webp
+          mkdir -p "${RUNNER_TEMP}/godot"
+          curl --fail --location --retry 3 \
+            "https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip" \
+            --output "${RUNNER_TEMP}/godot/godot.zip"
+          unzip -q "${RUNNER_TEMP}/godot/godot.zip" -d "${RUNNER_TEMP}/godot"
+          GODOT_BIN="$(find "${RUNNER_TEMP}/godot" -maxdepth 1 -type f -name 'Godot*' -print -quit)"
+          test -n "${GODOT_BIN}"
+          chmod +x "${GODOT_BIN}"
+          sudo mv "${GODOT_BIN}" /usr/local/bin/godot
+          godot --version
+          godot --version | grep -F "4.7.2.stable"
+          ffmpeg -version | head -1
+          cwebp -version
+
+      - name: Import project resources
+        env:
+          GODOT_SILENCE_ROOT_WARNING: "1"
+        run: godot --headless --editor --path godot --import --quit
+
+      - name: Bake actual Godot hull and turret textures, then capture combat
+        env:
+          GODOT_SILENCE_ROOT_WARNING: "1"
+        run: xvfb-run -a godot --path godot --resolution 1280x800 --windowed res://tests/bestiary_art_export.tscn
+
+      - name: Encode smooth, seamless H.264 combat loops
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          for marker in godot/bestiary-art/*.pending; do
+            frames_dir="$(cat "${marker}")"
+            test -d "${frames_dir}"
+            frames=("${frames_dir}"/frame-*.png)
+            test "${#frames[@]}" -ge 75
+            output="${marker%.pending}.mp4"
+            # Join three identical capture passes with matching crossfades.
+            # The trimmed 4.8 s window begins and ends at the same transition phase.
+            ffmpeg -hide_banner -loglevel error -y \
+              -framerate 15 -i "${frames_dir}/frame-%03d.png" \
+              -filter_complex "[0:v]split=3[a][b][c];[a][b]xfade=transition=fade:duration=0.2:offset=4.8[ab];[ab][c]xfade=transition=fade:duration=0.2:offset=9.6[looped];[looped]trim=start=4.8:duration=4.8,setpts=PTS-STARTPTS,format=yuv420p[out]" \
+              -map "[out]" -an -r 15 -c:v libx264 -preset slow -crf 24 -movflags +faststart "${output}"
+            test -s "${output}"
+            rm -f "${marker}"
+            rm -rf "${frames_dir}"
+            echo "Created ${output}"
+          done
+          rm -rf godot/bestiary-motion
+
+      - name: Convert static hull and combat-state renders to WebP
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          for image in godot/bestiary-art/*.png; do
+            cwebp -quiet -q 88 -m 6 -mt -metadata none "${image}" -o "${image%.png}.webp"
+          done
+          find godot/bestiary-art -maxdepth 1 -type f -name "*.png" -delete
+          find godot/bestiary-art -maxdepth 1 -type f -name "*.gif" -delete
+
+      - name: Verify optimized hull, refit, attack and state assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          WEBP_COUNT="$(find godot/bestiary-art -maxdepth 1 -type f -name '*.webp' | wc -l)"
+          VIDEO_COUNT="$(find godot/bestiary-art -maxdepth 1 -type f -name '*-attack.mp4' | wc -l)"
+          DAMAGE_COUNT="$(find godot/bestiary-art -maxdepth 1 -type f \( -name '*-damaged-*.webp' -o -name '*-critical-*.webp' \) | wc -l)"
+          echo "Optimized WebP assets: ${WEBP_COUNT}"
+          echo "Smooth H.264 attack clips: ${VIDEO_COUNT}"
+          echo "Damage-state captures: ${DAMAGE_COUNT}"
+          test "${WEBP_COUNT}" -ge 140
+          test "${VIDEO_COUNT}" -ge 30
+          test "${DAMAGE_COUNT}" -ge 80
+          test -z "$(find godot/bestiary-art -maxdepth 1 -name '*.pending' -print -quit)"
+          sample="$(find godot/bestiary-art -maxdepth 1 -name '*-attack.mp4' | head -1)"
+          ffprobe -v error -select_streams v:0 -show_entries stream=codec_name -of default=noprint_wrappers=1 "${sample}" | grep -qx 'codec_name=h264'
+          ffprobe -v error -select_streams v:0 -show_entries stream=r_frame_rate -of default=noprint_wrappers=1 "${sample}" | grep -qx 'r_frame_rate=15/1'
+          test -z "$(find godot/bestiary-art -maxdepth 1 \( -name '*.png' -o -name '*.gif' \) -print -quit)"
+          du -sh godot/bestiary-art
+
+      - name: Commit rendered artwork to this feature branch
+        shell: bash
+        env:
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A godot/bestiary-art/
+          if git diff --cached --quiet; then
+            echo "Rendered artwork is already up to date."
+            exit 0
+          fi
+          git commit -m "Add Godot-rendered bestiary hulls and combat previews"
+          git push origin "HEAD:${BRANCH}"
+
+      - name: Upload generated bestiary art
+        uses: actions/upload-artifact@v4
+        with:
+          name: concord-fleet-bestiary-art
+          path: godot/bestiary-art/
+          if-no-files-found: error
+          retention-days: 14

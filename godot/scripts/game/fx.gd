@@ -70,7 +70,7 @@ func ring(p: Vector2, r0: float, r1: float, col: Color, life := 0.4, w := 1.6) -
 		flashes.append({"k": "ring", "p": p, "r0": r0, "r1": r1, "col": col, "life": life, "max": life, "w": w})
 
 func shield_hit(e: Callable, a: float, cal := "m") -> void:
-	var C: Array = {"s": [0.3, 1.0, 0.24], "m": [0.45, 1.4, 0.32], "l": [0.6, 2.0, 0.4]}.get(cal, [0.45, 1.4, 0.32])
+	var C: Array = {"s": [0.35, 1.2, 0.22], "m": [0.52, 1.8, 0.24], "l": [0.62, 2.4, 0.32]}.get(cal, [0.52, 1.8, 0.24])
 	flashes.append({"k": "shield", "e": e, "a": a, "span": C[0], "lw": C[1], "life": C[2], "max": C[2], "big": cal == "l"})
 
 func impact(p: Vector2, cal := "m") -> void:
@@ -650,8 +650,16 @@ func draw_under(g: CanvasItem) -> void:
 		if p.k != "smoke" and p.k != "trail":
 			continue
 		var k: float = p.life / p.max
-		var col = Color(0.75, 0.75, 0.78, k * 0.32) if p.k == "trail" else Color(0.41, 0.41, 0.46, k * 0.42)
-		g.draw_circle(p.p, p.r * (1.0 + (1.0 - k) * 1.2), col)
+		var radius: float = p.r * (1.0 + (1.0 - k) * 1.2)
+		if p.k == "trail":
+			g.draw_circle(p.p, radius, Color(0.75, 0.78, 0.82, k * 0.32))
+		else:
+			# Pale slate outer smoke plus a visible orange back-lit core.
+			g.draw_circle(p.p, radius, Color(0.48, 0.52, 0.58, k * 0.42))
+			if k > 0.38:
+				var heat := (k - 0.38) / 0.62
+				g.draw_circle(p.p, radius * 0.46, Color(1.0, 0.34, 0.10, heat * 0.25))
+				g.draw_circle(p.p + Vector2(-radius * 0.08, -radius * 0.08), radius * 0.19, Color(1.0, 0.72, 0.36, heat * 0.24))
 	for c in chunks:
 		if c.k == "frag":
 			_draw_frag(g, c)
@@ -800,7 +808,7 @@ func draw_over(g: CanvasItem) -> void:
 				g.draw_arc(f.p, f.r1 - (f.r1 - f.r0) * k, 0, TAU, 40, Color(f.col, k * 0.7), f.w, true)
 			"shield":
 				var e: Dictionary = f.e.call()
-				var sp = minf(f.span, 18.0 / maxf(10.0, e.rx))
+				var sp = minf(minf(f.span, 0.52), 18.0 / maxf(10.0, e.rx))
 				_ellipse_arc(g, e.c, e.rx, e.ry, f.a - sp, f.a + sp, Color(DB.WC.shield, k * 0.55), f.lw)
 				_ellipse_arc(g, e.c, e.rx, e.ry, f.a - sp, f.a + sp, Color(DB.WC.shield, k * 0.12), f.lw * 2.6)
 				if f.big:

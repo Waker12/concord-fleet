@@ -4,9 +4,11 @@ extends Control
 
 signal start_game(difficulty: String)
 signal start_campaign
+signal skip_tutorial
 signal resume
 signal restart
 signal to_menu
+signal open_bestiary
 
 var panel: PanelContainer
 var box: VBoxContainer
@@ -106,10 +108,13 @@ func show_start() -> void:
 		b.button_pressed = Settings.difficulty == d[0]
 		row.add_child(b)
 	box.add_child(row)
-	var camp_b = UI.accent_button("New campaign", func(): start_campaign.emit())
+	var camp_b = UI.accent_button("Begin story prologue", func(): start_campaign.emit())
 	camp_b.custom_minimum_size.y = 56
 	camp_b.add_theme_font_size_override("font_size", 20)
 	box.add_child(camp_b)
+	var skip_b = UI.button("Skip tutorial · start standard campaign", func(): skip_tutorial.emit(), 42)
+	skip_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.add_child(skip_b)
 	var row2 = UI.hbox(8)
 	var go = UI.button("Skirmish", func(): start_game.emit(Settings.difficulty))
 	go.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -117,6 +122,9 @@ func show_start() -> void:
 	var s2 = UI.button("Settings", func(): show_settings("start"))
 	s2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row2.add_child(s2)
+	var codex = UI.button("Ship bestiary", func(): open_bestiary.emit())
+	codex.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row2.add_child(codex)
 	if Settings.is_desktop() and not OS.has_feature("web"):
 		var q = UI.button("Quit", func(): get_tree().quit())
 		q.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -124,13 +132,18 @@ func show_start() -> void:
 	box.add_child(row2)
 	camp_b.grab_focus.call_deferred()
 
-func show_pause(info: String) -> void:
+func show_pause(info: String, tutorial_active := false) -> void:
 	_screen = "pause"
 	_clear()
 	_title("BATTLE PAUSED", "Paused")
 	_text(info)
 	var r = UI.accent_button("Resume", func(): resume.emit())
 	box.add_child(r)
+	if tutorial_active:
+		var skip = UI.button("Skip tutorial · start standard campaign", func(): skip_tutorial.emit(), 42)
+		box.add_child(skip)
+	var codex = UI.button("Ship bestiary", func(): open_bestiary.emit(), 42)
+	box.add_child(codex)
 	var row = UI.hbox(8)
 	for spec in [["Settings", func(): show_settings("pause")], ["Restart", func(): restart.emit()], ["Main menu", func(): to_menu.emit()]]:
 		var b = UI.button(spec[0], spec[1])
