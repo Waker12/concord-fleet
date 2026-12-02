@@ -257,16 +257,19 @@ func _siege_waves(dt: float) -> void:
 
 ## Battle chatter in heavy fights (mid and late game).
 func _chatter(dt: float) -> void:
-	if phase < 1 or sim.heat < 60.0:
+	if phase < 1 or sim.heat < 80.0:
 		return
 	chat_t -= dt
 	if chat_t > 0.0:
 		return
-	chat_t = randf_range(6.0, 10.0)
+	# Keep ambient radio traffic occasional; important combat reports use their own channel.
+	chat_t = randf_range(18.0, 26.0)
 	var side: String = "blue" if randf() < 0.6 else "red"
 	var us: Array = sim.units.filter(func(u): return u.alive and u.team == side and not u.captain)
 	if not us.is_empty():
-		sim.comms.emit("chatter_ally" if side == "blue" else "chatter_enemy", side, us[randi() % us.size()].ship, {})
+		var speaker = us[randi() % us.size()]
+		var details := {"ace": speaker.ace} if speaker.ace != "" else {}
+		sim.comms.emit("chatter_ally" if side == "blue" else "chatter_enemy", side, speaker.ship, details)
 
 ## A civilian colony: habitats and a mining station with a couple of freighters. Friendly to you, prey to the rest.
 var colony_threat := false
@@ -396,14 +399,37 @@ func spawn_pirate_fleet(ships: Array) -> void:
 	Audio.play("raid_horn")
 
 func _ev_derelict() -> void:
+	# The hulk is only a contact. It never wakes up until the player investigates it.
 	var p := Vector2(randf_range(90.0, DB.W - 90.0), sim.front + randf_range(-160.0, 160.0))
+	sim.wrecks.append({"pos": p, "key": "ship:paladin:blue", "s": 1.05, "rot": PI,
+		"t": 9999.0, "size": "l", "derelict": true, "investigated": false})
+	sim.callout(p, Color("#d2a66b"))
+	sim.announce.emit("DORMANT CAPITAL HULK DETECTED · TAP TO INVESTIGATE", Color("#d2a66b"))
+
+## Called only by the player's explicit interaction with a dormant hulk.
+func activate_derelict(wreck: Dictionary) -> void:
+	if wreck.get("investigated", false):
+		return
+	wreck["investigated"] = true
+	wreck["t"] = 0.1
+	var p: Vector2 = wreck.pos
 	var sid: String = ["paladin", "bastion"][randi() % 2]
-	var u: Ent.Unit = _spawn_pirate(sid, p, 0.45)
-	if u != null:
-		u.ace = "Derelict"
-		u.sp_k = 0.0
-	sim.callout(p, DB.TEAMS.pirate.e)
-	sim.announce.emit("DERELICT WARSHIP REACTIVATES!", DB.TEAMS.pirate.t)
+	var spawned: Array = sim.spawn("red", sid, p, PI)
+	if spawned.is_empty():
+		return
+	var u: Ent.Unit = spawned[0]
+	u.ace = "Derelict Warden"
+	u.hp = u.maxhp * 0.48
+	u.sh = 0.0
+	u.sp_k = 1.0
+	u.tgt = sim.captain
+	u.slot = sim.captain.pos if sim.captain != null else p + Vector2(-180.0, 0.0)
+	u.has_slot = true
+	sim.cinematic.emit(p)
+	sim.announce.emit("DERELICT REACTOR IGNITION · HOSTILE CAPITAL ONLINE", Color("#d8323c"))
+	sim.comms.emit("enemy_capital", "red", sid, {"ace": u.ace})
+	Audio.play("klaxon")
+	Audio.play("warp_heavy")
 
 func _ev_defector() -> void:
 	var cands: Array = sim.units.filter(func(x): return x.alive and x.team == "red" and x.size == "m" and x.ace == "")
@@ -598,7 +624,7 @@ func _war_chatter(dt: float) -> void:
 var _recent: Array = []
 
 func _say(kind: String, side: String, ship: String, data: Dictionary) -> void:
-	talk_t = 4.0
+	talk_t = 7.0
 	sim.comms.emit(kind, side, ship, data)
 
 ## A side that's losing but won't retreat calls nearby fleets for help (the campaign answers, or nobody does).
