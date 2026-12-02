@@ -1024,9 +1024,9 @@ func _draw_glow(g: CanvasItem) -> void:
 		if def.get("aura", 0):
 			g.draw_arc(u.pos, def.aura, 0, TAU, 64, Color(DB.TEAMS[u.team].e, 0.06), 1.0)
 		var barrier_nearby: bool = u.bar_fl > 0.05
-		# On mobile, avoid an O(ships²) proximity scan during large engagements.
-		# The barrier still flashes on impact; desktop retains the proximity arc.
-		if not barrier_nearby and (Settings.is_desktop() or sim.units.size() < 28):
+		# The proximity arc is cosmetic. Avoid the per-ship O(ships²) scan on mobile;
+		# shield impact flashes remain visible and desktop keeps the full effect.
+		if not barrier_nearby and Settings.is_desktop():
 			for enemy in sim.units:
 				if enemy.team != u.team and enemy.alive and enemy.pos.distance_to(u.pos) < 320.0:
 					barrier_nearby = true
