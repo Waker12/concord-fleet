@@ -152,16 +152,16 @@ class SectorPick extends Control:
 				ks[side] += 1
 			if n.kind == "home":
 				draw_rect(Rect2(m(Vector2(Wd() / 2.0, L() - 88.0)) - Vector2(5, 4), Vector2(10, 8)), Color("#4fb3ff"))
-			var feature := ""
-			if n.kind == "derelict": feature = "derelict"
-			elif n.get("hideout", false) or n.kind == "hideout": feature = "hideout"
-			elif n.get("rift", false) or n.kind == "rift": feature = "rift"
-			elif n.get("colony", false): feature = "colony"
-			elif n.kind == "resource": feature = "resource"
-			elif n.kind == "nebula": feature = "nebula"
-			elif n.kind == "corrupted": feature = "corrupted"
-			if feature != "":
-				_feature_marker(Vector2(size.x - 18, 18), feature, view.t)
+			var features: Array = []
+			if n.kind == "derelict": features.append("derelict")
+			if n.get("hideout", false) or n.kind == "hideout": features.append("hideout")
+			if n.get("rift", false) or n.kind == "rift": features.append("rift")
+			if n.get("colony", false): features.append("colony")
+			if n.kind == "resource": features.append("resource")
+			if n.kind == "nebula": features.append("nebula")
+			if n.kind == "corrupted": features.append("corrupted")
+			for fi in features.size():
+				_feature_marker(Vector2(size.x - 18, 16.0 + fi * 15.0), features[fi], view.t)
 			# One size-coded symbol per fleet group; no hull list or ship count is exposed.
 			var row_y := {"ally": 0.72, "enemy": 0.28, "pirate": 0.55, "old": 0.43}
 			var row_x := {"ally": 0, "enemy": 0, "pirate": 0, "old": 0}
