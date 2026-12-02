@@ -1,13 +1,56 @@
 extends Node
-## Visible renderer benchmark. Run on the target browser/device; headless runs are not representative.
+## Visible renderer benchmark. Run in a foreground browser on the target device.
+## Godot frame intervals and browser requestAnimationFrame cadence are measured separately.
 const WARMUP_SECONDS := 2.0
-const SAMPLE_SECONDS := 6.0
+const SAMPLE_SECONDS := 8.0
 const PROFILES := [
 	{"name": "light", "ships_per_side": 6},
 	{"name": "medium", "ships_per_side": 16},
 	{"name": "heavy", "ships_per_side": 24}
 ]
 const ROSTER := ["heimdall", "paladin", "falchion", "condor", "warden", "bombard", "vanguard", "wasp", "anvil", "breacher", "auger"]
+const RAF_BOOTSTRAP := """(function() {
+  if (window.__cfRafProbe) return true;
+  const samples = [];
+  let previous = 0;
+  let total = 0;
+  let active = true;
+  function tick(now) {
+    if (!active) return;
+    if (previous > 0) {
+      samples.push(now - previous);
+      if (samples.length > 900) samples.shift();
+      total++;
+    }
+    previous = now;
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+  function percentile(sorted, p) {
+    if (!sorted.length) return 0;
+    return sorted[Math.min(sorted.length - 1, Math.max(0, Math.ceil(sorted.length * p) - 1))];
+  }
+  window.__cfRafProbe = {
+    reset: function() { samples.length = 0; total = 0; previous = 0; },
+    read: function() {
+      const sorted = samples.slice().sort((a,b) => a-b);
+      const avg = sorted.length ? sorted.reduce((a,b) => a+b, 0) / sorted.length : 0;
+      return {
+        samples: sorted.length, total: total, avg_ms: avg,
+        p50_ms: percentile(sorted, .50), p95_ms: percentile(sorted, .95),
+        p99_ms: percentile(sorted, .99), max_ms: sorted.length ? sorted[sorted.length-1] : 0,
+        visibility: document.visibilityState, focused: document.hasFocus(),
+        dpr: window.devicePixelRatio || 1,
+        viewport_width: window.innerWidth, viewport_height: window.innerHeight,
+        screen_width: screen.width, screen_height: screen.height,
+        screen_refresh_hz: screen.frameRate || null,
+        user_agent: navigator.userAgent
+      };
+    },
+    stop: function() { active = false; }
+  };
+  return true;
+})();"""
 
 var world: World
 var sim: Sim
@@ -27,6 +70,9 @@ var texture_memory_samples: Array[float] = []
 var video_memory_samples: Array[float] = []
 var render_cpu_samples: Array[float] = []
 var render_gpu_samples: Array[float] = []
+var sim_update_cpu_samples: Array[float] = []
+var last_raf: Dictionary = {}
+var raf_sampling_started := false
 var fx_count_samples: Array[float] = []
 var spark_segment_samples: Array[float] = []
 var spark_batch_samples: Array[float] = []
@@ -37,23 +83,38 @@ func _ready() -> void:
 	overlay = Label.new()
 	overlay.position = Vector2(18, 16)
 	overlay.add_theme_color_override("font_color", Color("#d9e8f5"))
-	overlay.add_theme_font_size_override("font_size", 16)
+	overlay.add_theme_font_size_override("font_size", 15)
 	var layer := CanvasLayer.new()
 	layer.layer = 20
 	add_child(layer)
 	layer.add_child(overlay)
 	download_button = Button.new()
 	download_button.text = "DOWNLOAD JSON REPORT"
-	download_button.position = Vector2(18, 210)
+	download_button.position = Vector2(18, 250)
 	download_button.visible = false
 	download_button.pressed.connect(_download_report)
 	layer.add_child(download_button)
 	world = World.new()
 	add_child(world)
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
-	overlay.text = "CONCORD FLEET · RENDER BENCHMARK\nPreparing ship artwork…"
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval(RAF_BOOTSTRAP, true)
+	overlay.text = "CONCORD FLEET · DIAGNOSTIC BENCHMARK\nPreparing ship artwork…"
 	await Art.bake_all()
 	_start_profile(0)
+
+func _reset_browser_probe() -> void:
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("window.__cfRafProbe && window.__cfRafProbe.reset()", true)
+
+func _read_browser_probe() -> Dictionary:
+	if not OS.has_feature("web"):
+		return {"available": false, "reason": "Not running in a browser"}
+	var raw: Variant = JavaScriptBridge.eval("JSON.stringify(window.__cfRafProbe ? window.__cfRafProbe.read() : {})", true)
+	var parsed: Variant = JSON.parse_string(str(raw))
+	if parsed is Dictionary:
+		return parsed
+	return {"available": false, "reason": "Browser timing probe unavailable"}
 
 func _start_profile(index: int) -> void:
 	profile_index = index
@@ -67,6 +128,10 @@ func _start_profile(index: int) -> void:
 	video_memory_samples.clear()
 	render_cpu_samples.clear()
 	render_gpu_samples.clear()
+	sim_update_cpu_samples.clear()
+	last_raf = {}
+	raf_sampling_started = false
+	_reset_browser_probe()
 	fx_count_samples.clear()
 	spark_segment_samples.clear()
 	spark_batch_samples.clear()
@@ -87,18 +152,19 @@ func _start_profile(index: int) -> void:
 	world.follow_on = false
 	world.cam_goal = Vector2.INF
 	world.cam.position = Vector2(DB.CX, 830.0)
-	overlay.text = "CONCORD FLEET · RENDER BENCHMARK\nProfile %d/3: %s · %d ships\nWarming up…" % [
+	overlay.text = "CONCORD FLEET · DIAGNOSTIC BENCHMARK\nProfile %d/3: %s · %d ships\nWarming up…" % [
 		index + 1, str(profile.name).to_upper(), sim.units.size()
 	]
 
 func _physics_process(dt: float) -> void:
 	if sim == null:
 		return
+	var started := Time.get_ticks_usec()
 	sim.update(dt)
+	sim_update_cpu_samples.append(float(Time.get_ticks_usec() - started) / 1000.0)
 	effect_timer -= dt
 	if effect_timer <= 0.0 and not sim.units.is_empty():
 		effect_timer = 0.14
-		# Exercise the game's actual impact VFX path, not placeholder particles.
 		for _i in 3:
 			var unit = sim.units[effect_cursor % sim.units.size()]
 			effect_cursor += 1
@@ -110,6 +176,11 @@ func _process(delta: float) -> void:
 		return
 	elapsed += delta
 	var measuring := elapsed >= WARMUP_SECONDS
+	if measuring and not raf_sampling_started:
+		# Align browser RAF and simulation CPU samples with the post-warmup window.
+		sim_update_cpu_samples.clear()
+		_reset_browser_probe()
+		raf_sampling_started = true
 	if measuring:
 		frame_samples.append(delta * 1000.0)
 		draw_samples.append(float(_canvas_render_info(RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME)))
@@ -121,16 +192,21 @@ func _process(delta: float) -> void:
 		fx_count_samples.append(float(_fx_count()))
 		spark_segment_samples.append(float(sim.fx.spark_segments_last_draw))
 		spark_batch_samples.append(float(sim.fx.spark_batches_last_draw))
+		last_raf = _read_browser_probe()
 	var profile: Dictionary = PROFILES[profile_index]
 	var remaining := maxf(0.0, WARMUP_SECONDS + SAMPLE_SECONDS - elapsed)
-	overlay.text = "CONCORD FLEET · RENDER BENCHMARK\n%s · %d ships · %d FX objects\nFPS: %d   Frame: %.1f ms\nDraw calls: %d   Render objects: %d\nTexture memory: %.1f MB   Video memory: %.1f MB\n%s" % [
+	var raf_line := "Browser RAF: n/a"
+	if not last_raf.is_empty() and bool(last_raf.get("available", true)):
+		raf_line = "Browser RAF p50/p95: %.1f / %.1f ms" % [float(last_raf.get("p50_ms", 0.0)), float(last_raf.get("p95_ms", 0.0))]
+	overlay.text = "CONCORD FLEET · DIAGNOSTIC BENCHMARK\n%s · %d ships · %d FX objects\nGodot: %d FPS · %.1f ms/frame\n%s\nDraw calls: %d · Objects: %d\nSim update CPU: %.2f ms avg\nTexture: %.1f MB · Video: %.1f MB\n%s" % [
 		str(profile.name).to_upper(), sim.units.size(), _fx_count(),
-		Engine.get_frames_per_second(), delta * 1000.0,
+		Engine.get_frames_per_second(), delta * 1000.0, raf_line,
 		int(_canvas_render_info(RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME)),
 		int(_canvas_render_info(RenderingServer.VIEWPORT_RENDER_INFO_OBJECTS_IN_FRAME)),
+		_average(sim_update_cpu_samples),
 		float(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED)) / 1048576.0,
 		float(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED)) / 1048576.0,
-		"Measuring… %.1f s remaining" % remaining if measuring else "Warming up…"
+		"Sampling… %.1f s remaining" % remaining if measuring else "Warming up…"
 	]
 	if elapsed >= WARMUP_SECONDS + SAMPLE_SECONDS:
 		reports.append(_finish_profile(profile))
@@ -138,7 +214,7 @@ func _process(delta: float) -> void:
 			_start_profile(profile_index + 1)
 		else:
 			_write_report()
-			overlay.text = "RENDER BENCHMARK COMPLETE\nReport saved. Download the JSON report below."
+			overlay.text = "DIAGNOSTIC BENCHMARK COMPLETE\nDownload the JSON report below."
 			print("RENDER PERFORMANCE BENCHMARK ", "FAIL" if benchmark_failed else "PASS")
 			if OS.has_feature("web"):
 				download_button.visible = true
@@ -148,12 +224,16 @@ func _process(delta: float) -> void:
 func _finish_profile(profile: Dictionary) -> Dictionary:
 	var sorted_frames := frame_samples.duplicate()
 	sorted_frames.sort()
+	var raf := _read_browser_probe()
 	var report := {
 		"name": str(profile.name),
 		"ships": sim.units.size(),
 		"ships_start": ships_at_start,
 		"ships_end": sim.units.size(),
 		"sample_frames": frame_samples.size(),
+		"sim_update_cpu_ms_avg": _average(sim_update_cpu_samples),
+		"sim_update_cpu_ms_p95": _percentile(_sorted(sim_update_cpu_samples), 0.95),
+		"browser_raf": raf,
 		"frame_ms_avg": _average(frame_samples),
 		"frame_ms_p50": _percentile(sorted_frames, 0.50),
 		"frame_ms_p95": _percentile(sorted_frames, 0.95),
@@ -186,6 +266,11 @@ func _finish_profile(profile: Dictionary) -> Dictionary:
 		printerr("RENDER BENCHMARK REGRESSION: spark segments were not batched in profile ", report.name)
 	return report
 
+func _sorted(values: Array[float]) -> Array[float]:
+	var result := values.duplicate()
+	result.sort()
+	return result
+
 func _canvas_render_info(info: int) -> int:
 	return RenderingServer.viewport_get_render_info(
 		get_viewport().get_viewport_rid(),
@@ -217,6 +302,7 @@ func _percentile(sorted_values: Array[float], percentile: float) -> float:
 	return sorted_values[index]
 
 func _write_report() -> void:
+	var browser := _read_browser_probe()
 	var report := {
 		"benchmark": "concord_fleet_rendered",
 		"version": 2,
@@ -225,12 +311,15 @@ func _write_report() -> void:
 		"renderer": ProjectSettings.get_setting("rendering/renderer/rendering_method", "unknown"),
 		"warmup_seconds": WARMUP_SECONDS,
 		"sample_seconds_per_profile": SAMPLE_SECONDS,
+		"browser_environment": browser,
 		"profiles": reports,
-		"notes": [
-			"Run in a visible window or exported browser on the target device; headless results are not representative.",
-			"Frame time includes the observed frame interval and may include VSync or browser scheduling.",
-			"Canvas draw-call/object counts use the viewport canvas pass; CPU/GPU render-time monitors are enabled for this viewport.",
-			"Video memory monitors can report zero or unsupported values on some renderers and browsers."
+		"interpretation": [
+			"Godot frame intervals are measured inside the engine; browser RAF intervals are measured independently by requestAnimationFrame.",
+			"Similar slow Godot and RAF intervals suggest browser/display scheduling or device-wide load; fast RAF with slow Godot frames points toward the game/engine workload.",
+			"RAF measures callback cadence, not physical display presentation. It cannot prove the panel's actual scanout FPS.",
+			"Run in a visible foreground tab, keep the screen awake, and disable battery saver for comparable device results.",
+			"Sim update CPU timing measures Sim.update only; it excludes rendering, browser compositing, and GPU execution.",
+			"GPU/render timing and video memory may be unsupported or zero on some WebGL drivers."
 		]
 	}
 	var path := OS.get_environment("PERF_RENDER_REPORT_PATH")
