@@ -25,10 +25,18 @@ var tutorial_active := false
 var prologue: Prologue = null
 var paused := false
 var tac_pause := false   # tactical pause: the battle freezes, the camera and taps still work (tap ships for details)
+var battle_speed := 1.0
 var _last_pan := 0
 var relief_t := 15.0
 var _web_diag_elapsed := 0.0
 var web_diag_enabled := false
+
+func toggle_battle_speed() -> void:
+	if not playing or sim == null or paused or tac_pause or sim.over != "":
+		return
+	battle_speed = 1.5 if is_equal_approx(battle_speed, 1.0) else 1.0
+	hud.set_speed_label(battle_speed)
+	Audio.ui("tap")
 
 func time_since_pan() -> float:
 	return (Time.get_ticks_msec() - _last_pan) / 1000.0
@@ -117,6 +125,7 @@ func _ready() -> void:
 	if OS.has_feature("web"):
 		web_diag_enabled = str(JavaScriptBridge.eval("new URLSearchParams(window.location.search).get('debug') || ''", true)) == "1"
 	hud.pause_pressed.connect(toggle_tac_pause)
+	hud.speed_pressed.connect(toggle_battle_speed)
 	hud.menu_pressed.connect(func(): set_paused(true))
 	menus.start_game.connect(_on_start)
 	menus.start_campaign.connect(_start_campaign)
@@ -170,6 +179,8 @@ func _fit() -> void:
 
 ## A quiet AI-vs-AI battle runs behind the start menu.
 func _attract() -> void:
+	battle_speed = 1.0
+	Engine.time_scale = 1.0
 	sim = Sim.new("normal", false)
 	sim.stance = "push"
 	world.start(sim)
@@ -192,6 +203,8 @@ func _start_campaign() -> void:
 
 func _start_prologue() -> void:
 	_clear_prologue()
+	battle_speed = 1.0
+	Engine.time_scale = 1.0
 	camp = null
 	hud.camp = null
 	jump_to = -1
@@ -477,6 +490,8 @@ func _campaign_over() -> bool:
 	return true
 
 func _on_start(diff: String) -> void:
+	battle_speed = 1.0
+	Engine.time_scale = 1.0
 	camp = null
 	hud.camp = null
 	Audio.stop_all()
@@ -493,6 +508,8 @@ func _on_start(diff: String) -> void:
 
 func _to_menu() -> void:
 	_clear_prologue()
+	battle_speed = 1.0
+	Engine.time_scale = 1.0
 	camp = null
 	hud.camp = null
 	starmap.visible = false
@@ -538,19 +555,20 @@ func _physics_process(dt: float) -> void:
 		return
 	if (bestiary != null and bestiary.visible) or paused or tac_pause or get_tree().paused:
 		return
+	var battle_dt: float = dt * battle_speed
 	# Standalone prologue owns its own gates; do not run campaign turn/reinforcement systems here.
 	if prologue != null and playing:
-		sim.update(dt)
-		prologue.update(dt)
+		sim.update(battle_dt)
+		prologue.update(battle_dt)
 		if prologue.finished:
 			_prologue_complete()
 		return
-	sim.update(dt)
+	sim.update(battle_dt)
 	if camp != null and playing and sim.over == "":
-		_relief(dt)
+		_relief(battle_dt)
 	if camp != null and playing:
 		if jump_to >= 0:
-			jump_t -= dt
+			jump_t -= battle_dt
 			hud.set_jump(jump_t, camp.nodes[jump_to].name)
 			if jump_t <= 0.0:
 				hud.set_jump(-1.0, "")
@@ -558,8 +576,8 @@ func _physics_process(dt: float) -> void:
 				return
 		else:
 			hud.set_jump(-1.0, "")
-		_live_reinforcements(dt)
-		live_t -= dt
+		_live_reinforcements(battle_dt)
+		live_t -= battle_dt
 		if live_t <= 0.0:
 			live_t = 1.0
 			CampaignBridge.live_update(camp, sim)
@@ -666,6 +684,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 	elif ev.is_action("toggle_mute"): hud._toggle_sound()
 	elif ev.is_action("confirm_place"): hud.confirm_place()
 	elif ev is InputEventKey and ev.physical_keycode == KEY_Q: hud.use_overdrive()
+	elif ev is InputEventKey and ev.physical_keycode == KEY_T: toggle_battle_speed()
 	elif ev is InputEventKey and ev.physical_keycode == KEY_E and camp != null: _distress()
 	elif ev is InputEventKey and ev.physical_keycode == KEY_K and camp != null: hud.toggle_sheet("eng")
 	elif ev is InputEventKey and ev.physical_keycode == KEY_V and camp != null:
