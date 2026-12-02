@@ -218,7 +218,7 @@ const statusFilter = document.getElementById("statusFilter");
 const classFilter = document.getElementById("classFilter");
 
 function visualFaction(ship){
-  if(ship.faction==="Rust Clans" || (ship.faction==="Carrier assets" && ["fighter","bombercraft"].includes(ship.id)))return "pirate";
+  if(ship.faction==="Rust Clans")return "pirate";
   if(ship.faction==="Old Ones")return "old";
   return teamColor;
 }
@@ -229,7 +229,7 @@ function combatFaction(ship){
 }
 function fileKey(id){return id.replace(/\+/g,"__");}
 function currentVisualId(){return selectedId+(selectedRefitId?"+"+selectedRefitId:"");}
-function hullArtUrl(ship){return previewAssetUrl(ship,"model");}
+function hullArtUrl(ship){return ART_BASE+fileKey(ship.id)+"-"+visualFaction(ship)+".png";}
 function previewAssetUrl(ship,mode){
   const key=fileKey(currentVisualId());
   const faction=visualFaction(ship);
