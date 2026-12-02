@@ -7,7 +7,8 @@ var camp: Campaign = null          # set while a campaign run is active
 var starmap: StarmapView
 var transit: TransitView
 var jump_to := -1                  # sector the jump drive is charging for (-1 = none)
-var jump_at := Vector2.INF         # where in that sector to drop out of hyperspace
+var jump_at := Vector2.INF         # captain and wing drop-out position
+var jump_reserve_at := Vector2.INF # separate reserve squadron drop-out position
 var jump_t := 0.0
 var live_t := 1.0
 var reinf_t := 40.0               # live battle: every so often a fleet next door may jump in
@@ -303,11 +304,12 @@ func show_starmap(on: bool) -> void:
 	get_tree().paused = on
 
 ## Warp chosen on the starmap: the jump drive charges while the battle goes on, then you jump.
-func _warp_to(to: int, at := Vector2.INF) -> void:
+func _warp_to(to: int, at := Vector2.INF, reserve_at := Vector2.INF) -> void:
 	if not camp.can_jump(to):
 		return
 	jump_to = to
 	jump_at = at if at != Vector2.INF else Vector2(camp.lane_w(to) * 0.5, camp.lane(to) * 0.81)
+	jump_reserve_at = reserve_at
 	show_starmap(false)
 	if in_combat():
 		jump_t = 4.5 if Engineering.has(camp.eng, "jump") else JUMP_CHARGE
@@ -467,17 +469,22 @@ func in_combat() -> bool:
 func _cancel_jump() -> void:
 	if jump_to >= 0:
 		jump_to = -1
+		jump_reserve_at = Vector2.INF
 		hud.banner("JUMP CANCELLED", Color("#8a94a3"))
 
 func _do_jump() -> void:
 	var to := jump_to
+	var reserve_at := jump_reserve_at
 	jump_to = -1
+	jump_reserve_at = Vector2.INF
 	CampaignBridge.write_back(camp, sim)
 	var hops: int = camp.jump_turns(to)
 	var fleet_ids: Array = ["falchion"]
 	for w in camp.player.wing:
 		fleet_ids.append(w.id)
 	camp.jump(to)
+	if reserve_at != Vector2.INF:
+		camp.deploy_reserve_squad(to, reserve_at)
 	_checkpoint("Strategic jump", false)
 	if _campaign_over():
 		return
