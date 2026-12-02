@@ -445,5 +445,29 @@ func _ready() -> void:
 	print("living war: war zone=%s, loss chatter=%s, enemy asked for help=%s, kept off structures=%s, faces=%s, lines said %s" % [war_ok, loss_said, asked.has("red"), off_ok, face_ok, said.slice(0, 8)])
 	if not (war_ok and loss_said and asked.has("red") and off_ok and face_ok):
 		fails += 1
+	# Salvage pickups remain manual during combat, then vacuum once the sector is truly clear.
+	var vc := Campaign.new(29)
+	var vs: Sim = CampaignBridge.make_sim(vc, "normal")
+	var hostile: Ent.Unit = vs.spawn("red", "wasp", vs.captain.pos + Vector2(500, 0), PI)[0]
+	var loot_pos: Vector2 = vs.captain.pos + Vector2(700, 300)
+	var salvage_before: int = vs.salvage
+	vs.loot = [
+		{"pos": loot_pos, "vel": Vector2.ZERO, "kind": "scrap", "amt": 40, "t": 0.0},
+		{"pos": loot_pos + Vector2(10, 0), "vel": Vector2.ZERO, "kind": "tech", "amt": 3, "t": 0.0},
+		{"pos": loot_pos + Vector2(20, 0), "vel": Vector2.ZERO, "kind": "module", "amt": 0, "mod": "beam", "t": 0.0},
+		{"pos": loot_pos + Vector2(30, 0), "vel": Vector2.ZERO, "kind": "blackbox", "amt": 0, "t": 0.0}
+	]
+	vs._update_loot(1.0 / 30.0)
+	var waits_for_clear: bool = vs.loot.size() == 4 and vs.salvage == salvage_before
+	hostile.alive = false
+	vs._cache.clear()
+	vs._update_loot(1.0 / 30.0)
+	var auto_recovered: bool = vs.loot.is_empty() and vs.salvage == salvage_before + 40 and vs.tech >= 3 and vs.found.has("beam") and vs.blackboxes >= 1
+	var recovered_once: int = vs.salvage
+	vs._update_loot(1.0 / 30.0)
+	var no_duplicate_pickup: bool = vs.salvage == recovered_once
+	print("auto salvage: waits for combat=%s, recovered scrap/tech/module/blackbox=%s, no duplicate collection=%s" % [waits_for_clear, auto_recovered, no_duplicate_pickup])
+	if not (waits_for_clear and auto_recovered and no_duplicate_pickup):
+		fails += 1
 	print("RESULT ", "FAIL" if fails else "PASS")
 	get_tree().quit(1 if fails else 0)
