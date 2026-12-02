@@ -36,7 +36,7 @@ func _ready() -> void:
 	var visibility_probe := Campaign.new(9913)
 	visibility_probe.fleets.clear()
 	for node in visibility_probe.nodes:
-		node.owner = Campaign.TEAM_NEUTRAL
+		node.owner = "neutral"
 	visibility_probe.nodes[visibility_probe.home].owner = Campaign.TEAM_ALLY
 	var far_node := -1
 	for node in visibility_probe.nodes:
