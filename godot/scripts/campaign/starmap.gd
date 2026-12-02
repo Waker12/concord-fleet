@@ -128,14 +128,8 @@ class SectorPick extends Control:
 			if not n.queue.is_empty():
 				draw_rect(Rect2(Vector2(size.x - 18, size.y - 18), Vector2(8, 8)), Color("#ffc861"))
 		else:
-			draw_string(font, Vector2(0, size.y * 0.5 - 8), "unexplored", HORIZONTAL_ALIGNMENT_CENTER, size.x, 11, Color(0.6, 0.7, 0.72))
-			# A reachable sector can return a limited sensor contact without revealing its structures.
-			if c.can_jump(view.sel):
-				var contacts := c.sensor_contacts(view.sel)
-				if contacts.ally > 0:
-					draw_string(font, Vector2(0, size.y * 0.5 + 12), "ALLY CONTACT · %d" % contacts.ally, HORIZONTAL_ALIGNMENT_CENTER, size.x, 9, Color("#4fb3ff"))
-				if contacts.enemy > 0:
-					draw_string(font, Vector2(0, size.y * 0.5 + 25), "HOSTILE CONTACT · %d" % contacts.enemy, HORIZONTAL_ALIGNMENT_CENTER, size.x, 9, Color("#ff4d5a"))
+			draw_string(font, Vector2(0, size.y * 0.5 - 8), "OUTSIDE SENSOR RANGE", HORIZONTAL_ALIGNMENT_CENTER, size.x, 10, Color(0.6, 0.7, 0.72))
+			draw_string(font, Vector2(0, size.y * 0.5 + 10), "No entity positions available", HORIZONTAL_ALIGNMENT_CENTER, size.x, 9, Color(0.45, 0.56, 0.59))
 		if c.can_jump(view.sel):
 			var a := m(view.arrive_world())
 			draw_arc(a, 9.0, 0, TAU, 20, Color("#ffe27a"), 1.4, true)
@@ -201,7 +195,7 @@ func _ready() -> void:
 	cl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(cl)
 	v.add_child(row)
-	legend_l = UI.label("Blue: allied · Red: enemy · Gold: unclaimed · Dark ?: unexplored\nSquares: structures (gold = flagship)\nArrows: where a fleet moves next\nPulsing ring: under siege\nWhite ring: you are here; teal rings: one jump away\nEach jump or wait is one turn: shipyards build, fleets move, other battles resolve.", 11, UI.FG)
+	legend_l = UI.label("Sensors reveal only your node and one jump around you or allied bases/fleets.\nBlue: allied · Red: enemy · Gold: neutral · Dark ?: outside sensor range\nW: derelict · P: pirate nest · R: terror rift\nFleet symbols scale from light patrol to extremely large.\nGold marker: your arrival · Green marker: reserve squadron arrival.\nTap Move reserve marker, then tap the preview to reposition it.", 11, UI.FG)
 	legend_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	legend_l.visible = false
 	v.add_child(legend_l)
@@ -389,7 +383,7 @@ func refresh() -> void:
 		if camp.can_jump(sel):
 			info_box.add_child(UI.label("No tactical details beyond one-jump sensor range", 11, UI.MUTED, UI.mono))
 		warp_b.disabled = not camp.can_jump(sel)
-		warp_b.text = "Jump to %s (%d turn%s)" % [camp.nodes[sel].name, camp.jump_turns(sel), "" if camp.jump_turns(sel) == 1 else "s"] if camp.can_jump(sel) else "Out of range"
+		warp_b.text = "Jump to %s (%d turn%s)" % [camp.nodes[sel].name if visible_node else "Unknown sector", camp.jump_turns(sel), "" if camp.jump_turns(sel) == 1 else "s"] if camp.can_jump(sel) else "Out of range"
 		log_l.text = "\n".join(camp.log_lines.slice(maxi(0, camp.log_lines.size() - 4)))
 		picker.queue_redraw()
 		queue_redraw()
