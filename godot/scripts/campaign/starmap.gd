@@ -152,7 +152,7 @@ func _ready() -> void:
 	cl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(cl)
 	v.add_child(row)
-	legend_l = UI.label("Blue: allied · Red: enemy · Gold: unclaimed · Dark ?: unexplored\nSquares: structures (gold = flagship)\nArrows: where a fleet moves next\nPulsing ring: under siege\nWhite ring: you are here; teal rings: one jump away\nEach jump or wait is one turn: shipyards build, fleets move, other battles resolve.", 11, UI.FG)
+	legend_l = UI.label("Blue: allied · Red: enemy · Gold: unclaimed · Dark ?: unexplored\nSquares: structures (gold = flagship)\nArrows: fleet routes and next movement\nPulsing ring: under siege\nWhite ring: you are here; teal rings: one jump away\nEach jump or wait is one turn: shipyards build, fleets move, other battles resolve.", 11, UI.FG)
 	legend_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	legend_l.visible = false
 	v.add_child(legend_l)
@@ -204,26 +204,33 @@ func _info_icons(n: Dictionary) -> void:
 	flow.add_theme_constant_override("h_separation", 4)
 	flow.add_theme_constant_override("v_separation", 4)
 	for st in n.structs:
-		var side: String = "red" if st.get("team", n.owner) == "enemy" else "blue"
+		var side: String = "red" if st.get("team", n.owner) == Campaign.TEAM_ENEMY else "blue"
 		if st.id == "flagship":
 			flow.add_child(_ic("st:citadel:%s" % side, 34, "Command station"))
 		elif DB.stations.has(st.id):
 			flow.add_child(_ic("st:%s:%s" % [st.id, side], 30, Campaign.CAMP_NAMES.get(st.id, DB.stations[st.id].name)))
 	if flow.get_child_count() > 0:
 		info_box.add_child(flow)
-	for team in ["ally", "enemy"]:
+	var labels := {
+		Campaign.TEAM_ALLY: ["Allied", ALLY, "blue"],
+		Campaign.TEAM_ENEMY: ["Enemy", ENEMY, "red"],
+		Campaign.TEAM_PIRATE: ["Pirate", DB.TEAMS.pirate.t, "red"],
+		Campaign.TEAM_OLD: ["Old One", DB.TEAMS.old.t, "red"]
+	}
+	for team in [Campaign.TEAM_ALLY, Campaign.TEAM_ENEMY, Campaign.TEAM_PIRATE, Campaign.TEAM_OLD]:
 		for f in camp.ships_at(team, sel):
+			var meta: Array = labels[team]
 			var h := UI.hbox(4)
-			var c: Color = ALLY if team == "ally" else ENEMY
-			h.add_child(_gl("fleet", c, "%d" % f.ships.size(), "%s fleet" % ("Allied" if team == "ally" else "Enemy")))
+			h.add_child(_gl("fleet", meta[1], "%d" % f.ships.size(), "%s fleet" % meta[0]))
 			var seen := {}
 			for sh in f.ships:
-				if not seen.has(sh.id) and seen.size() < 5:
+				if not seen.has(sh.id) and seen.size() < 4 and DB.ships.has(sh.id):
 					seen[sh.id] = true
-					h.add_child(_ic("ship:%s:%s" % [sh.id, "blue" if team == "ally" else "red"], 24, DB.ships[sh.id].name))
-			if not f.path.is_empty():
-				h.add_child(UI.label("> " + camp.node_name(f.path[0]), 11, Color(c, 0.8), UI.mono))
+					h.add_child(_ic("ship:%s:%s" % [sh.id, meta[2]], 22, DB.ships[sh.id].name))
 			info_box.add_child(h)
+			var detail := UI.label(camp.intent_text(f), 10, Color(meta[1], 0.9), UI.mono)
+			detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			info_box.add_child(detail)
 	if not n.queue.is_empty():
 		var q: Dictionary = n.queue[0]
 		var hq := UI.hbox(4)
@@ -485,29 +492,39 @@ func _draw() -> void:
 				_dotted(P(f.node), P(f.path[0]), Color(hc, 0.8))
 	_lbl_seen.clear()
 	for f in camp.fleets:
-		if not camp.is_known(f.node) or f.get("nemesis", false) or f.team == "old":
+		var intel: bool = f.get("strategic_intel", false)
+		var disclosed: bool = camp.is_known(f.node) or intel
+		if not disclosed or f.get("nemesis", false) or f.team == "old":
 			continue
-		var col: Color = ALLY if f.team == "ally" else (DB.TEAMS.pirate.t if f.team == "pirate" else ENEMY)
-		var p0 := P(f.node) + (Vector2(-28, -14) if f.team == "ally" else Vector2(26, -16))
+		var col: Color = ALLY if f.team == Campaign.TEAM_ALLY else (DB.TEAMS.pirate.t if f.team == Campaign.TEAM_PIRATE else ENEMY)
+		var node_pos := P(f.node)
+		var p0 := node_pos + (Vector2(-28, -14) if f.team == Campaign.TEAM_ALLY else Vector2(26, -16))
 		var tri := PackedVector2Array([p0 + Vector2(0, -8), p0 + Vector2(6, 4), p0 + Vector2(-6, 4)])
 		draw_colored_polygon(tri, col)
 		draw_string(font, p0 + Vector2(8, 6), str(f.ships.size()), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, col)
-		if f.team == "ally":
+		# Allied plans and detected enemy operations expose their full route. Other
+		# hostile fleets reveal only their next hop when the destination is known.
+		var full_route: bool = f.team == Campaign.TEAM_ALLY or intel
+		var route: Array = [f.node]
+		route.append_array(f.path)
+		var draw_steps: int = 0
+		if full_route:
+			draw_steps = route.size() - 1
+		elif route.size() > 1 and camp.is_known(route[1]):
+			draw_steps = 1
+		for step in draw_steps:
+			_dotted(P(route[step]), P(route[step + 1]), Color(col, 0.7 if step == 0 else 0.32))
+		if f.get("status", "") == "assembling":
+			draw_arc(node_pos, 29.0 + 3.0 * sin(t * 4.0), 0, TAU, 40, Color(col, 0.95), 2.4, true)
+		if f.team == Campaign.TEAM_ALLY or intel:
 			var it: String = camp.intent(f)
 			if it != "hold":
-				var lbl: String = {"deploy": "DEPLOYING", "escort": "CONCORDIA", "siege": "SIEGE", "attack": "ATTACK", "reinforce": "REINFORCE", "move": "MOVING"}.get(it, "")
-				var lp: Vector2 = (P(f.node) + P(f.path[0])) / 2.0 + Vector2(0, -8) if not f.path.is_empty() else P(f.node) + Vector2(0, 64)
+				var lbl: String = {"assemble": "ASSEMBLING", "deploy": "DEPLOYING", "escort": "CONCORDIA", "siege": "SIEGE", "attack": "ATTACK", "reinforce": "REINFORCE", "move": "MOVING", "hunt": "HUNTING"}.get(it, "MOVING")
+				var lp: Vector2 = (P(f.node) + P(f.path[0])) / 2.0 + Vector2(0, -8) if not f.path.is_empty() else node_pos + Vector2(0, 64)
 				var lk := "%d>%d" % [f.node, f.path[0] if not f.path.is_empty() else -1]
 				lp.y -= 11.0 * int(_lbl_seen.get(lk, 0))
 				_lbl_seen[lk] = int(_lbl_seen.get(lk, 0)) + 1
-				draw_string(font, lp + Vector2(-60, 0), lbl, HORIZONTAL_ALIGNMENT_CENTER, 120, 9, Color("#5be08a") if f.get("mcv", false) else ALLY)
-		if not f.path.is_empty():
-			var a := P(f.node)
-			var b := P(f.path[0])
-			var dir := (b - a).normalized()
-			var m := a + (b - a) * 0.55
-			var nrm := Vector2(-dir.y, dir.x)
-			draw_colored_polygon(PackedVector2Array([m + dir * 8.0, m - dir * 4.0 + nrm * 6.0, m - dir * 4.0 - nrm * 6.0]), col)
+				draw_string(font, lp + Vector2(-66, 0), lbl, HORIZONTAL_ALIGNMENT_CENTER, 132, 9, Color("#5be08a") if f.team == Campaign.TEAM_ALLY else ENEMY)
 	# you
 	var pp := P(camp.player.node)
 	draw_arc(pp, 30.0, 0, TAU, 40, Color(1, 1, 1, 0.9), 2.0, true)
