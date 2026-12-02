@@ -449,6 +449,18 @@ func _tentacles(g: CanvasItem, e, s: float, alpha: float) -> void:
 ## Structures feel alive: rotating rings, pulsing cores, a swirling rift, shipyard bays and blinking lights.
 func _station_life(g: CanvasItem, sid: String, team: String, s: float, alpha: float, d: Dictionary) -> void:
 	var tc: Dictionary = DB.TEAMS.get(team, DB.TEAMS.blue)
+	var chase: Dictionary = d.get("chase", {})
+	var chase_xs: Array = chase.get("xs", [])
+	var chase_ys: Array = chase.get("ys", [])
+	if not chase_xs.is_empty() and not chase_ys.is_empty():
+		var active_idx := int(floor(time * 5.2)) % chase_ys.size()
+		for idx in chase_ys.size():
+			var distance := (idx - active_idx + chase_ys.size()) % chase_ys.size()
+			var glow_alpha := 0.95 if distance == 0 else (0.35 if distance == chase_ys.size() - 1 else 0.1)
+			for x in chase_xs:
+				var point := Vector2(float(x), float(chase_ys[idx])) * s
+				g.draw_circle(point, 2.6 * s, Color(tc.e, glow_alpha * 0.45 * alpha))
+				g.draw_circle(point, 0.85 * s, Color(1.0, 1.0, 1.0, glow_alpha * alpha))
 	match sid:
 		"citadel":
 			for k in 6:
