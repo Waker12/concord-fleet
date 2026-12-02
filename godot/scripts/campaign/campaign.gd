@@ -269,6 +269,17 @@ func fleet_classification(ships: Array) -> String:
 			return tier
 	return "Unclassified"
 
+## A full campaign clash needs a Small Fleet (15 FP) or larger on BOTH sides.
+## Smaller contacts still fight as patrol skirmishes; they do not get a major-clash set piece.
+const MAJOR_CLASH_MIN_FP := 15
+
+func engagement_type(ally_ships: Array, enemy_ships: Array) -> String:
+	if ally_ships.is_empty() or enemy_ships.is_empty():
+		return "none"
+	if fleet_points(ally_ships) >= MAJOR_CLASH_MIN_FP and fleet_points(enemy_ships) >= MAJOR_CLASH_MIN_FP:
+		return "clash"
+	return "skirmish"
+
 func _pick_hull(pool: Array) -> String:
 	return str(pool[rng.randi_range(0, pool.size() - 1)])
 
