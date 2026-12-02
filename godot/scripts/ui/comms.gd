@@ -48,7 +48,7 @@ const LINES := {
 	"opening_false_alarm": ["All hostiles destroyed. False alarm, then? Stand down and return to formation.", "That was almost embarrassing. Earth Control, the patrol is clear. We're coming home."],
 	"opening_anomaly": ["Wait. That signature didn't disappear. It was masking something behind it.", "No... those aren't echoes. Multiple capital-class signatures. They're coming through together!"],
 	"opening_nemesis": ["I am Admiral Kessa Vorn. You have mistaken this system's silence for safety. I have come to take your home apart.", "Concord command. Remember this voice, Captain. I am the one who will leave you nothing to return to."],
-	"opening_siege": ["They're ignoring our ships! The heavy hulls are locking onto the station!", "Massive energy build-up detected. Their siege weapons are charging directly at the station. We cannot let them fire!"],
+	"opening_siege": ["Earth Station's core is gone! The siege fleet has destroyed our base. All surviving ships, evacuate!", "The station has fallen. Repeat, Earth Station is lost. Get every surviving crew member off the platform!"],
 	"opening_charge": ["Their spinal weapons are charging. Impact forecast in seconds. All batteries, concentrate fire!", "Station shields are collapsing under those siege lances. We need to break their firing cycle!"],
 	"opening_station_fall": ["Earth Station is breaking apart! Structural integrity is gone—evacuate the docks!", "Command is lost. Repeat, Earth Station has been breached. All surviving ships, fall back!"],
 	"opening_evac": ["Captain, this is Commander Solenne. I have a clear jump corridor. Get your ship to my marker—we are leaving now.", "We can't save the station. We can still save the people aboard. Follow my ship, Captain. Jump on my mark."],
