@@ -43,13 +43,18 @@ func toggle_tac_pause() -> void:
 
 ## A side that won't retreat called for help: nearby fleets answer, or nobody does.
 func _fleet_signature(ships: Array) -> String:
-	var largest := 0
+	# Report the overall formation size, not just its largest escort.
+	var rank := 0
+	if ships.size() >= 8:
+		rank = 2
+	elif ships.size() >= 4:
+		rank = 1
 	for ship in ships:
 		var sid := str(ship.get("id", ""))
-		var cls := DB.ship_class(sid) if DB.ships.has(sid) else "light"
-		var rank := {"light": 0, "medium": 1, "large": 2, "capital": 3}.get(cls, 0)
-		largest = maxi(largest, rank)
-	return ["SMALL", "MEDIUM", "LARGE", "CAPITAL-SCALE"][largest]
+		var cls := DB.ship_class(sid)
+		var hull_rank := {"light": 0, "medium": 1, "large": 2, "capital": 3}.get(cls, 0)
+		rank = maxi(rank, hull_rank)
+	return ["SMALL", "MEDIUM", "LARGE", "CAPITAL-SCALE"][rank]
 
 ## A side that won't retreat called for help: nearby fleets answer, with an explicit sensor warning.
 func _assist(team: String) -> void:
