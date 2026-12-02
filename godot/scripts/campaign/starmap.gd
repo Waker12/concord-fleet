@@ -97,7 +97,7 @@ class SectorPick extends Control:
 			if feature != "":
 				view._draw_feature_marker(Vector2(size.x - 18, 18), feature, view.t, true)
 			# One size-coded symbol per fleet group; no hull list or ship count is exposed.
-			var row_y := {"ally": 0.72, "enemy": 0.28, "pirate": 0.5, "old": 0.5}
+			var row_y := {"ally": 0.72, "enemy": 0.28, "pirate": 0.55, "old": 0.43}
 			var row_x := {"ally": 0, "enemy": 0, "pirate": 0, "old": 0}
 			for team2 in ["ally", "enemy", "pirate", "old"]:
 				for f in c.ships_at(team2, view.sel):
@@ -105,6 +105,15 @@ class SectorPick extends Control:
 					var wp2 := Vector2(Wd() * (0.5 + (idx - 1.0) * 0.12), L() * float(row_y[team2]))
 					view._draw_fleet_marker(m(wp2), team2, f.ships, view.t, true)
 					row_x[team2] = idx + 1
+			# The player and their attached wing are distinct from strategic allied task groups.
+			if view.sel == c.player.node:
+				var player_pos := m(Vector2(Wd() * 0.5, L() * 0.88))
+				draw_colored_polygon(PackedVector2Array([player_pos + Vector2(0, -6), player_pos + Vector2(5, 4), player_pos + Vector2(-5, 4)]), Color("#ffe27a"))
+				for wi in mini(c.player.wing.size(), 4):
+					var wing_pos := player_pos + Vector2((wi - 1.5) * 8.0, 8.0)
+					draw_circle(wing_pos, 2.2, Color("#4fb3ff"))
+			if not n.queue.is_empty():
+				draw_rect(Rect2(Vector2(size.x - 18, size.y - 18), Vector2(8, 8)), Color("#ffc861"))
 		else:
 			draw_string(font, Vector2(0, size.y * 0.5 - 8), "unexplored", HORIZONTAL_ALIGNMENT_CENTER, size.x, 11, Color(0.6, 0.7, 0.72))
 			# A reachable sector can return a limited sensor contact without revealing its structures.
