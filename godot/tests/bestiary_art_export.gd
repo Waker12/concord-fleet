@@ -64,8 +64,6 @@ func _art_factions(id: String) -> Array[String]:
 		return ["pirate"]
 	if ["fighter", "bombercraft"].has(base):
 		return ["blue", "red", "pirate"]
-	if base == "mender":
-		return ["blue", "red", "civ"]
 	return ["blue", "red"]
 
 func _export_all_hulls() -> int:
