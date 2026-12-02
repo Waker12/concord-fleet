@@ -757,3 +757,12 @@ Next: node variety (siege / defend / assist / intercept framing, missions like B
 - Derelict capital contacts are dormant wrecks, not automatic hostile spawns. The player must select the wreck and explicitly reboot its reactor to start a fight; scanning instead grants salvage and tech. Campaign derelict nodes surface the same interaction. Skirmish director contacts are also dormant until investigated.
 - The generic arrival event is suppressed on derelict campaign nodes to avoid stacking two discovery prompts.
 - Dialogue cards use responsive, compact widths and tighter spacing. Comms fit the available HUD width, anonymous radio traffic no longer invents a different pilot name on every line, and chatter cadence is slower. Named commanders use a larger pool and avoid reusing active enemy commander names; campaign allied officers avoid duplicate names within the current roster.
+
+
+## Derelict, comms, ship previews and refit polish (2026-12-02)
+- Derelict capital contacts are passive scene objects. A player must explicitly tap and choose a recovery or reactor-reboot option; no ally AI or timer can activate the hulk.
+- Derelict recovery now offers distinct black-box and weapons-stripping rewards, alongside the risky manual reactor reboot.
+- Warp-in ship tiles use a composite preview that draws the hull and its turret hardpoints, avoiding empty socket/hole previews.
+- Weapon refit upgrades use weapon-system icons and readable full labels instead of two-letter abbreviations.
+- Multishot repeats are delayed until the original weapon's charge cycle has cleared; the campaign test verifies the refit reaches the live weapon definition.
+- Hail/comms panels use a compact responsive width and shorter message duration. Ambient chatter is less frequent and never queues behind an active message.
