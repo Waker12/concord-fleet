@@ -1346,7 +1346,7 @@ func defect(u: Ent.Unit) -> void:
 
 ## A broken ship warps out (it survives and regroups next door).
 func flee(u: Ent.Unit) -> void:
-	fled.append({"team": u.team, "id": u.ship, "dmg": Campaign.ship_hp(u.ship) * (1.0 - u.hp / maxf(1.0, u.maxhp)), "ace": u.ace})
+	fled.append({"team": u.team, "id": u.ship, "dmg": Campaign.ship_hp(u.ship) * (1.0 - u.hp / maxf(1.0, u.maxhp)), "ace": u.ace, "fleet_tag": u.fleet_tag})
 	warp_out(u)
 
 ## Any ship leaving the sector jumps out visibly: a flash, a ring and a streak along its heading.

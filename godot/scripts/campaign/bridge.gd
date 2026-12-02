@@ -116,11 +116,13 @@ static func write_back(camp: Campaign, sim: Sim) -> void:
 			if camp.nodes[l].owner == side:
 				dest = l
 				break
-		var ff := camp._add_fleet(side, dest, [])
+		var ff := camp._add_fleet(side, n.id, [])
 		var se := {"id": fe.id, "dmg": fe.dmg}
 		if fe.ace != "":
 			se["ace"] = fe.ace
 		ff.ships = [se]
+		camp._stage_fleet(ff, dest, "retreat")
+		camp._log("%s retreats from %s toward %s." % [DB.ships[fe.id].name, n.name, camp.nodes[dest].name])
 	sim.fled = []
 	live_update(camp, sim)
 	if sim.captain != null and sim.captain.alive:

@@ -337,6 +337,10 @@ func distress() -> Dictionary:
 				continue
 			var g := _add_fleet(f.team, here, [])
 			g.ships = come
+			g.path = f.path.duplicate()
+			if not g.path.is_empty() and g.path[0] == here:
+				g.path.pop_front()
+			g.garrison = false
 			g.doctrine = f.get("doctrine", "reinforcement")
 			g.status = "engaged"
 			g.origin = f.get("origin", f.node)
@@ -876,6 +880,7 @@ func _old_ones_orders() -> void:
 		var here: Dictionary = nodes[f.node]
 		if not here.structs.is_empty() and not here.get("rift", false):
 			f.path = []
+			f.status = "engaged"
 			continue
 		if f.path.is_empty():
 			var best := -1
@@ -888,8 +893,7 @@ func _old_ones_orders() -> void:
 					bl = dd
 					best = n.id
 			if best >= 0:
-				f.goal = best
-				f.path = _path(f.node, best)
+				_send(f, best, "old_one")
 				if f.get("warned", -1) != best:
 					f["warned"] = best
 					news.append(["OLD ONE WILL STRIKE %s IN %d TURN%s" % [nodes[best].name.to_upper(), f.path.size(), "" if f.path.size() == 1 else "S"], Color("#d070ff")])
@@ -960,8 +964,8 @@ func _pirate_raids() -> void:
 			ships.append("scrapmother")
 		var f := _add_fleet(TEAM_PIRATE, n.id, ships)
 		var tgt: int = cands[rng.randi() % cands.size()]
-		_send(f, tgt)
-		_log("A Rust Clan raid (%d ships) leaves %s for %s." % [ships.size(), n.name, nodes[tgt].name])
+		_stage_fleet(f, tgt, "raid")
+		_log("A Rust Clan raid assembles at %s for %s." % [n.name, nodes[tgt].name])
 	for f in fleets:
 		if f.team != TEAM_PIRATE or not f.path.is_empty() or nodes[f.node].get("hideout", false):
 			continue
