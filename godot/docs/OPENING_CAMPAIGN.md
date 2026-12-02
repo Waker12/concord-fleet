@@ -56,3 +56,26 @@ The sequence controller should call these keys at the corresponding gates. Keep 
 - Siege weapons never damage units, even through splash, and never target units.
 - The player survives the prologue through an evacuation transition; this is not a game-over screen.
 - Restarting the prologue reproduces the same sequence; subsequent campaign play is no longer scripted.
+
+
+## Tutorial pause and skip contract
+
+The tutorial must distinguish **instruction pauses** from **hands-on practice**:
+
+- While a tutorial instruction card, dialogue choice, or refit/mission explanation is open, pause the scene tree so combat, projectiles, cooldowns, AI, production, timers, and campaign clocks cannot advance. Tutorial UI and dialogue must use an always-processing UI layer so the player can continue or skip while paused.
+- During a hands-on movement or interaction step, unpause only the local simulation needed for that action. Keep campaign-level pressure systems disabled for the entire prologue: no random director events, ambushes, reinforcements, relief deployments, passive campaign economy ticks, automatic turn advancement, unrelated mission generation, or background fleet movement.
+- The tutorial controller owns the transition between these states. It must explicitly pause before showing a step prompt and resume only when the player chooses Continue or the required action is detected. Never let an instructional pause be bypassed by an ordinary simulation timer.
+- The pause menu must remain available during the tutorial. If the player pauses manually, preserve the current tutorial step and do not advance its action gate.
+- Add a visible **Skip tutorial** action on the opening menu and in the tutorial pause menu. Confirming it exits the tutorial cleanly and starts the standard campaign without replaying prologue events. Do not skip by merely hiding the overlay: clear tutorial callbacks, timers, scripted spawns, temporary restrictions, and pause state first.
+- Skipping must not delete or alter normal campaign systems. The regular campaign starts with its ordinary generated map, fleets, missions, economy, and director enabled.
+- The start-menu skip entry point is wired through `Menus.skip_tutorial` to `Main._start_campaign_skipped()`. The guided tutorial controller and its pause gates still need to be implemented; until that controller is in place, the normal campaign path remains the functional destination.
+
+## Core-mechanics regression checklist
+
+- [ ] While an instruction panel is open, simulation time, AI, projectiles, cooldowns, and all timers remain frozen.
+- [ ] During movement practice, only local player movement and the minimum required world interaction run.
+- [ ] No random hostile warp-in occurs during the routine mission or tutorial instructions.
+- [ ] Campaign resources, production queues, fleet movement, mission expiry, and turn counters do not change during the prologue.
+- [ ] The false-alarm patrol and siege fleet spawn only at their authored story gates.
+- [ ] Manual pause/resume preserves the exact tutorial step and its completion state.
+- [ ] Skip tutorial clears all tutorial state and launches an ordinary campaign with normal systems restored.
