@@ -64,6 +64,11 @@ func _ready() -> void:
 	if DB.ship_class("leviathan") != "large":
 		_fail("Leviathan did not retain its current Large class.")
 		return
+	for station_id in ["lightdock", "heavydock", "capyard"]:
+		var station: Dictionary = DB.stations.get(station_id, {})
+		if not station.has("chase"):
+			_fail("Living station chase-light data missing for " + station_id)
+			return
 	for ship_id in ["heimdall", "tyrant", "minotaur", "leviathan"]:
 		if DB.ships[ship_id].parts.size() < 40:
 			_fail("Hero hull geometry did not load for " + ship_id)
