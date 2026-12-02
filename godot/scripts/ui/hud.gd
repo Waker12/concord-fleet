@@ -985,27 +985,31 @@ func _hail(u: Ent.Unit) -> void:
 func _derelict_card(wreck: Dictionary) -> void:
 	if wreck.get("investigated", false):
 		return
-	var scan := func():
+	var recover := func(salvage_gain: int, tech_gain: int, message: String):
 		if wreck.get("investigated", false):
 			return
 		wreck["investigated"] = true
 		wreck["t"] = 0.1
-		sim.salvage += 65
-		sim.tech += 2
+		sim.salvage += salvage_gain
+		sim.tech += tech_gain
 		if camp != null:
 			camp.salvage = sim.salvage
 			camp.tech = sim.tech
 			camp.nodes[camp.player.node]["derelict_cleared"] = true
-			camp._log("Recovered the black box and reactor stores from a derelict capital.")
-		banner("DERELICT SALVAGE RECOVERED · +65 SALVAGE · +2 TECH", Color("#d2a66b"))
+			camp._log(message)
+		banner("DERELICT STRIPPED · +%d SALVAGE · +%d TECH" % [salvage_gain, tech_gain], Color("#d2a66b"))
+	var blackbox := func(): recover.call(35, 3, "Recovered the derelict's encrypted black box and reactor telemetry.")
+	var strip := func(): recover.call(110, 0, "Stripped intact weapons, armor and power couplings from a derelict capital.")
 	var reboot := func():
+		if wreck.get("investigated", false):
+			return
 		if sim.director != null:
 			sim.director.activate_derelict(wreck)
 		if camp != null:
 			camp.nodes[camp.player.node]["derelict_cleared"] = true
-			camp._log("The derelict capital's reactor was restarted. A hostile warship is active.")
-	show_event("Dormant battleship", "A capital-class hull drifts without power. Its black box and reactor stores may still be intact. A controlled reboot could restore its weapons — or wake something dangerous.",
-		[["Recover data + salvage", scan], ["Reboot reactor", reboot], ["Leave it", func(): pass]])
+			camp._log("The player authorized a derelict reactor reboot. A damaged hostile capital came online.")
+	show_event("Dormant battleship", "A dead capital hull is drifting with its reactor cold. You can recover its black box, strip valuable systems, or attempt a dangerous manual reboot. Nothing happens until you choose.",
+		[["Recover black box · +3 tech", blackbox], ["Strip weapons · +110 salvage", strip], ["Reboot reactor", reboot], ["Leave it", func(): pass]])
 
 ## A civilian colony: trade, or ask for a volunteer ship (once per visit, only when it's safe).
 var volunteer_turn := -1
