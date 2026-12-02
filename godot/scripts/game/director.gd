@@ -472,6 +472,10 @@ func announce_campaign_engagement(kind: String, blue_points: int, red_points: in
 ## Clash: a big allied army and a bigger enemy one warp in at opposite edges, form up, then charge each other.
 ## Your fleet can tip the scales.
 func _ev_clash() -> void:
+	# Campaign clashes are staged from actual strategic fleets by announce_campaign_engagement().
+	# Never use the skirmish-mode random army generator in a campaign sector.
+	if sim.campaign:
+		return
 	big_t = sim.t
 	var blue_army: Array = army("blue", Sim.ally_name(2 + (1 if phase >= 2 else 0)))
 	var red_army: Array = army("red", "%s %s" % [COMMANDER_RANKS[randi() % COMMANDER_RANKS.size()], Sim.ACE_NAMES[randi() % Sim.ACE_NAMES.size()]], 1)
