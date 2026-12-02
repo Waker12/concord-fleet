@@ -10,11 +10,29 @@ func _ready() -> void:
 			printerr("script failed to compile: " + path)
 			fails += 1
 	# A parse error in an autoload doesn't stop the run, so check every autoload actually loaded.
-	for a in ["DB", "Settings", "Audio", "Art"]:
+	for a in ["DB", "Settings", "Audio", "Art", "BattlePerf"]:
 		var n := get_node_or_null("/root/" + a)
 		if n == null or n.get_script() == null:
 			printerr("autoload %s failed to load" % a)
 			fails += 1
+	# Adaptive presentation limits must never discard callback-driven weapon effects.
+	var saved_tier: int = BattlePerf.tier
+	BattlePerf.tier = BattlePerf.Tier.CRITICAL
+	var callback_probe := FX.new()
+	callback_probe.view = Rect2(10000, 10000, 10, 10)
+	var wave_ticks := [0]
+	var special_ticks := [0]
+	var nova_ticks := [0]
+	for i in 12:
+		callback_probe.waves.append({"life": 1.0, "max": 1.0, "ph": 0.0, "p": Vector2.ZERO, "v": Vector2.ZERO, "hist": [], "n": 2, "on_tick": func(_w: Dictionary): wave_ticks[0] += 1, "c1": Color.WHITE, "c2": Color.WHITE, "w": 1.0})
+		callback_probe.specials.append({"k": "storm", "life": 1.0, "max": 1.0, "p": Vector2.ZERO, "v": Vector2.ZERO, "on_tick": func(_s: Dictionary, _dt: float): special_ticks[0] += 1})
+		callback_probe.novas.append({"life": 1.0, "max": 1.0, "r": 4.0, "R": 90.0, "on_ring": func(_n: Dictionary): nova_ticks[0] += 1})
+	callback_probe.update(0.01)
+	var gameplay_fx_ok: bool = wave_ticks[0] == 12 and special_ticks[0] == 12 and nova_ticks[0] == 12
+	print("BattlePerf safety: callback-driven waves/specials/novas preserved at CRITICAL tier=%s" % gameplay_fx_ok)
+	if not gameplay_fx_ok:
+		fails += 1
+	BattlePerf.tier = saved_tier
 	for diff in ["normal"]:
 		var sim := Sim.new(diff)
 		var over := [""]
