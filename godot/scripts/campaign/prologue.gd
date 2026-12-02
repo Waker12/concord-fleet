@@ -2,11 +2,11 @@ class_name Prologue
 extends RefCounted
 ## Deterministic opening scenario, isolated from the generated Campaign lifecycle.
 
-enum Stage { OUTBOUND, RETURN_HOME, PATROL, FALSE_ALARM, SIEGE, EVACUATION, COMPLETE }
+enum Stage { REFIT, ACCEPT_MISSION, OUTBOUND, RELAY_INTERACTION, RETURN_HOME, PATROL, FALSE_ALARM, SIEGE, EVACUATION, COMPLETE }
 var home := Vector2.ZERO
 var relay := Vector2.ZERO
 const NEMESIS := "Admiral Kessa Vorn"
-var stage: Stage = Stage.OUTBOUND
+var stage: Stage = Stage.REFIT
 var sim: Sim
 var hud: Hud
 var stage_t := 0.0
@@ -29,10 +29,19 @@ func begin(battle: Sim, interface: Hud) -> void:
 	home = Vector2(DB.CX, DB.by(1712.0))
 	relay = Vector2(DB.CX + 230.0, DB.H * 0.52)
 	hud.comms_box.say("opening_station", "home", "")
-	hud.comms_box.say("opening_refit", "command", "")
-	hud.comms_box.say("opening_mission", "home", "", {"node": "Lunar Relay"})
 	hud.banner("PROLOGUE · EARTH STATION", Color("#1fd4c8"), 5.0)
-	hud.show_toast("Move to the marked relay, recover the core, then return to Earth Station.")
+	_instruction("ENGINEERING · REFIT BAY", "Before departure, fit the supplied Kinetic Battery to your Falcon's first weapon hardpoint.", [
+		["Fit Kinetic Battery", func():
+			var refit := Engineering.fresh()
+			var result := Engineering.fit_at(refit, 0, "w", 0)
+			if result == "":
+				sim.refit_captain(refit)
+				hud.comms_box.say("opening_refit", "command", "")
+				_offer_mission()
+			else:
+				hud.show_toast(result)
+		]
+	])
 
 func update(dt: float) -> void:
 	if _disposed or finished or sim == null:
@@ -46,10 +55,15 @@ func update(dt: float) -> void:
 	match stage:
 		Stage.OUTBOUND:
 			if sim.captain != null and sim.captain.pos.distance_to(relay) < 105.0:
-				stage = Stage.RETURN_HOME
-				stage_t = 0.0
-				hud.comms_box.say("opening_objective", "home", "")
-				hud.banner("NAVIGATION CORE RECOVERED · RETURN TO EARTH", Color("#1fd4c8"), 5.0)
+				stage = Stage.RELAY_INTERACTION
+				_instruction("LUNAR RELAY · INTERACTION", "The beacon is within reach. Recover the navigation core from its signal cache.", [
+					["Recover navigation core", func():
+						hud.comms_box.say("opening_objective", "home", "")
+						stage = Stage.RETURN_HOME
+						stage_t = 0.0
+						hud.banner("NAVIGATION CORE RECOVERED · RETURN TO EARTH", Color("#1fd4c8"), 5.0)
+					]
+				])
 		Stage.RETURN_HOME:
 			if sim.captain != null and sim.captain.pos.distance_to(home) < 210.0:
 				stage = Stage.PATROL
@@ -90,6 +104,29 @@ func update(dt: float) -> void:
 			if stage_t >= 9.0:
 				finished = true
 				stage = Stage.COMPLETE
+
+func _offer_mission() -> void:
+	stage = Stage.ACCEPT_MISSION
+	hud.comms_box.say("opening_mission", "home", "", {"node": "Lunar Relay"})
+	_instruction("EARTH COMMAND · NEW ASSIGNMENT", "Accept the routine retrieval: travel to the Lunar Relay, recover its navigation core, and return to Earth Station.", [
+		["Accept mission", func():
+			stage = Stage.OUTBOUND
+			stage_t = 0.0
+			hud.show_toast("Mission accepted · Lunar Relay")
+		]
+	])
+
+## Instruction cards freeze the complete simulation until the player acts.
+func _instruction(title: String, body: String, options: Array) -> void:
+	var wrapped: Array = []
+	for option in options:
+		var action: Callable = option[1]
+		wrapped.append([option[0], func():
+			get_tree().paused = false
+			action.call()
+		])
+	get_tree().paused = true
+	hud.show_event(title, body, wrapped)
 
 func _spawn(ids: Array, y: float, name_nemesis := false) -> void:
 	var ships: Array = []

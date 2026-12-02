@@ -204,8 +204,8 @@ func _start_prologue() -> void:
 	menus.visible = false
 	playing = true
 	tutorial_active = true
-	prologue.begin(sim, hud)
 	set_paused(false)
+	prologue.begin(sim, hud)
 
 func _clear_prologue() -> void:
 	if prologue != null:
@@ -553,7 +553,7 @@ func _notification(what: int) -> void:
 func _physics_process(dt: float) -> void:
 	if sim == null or not Art.is_ready:
 		return
-	if (bestiary != null and bestiary.visible) or paused or tac_pause:
+	if (bestiary != null and bestiary.visible) or paused or tac_pause or get_tree().paused:
 		return
 	# Standalone prologue owns its own gates; do not run campaign turn/reinforcement systems here.
 	if prologue != null and playing:
