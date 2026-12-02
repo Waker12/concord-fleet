@@ -622,5 +622,17 @@ func _ready() -> void:
 	print("auto salvage: waits for combat/arrivals=%s/%s, recovered scrap/tech/module/blackbox=%s, vacuum once=%s, manual pickup once=%s" % [waits_for_clear, waits_for_arrival, auto_recovered, no_duplicate_pickup, manual_once and manual_no_duplicate])
 	if not (waits_for_clear and waits_for_arrival and auto_recovered and no_duplicate_pickup and manual_once and manual_no_duplicate):
 		fails += 1
+	# Mission boards and recon destinations must be reproducible from the campaign seed.
+	var board_a := Campaign.new(205)
+	var board_b := Campaign.new(205)
+	var offers_a: Array = Missions.offers_at(board_a, board_a.home)
+	var offers_b: Array = Missions.offers_at(board_b, board_b.home)
+	var signature_a: Array = offers_a.map(func(m): return "%s:%d:%s" % [m.kind, m.target, m.title])
+	var signature_b: Array = offers_b.map(func(m): return "%s:%d:%s" % [m.kind, m.target, m.title])
+	var seeded_missions: bool = signature_a == signature_b
+	var maw_faction_ok: bool = Bestiary.OLD_IDS.has("maw") and not Bestiary.PIRATE_IDS.has("maw")
+	print("campaign content: seeded mission boards=%s, Maw classified as Old One=%s" % [seeded_missions, maw_faction_ok])
+	if not (seeded_missions and maw_faction_ok):
+		fails += 1
 	print("RESULT ", "FAIL" if fails else "PASS")
 	get_tree().quit(1 if fails else 0)

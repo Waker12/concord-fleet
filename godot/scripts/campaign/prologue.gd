@@ -16,6 +16,7 @@ var finished := false
 var _disposed := false
 var _siege_wave_two := false
 var _siege_charge_said := false
+var _siege_critical_said := false
 var _base_fall_said := false
 var _siege_reinforce_at := 40.0
 
@@ -87,10 +88,15 @@ func update(dt: float) -> void:
 				hud.comms_box.say("opening_nemesis", "red", "", {"ace": NEMESIS})
 				# The siege fleet is visible on approach. No siege dialogue until it reaches
 				# the station and the station is actually destroyed.
-				_spawn(["vanguard", "aegis", "bombard", "breacher"], DB.H * 0.18, true)
+				# Kessa commands the heavy Anvil siege hull, not a disposable escort.
+				_spawn(["vanguard", "aegis", "bombard", "anvil"], DB.H * 0.18, true)
 		Stage.SIEGE:
 			siege_t += dt
 			var siege_ships: Array = sim.units.filter(func(u): return u.alive and u.team == "red" and u.def.get("siege", 0))
+			if not _siege_critical_said and sim.flag.blue.alive and sim.flag.blue.hp <= sim.flag.blue.maxhp * 0.45:
+				_siege_critical_said = true
+				hud.comms_box.say("opening_station_critical", "home", "")
+				hud.banner("EARTH STATION · STRUCTURAL FAILURE", Color("#d8323c"), 6.0)
 			if not _siege_charge_said:
 				for siege_ship in siege_ships:
 					var siege_target = sim._siege_target(siege_ship)
@@ -101,6 +107,7 @@ func update(dt: float) -> void:
 						break
 			if not _siege_wave_two and siege_t >= 22.0:
 				_siege_wave_two = true
+				hud.comms_box.say("opening_wave_two", "command", "")
 				_spawn(["anvil", "bombard", "breacher", "aegis"], DB.H * 0.12)
 			elif sim.flag.blue.alive and siege_t >= _siege_reinforce_at and siege_ships.is_empty():
 				# Keep the scripted siege moving if the player destroys an entire wave.
