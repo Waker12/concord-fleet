@@ -42,6 +42,16 @@ func toggle_tac_pause() -> void:
 		hud.close_sheet()
 
 ## A side that won't retreat called for help: nearby fleets answer, or nobody does.
+func _fleet_signature(ships: Array) -> String:
+	var largest := 0
+	for ship in ships:
+		var sid := str(ship.get("id", ""))
+		var cls := DB.ship_class(sid) if DB.ships.has(sid) else "light"
+		var rank := {"light": 0, "medium": 1, "large": 2, "capital": 3}.get(cls, 0)
+		largest = maxi(largest, rank)
+	return ["SMALL", "MEDIUM", "LARGE", "CAPITAL-SCALE"][largest]
+
+## A side that won't retreat called for help: nearby fleets answer, with an explicit sensor warning.
 func _assist(team: String) -> void:
 	if camp == null or sim == null or sim.over != "":
 		return
@@ -51,9 +61,16 @@ func _assist(team: String) -> void:
 			hud.comms_box.say("assist_none", "command", "")
 		return
 	var mode := sim.warp_group(team, ships)
-	hud.comms_box.say("assist_come_ally" if team == "blue" else "assist_come_enemy", "blue" if team == "blue" else "red", ships[0].id, {"pilot": true} if team == "blue" else {})
-	hud.banner(("ALLIES ANSWER THE CALL" if team == "blue" else "ENEMY REINFORCEMENTS ANSWER THEIR CALL") + (" " + DROP_TXT[mode] if DROP_TXT[mode] != "" else ""),
-		Color("#1fd4c8") if team == "blue" else Color("#d8323c"))
+	var signature := _fleet_signature(ships)
+	if team == "blue":
+		hud.comms_box.say("assist_come_ally", "blue", ships[0].id, {"pilot": true})
+		hud.banner("FRIENDLY WARP SIGNATURE: %s REINFORCEMENTS INBOUND" % signature, Color("#1fd4c8"))
+	else:
+		hud.comms_box.say("assist_come_enemy", "red", ships[0].id, {})
+		Audio.play("klaxon")
+		hud.banner("WARP SIGNATURES DETECTED: %s HOSTILE FLEET INBOUND" % signature, Color("#d8323c"))
+	if DROP_TXT[mode] != "":
+		hud.banner("REINFORCEMENTS " + DROP_TXT[mode], Color("#d8323c") if team == "red" else Color("#1fd4c8"))
 
 ## When it's quiet here and an allied station nearby is under siege, the local allied squadron jumps out to help.
 func _relief(dt: float) -> void:
@@ -270,11 +287,16 @@ func _distress() -> void:
 	var na: int = res.ally.size()
 	var ne: int = res.enemy.size()
 	var ordered: int = int(res.get("ordered", 0))
+	var hostile_ordered: int = int(res.get("ordered_enemy", 0))
 	if camp != null:
 		if ordered > 0:
-			hud.banner("DISTRESS RECEIVED: %d ALLIED FLEET%s MOVING HERE" % [ordered, "" if ordered == 1 else "S"], Color("#1fd4c8"))
+			hud.banner("ALLIED DISTRESS ACKNOWLEDGED: %d FLEET%s EN ROUTE" % [ordered, "" if ordered == 1 else "S"], Color("#1fd4c8"))
 		else:
 			hud.banner("DISTRESS SENT: NO ALLIED FLEETS IN RANGE", Color("#8a94a3"))
+		if hostile_ordered > 0:
+			Audio.play("klaxon")
+			hud.comms_box.say("enemy_reinforce", "red", "", {"pilot": true})
+			hud.banner("HOSTILE DISTRESS RESPONSE: %d ENEMY FLEET%s DETECTED EN ROUTE" % [hostile_ordered, "" if hostile_ordered == 1 else "S"], Color("#d8323c"))
 	elif na == 0 and ne == 0:
 		hud.banner("DISTRESS SENT: NO FLEETS IN RANGE", Color("#8a94a3"))
 	else:
