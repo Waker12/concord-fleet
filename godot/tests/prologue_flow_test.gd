@@ -28,6 +28,7 @@ func _ready() -> void:
 	_check(not get_tree().paused, "Refit callback left the simulation paused.")
 	prologue._accept_mission()
 	_check(prologue.stage == Prologue.Stage.OUTBOUND, "Accepting the mission did not start outbound travel.")
+	prologue._resume_flight()
 
 	# Reach the relay and return home using the actual proximity transitions.
 	battle.captain.pos = prologue.relay
@@ -35,6 +36,7 @@ func _ready() -> void:
 	_check(prologue.stage == Prologue.Stage.RELAY_INTERACTION, "Entering relay range did not open the interaction.")
 	prologue._recover_relay()
 	_check(prologue.stage == Prologue.Stage.RETURN_HOME, "Recovering the relay did not start the return trip.")
+	prologue._resume_flight()
 	battle.captain.pos = prologue.home
 	prologue.update(0.1)
 	_check(prologue.stage == Prologue.Stage.PATROL, "Returning home did not trigger the patrol encounter.")
