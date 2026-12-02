@@ -113,8 +113,10 @@ h1{font:700 clamp(34px,5vw,62px)/.98 var(--display);letter-spacing:.015em;margin
 .matchup b{display:block;color:var(--muted);font:9px var(--mono);letter-spacing:.13em;text-transform:uppercase;margin-bottom:4px}
 .matchup p{font-size:12px;color:var(--soft)}
 .note{border-left:2px solid var(--accent);padding:9px 11px;background:rgba(232,184,91,.06);color:var(--soft);font-size:11.5px;line-height:1.6;margin-top:10px}
-.refits{display:flex;gap:6px;flex-wrap:wrap}
-.refit{border:1px solid var(--line2);padding:5px 8px;color:var(--soft);font:9px var(--mono);letter-spacing:.03em}
+.refits{display:grid;gap:8px}
+.refitRow{display:grid;gap:3px}
+.refitRow small{color:var(--muted);font:10px/1.5 var(--body)}
+.refit{display:inline-block;width:max-content;border:1px solid var(--line2);padding:5px 8px;color:var(--soft);font:9px var(--mono);letter-spacing:.03em}
 .refit[aria-pressed="true"]{border-color:var(--accent);background:rgba(232,184,91,.1);color:var(--accent)}
 .previewControls{display:flex;align-items:center;gap:7px;flex-wrap:wrap;padding:11px 14px;border-bottom:1px solid var(--line);background:#0a131d}
 .previewControls .controlLabel{color:var(--muted);font:9px var(--mono);letter-spacing:.13em;text-transform:uppercase;margin-right:3px}
@@ -227,6 +229,7 @@ function combatFaction(ship){
 }
 function fileKey(id){return id.replace(/\+/g,"__");}
 function currentVisualId(){return selectedId+(selectedRefitId?"+"+selectedRefitId:"");}
+function hullArtUrl(ship){return previewAssetUrl(ship,"model");}
 function previewAssetUrl(ship,mode){
   const key=fileKey(currentVisualId());
   const faction=visualFaction(ship);
@@ -336,7 +339,9 @@ function statusTag(status){
   return '<span class="tag">Data-only</span>';
 }
 function renderDetail(ship){
+  if(selectedId!==ship.id){selectedRefitId="";previewMode="model";}
   selectedId=ship.id;
+  if(selectedRefitId && !(REFITS[ship.id]||[]).includes(selectedRefitId))selectedRefitId="";
   const factionClass=ship.faction==="Rust Clans"?"pirate":ship.faction==="Old Ones"?"old":"blue";
   const factionName=ship.faction==="Blue / Red"?"SHARED BLUE / RED":ship.faction.toUpperCase();
   const u=ship.unit,h=ship.hull,info=ship.info;
@@ -356,7 +361,10 @@ function renderDetail(ship){
   const loses=h.loses||"No explicit weakness list in the hull design data.";
   const matchup=section("DESIGN MATCHUPS","DESIGN NOTES",'<div class="matchups"><div class="matchup"><b>Designed to pressure</b><p>'+esc(beats)+'</p></div><div class="matchup weak"><b>Vulnerable to</b><p>'+esc(loses)+'</p></div></div><div class="note">These strengths and weaknesses come from the hull design notes in <b>ships.json</b>. They are not a hard-coded ship-counter system in the combat AI.</div>',true);
   const dataNote=info.dataNote?'<div class="note">'+esc(info.dataNote)+'</div>':"";
-  const refitList=(REFITS[ship.id]||[]).map(v=>'<span class="refit">'+esc(pretty(v))+'</span>').join("");
+  const refitList=(REFITS[ship.id]||[]).map(v=>{
+    const up=UPGRADE_DATA[v]||{name:pretty(v),description:""};
+    return '<div class="refitRow"><span class="refit">'+esc(up.name)+'</span><small>'+esc(up.description||"Visual hull refit")+'</small></div>';
+  }).join("");
   const refitBlock=refitList?section("AVAILABLE REFITS","UPGRADE HULLS",'<div class="refits">'+refitList+'</div><div class="note">Refits are selected through the ship-upgrade system. They are variants of this internal hull ID, not separate base ship classes.</div>',true):"";
   document.getElementById("heroCopy").innerHTML=
     '<div class="tags">'+statusTag(ship.status)+'<span class="tag '+factionClass+'">'+esc(factionName)+'</span><span class="tag">'+esc(ship.tier)+'</span></div>'+
@@ -377,6 +385,7 @@ function renderDetail(ship){
   const weapons=section("WEAPON FIT","RUNTIME LOADOUT",weaponContent,false);
   const refit=section("REFIT VARIANTS","UPGRADE SYSTEM",refitList?'<div class="refits">'+refitList+'</div>':'<p>No separate upgrade hull variant is recorded for this base hull.',false);
   document.getElementById("detailBody").innerHTML=weapons+systems+profile+source+matchup+refit;
+  renderPreviewControls(ship);
   drawHero();
   renderRoster();
 }
@@ -384,9 +393,16 @@ function drawHero(){
   const ship=byId[selectedId];
   if(!ship)return;
   heroImage.classList.remove("missing");
-  heroImage.src=hullArtUrl(ship);
-  heroImage.alt=ship.hull.name+" — baked hull and turret artwork from the Godot painter";
-  heroImage.onerror=()=>{heroImage.classList.add("missing");heroImage.alt="In-game hull render not available for "+ship.hull.name;};
+  heroImage.src=previewAssetUrl(ship,previewMode);
+  heroImage.alt=ship.hull.name+" — "+previewMode+" presentation rendered by the Godot game engine";
+  document.getElementById("artLabel").textContent=
+    previewMode==="attack"?"LIVE GODOT COMBAT CAPTURE · LOOPING":
+    previewMode==="model"?"IN-GAME TOP-DOWN HULL RENDER":"RUNTIME COMBAT STATE · GODOT";
+  heroImage.onerror=()=>{
+    heroImage.classList.add("missing");
+    heroImage.alt="Godot preview not yet exported: "+previewMode;
+    document.getElementById("artLabel").textContent="PREVIEW ASSET NOT AVAILABLE YET";
+  };
 }
 function selectShip(id){
   const ship=byId[id];
@@ -396,6 +412,22 @@ function selectShip(id){
 rosterList.addEventListener("click",event=>{
   const button=event.target.closest(".rosterEntry");
   if(button)selectShip(button.dataset.id);
+});
+document.getElementById("previewControls").addEventListener("click",event=>{
+  const modeButton=event.target.closest("[data-mode]");
+  const refitButton=event.target.closest("[data-refit]");
+  const ship=byId[selectedId];
+  if(modeButton){
+    previewMode=modeButton.dataset.mode;
+    renderPreviewControls(ship);
+    drawHero();
+  }else if(refitButton){
+    selectedRefitId=refitButton.dataset.refit;
+    previewMode="model";
+    renderPreviewControls(ship);
+    drawHero();
+    renderRoster();
+  }
 });
 [search,factionFilter,statusFilter,classFilter].forEach(control=>control.addEventListener(control===search?"input":"change",renderRoster));
 document.getElementById("resetFilters").addEventListener("click",()=>{
