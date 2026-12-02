@@ -82,6 +82,18 @@ func _ready() -> void:
 	print("strategic invasion: staged at capital=%s, doctrine composition=%s, moved by one map node=%s" % [invasion_staged, invasion_composition, invasion_moved])
 	if not (invasion_staged and invasion_composition and invasion_moved):
 		fails += 1
+	# Capital garrisons keep their flagship and two strongest escorts when task forces detach.
+	var escort_campaign := Campaign.new(44)
+	var escort_garrison := escort_campaign._add_fleet(Campaign.TEAM_ENEMY, escort_campaign.capital,
+		["heimdall", "bastion", "leviathan", "vanguard", "falchion", "hornet", "aegis"], true)
+	var mobile_escort: Array = escort_campaign._detach_garrison(escort_garrison, 2)
+	var kept_capitals: int = escort_garrison.ships.filter(func(sh): return DB.ship_class(sh.id) == "capital").size()
+	var kept_escorts: int = escort_garrison.ships.filter(func(sh): return DB.ship_class(sh.id) != "capital").size()
+	var mobile_capitals: int = mobile_escort.filter(func(sh): return DB.ship_class(sh.id) == "capital").size()
+	var escort_rule_ok: bool = kept_capitals == 1 and kept_escorts >= 2 and mobile_capitals == 0 and mobile_escort.size() >= 2
+	print("capital escort rule: protected flagship and escorts=%s; detached task force has no unescorted capital=%s" % [escort_rule_ok, mobile_capitals == 0])
+	if not escort_rule_ok:
+		fails += 1
 	# Separate fleet IDs and doctrine survive the live-battle write-back.
 	var identity_campaign := Campaign.new(43)
 	var identity_target: int = identity_campaign.nodes[identity_campaign.home].links[0]
