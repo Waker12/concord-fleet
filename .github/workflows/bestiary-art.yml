@@ -97,6 +97,7 @@ jobs:
             cwebp -quiet -q 88 -m 6 -mt -metadata none "${image}" -o "${image%.png}.webp"
           done
           find godot/bestiary-art -maxdepth 1 -type f -name "*.png" -delete
+          find godot/bestiary-art -maxdepth 1 -type f -name "*.gif" -delete
 
       - name: Verify optimized hull, refit, attack and state assets
         shell: bash
