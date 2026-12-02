@@ -823,16 +823,17 @@ func _nemesis() -> void:
 		var f := _add_fleet(TEAM_ENEMY, capital, ["vanguard", "falchion", "aegis"])
 		f.ships.push_front({"id": "dominion", "dmg": 0.0, "ace": nemesis})
 		f["nemesis"] = true
-		news.append(["NEMESIS: %s IS HUNTING YOU" % nemesis.to_upper(), Color("#d8323c")])
-		_log("%s leaves the capital to hunt you down." % nemesis)
+		_stage_fleet(f, player.node, "hunt", true)
+		news.append(["NEMESIS: %s ASSEMBLING AT THE CAPITAL" % nemesis.to_upper(), Color("#d8323c")])
+		_log("Sensors track %s assembling a hunter group at the capital. It is preparing to hunt you." % nemesis)
 	if nemesis != "" and not nemesis_dead and aces_killed.has(nemesis):
 		nemesis_dead = true
 		salvage += 300
 		tech += 3
 		news.append(["NEMESIS DESTROYED: %s" % nemesis.to_upper(), Color("#2fa86a")])
 	for f in fleets:
-		if f.get("nemesis", false) and f.node != player.node:
-			_send(f, player.node, "hunt")
+		if f.get("nemesis", false) and f.node != player.node and f.get("status", "") not in ["assembling", "engaged"] and f.goal != player.node:
+			_stage_fleet(f, player.node, "hunt", true)
 
 func nemesis_fleet():
 	for f in fleets:
@@ -947,7 +948,7 @@ func _hunt() -> void:
 				bd = d
 				best = n.id
 		if best >= 0:
-			_send(f, best)
+			_stage_fleet(f, best, "intercept")
 
 ## Rust Clans: every few turns each hideout sends a raid that travels the map; raiders that found nothing
 ## head back home.
