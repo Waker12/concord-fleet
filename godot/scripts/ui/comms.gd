@@ -119,7 +119,7 @@ func _ready() -> void:
 	v.add_child(name_l)
 	text_l = UI.label("", 12, UI.FG)
 	text_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	text_l.custom_minimum_size = Vector2(220, 0)
+	text_l.custom_minimum_size = Vector2(300, 0)
 	text_l.max_lines_visible = 3
 	text_l.clip_text = true
 	v.add_child(text_l)
