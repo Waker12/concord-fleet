@@ -25,8 +25,12 @@ const ALLY_NAMES := ["Mira Solenne", "Tobin Hale", "Ayla Brecht", "Corin Vash", 
 	"Amara Keene", "Niko Serrat", "Ilya Cross", "Vera Sol", "Tomas Rhee", "Zara Mbeki"]
 const ALLY_RANKS := ["Captain", "Commander", "Commodore", "Admiral"]
 
+static var _last_ally_name := ""
 static func ally_name(rank := 0) -> String:
-	return "%s %s" % [ALLY_RANKS[clampi(rank, 0, ALLY_RANKS.size() - 1)], ALLY_NAMES[randi() % ALLY_NAMES.size()]]
+	var candidates: Array = ALLY_NAMES.filter(func(n): return n != _last_ally_name)
+	var chosen: String = str(candidates[randi() % candidates.size()]) if not candidates.is_empty() else str(ALLY_NAMES[randi() % ALLY_NAMES.size()])
+	_last_ally_name = chosen
+	return "%s %s" % [ALLY_RANKS[clampi(rank, 0, ALLY_RANKS.size() - 1)], chosen]
 
 const ACE_NAMES := ["Vex Marrow", "Ilsa Corvane", "The Gray Widow", "Halden Rook", "Sable Kiru", "Oren Vast",
 	"Dagny Thorne", "Mako Ves", "Juno Kade", "Riven Ash", "Teodor Vale", "Kesh Arno",
@@ -1685,8 +1689,9 @@ func fire_weapon(u, w: Dictionary, tg) -> float:   # u: a ship, or a weapon stat
 	if int(w.get("ms", 0)) > 0 and not w.get("_echo", false):
 		var echo: Dictionary = w.duplicate()
 		echo["_echo"] = true
+		var repeat_delay: float = maxf(1.05, float(w.get("ch", 0.0)) + 0.25)
 		for i in int(w.ms):
-			fx.at(1.05 + 0.35 * i, func():
+			fx.at(repeat_delay + 0.35 * i, func():
 				if u.alive and tg != null and tg.alive:
 					fire_weapon(u, echo, tg))
 	var tt: Dictionary = u.d.turrets[w.tur] if w.has("tur") and int(w.tur) < u.d.turrets.size() else {}
