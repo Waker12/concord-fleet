@@ -24,6 +24,7 @@ var tac_pause := false   # tactical pause: the battle freezes, the camera and ta
 var _last_pan := 0
 var relief_t := 15.0
 var _web_diag_elapsed := 0.0
+var _autosave_elapsed := 0.0
 var web_diag_enabled := false
 
 func time_since_pan() -> float:
@@ -260,6 +261,7 @@ func _enter_node(arrive := Vector2.INF) -> void:
 	menus.visible = false
 	playing = true
 	set_paused(false)
+	_autosave_elapsed = 0.0
 	_checkpoint("Sector arrival", false)
 	if arrive != Vector2.INF:
 		world.cam.position = arrive + Vector2(0, -40)
@@ -577,6 +579,11 @@ func _physics_process(dt: float) -> void:
 	sim.update(dt)
 	if camp != null and playing and sim.over == "":
 		_relief(dt)
+		_autosave_elapsed += dt
+		if _autosave_elapsed >= 30.0:
+			_autosave_elapsed = 0.0
+			CampaignBridge.write_back(camp, sim)
+			SaveManager.save_campaign(camp, "autosave", "Battle autosave")
 	if camp != null and playing:
 		if jump_to >= 0:
 			jump_t -= dt
