@@ -70,6 +70,7 @@ const LINES := {
 		"Station at {node} is calling for help. Our squadron is going. Stay safe."],
 	"warzone": ["Captain! Glad you could make it. We've been holding this line for hours.", "Welcome to the war, captain. Pick a target, any target.",
 		"About time! The whole sector's on fire. Get in there!"],
+	"hail_report": ["{report}"],
 }
 const PILOT_NAMES := ["Rhee", "Okonkwo", "Varga", "Lindqvist", "Ito", "Sandoval", "Mbeki", "Petrov", "Achterberg", "Nakamura",
 	"Quinlan", "Haddad", "Ferreira", "Kowalski", "Osei", "Brandt", "Castillo", "Duarte", "Yilmaz", "Novak"]
