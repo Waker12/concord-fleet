@@ -1227,7 +1227,14 @@ func _fight(n: Dictionary, ally_f: Array, enemy_f: Array, you: bool) -> void:
 	if not a_st.is_empty() or not e_st.is_empty():
 		_log("Siege at %s%s: %d structure%s standing." % [n.name, tag, n.structs.size(), "" if n.structs.size() == 1 else "s"])
 	else:
-		_log("Battle at %s%s." % [n.name, tag])
+		var ally_ships: Array = []
+		var enemy_ships: Array = []
+		for fleet in ally_f: ally_ships.append_array(fleet.ships)
+		for fleet in enemy_f: enemy_ships.append_array(fleet.ships)
+		if engagement_type(ally_ships, enemy_ships) == "clash":
+			_log("Major fleet clash at %s%s · %d vs %d FP." % [n.name, tag, fleet_points(ally_ships), fleet_points(enemy_ships)])
+		else:
+			_log("Patrol skirmish at %s%s · %d vs %d FP." % [n.name, tag, fleet_points(ally_ships), fleet_points(enemy_ships)])
 	if you and killed_value > 0.0:
 		var got := int(killed_value * 0.25)
 		salvage += got
