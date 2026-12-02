@@ -597,10 +597,12 @@ func _ai_orders() -> void:
 			armada_skip -= 1
 			_log("Sabotage disrupts the enemy invasion assembly at the capital.")
 		else:
-			var active_invasions: Array = fleets.filter(func(f):
-				return f.team == TEAM_ENEMY and f.get("doctrine", "") == "invasion"
-					and not f.ships.is_empty() and ["assembling", "travelling", "engaged"].has(f.get("status", "")))
-			if active_invasions.is_empty():
+			var has_active_invasion := false
+			for existing in fleets:
+				if existing.team == TEAM_ENEMY and existing.get("doctrine", "") == "invasion" and not existing.ships.is_empty() and ["assembling", "travelling", "engaged"].has(existing.get("status", "")):
+					has_active_invasion = true
+					break
+			if not has_active_invasion:
 				var target: int = home if turn >= FINAL_PUSH else _nearest(capital, TEAM_ALLY)
 				if target >= 0:
 					var invasion := _add_fleet(TEAM_ENEMY, capital, _invasion_composition())
@@ -610,11 +612,13 @@ func _ai_orders() -> void:
 					_log("Sensors detect an enemy invasion fleet assembling at %s. Destination: %s. Departure in one turn." % [nodes[capital].name, nodes[target].name])
 	# Allied forces also assemble before beginning a counter-offensive.
 	if turn % ARMADA_EVERY == 3 and nodes[home].owner == TEAM_ALLY:
-		var active_offensives: Array = fleets.filter(func(f):
-			return f.team == TEAM_ALLY and f.get("doctrine", "") == "offensive"
-				and not f.ships.is_empty() and ["assembling", "travelling", "engaged"].has(f.get("status", "")))
+		var has_active_offensive := false
+		for existing in fleets:
+			if existing.team == TEAM_ALLY and existing.get("doctrine", "") == "offensive" and not existing.ships.is_empty() and ["assembling", "travelling", "engaged"].has(existing.get("status", "")):
+				has_active_offensive = true
+				break
 		var target_ally: int = capital if turn >= FINAL_PUSH else _nearest(home, TEAM_ENEMY)
-		if active_offensives.is_empty() and target_ally >= 0:
+		if not has_active_offensive and target_ally >= 0:
 			var apool := ["vanguard", "falchion", "lancer", "aegis", "hornet", "bombard", "prism"]
 			var ships: Array = []
 			for i in 2 + int(turn / float(ARMADA_EVERY)):
