@@ -85,8 +85,26 @@ func _export_hull(id: String, faction: String) -> bool:
 	var key := "ship:%s:%s" % [id, faction]
 	var region: Dictionary = Art.regions[key]
 	var scale_value: float = float(region.k)
-	var size := Vector2i(ceili(region.rect.size.x), ceili(region.rect.size.y))
-	var origin: Vector2 = -region.off * scale_value
+	var hull: Dictionary = DB.ships[id]
+	var b: Dictionary = hull.bounds
+	# Leave room for freely rotating barrel layers and for the Kraken's independently
+	# animated tentacles, which extend well beyond the mantle hull's own atlas bounds.
+	var min_x: float = -float(b.hw) - 18.0
+	var max_x: float = float(b.hw) + 18.0
+	var min_y: float = float(b.top) - 18.0
+	var max_y: float = float(b.bot) + 18.0
+	for turret in hull.get("turrets", []):
+		var reach: float = float(turret.r) * (DB.tl_len(str(turret.type)) + 1.0) + 4.0
+		min_x = minf(min_x, float(turret.x) - reach)
+		max_x = maxf(max_x, float(turret.x) + reach)
+		min_y = minf(min_y, float(turret.y) - reach)
+		max_y = maxf(max_y, float(turret.y) + reach)
+	if id == "kraken":
+		min_x = minf(min_x, -64.0)
+		max_x = maxf(max_x, 64.0)
+		max_y = maxf(max_y, 145.0)
+	var size := Vector2i(ceili((max_x - min_x) * scale_value), ceili((max_y - min_y) * scale_value))
+	var origin := Vector2(-min_x * scale_value, -min_y * scale_value)
 
 	var vp := SubViewport.new()
 	vp.name = "Bestiary_" + _file_id(id) + "_" + faction
