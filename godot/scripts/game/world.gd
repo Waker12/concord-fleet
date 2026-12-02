@@ -27,6 +27,8 @@ var layers: Array[Layer] = []
 var view = Rect2()
 var time = 0.0
 var font: Font
+var _sorted_cache: Array = []
+var _sort_refresh_t := 0.0
 
 # input state
 var _touches = {}
@@ -170,6 +172,7 @@ func view_rect() -> Rect2:
 
 func _process(dt: float) -> void:
 	time += dt
+	_sort_refresh_t -= dt
 	if sim == null:
 		return
 	manual_t = maxf(0.0, manual_t - dt)
@@ -758,8 +761,6 @@ func _draw_ground(g: CanvasItem) -> void:
 	# front line glow and hold line
 	if not sim.campaign:
 		g.draw_line(Vector2(40, sim.front), Vector2(DB.W - 40, sim.front), Color(0.94, 0.71, 0.3, 0.14), 1.0)
-	if sim.stance == "hold":
-		g.draw_dashed_line(Vector2(40, DB.LINES.blue.hold - 8), Vector2(DB.W - 40, DB.LINES.blue.hold - 8), Color(0.31, 0.7, 1, 0.35), 1.0, 6.0)
 	if not sim.place.is_empty():
 		_draw_field(g, "red", 0.05)
 		_draw_field(g, "blue", 0.12, [sim.place.pos, Sim.CTRL_OUTPOST] if sim.place.id == "outpost" else [])
@@ -904,9 +905,13 @@ func _cloak_alpha(u) -> float:
 	return base * (0.9 + sin(sim.t * 23.0 + u.jitter) * 0.1)
 
 func _sorted_units() -> Array:
-	var list = sim.units.duplicate()
-	list.sort_custom(func(a, b): return Sim.SIZE_ORDER[a.size] < Sim.SIZE_ORDER[b.size])
-	return list
+	# Sorting the full fleet every rendered frame is wasteful on phones. Hull sizes
+	# rarely change; refresh periodically and immediately when the roster changes.
+	if _sort_refresh_t <= 0.0 or _sorted_cache.size() != sim.units.size():
+		_sorted_cache = sim.units.duplicate()
+		_sorted_cache.sort_custom(func(a, b): return Sim.SIZE_ORDER[a.size] < Sim.SIZE_ORDER[b.size])
+		_sort_refresh_t = 0.35 if not Settings.is_desktop() else 0.12
+	return _sorted_cache
 
 func _draw_engines(g: CanvasItem) -> void:
 	if sim == null:
@@ -996,7 +1001,15 @@ func _draw_glow(g: CanvasItem) -> void:
 		var def: Dictionary = u.def
 		if def.get("aura", 0):
 			g.draw_arc(u.pos, def.aura, 0, TAU, 64, Color(DB.TEAMS[u.team].e, 0.06), 1.0)
-		if def.get("barrier", 0) and u.bar > 0 and sim.units.any(func(e): return e.team != u.team and e.pos.distance_to(u.pos) < 320):
+		var barrier_nearby := u.bar_fl > 0.05
+		# On mobile, avoid an O(ships²) proximity scan during large engagements.
+		# The barrier still flashes on impact; desktop retains the proximity arc.
+		if not barrier_nearby and (Settings.is_desktop() or sim.units.size() < 28):
+			for enemy in sim.units:
+				if enemy.team != u.team and enemy.alive and enemy.pos.distance_to(u.pos) < 320.0:
+					barrier_nearby = true
+					break
+		if def.get("barrier", 0) and u.bar > 0 and barrier_nearby:
 			var R: float = 46.0 * u.s
 			var a0: float = u.rot - PI / 2
 			var k: float = u.bar / def.barrier
