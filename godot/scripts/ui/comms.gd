@@ -90,10 +90,10 @@ var queue: Array = []
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	custom_minimum_size = Vector2(0, 76)
+	custom_minimum_size = Vector2(0, 68)
 	var h := UI.hbox(10)
 	portrait = TextureRect.new()
-	portrait.custom_minimum_size = Vector2(56, 56)
+	portrait.custom_minimum_size = Vector2(46, 46)
 	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	portrait.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -102,7 +102,7 @@ func _ready() -> void:
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_l = UI.label("", 12, UI.FG, UI.mono)
 	v.add_child(name_l)
-	text_l = UI.label("", 14, UI.FG)
+	text_l = UI.label("", 13, UI.FG)
 	text_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	text_l.custom_minimum_size = Vector2(0, 0)
 	v.add_child(text_l)
@@ -115,7 +115,7 @@ func say(kind: String, side: String, ship: String, data := {}) -> void:
 	if not LINES.has(kind) or not Settings.comms_on or (kind.begins_with("chatter") and not Settings.chatter):
 		return
 	if kind.begins_with("chatter") and (visible or not queue.is_empty()):
-		return   # battle chatter never crowds out a real message
+		return   # ambient radio is discarded, never queued behind a real message
 	var pool: Array = LINES[kind]
 	var line: String = pool[randi() % pool.size()]
 	for k in data.keys():
@@ -127,7 +127,7 @@ func say(kind: String, side: String, ship: String, data := {}) -> void:
 	if kind == "ally_capital" and data.has("ship"):
 		who = "%s, %s" % [str(data.ship), SPEAKER.blue]
 	var message := {"who": who, "line": line, "side": side, "ship": ship, "kind": kind, "pos": data.get("pos", Vector2.INF)}
-	if queue.size() >= 4:
+	if queue.size() >= 2:
 		var chatter_index := -1
 		for i in queue.size():
 			if str(queue[i].kind).begins_with("chatter"):
@@ -158,7 +158,7 @@ func _next() -> void:
 	full = m.line
 	shown = 0.0
 	text_l.text = ""
-	life = 4.5
+	life = clampf(2.4 + full.length() / 58.0, 2.8, 3.8)
 	add_theme_stylebox_override("panel", UI.box(Color(0.03, 0.045, 0.07, 0.94), Color(col, 0.7), 10))
 	modulate.a = 1.0
 	visible = true
