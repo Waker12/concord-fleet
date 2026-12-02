@@ -5,8 +5,8 @@ extends Control
 signal closed
 
 const PREVIEW_SCRIPT = preload("res://scripts/ui/bestiary_preview.gd")
-const PIRATE_IDS := ["gnat", "jackal", "magpie", "torch", "scrapmother"]
-const OLD_IDS := ["kraken", "brood", "maw"]
+const PIRATE_IDS := ["gnat", "jackal", "magpie", "torch", "scrapmother", "maw"]
+const OLD_IDS := ["kraken", "brood"]
 const SUPPORT_IDS := ["prospector", "builder", "fighter", "bombercraft"]
 const CLASS_ORDER := {"light": 0, "medium": 1, "large": 2, "capital": 3}
 

@@ -983,6 +983,9 @@ func _mission_row(m: Dictionary, btns: Array, active: bool) -> void:
 	var v := UI.vbox(2)
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	v.add_child(UI.label(str(m.title), 14, UI.FG, UI.display))
+	var brief := UI.label(str(m.get("brief", "")), 11, UI.FG)
+	brief.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(brief)
 	var bits: Array = [camp.nodes[m.target].name, "%dt" % m.turns]
 	if m.need > 1:
 		bits.append("%d/%d" % [m.got, m.need])

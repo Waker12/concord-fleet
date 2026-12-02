@@ -630,9 +630,10 @@ func _ready() -> void:
 	var signature_a: Array = offers_a.map(func(m): return "%s:%d:%s" % [m.kind, m.target, m.title])
 	var signature_b: Array = offers_b.map(func(m): return "%s:%d:%s" % [m.kind, m.target, m.title])
 	var seeded_missions: bool = signature_a == signature_b
-	var maw_faction_ok: bool = Bestiary.OLD_IDS.has("maw") and not Bestiary.PIRATE_IDS.has("maw")
-	print("campaign content: seeded mission boards=%s, Maw classified as Old One=%s" % [seeded_missions, maw_faction_ok])
-	if not (seeded_missions and maw_faction_ok):
+	var maw_faction_ok: bool = Bestiary.PIRATE_IDS.has("maw") and not Bestiary.OLD_IDS.has("maw") and DB.U.has("maw")
+	var mission_briefs: bool = Missions._brief_for("clanwar").contains("Rust Clan") and Missions._brief_for("rift").contains("rift")
+	print("campaign content: seeded mission boards=%s, Maw classified as Rust Clan pirate=%s, mission briefs=%s" % [seeded_missions, maw_faction_ok, mission_briefs])
+	if not (seeded_missions and maw_faction_ok and mission_briefs):
 		fails += 1
 	print("RESULT ", "FAIL" if fails else "PASS")
 	get_tree().quit(1 if fails else 0)
