@@ -54,6 +54,16 @@ var war_t := 0.0           # a war zone: distant battle flashes beyond the lane
 var big_t := -999.0   # last siege fleet / clash (they need room to breathe)
 const COMMANDER_RANKS := ["Commodore", "Admiral", "Fleet Marshal", "Vice Admiral"]
 
+func _commander_name() -> String:
+	var used := {}
+	for u in sim.units:
+		if u.alive and u.ace != "":
+			used[u.ace] = true
+	var available: Array = Sim.ACE_NAMES.filter(func(candidate): return not used.has(candidate))
+	if available.is_empty():
+		available = Sim.ACE_NAMES
+	return "%s %s" % [COMMANDER_RANKS[randi() % COMMANDER_RANKS.size()], available[randi() % available.size()]]
+
 func quiet_for() -> float:
 	return sim.t - last_event
 
@@ -451,7 +461,7 @@ func _ev_capital() -> void:
 ## A huge siege fleet warps in at the enemy's map edge in back-to-back waves, led by a named commander.
 func _ev_siege_fleet() -> void:
 	big_t = sim.t
-	var nm: String = "%s %s" % [COMMANDER_RANKS[randi() % COMMANDER_RANKS.size()], Sim.ACE_NAMES[randi() % Sim.ACE_NAMES.size()]]
+	var nm: String = _commander_name()
 	var flag_id: String = ["leviathan", "paladin", "bastion"][randi() % 3] if phase < 2 or randf() < 0.6 else ["minotaur", "dominion", "tyrant"][randi() % 3]
 	Audio.play("klaxon")
 	Audio.play("warp_heavy")
@@ -530,7 +540,7 @@ func _ev_warzone() -> void:
 	war_t = 120.0
 	var mid: float = DB.H * 0.5
 	var ba: Array = army("blue", Sim.ally_name(2))
-	var ra: Array = army("red", "%s %s" % [COMMANDER_RANKS[randi() % COMMANDER_RANKS.size()], Sim.ACE_NAMES[randi() % Sim.ACE_NAMES.size()]], 1)
+	var ra: Array = army("red", _commander_name(), 1)
 	sim.warp_line(sim.new_line("blue", 0.0, 0.0, mid + 150.0), ba, true)
 	sim.warp_line(sim.new_line("red", 0.0, 0.0, mid - 150.0), ra, true)
 	# both sides are already bloodied
