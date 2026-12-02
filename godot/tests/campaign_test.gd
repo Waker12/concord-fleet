@@ -2,7 +2,7 @@ extends Node
 ## Headless campaign test: many seeded runs with a simple scripted captain. Fails on script errors,
 ## disconnected maps, wrong build times or runs that never finish.
 func _ready() -> void:
-		var fails := 0
+	var fails := 0
 	# Save/load must preserve the generated map, strategic state and exact RNG stream.
 	var save_probe := Campaign.new(9912)
 	save_probe.rng.randi()
