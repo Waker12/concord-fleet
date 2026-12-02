@@ -130,6 +130,11 @@ func _ready() -> void:
 	hud.menu_pressed.connect(func(): set_paused(true))
 	menus.start_game.connect(_on_start)
 	menus.start_campaign.connect(_start_campaign)
+	menus.continue_campaign.connect(func(): _load_campaign("autosave"))
+	menus.save_slot.connect(_save_slot)
+	menus.load_slot.connect(_load_campaign)
+	menus.save_checkpoint.connect(func(): _checkpoint("Manual checkpoint"); menus.show_pause("Campaign checkpoint saved", true))
+	menus.load_checkpoint.connect(_load_checkpoint)
 	starmap = StarmapView.new()
 	starmap.visible = false
 	ui.add_child(starmap)
@@ -183,6 +188,45 @@ func _attract() -> void:
 	playing = false
 	hud.visible = false
 
+
+func _checkpoint(reason: String, sync_live := true) -> void:
+	if camp == null:
+		return
+	if sync_live and sim != null:
+		CampaignBridge.write_back(camp, sim)
+	SaveManager.save_checkpoint(camp, reason)
+
+func _save_slot(slot: String) -> void:
+	if camp == null:
+		return
+	CampaignBridge.write_back(camp, sim)
+	if SaveManager.save_campaign(camp, slot, "Manual save"):
+		menus.show_pause("Saved to %s" % slot.replace("_", " ").to_upper(), true)
+	else:
+		menus.show_pause("Save failed · check available storage", true)
+
+func _load_campaign(slot: String) -> void:
+	var loaded: Campaign = SaveManager.load_campaign(slot)
+	if loaded == null:
+		menus.show_start()
+		return
+	camp = loaded
+	jump_to = -1
+	tac_pause = false
+	_enter_node()
+	show_starmap(false)
+
+func _load_checkpoint(index: int) -> void:
+	var loaded: Campaign = SaveManager.load_checkpoint(index)
+	if loaded == null:
+		menus.show_checkpoint_load()
+		return
+	camp = loaded
+	jump_to = -1
+	tac_pause = false
+	_enter_node()
+	show_starmap(false)
+
 func _restart() -> void:
 	if camp != null:
 		_start_campaign()
@@ -216,6 +260,7 @@ func _enter_node(arrive := Vector2.INF) -> void:
 	menus.visible = false
 	playing = true
 	set_paused(false)
+	_checkpoint("Sector arrival", false)
 	if arrive != Vector2.INF:
 		world.cam.position = arrive + Vector2(0, -40)
 		world.manual_t = 2.4   # hold the camera on the arrival point while the fleet drops in
@@ -431,6 +476,7 @@ func _do_jump() -> void:
 	for w in camp.player.wing:
 		fleet_ids.append(w.id)
 	camp.jump(to)
+	_checkpoint("Strategic jump", false)
 	if _campaign_over():
 		return
 	# hyperspace transit, then drop into the new sector
@@ -446,6 +492,7 @@ func _wait_turn() -> void:
 	CampaignBridge.write_back(camp, sim)
 	camp.wait()
 	CampaignBridge.sync(camp, sim)
+	_checkpoint("Turn %d" % camp.turn, false)
 	starmap.refresh()
 	_ally_calls()
 	_campaign_over()
@@ -478,6 +525,8 @@ func _on_start(diff: String) -> void:
 	set_paused(false)
 
 func _to_menu() -> void:
+	if camp != null:
+		_checkpoint("Return to main menu")
 	camp = null
 	hud.camp = null
 	starmap.visible = false
@@ -509,12 +558,14 @@ func set_paused(on: bool) -> void:
 	get_tree().paused = on
 	if on:
 		Audio.stop_all()
-		menus.show_pause("%s · round %d · %d:%02d" % [Settings.difficulty.capitalize(), sim.wave + 1, int(sim.t / 60), int(fmod(sim.t, 60))])
+		menus.show_pause("%s · round %d · %d:%02d" % [Settings.difficulty.capitalize(), sim.wave + 1, int(sim.t / 60), int(fmod(sim.t, 60))], camp != null)
 	else:
 		menus.visible = false
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED:
+		if playing and camp != null:
+			_checkpoint("Application backgrounded")
 		if playing and not paused and not Settings.is_desktop():
 			set_paused(true)
 
