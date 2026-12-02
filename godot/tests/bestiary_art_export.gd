@@ -226,8 +226,8 @@ func _capture_scenario(scenario: Dictionary) -> Dictionary:
 	target.hold_p = target_pos
 	target.hp = 100000.0
 	target.maxhp = 100000.0
-	target.sh = 0.0
-	target.maxsh = 0.0
+	# Keep the target's real Vanguard shield capacity so leech, magnet and
+	# shield-stripping effects can play out in the capture.
 
 	# Siege hulls ignore enemy ships by design, so give them a real flagship target.
 	if attacker.def.get("siege", 0):
