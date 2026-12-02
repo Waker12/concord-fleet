@@ -192,7 +192,7 @@ func _init(difficulty := "normal", with_captain := true, config := {}) -> void:
 	flag["civ"] = cf
 	if use_captain and not cfg.has("arrive"):
 		_spawn_captain()
-	if campaign:
+	if campaign and not cfg.get("disable_director", false):
 		director = Director.new(self, str(cfg.get("hazard", "")))
 		director.phase = int(cfg.get("phase", 0))
 		if cfg.get("rift", false):

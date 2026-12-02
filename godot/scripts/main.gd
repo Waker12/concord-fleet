@@ -22,6 +22,7 @@ var fps: Label
 var playing := false
 var tutorial_skipped := false
 var tutorial_active := false
+var prologue: Prologue = null
 var paused := false
 var tac_pause := false   # tactical pause: the battle freezes, the camera and taps still work (tap ships for details)
 var _last_pan := 0
@@ -168,17 +169,64 @@ func _attract() -> void:
 	hud.visible = false
 
 func _restart() -> void:
-	if camp != null:
+	if prologue != null:
+		_start_prologue()
+	elif camp != null:
 		_start_campaign()
 	else:
 		_on_start(Settings.difficulty)
 
 # ------------------------------------------------------------------ campaign
 func _start_campaign() -> void:
-	_begin_campaign(false)
+	_start_prologue()
+
+func _start_prologue() -> void:
+	_clear_prologue()
+	camp = null
+	hud.camp = null
+	jump_to = -1
+	paused = false
+	tac_pause = false
+	get_tree().paused = false
+	Audio.stop_all()
+	Audio.enabled = true
+	prologue = Prologue.new()
+	sim = prologue.create_sim(Settings.difficulty)
+	sim.announce.connect(func(t, c): hud.banner(t, c))
+	sim.slowmo.connect(_slowmo)
+	sim.comms.connect(func(k, sd, sh, d): hud.comms_box.say(k, sd, sh, d))
+	sim.cinematic.connect(func(p): world.cine(p))
+	world.set_backdrop("Earth")
+	world.start(sim)
+	hud.setup(sim, world)
+	hud.camp = null
+	hud.visible = true
+	menus.visible = false
+	playing = true
+	tutorial_active = true
+	prologue.begin(sim, hud)
+	set_paused(false)
+
+func _clear_prologue() -> void:
+	if prologue != null:
+		prologue.dispose()
+	prologue = null
+	tutorial_active = false
+
+func _prologue_complete() -> void:
+	if prologue == null:
+		return
+	hud.comms_box.say("opening_last_words", "home", "")
+	hud.banner("EARTH LOST · EVACUATION COMPLETE", Color("#1fd4c8"), 5.0)
+	_clear_prologue()
+	var handoff := get_tree().create_timer(4.5, true)
+	handoff.timeout.connect(func():
+		if playing and camp == null and prologue == null:
+			_begin_campaign(true))
 
 ## Bypass the guided opening and enter the regular generated campaign immediately.
 func _start_campaign_skipped() -> void:
+	_clear_prologue()
 	_begin_campaign(true)
 
 func _begin_campaign(skip_tutorial: bool) -> void:
@@ -461,6 +509,7 @@ func _on_start(diff: String) -> void:
 	set_paused(false)
 
 func _to_menu() -> void:
+	_clear_prologue()
 	camp = null
 	hud.camp = null
 	starmap.visible = false
@@ -492,7 +541,7 @@ func set_paused(on: bool) -> void:
 	get_tree().paused = on
 	if on:
 		Audio.stop_all()
-		menus.show_pause("%s · round %d · %d:%02d" % [Settings.difficulty.capitalize(), sim.wave + 1, int(sim.t / 60), int(fmod(sim.t, 60))], camp != null and tutorial_active)
+		menus.show_pause("%s · round %d · %d:%02d" % [Settings.difficulty.capitalize(), sim.wave + 1, int(sim.t / 60), int(fmod(sim.t, 60))], tutorial_active)
 	else:
 		menus.visible = false
 
@@ -505,6 +554,12 @@ func _physics_process(dt: float) -> void:
 	if sim == null or not Art.is_ready:
 		return
 	if (bestiary != null and bestiary.visible) or paused or tac_pause:
+		return
+	if prologue != null and playing:
+		sim.update(dt)
+		prologue.update(dt)
+		if prologue.finished:
+			_prologue_complete()
 		return
 	sim.update(dt)
 	if camp != null and playing and sim.over == "":

@@ -108,7 +108,7 @@ func show_start() -> void:
 		b.button_pressed = Settings.difficulty == d[0]
 		row.add_child(b)
 	box.add_child(row)
-	var camp_b = UI.accent_button("New campaign", func(): start_campaign.emit())
+	var camp_b = UI.accent_button("Begin story prologue", func(): start_campaign.emit())
 	camp_b.custom_minimum_size.y = 56
 	camp_b.add_theme_font_size_override("font_size", 20)
 	box.add_child(camp_b)

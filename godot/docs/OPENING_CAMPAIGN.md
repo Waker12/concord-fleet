@@ -60,7 +60,7 @@ godot/scripts/ui/comms.gd contains the opening dialogue keys:
 - opening_siege, opening_charge, opening_station_fall
 - opening_evac, opening_last_words
 
-The sequence controller should call these keys at the corresponding gates. Keep each dialogue event interruptible by urgent combat comms, but do not let random chatter overwrite a scripted line.
+The isolated `Prologue` controller invokes these keys at the corresponding scripted gates. Keep each dialogue event interruptible by urgent combat comms, but do not let random chatter overwrite a scripted line.
 
 ## Completion criteria
 
@@ -82,7 +82,7 @@ The tutorial must distinguish **instruction pauses** from **hands-on practice**:
 - The pause menu must remain available during the tutorial. If the player pauses manually, preserve the current tutorial step and do not advance its action gate.
 - Add a visible **Skip tutorial** action on the opening menu and in the tutorial pause menu. Confirming it exits the tutorial cleanly and starts the standard campaign without replaying prologue events. Do not skip by merely hiding the overlay: clear tutorial callbacks, timers, scripted spawns, temporary restrictions, and pause state first.
 - Skipping must not delete or alter normal campaign systems. The regular campaign starts with its ordinary generated map, fleets, missions, economy, and director enabled.
-- The start-menu skip entry point is wired through `Menus.skip_tutorial` to `Main._start_campaign_skipped()`. The guided tutorial controller and its pause gates still need to be implemented; until that controller is in place, the normal campaign path remains the functional destination.
+- The start menu launches `Prologue` as a standalone `Sim` configuration with the campaign director disabled. Skip exits that scenario and creates a fresh generated campaign. This first implementation milestone covers the relay route, patrol, staged siege, evacuation and mode handoff. Refit interaction, explicit beacon interaction, instructional pause cards, and richer objective markers remain follow-up work.
 
 ## Core-mechanics regression checklist
 
