@@ -549,6 +549,33 @@ func end_turn() -> void:
 	if over == "" and turn == FINAL_PUSH - 1:
 		_log("Both sides prepare a final push: from next turn, armadas strike the enemy core directly.")
 
+## Detach a mobile task force without exposing a capital. If the garrison contains a
+## capital, it stays behind with its two strongest non-capital escorts. Other ships
+## form the travelling force. Fleets without a capital retain their strongest hull.
+func _detach_garrison(f: Dictionary, min_mobile := 2) -> Array:
+	var mobile: Array = f.ships.duplicate(true)
+	if mobile.size() <= min_mobile:
+		return []
+	var reserved: Array = []
+	var capital_index := -1
+	for i in mobile.size():
+		if DB.ship_class(mobile[i].id) == "capital":
+			capital_index = i
+			break
+	if capital_index >= 0:
+		reserved.append(mobile[capital_index])
+		mobile.remove_at(capital_index)
+		mobile.sort_custom(func(a, b): return ship_fire(a.id) > ship_fire(b.id))
+		for i in mini(2, mobile.size()):
+			reserved.append(mobile.pop_front())
+	else:
+		mobile.sort_custom(func(a, b): return ship_fire(a.id) > ship_fire(b.id))
+		reserved.append(mobile.pop_front())
+	if mobile.size() < min_mobile:
+		return []
+	f.ships = reserved
+	return mobile
+
 func _invasion_composition() -> Array:
 	# A deliberate doctrine: one capital, two large hulls, and a varied escort screen.
 	var capitals := ["heimdall", "minotaur", "dominion", "tyrant", "halo"]
@@ -603,9 +630,11 @@ func _ai_orders() -> void:
 		var target: int = _nearest(f.node, foe)
 		if target < 0:
 			continue
+		var detached: Array = _detach_garrison(f, 2)
+		if detached.is_empty():
+			continue
 		var go := _add_fleet(f.team, f.node, [])
-		go.ships = f.ships.slice(1)
-		f.ships = [f.ships[0]]
+		go.ships = detached
 		_stage_fleet(go, target, "invasion" if f.team == TEAM_ENEMY else "offensive")
 		_log("%s fleet (%d ships) assembles at %s for %s." % [
 			"Enemy" if f.team == TEAM_ENEMY else "Allied", go.ships.size(), nodes[f.node].name, nodes[target].name])
@@ -1037,7 +1066,7 @@ func _reinforce_borders() -> void:
 				_log("Allies fortify %s with a defense platform." % b.name)
 		# spare garrison ships from safe nodes move to the threatened border
 		for f in fleets:
-			if f.team != team or not f.garrison or f.node == best or f.ships.size() < 3:
+			if f.team != team or not f.garrison or f.node == best or f.ships.size() < 4:
 				continue
 			var safe := true
 			for l in nodes[f.node].links:
@@ -1045,9 +1074,11 @@ func _reinforce_borders() -> void:
 					safe = false
 			if not safe:
 				continue
+			var detached: Array = _detach_garrison(f, 2)
+			if detached.is_empty():
+				continue
 			var go := _add_fleet(team, f.node, [])
-			go.ships = f.ships.slice(1)
-			f.ships = [f.ships[0]]
+			go.ships = detached
 			_stage_fleet(go, best, "reinforcement")
 			if team == TEAM_ALLY:
 				_log("Allied reinforcements (%d ships) head for %s." % [go.ships.size(), b.name])
