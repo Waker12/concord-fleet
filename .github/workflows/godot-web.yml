@@ -72,15 +72,40 @@ jobs:
         run: godot --headless --editor --path godot --import --quit
 
       - name: Run ${{ matrix.name }}
+        id: qa
         env:
           GODOT_SILENCE_ROOT_WARNING: "1"
+          QA_PARSE_SMOKE: ${{ matrix.parse_smoke }}
+          QA_SCENE: ${{ matrix.scene }}
+          QA_TIMEOUT: ${{ matrix.timeout }}
         shell: bash
         run: |
-          set -euo pipefail
-          if [[ "${{ matrix.parse_smoke }}" == "true" ]]; then
-            timeout 120s godot --headless --path godot --script res://tests/script_parse_smoke.gd
+          set -uo pipefail
+          log="$RUNNER_TEMP/godot-qa.log"
+          status=0
+          if [[ "$QA_PARSE_SMOKE" == "true" ]]; then
+            timeout 120s godot --headless --path godot --script res://tests/script_parse_smoke.gd 2>&1 | tee "$log" || status=$?
           fi
-          timeout "${{ matrix.timeout }}s" godot --headless --path godot "${{ matrix.scene }}"
+          if (( status == 0 )); then
+            timeout "${QA_TIMEOUT}s" godot --headless --path godot "$QA_SCENE" 2>&1 | tee -a "$log" || status=$?
+          fi
+          echo "exit_code=$status" >> "$GITHUB_OUTPUT"
+          exit "$status"
+
+      - name: Summarize Godot failures
+        if: always()
+        env:
+          GODOT_QA_LOG: ${{ runner.temp }}/godot-qa.log
+        run: python3 godot/tools/summarize_qa.py "$GODOT_QA_LOG"
+
+      - name: Upload raw Godot QA log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: godot-qa-log-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/godot-qa.log
+          if-no-files-found: ignore
+          retention-days: 7
 
   build:
     name: Export Godot Web build
