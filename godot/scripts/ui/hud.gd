@@ -1367,8 +1367,8 @@ func _build_eng() -> void:
 	ship_center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ship_center.add_child(hv)
 	ship_col.add_child(ship_center)
-	var weapon_count := e.w.size()
-	var utility_count := e.u.size()
+	var weapon_count: int = e.w.size()
+	var utility_count: int = e.u.size()
 	ship_col.add_child(UI.label("%d WEAPON MOUNTS  ·  %d UTILITY MOUNTS" % [weapon_count, utility_count], 10, UI.MUTED, UI.mono))
 	var hint := UI.label("Tap an installed mount to unload it. Select cargo on the right to fit a replacement.", 11, UI.BLUE_L)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

@@ -1011,7 +1011,7 @@ func _draw_glow(g: CanvasItem) -> void:
 		var def: Dictionary = u.def
 		if def.get("aura", 0):
 			g.draw_arc(u.pos, def.aura, 0, TAU, 64, Color(DB.TEAMS[u.team].e, 0.06), 1.0)
-		var barrier_nearby := u.bar_fl > 0.05
+		var barrier_nearby: bool = u.bar_fl > 0.05
 		# On mobile, avoid an O(ships²) proximity scan during large engagements.
 		# The barrier still flashes on impact; desktop retains the proximity arc.
 		if not barrier_nearby and (Settings.is_desktop() or sim.units.size() < 28):
