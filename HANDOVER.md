@@ -794,7 +794,9 @@ Next: node variety (siege / defend / assist / intercept framing, missions like B
 ## Latest browser validation — 3 December 2026
 
 - The PR #43 preview initially showed an empty Earth Command box in an already-open tab. Reloading that cached tab fetched the newly published build; the opening dialogue text then rendered and remained visible while the prologue instruction paused the game.
-- The comms panel now reserves 94 logical pixels of height; its text label has a 30-pixel minimum height and top alignment. The prologue flow test now guards both layout sizes. This test-only follow-up is on head `e72afbe96779f03ed412d32b825b2da3b43ddb462` and needs its own CI pass; the preceding code head `872cb75cbeab56bcfd3449a6a8b03d042dee821f` passed all nine jobs.
+- The comms panel now reserves 94 logical pixels of height; its text label has a 30-pixel minimum height and top alignment. The prologue flow test now guards both layout sizes. This test-only follow-up is on head `e72afbe96779f03ed412b3b825b2da3b43ddb462` and needs its own CI pass; the preceding code head `872cb75cbeab56bcfd3449a6a8b03d042dee821f` passed all nine jobs.
 - Current preview runtime log on the tuned code head: art bake 6,306.9 ms; atlas estimate 11.9 MB, down from 14.6 MB. Desktop atlas settings are unchanged.
 - Export at the same code head: WASM 39,514,754 bytes; PCK 20,367,620 bytes; workflow artifact ZIP 29,791,037 bytes. These do not establish actual compressed network transfer. Atlas tuning speeds the post-export bake/memory use, not those file sizes; actual network-size optimization remains open.
 - PR #3 is closed without merge; PR #43 remains open against main. No production deploy or merge has been performed.
+
+- Godot's Web export documentation lists GitHub Pages as providing gzip compression for WebAssembly and pack files. The repo's separate gzip-and-fetch shim is intended for hosts without server compression, so it is not applied to this Pages deployment. The browser's exact transferred byte counts are not available from the current in-app inspection surface.
