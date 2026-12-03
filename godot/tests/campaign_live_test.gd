@@ -289,13 +289,26 @@ func _ready() -> void:
 		var center: Vector2 = blue_center if st.team == "blue" else red_center
 		return st.pos.distance_to(center) < 250.0)
 	var separated_bases: bool = blue_center.distance_to(red_center) > 420.0
-	var blue_field_clearance: float = layout_sim._campaign_site_clearance(blue_center)
-	var red_field_clearance: float = layout_sim._campaign_site_clearance(red_center)
-	var field_clearance: bool = blue_field_clearance > 190.0 and red_field_clearance > 190.0
+	var blue_field_clearance: float = layout_sim._campaign_cluster_clearance(blue_center, "blue")
+	var red_field_clearance: float = layout_sim._campaign_cluster_clearance(red_center, "red")
+	var field_clearance: bool = blue_field_clearance > 0.0 and red_field_clearance > 0.0
+	var footprint_clearance := true
+	for i in layout_sim.stations.size():
+		var station_a: Ent.Station = layout_sim.stations[i]
+		var footprint_a: float = layout_sim.footprint(station_a.sid)
+		var home_flag: Ent.Flag = layout_sim.flag[station_a.team]
+		if home_flag.alive and station_a.pos.distance_to(home_flag.pos) < footprint_a + home_flag.rad + 1.0:
+			footprint_clearance = false
+		for j in range(i + 1, layout_sim.stations.size()):
+			var station_b: Ent.Station = layout_sim.stations[j]
+			if station_a.team != station_b.team:
+				continue
+			if station_a.pos.distance_to(station_b.pos) < footprint_a + layout_sim.footprint(station_b.sid) + 1.0:
+				footprint_clearance = false
 	var layout_repeat: Sim = Sim.new("normal", false, layout_cfg.duplicate(true))
 	var deterministic_bases: bool = layout_repeat.flag.blue.pos.distance_to(blue_center) < 0.01 and layout_repeat.flag.red.pos.distance_to(red_center) < 0.01
-	print("campaign placement: interior=%s compact clusters=%s separated=%s asteroid clearance %.0f/%.0f=%s deterministic=%s" % [interior_bases, compact_bases, separated_bases, blue_field_clearance, red_field_clearance, field_clearance, deterministic_bases])
-	if not (interior_bases and compact_bases and separated_bases and field_clearance and deterministic_bases):
+	print("campaign placement: interior=%s compact=%s separated=%s field clearance %.0f/%.0f=%s flagship/building spacing=%s deterministic=%s" % [interior_bases, compact_bases, separated_bases, blue_field_clearance, red_field_clearance, field_clearance, footprint_clearance, deterministic_bases])
+	if not (interior_bases and compact_bases and separated_bases and field_clearance and footprint_clearance and deterministic_bases):
 		fails += 1
 	# Persistent campaign fleets deploy at seeded interior zones, then retain their individual hulls on write-back.
 	var deployment_campaign := Campaign.new(73)
