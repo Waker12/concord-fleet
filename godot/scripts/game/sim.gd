@@ -36,6 +36,8 @@ var pending_warps: Array = []      # ships still in the warp tunnel: {team, ship
 const WARP_T := {"light": 1.2, "medium": 1.8, "large": 3.0, "capital": 4.5}
 const DEFENSE_PLATFORM_DAMAGE := 150.0
 const DEFENSE_PLATFORM_COOLDOWN := 6.0
+const OUTGUNNED_HOLD_RATIO := 0.70       # hold if our available force is below 70% of hostile force
+const OUTGUNNED_RESUME_RATIO := 0.80     # require an 80% ratio to resume, preventing stance flicker
 ## Named elite buffer variants reuse normal hulls and receive a support aura.
 const VESSEL_VARIANTS := {"anvil": "The Eternity", "breacher": "Light Eater", "bastion": "Spirit of Fire", "leviathan": "Worldbreaker", "bombard": "Oathkeeper", "condor": "The Long Watch"}
 var fled: Array = []               # ships that warped out this battle: {team, id, dmg, ace}
@@ -385,12 +387,21 @@ func barrier_hit(w: Ent.Unit, from: Vector2, tg) -> bool:
 	w.bar_hp = p
 	return true
 
+## Available frontline strength: damaged ships count at remaining hull/shields, but
+## ships still warping in or already withdrawing do not count until they can fight.
 func power(team: String) -> float:
-	var s = 0.0
+	var s := 0.0
 	for u in units:
-		if u.team == team and not u.fall:
-			s += u.hp + u.sh
+		if u.team == team and u.alive and not u.fall and u.warp_t <= 0.0 and u.leave_t < 0.0:
+			s += maxf(0.0, u.hp) + maxf(0.0, u.sh)
 	return s
+
+## Hysteresis keeps a side from oscillating between attack and hold as damage fluctuates.
+static func should_hold_for_reinforcements(own_power: float, enemy_power: float, already_holding := false) -> bool:
+	if enemy_power <= 0.0:
+		return false
+	var resume_ratio: float = OUTGUNNED_RESUME_RATIO if already_holding else OUTGUNNED_HOLD_RATIO
+	return maxf(0.0, own_power) / enemy_power < resume_ratio
 
 func softs(team: String) -> Array:
 	var out: Array = []
@@ -1731,7 +1742,7 @@ func _siege_slot(u: Ent.Unit, i: int, n: int, Fm: Dictionary, fw: float) -> void
 	var front_y: float = Fm.ay - fw * 30.0
 	var spread: float = (i - (n - 1) / 2.0) * 144.0
 	var spot := Vector2(DB.CX + spread, Fm.ay - fw * 50.0)
-	if best != null:
+	if best != null and not Fm.out:
 		var melee: bool = u.def.get("melee", 0)
 		var stand: float = (best.rad + u.rad + 4.0) if melee else u.def.rng * 0.8
 		var want_y: float = best.pos.y - fw * stand
@@ -2608,6 +2619,11 @@ func formation(team: String, dt: float) -> void:
 	var Fm: Dictionary = F[team]
 	var fw = fwd_of(team)
 	var Lp: Dictionary = DB.LINES[team]
+	var own_power := power(team)
+	var enemy_power := power(other(team))
+	var ratio: float = own_power / maxf(1.0, enemy_power)
+	var outgunned: bool = should_hold_for_reinforcements(own_power, enemy_power, bool(Fm.out))
+	Fm.out = outgunned
 	var all = units.filter(func(u): return u.team == team and not u.captain and not u.wing and not u.convoy)
 	for u in all:
 		if u.fall:
@@ -2663,14 +2679,14 @@ func formation(team: String, dt: float) -> void:
 	for u in all:
 		if u.has_slot:
 			u.slot = _safe_spawn_position(u.slot, u.rad, u, [], false)
-	var outgunned = power(team) < power(other(team)) * 0.65
-	if campaign and team == "red" and structures_left("red") == 0 and not flag.red.alive:
-		outgunned = false   # attackers hunt; they don't wait around
-	Fm.out = outgunned
+	# Both factions use the same assessment. A disadvantaged attacker also holds;
+	# it no longer receives a special campaign exemption just because it has no base.
 	var stn = stance if team == "blue" else "push"
+	if outgunned and stn == "push":
+		stn = "hold"
 	var goal: float
 	if stn == "push":
-		goal = (maxf(Lp.hold * -fw, Fm.ay * -fw) * -fw) if outgunned else Lp.siege
+		goal = Lp.siege
 	elif stn == "hold":
 		goal = Lp.hold
 	else:
@@ -2679,7 +2695,7 @@ func formation(team: String, dt: float) -> void:
 	if campaign and stn == "push" and (structures_left(team) > 0 or flag[team].alive) and structures_left(other(team)) == 0 and not flag[other(team)].alive:
 		goal = _guard_y(team)
 		stn = "guard"
-	if stn == "push" and not outgunned:
+	if stn == "push":
 		var near_y := _closest_struct_y(team)
 		if near_y != INF:
 			var stand: float = near_y - fw * 170.0
@@ -2694,19 +2710,19 @@ func formation(team: String, dt: float) -> void:
 	for u in src:
 		reach = minf(reach, u.def.rng - u.row_off - u.length * 0.3 - 10.0)
 	var need = maxf(clampf(reach, 150, 240), front_half + 180.0)
-	var engaged = false
-	if stn == "push":
-		for e in enemies_of(team):
-			if not e.def.get("fighter", 0) and absf(e.pos.y - Fm.ay) < need and absf(e.pos.x - DB.CX) < 240:
-				engaged = true
-				break
+	var contact_near := false
+	for e in enemies_of(team):
+		if not e.def.get("fighter", 0) and absf(e.pos.y - Fm.ay) < need and absf(e.pos.x - DB.CX) < 240:
+			contact_near = true
+			break
+	var engaged: bool = contact_near and stn == "push"
 	var err = 0.0
 	for u in ships:
 		err += u.slot.distance_to(u.pos)
 	err /= maxf(1.0, ships.size())
 	# Fleets at a quiet objective patrol around their assigned sector while keeping
 	# the same formation slots, rather than parking motionless on a single coordinate.
-	if not engaged and stn != "retreat" and (stn == "hold" or stn == "guard" or absf(goal - Fm.ay) < 64.0):
+	if not contact_near and stn != "retreat" and (stn == "hold" or stn == "guard" or absf(goal - Fm.ay) < 64.0):
 		var phase: float = 0.0 if team == "blue" else PI
 		goal += sin(t * 0.32 + phase) * 58.0
 	var slow = 30.0
@@ -2716,10 +2732,12 @@ func formation(team: String, dt: float) -> void:
 			slow = minf(slow, u.def.sp * maxf(0.5, u.sp_k))
 	var coh = 0.15 if err > 70 else (0.55 if err > 35 else 1.0)
 	# momentum: a clearly stronger fleet keeps grinding forward even while engaged
-	var ratio := power(team) / maxf(1.0, power(other(team)))
 	var push := 1.0
 	if engaged:
-		push = 0.0 if ratio < 1.15 else clampf((ratio - 1.15) * 1.2, 0.3, 0.8)
+		# A side above the 70% hold threshold always makes measured forward progress;
+		# the advance rate scales with its advantage rather than freezing at 1.15x.
+		var advantage: float = clampf((ratio - OUTGUNNED_HOLD_RATIO) / (1.15 - OUTGUNNED_HOLD_RATIO), 0.0, 1.0)
+		push = lerpf(0.25, 0.8, advantage)
 	# the enemy fleet line is already deeper than ours: fall back behind it instead of stranding ships
 	var E: float = F[other(team)].ay
 	if outgunned and (E - Fm.ay) * fw < 0.0:
@@ -2740,6 +2758,7 @@ func _uses_combat_approach(u: Ent.Unit, has_target) -> bool:
 		and u.line < 0 and u.hold_t <= 0.0 and not u.fall
 		and (not u.wing or wing_free)
 		and not (u.team == "blue" and stance == "retreat")
+		and not F[u.team].out
 	)
 
 func steer_ship(u: Ent.Unit, dt: float, has_target) -> void:
@@ -3298,8 +3317,9 @@ func _update_unit(u: Ent.Unit, dt: float) -> void:
 			u.wslot = free_wing_slot()
 		if captain != null and captain.alive:
 			u.slot = captain.pos + u.woff.rotated(captain.rot) if u.woff != Vector2.INF else wing_pos(u.wslot)
-			if wing_free:
-				# break formation: go after anything threatening you, or anything close to this wingman
+			if wing_free and not F[u.team].out:
+				# Break formation only when the fleet is strong enough to advance; an outgunned
+				# wing stays with its captain and defends from the formation while awaiting support.
 				var threat = null
 				var td := 1e9
 				var guard: bool = t - captain.last_hit < 4.0
