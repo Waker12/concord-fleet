@@ -623,12 +623,25 @@ func _ready() -> void:
 	for u in holders:
 		u.hold_p = u.pos
 	var max_slot_error: float = 0.0
+	var worst_slot_ship: String = ""
+	var worst_slot_team: String = ""
+	var worst_slot_pos := Vector2.ZERO
+	var worst_slot_expected := Vector2.ZERO
+	var worst_slot_velocity := Vector2.ZERO
 	for u in holders:
 		if not cs2.lines.has(u.line):
 			max_slot_error = INF
+			worst_slot_ship = "missing line"
 			break
 		var expected_slot: Vector2 = Vector2(u.line_off.x, float(cs2.lines[u.line].y) - cs2.fwd_of(u.team) * u.line_off.y)
-		max_slot_error = maxf(max_slot_error, u.pos.distance_to(expected_slot))
+		var slot_error: float = u.pos.distance_to(expected_slot)
+		if slot_error > max_slot_error:
+			max_slot_error = slot_error
+			worst_slot_ship = u.ship
+			worst_slot_team = u.team
+			worst_slot_pos = u.pos
+			worst_slot_expected = expected_slot
+			worst_slot_velocity = u.vel
 	var held_still: bool = not holders.is_empty() and max_slot_error < 60.0
 	var bxs: Array = holders.filter(func(u): return u.team == "blue").map(func(u): return u.pos.x)
 	var spans: bool = not bxs.is_empty() and bxs.max() - bxs.min() > DB.W * 0.6
@@ -641,6 +654,7 @@ func _ready() -> void:
 	var kept: int = holders.filter(func(u): return u.alive and u.line >= 0 and cs2.lines.has(u.line) and u.pos.distance_to(Vector2(u.line_off.x, float(cs2.lines[u.line].y) - cs2.fwd_of(u.team) * u.line_off.y)) < 70.0).size()
 	var named_ally: bool = cs2.units.any(func(u): return u.team == "blue" and u.ace != "" and not u.captain)
 	print("set pieces: siege waves %s (commander %s, from the edge %s), clash formed up blue %d / red %d held=%s max slot error=%.1f spans lane=%s, advanced %d, in formation %d, named ally %s" % [counts, commander.map(func(u): return u.ace), edge_ok, hb, hr, held_still, max_slot_error, spans, advanced, kept, named_ally])
+	print("line-slot diagnostic: %s %s actual=%s expected=%s velocity=%s" % [worst_slot_team, worst_slot_ship, worst_slot_pos, worst_slot_expected, worst_slot_velocity])
 	if not (counts[0] >= 3 and counts[2] > counts[0] and not commander.is_empty() and edge_ok and hb >= 5 and hr > hb and held_still and spans and advanced >= 4 and named_ally):
 		fails += 1
 	# a living war: dropping into a war zone, chatter that follows losses, calls for help, hulls kept off structures
