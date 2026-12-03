@@ -643,14 +643,6 @@ func _ready() -> void:
 			worst_slot_expected = expected_slot
 			worst_slot_velocity = u.vel
 	var held_still: bool = not holders.is_empty() and max_slot_error < 60.0
-	for u in holders:
-		if not cs2.lines.has(u.line):
-			continue
-		var expected: Vector2 = Vector2(u.line_off.x, float(cs2.lines[u.line].y) - cs2.fwd_of(u.team) * u.line_off.y)
-		var err: float = u.pos.distance_to(expected)
-		if err > 60.0:
-			var neighbours: Array = cs2.units.filter(func(v): return v != u and v.alive).map(func(v): return {"ship": v.ship, "id": v.id, "pos": v.pos, "gap": v.pos.distance_to(u.pos), "line": v.line}).filter(func(v): return v.gap < 260.0)
-			print("line displacement detail: %s#%d error=%.1f slot=%s actual=%s neighbours=%s" % [u.ship, u.id, err, expected, u.pos, neighbours])
 	var bxs: Array = holders.filter(func(u): return u.team == "blue").map(func(u): return u.pos.x)
 	var spans: bool = not bxs.is_empty() and bxs.max() - bxs.min() > DB.W * 0.6
 	var hb: int = holders.filter(func(u): return u.team == "blue").size()
