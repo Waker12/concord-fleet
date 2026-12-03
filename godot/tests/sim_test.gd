@@ -213,6 +213,22 @@ func _ready() -> void:
 	print("siege slot check: dedicated mount=%s charge/fire=%s shots=%d" % [cannon_mount_ok, cannon_charge_ok, int(cannon_probe.shots_by.get("siege_cannon", 0))])
 	if not cannon_slot_ok or not cannon_charge_ok or not cannon_mount_ok:
 		fails += 1
+	# A dedicated siege cannon and ordinary mounts must be able to engage different targets simultaneously.
+	var split_probe := Sim.new("normal")
+	var split_bombard: Ent.Unit = split_probe.spawn("blue", "bombard", Vector2(DB.CX, 900.0), 0.0)[0]
+	var split_station: Ent.Station = split_probe.stations.filter(func(s): return s.team == "red" and s.sid == "lightdock")[0]
+	split_station.pos = Vector2(DB.CX, 800.0)
+	var split_ship: Ent.Unit = split_probe.spawn("red", "vanguard", Vector2(DB.CX + 80.0, 900.0), PI)[0]
+	split_ship.cl = 0.0
+	var split_targets: Dictionary = split_probe._siege_weapon_targets(split_bombard)
+	var split_ok: bool = split_targets.weapons == split_ship and split_targets.cannon == split_station
+	split_station.alive = false
+	var ship_fallback: Dictionary = split_probe._siege_weapon_targets(split_bombard)
+	var fallback_ok: bool = ship_fallback.weapons == split_ship and ship_fallback.cannon == split_ship
+	print("independent siege targeting: ordinary ship target=%s, cannon structure target=%s, ship fallback=%s" % [
+		split_targets.weapons == split_ship, split_targets.cannon == split_station, fallback_ok])
+	if not split_ok or not fallback_ok:
+		fails += 1
 	# relays: a lone blue ship captures the middle relay; a red ship then reverts it to neutral
 	var rs := Sim.new("normal")
 	var mid: Dictionary = rs.relays[0]
