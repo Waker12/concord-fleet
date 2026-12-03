@@ -1267,11 +1267,11 @@ func _draw_vessel_nameplates(g: CanvasItem) -> void:
 			# Nameplates are text-only: no filled panel or enclosing border over the battlefield.
 			# A restrained dark text outline keeps names readable over bright effects and nebulae.
 			var name_pos := Vector2(-88.0, 4.0 if mode == 1 else -5.0)
-			var vessel_text := u.vessel_name.to_upper()
+			var vessel_text: String = u.vessel_name.to_upper()
 			g.draw_string_outline(UI.display_bold, name_pos, vessel_text, HORIZONTAL_ALIGNMENT_LEFT, 176.0, 11, 2, Color("#050a10", 0.92))
 			g.draw_string(UI.display_bold, name_pos, vessel_text, HORIZONTAL_ALIGNMENT_LEFT, 176.0, 11, gold)
 			if mode == 2 and not u.ace.is_empty():
-				var commander_text := "CMD " + u.ace.to_upper()
+				var commander_text: String = "CMD " + u.ace.to_upper()
 				var commander_pos := Vector2(-88.0, 13.0)
 				g.draw_string_outline(UI.mono, commander_pos, commander_text, HORIZONTAL_ALIGNMENT_LEFT, 176.0, 8, 2, Color("#050a10", 0.92))
 				g.draw_string(UI.mono, commander_pos, commander_text, HORIZONTAL_ALIGNMENT_LEFT, 176.0, 8, Color("#c7d2df", 0.96))
