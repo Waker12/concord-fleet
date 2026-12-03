@@ -13,7 +13,7 @@ const PLAN := 5.0         # seconds before each launch that the planning card is
 const FORT := 0.5         # building armor: non-siege damage to structures and flagships
 var CX := 900.0
 const CAP_BUILD := 54.0
-const ZMIN := 0.5
+const ZMIN := 1.0
 const ZMAX := 2.4
 
 var ships: Dictionary = {}      # id -> hull dict (parts, turrets, engines, bounds, ...)
