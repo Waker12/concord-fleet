@@ -109,7 +109,7 @@ func update(dt: float) -> void:
 				# Kessa commands the heavy Anvil siege hull, not a disposable escort.
 				var first_wave_y: float = DB.H * 0.48
 				_spawn(["vanguard", "aegis", "vanguard", "hornet", "lancer", "bombard", "anvil"], first_wave_y, true)
-				hud.world.focus_brief(Vector2(DB.CX, first_wave_y), 6.0)
+				hud.world.focus_brief(Vector2(DB.CX, first_wave_y), 8.0)
 		Stage.SIEGE:
 			siege_t += dt
 			var siege_ships: Array = sim.units.filter(func(u): return u.alive and u.team == "red" and u.def.get("siege", 0))
@@ -130,7 +130,7 @@ func update(dt: float) -> void:
 				hud.comms_box.say("opening_wave_two", "command", "")
 				var second_wave_y: float = DB.H * 0.58
 				_spawn(["anvil", "bombard", "breacher", "aegis", "vanguard", "lancer", "hornet"], second_wave_y)
-				hud.world.focus_brief(Vector2(DB.CX, second_wave_y), 6.0)
+				hud.world.focus_brief(Vector2(DB.CX, second_wave_y), 8.0)
 			elif sim.flag.blue.alive and siege_t >= _siege_reinforce_at and siege_ships.is_empty():
 				# Keep the scripted siege moving if the player destroys an entire wave.
 				_siege_reinforce_at = siege_t + 18.0
