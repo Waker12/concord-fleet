@@ -29,6 +29,11 @@ func _ready() -> void:
 	prologue.begin(battle, hud)
 	var opening_warps := battle.units.filter(func(u): return u.team == "blue" and not u.captain and u.warp_t > 0.0)
 	_check(opening_warps.size() == 2, "Opening tutorial escorts should be hidden until their warp-in finishes.")
+	var opening_aegis: Ent.Unit = battle.units.filter(func(u): return u.team == "blue" and u.ship == "aegis")[0]
+	var opening_vanguard: Ent.Unit = battle.units.filter(func(u): return u.team == "blue" and u.ship == "vanguard")[0]
+	_check(opening_aegis.role == "front" and opening_vanguard.role == "mid" and opening_aegis.slot.y < opening_vanguard.slot.y,
+		"Tutorial Aegis screen is not positioned ahead of the Vanguard.")
+	_check(opening_aegis.line < 0 and opening_vanguard.line < 0, "Opening allied ships were locked into a scripted line order.")
 	_check(prologue.stage == Prologue.Stage.REFIT, "Prologue did not begin at the refit step.")
 	_check(not get_tree().paused, "The opening instruction paused the simulation.")
 	_check(hud.comms_box.text_l.text.is_empty(), "Opening dialogue should begin with a typewriter reveal.")
@@ -69,6 +74,14 @@ func _ready() -> void:
 			if patrol[i].pos.distance_to(patrol[j].pos) < 82.0:
 				patrol_spaced = false
 	_check(patrol_spaced, "Patrol warp-in left ships overlapping instead of in formation.")
+	var patrol_has_no_line_lock: bool = patrol.all(func(u): return u.line < 0)
+	var patrol_gap_before: float = absf(battle.F.blue.ay - battle.F.red.ay)
+	for tick in 100:
+		battle.update(0.1)
+	var patrol_gap_after: float = absf(battle.F.blue.ay - battle.F.red.ay)
+	_check(patrol_has_no_line_lock, "Tutorial patrol ships still carry a fixed line order.")
+	_check(patrol_gap_after < patrol_gap_before - 40.0,
+		"Opposing tutorial fleets did not advance toward each other after contact.")
 
 	# Clear the patrol, allow the false alarm beat, then inspect the named siege fleet.
 	for enemy in patrol:
