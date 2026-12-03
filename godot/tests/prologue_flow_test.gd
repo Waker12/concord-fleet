@@ -24,6 +24,7 @@ func _ready() -> void:
 	_check(World.vessel_nameplate_mode("The Eternity", true, 9000.0, 0.5) == 2, "Selected named vessel should retain its full nameplate at any zoom.")
 	_check(World.vessel_nameplate_mode("", true, 0.0, 1.0) == 0, "Unnamed ships must not receive individual nameplates.")
 	_check(World.vessel_nameplate_mode("The Eternity", false, 500.0, 1.0) == 0, "Distant named vessels should not clutter the tactical view.")
+	_check(World.vessel_nameplate_mode("The Eternity", false, 9000.0, 0.5, true) == 1, "Tutorial named ships must keep a visible nameplate while the camera stages the siege.")
 	world.start(battle)
 	hud.setup(battle, world)
 	prologue.begin(battle, hud)
@@ -97,6 +98,13 @@ func _ready() -> void:
 	var kessa := first_wave.filter(func(u): return u.ship == "anvil" and u.ace == Prologue.NEMESIS)
 	_check(first_wave.size() == 7, "The first siege escort should contain seven ships; found %d." % first_wave.size())
 	_check(kessa.size() == 1, "Admiral Kessa Vorn was not assigned to the Anvil siege ship.")
+	var first_wave_warps: Array = battle.pending_warps.filter(func(w): return w.team == "red")
+	_check(first_wave_warps.all(func(w): return absf(w.pos.y - DB.H * 0.48) < DB.H * 0.12), "First siege wave did not warp into the upper-middle approach zone.")
+	var previous_rank := -1
+	for arrival in first_wave_warps:
+		var arrival_rank: int = {"light": 0, "medium": 1, "large": 2, "capital": 3}.get(str(arrival.cls), 3)
+		_check(arrival_rank >= previous_rank, "Siege formation did not put smaller hull classes ahead of heavier hulls.")
+		previous_rank = arrival_rank
 	if not kessa.is_empty():
 		_check(kessa[0].vessel_name == "The Eternity", "Named Anvil buffer variant did not receive its separate vessel name.")
 		_check(float(kessa[0].def.get("aura", 0.0)) >= 180.0, "The named siege vessel is missing its allied combat-buff aura.")
@@ -107,6 +115,8 @@ func _ready() -> void:
 	_check(prologue._siege_critical_said, "Critical station warning did not trigger below 45% integrity.")
 	prologue.update(22.0)
 	_check(prologue._siege_wave_two, "The second siege wave did not begin at 22 seconds.")
+	var second_wave_warps: Array = battle.pending_warps.filter(func(w): return w.team == "red")
+	_check(second_wave_warps.all(func(w): return absf(w.pos.y - DB.H * 0.58) < DB.H * 0.12), "Second siege wave did not warp into the lower-middle approach zone.")
 	for tick in 70:
 		battle.update(0.1)
 	var siege_total := battle.units.filter(func(u): return u.alive and u.team == "red").size()
