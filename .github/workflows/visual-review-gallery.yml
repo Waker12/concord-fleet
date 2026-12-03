@@ -1,0 +1,69 @@
+name: Visual Review Gallery
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "godot/scripts/art/**"
+      - "godot/scripts/game/fx.gd"
+      - "godot/tests/ship_sheet.gd"
+      - "godot/tests/ship_sheet.tscn"
+      - ".github/workflows/visual-review-gallery.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  visual-review-gallery:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install Godot 4.7.2 and templates
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="4.7.2"
+          mkdir -p "${RUNNER_TEMP}/godot" "${HOME}/.local/share/godot/export_templates/${version}.stable"
+          curl --fail --location --retry 3 "https://github.com/godotengine/godot/releases/download/${version}-stable/Godot_v${version}-stable_linux.x86_64.zip" -o "${RUNNER_TEMP}/godot/godot.zip"
+          unzip -q "${RUNNER_TEMP}/godot/godot.zip" -d "${RUNNER_TEMP}/godot"
+          bin="$(find "${RUNNER_TEMP}/godot" -maxdepth 1 -type f -name 'Godot*' -print -quit)"
+          test -n "${bin}"
+          chmod +x "${bin}"
+          sudo mv "${bin}" /usr/local/bin/godot
+          godot --version | grep -F "${version}.stable"
+          curl --fail --location --retry 3 "https://github.com/godotengine/godot/releases/download/${version}-stable/Godot_v${version}-stable_export_templates.tpz" -o "${RUNNER_TEMP}/godot/templates.tpz"
+          unzip -q "${RUNNER_TEMP}/godot/templates.tpz" -d "${RUNNER_TEMP}/godot/templates"
+          cp -a "${RUNNER_TEMP}/godot/templates/templates/." "${HOME}/.local/share/godot/export_templates/${version}.stable/"
+
+      - name: Import project
+        env:
+          GODOT_SILENCE_ROOT_WARNING: "1"
+        run: godot --headless --editor --path godot --import --quit
+
+      - name: Render deterministic hull and combat-effects galleries
+        env:
+          GODOT_SILENCE_ROOT_WARNING: "1"
+        run: |
+          set -euo pipefail
+          mkdir -p godot/tests/out
+          xvfb-run -a godot --path godot --resolution 2400x1200 tests/ship_sheet.tscn -- allships @allships
+          xvfb-run -a godot --path godot --resolution 1800x900 tests/ship_sheet.tscn -- combatfx @combatfx
+          xvfb-run -a godot --path godot --resolution 1800x900 tests/ship_sheet.tscn -- turrets @turrets
+          xvfb-run -a godot --path godot --resolution 1800x900 tests/ship_sheet.tscn -- stations @stations
+          test -s godot/tests/out/ship_sheet_allships.png
+          test -s godot/tests/out/ship_sheet_combatfx.png
+          test -s godot/tests/out/ship_sheet_turrets.png
+          test -s godot/tests/out/ship_sheet_stations.png
+
+      - name: Upload visual review evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: concord-fleet-visual-review-gallery
+          path: godot/tests/out/ship_sheet_*.png
+          if-no-files-found: error
+          retention-days: 14
