@@ -2710,19 +2710,19 @@ func formation(team: String, dt: float) -> void:
 	for u in src:
 		reach = minf(reach, u.def.rng - u.row_off - u.length * 0.3 - 10.0)
 	var need = maxf(clampf(reach, 150, 240), front_half + 180.0)
-	var engaged = false
-	if stn == "push":
-		for e in enemies_of(team):
-			if not e.def.get("fighter", 0) and absf(e.pos.y - Fm.ay) < need and absf(e.pos.x - DB.CX) < 240:
-				engaged = true
-				break
+	var contact_near := false
+	for e in enemies_of(team):
+		if not e.def.get("fighter", 0) and absf(e.pos.y - Fm.ay) < need and absf(e.pos.x - DB.CX) < 240:
+			contact_near = true
+			break
+	var engaged: bool = contact_near and stn == "push"
 	var err = 0.0
 	for u in ships:
 		err += u.slot.distance_to(u.pos)
 	err /= maxf(1.0, ships.size())
 	# Fleets at a quiet objective patrol around their assigned sector while keeping
 	# the same formation slots, rather than parking motionless on a single coordinate.
-	if not engaged and stn != "retreat" and (stn == "hold" or stn == "guard" or absf(goal - Fm.ay) < 64.0):
+	if not contact_near and stn != "retreat" and (stn == "hold" or stn == "guard" or absf(goal - Fm.ay) < 64.0):
 		var phase: float = 0.0 if team == "blue" else PI
 		goal += sin(t * 0.32 + phase) * 58.0
 	var slow = 30.0
