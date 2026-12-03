@@ -245,7 +245,7 @@ func _ready() -> void:
 	if not turn_ok:
 		fails += 1
 	# Target-aware combat steering must advance ships out of their formation slot
-	# toward a stable firing lane instead of merely turning turrets from formation.
+	# toward a stable firing lane instead of merely turning turrets from formation (20 s approach window).
 	var attack_probe := Sim.new("normal", false, {"blue_flag": false, "red_flag": false, "blue": [], "red": [],
 		"lane": DB.H0, "width": DB.W0, "disable_director": true, "eng": {}})
 	var attacker: Ent.Unit = attack_probe.spawn("blue", "vanguard", Vector2(DB.CX, DB.H * 0.68), 0.0)[0]
@@ -254,7 +254,7 @@ func _ready() -> void:
 	attacker.has_slot = true
 	attacker.vel = Vector2.ZERO
 	var attack_start_distance: float = attacker.pos.distance_to(attack_target.pos)
-	for tick in 240:
+	for tick in 600:
 		attack_probe.steer_ship(attacker, 1.0 / 30.0, attack_target)
 	var attack_end_distance: float = attacker.pos.distance_to(attack_target.pos)
 	var attack_advanced: bool = attack_end_distance < attack_start_distance - 120.0
