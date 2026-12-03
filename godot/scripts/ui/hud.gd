@@ -1244,8 +1244,9 @@ func _build_inspect() -> void:
 	sheet_title.text = side_name
 	sheet_note.text = ""
 	if e is Ent.Unit:
-		var tag: String = "Hull %d%% · Shields %d%%%s" % [roundi(100.0 * e.hp / maxf(1.0, e.maxhp)), roundi(100.0 * e.sh / maxf(1.0, e.maxsh)) if e.maxsh > 0 else 0,
-			("  ·  " + e.ace) if e.ace != "" else ""]
+		var identity: String = (" · Vessel: " + e.ship_name) if e.ship_name != "" else ""
+		identity += (" · Commander: " + e.ace) if e.ace != "" else ""
+		var tag: String = "Hull %d%% · Shields %d%%%s" % [roundi(100.0 * e.hp / maxf(1.0, e.maxhp)), roundi(100.0 * e.sh / maxf(1.0, e.maxsh)) if e.maxsh > 0 else 0, identity]
 		_ship_card(e.ship, "Close", close_sheet, true, tag)
 	else:
 		var d: Dictionary = DB.stations.get(e.sid, {})
