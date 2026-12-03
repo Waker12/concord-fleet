@@ -1646,6 +1646,8 @@ func make_named_vessel(u: Ent.Unit, nm: String) -> void:
 	u.def = u.def.duplicate(true)
 	u.def.hp = float(u.def.get("hp", u.maxhp)) * 1.35
 	u.def.sh = float(u.def.get("sh", u.maxsh)) * 1.25
+	# Named vessels also project a local allied combat-buff aura, as in the original veteran-hull design.
+	u.def.aura = maxf(float(u.def.get("aura", 0.0)), 180.0)
 	u.maxhp *= 1.35
 	u.hp *= 1.35
 	u.maxsh *= 1.25

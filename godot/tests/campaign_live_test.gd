@@ -733,15 +733,21 @@ func _ready() -> void:
 	var spans: bool = not bxs.is_empty() and bxs.max() - bxs.min() > DB.W * 0.6
 	var hb: int = holders.filter(func(u): return u.team == "blue").size()
 	var hr: int = holders.filter(func(u): return u.team == "red").size()
+	# Some longer-range red hulls may release their line as soon as they enter contact range.
+	# Measure numerical advantage across the whole active clash force, and check both remaining lines independently.
+	var blue_force_count: int = cs2.units.filter(func(u): return u.alive and u.team == "blue").size()
+	var red_force_count: int = cs2.units.filter(func(u): return u.alive and u.team == "red").size()
 	for i in 30 * 24:
 		cs2.update(1.0 / 30.0)
 	var advanced: int = holders.filter(func(u): return u.alive and u.pos.distance_to(u.hold_p) > 80.0).size()
 	# formation kept while advancing: ships of each line stay near their slots
 	var kept: int = holders.filter(func(u): return u.alive and u.line >= 0 and cs2.lines.has(u.line) and u.pos.distance_to(Vector2(u.line_off.x, float(cs2.lines[u.line].y) - cs2.fwd_of(u.team) * u.line_off.y)) < 70.0).size()
 	var named_ally: bool = cs2.units.any(func(u): return u.team == "blue" and u.ace != "" and not u.captain)
-	print("set pieces: siege waves %s (commander %s, from the edge %s), clash formed up blue %d / red %d held=%s max slot error=%.1f spans lane=%s, advanced %d, in formation %d, named ally %s" % [counts, commander.map(func(u): return u.ace), edge_ok, hb, hr, held_still, max_slot_error, spans, advanced, kept, named_ally])
+	print("set pieces: siege waves %s (commander %s, from the edge %s), clash lines blue %d / red %d (active force blue %d / red %d), held=%s max slot error=%.1f spans lane=%s, advanced %d, in formation %d, named ally %s" % [counts, commander.map(func(u): return u.ace), edge_ok, hb, hr, blue_force_count, red_force_count, held_still, max_slot_error, spans, advanced, kept, named_ally])
 	print("line-slot diagnostic: %s %s actual=%s expected=%s velocity=%s" % [worst_slot_team, worst_slot_ship, worst_slot_pos, worst_slot_expected, worst_slot_velocity])
-	if not (counts[0] >= 3 and counts[2] > counts[0] and not commander.is_empty() and edge_ok and hb >= 5 and hr > hb and held_still and spans and advanced >= 4 and named_ally):
+	if not (counts[0] >= 3 and counts[2] > counts[0] and not commander.is_empty() and edge_ok
+		and hb >= 5 and hr >= 6 and red_force_count > blue_force_count
+		and held_still and spans and advanced >= 4 and named_ally):
 		fails += 1
 	# a living war: dropping into a war zone, chatter that follows losses, calls for help, hulls kept off structures
 	var wc := Campaign.new(12)

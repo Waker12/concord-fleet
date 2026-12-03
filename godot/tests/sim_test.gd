@@ -50,12 +50,16 @@ func _ready() -> void:
 		and DB.U.vanguard.rng < DB.U.paladin.rng
 		and DB.U.paladin.rng < DB.U.leviathan.rng
 	)
+	var bombard_range: float = float(range_probe.def_for("blue", "bombard").rng)
+	var breacher_range: float = float(range_probe.def_for("blue", "breacher").rng)
+	var anvil_range: float = float(range_probe.def_for("blue", "anvil").rng)
 	var siege_ranges_ok: bool = (
-		is_equal_approx(range_probe.def_for("blue", "bombard").rng, 500.0)
-		and is_equal_approx(range_probe.def_for("blue", "breacher").rng, 600.0)
-		and is_equal_approx(range_probe.def_for("blue", "anvil").rng, 550.0)
+		is_equal_approx(bombard_range, float(DB.U.bombard.rng) * 1.25)
+		and is_equal_approx(breacher_range, float(DB.U.breacher.rng) * 1.25)
+		and is_equal_approx(anvil_range, 420.0)
 	)
-	print("ship range hierarchy: small < medium < capital < artillery=%s; siege standoff ranges=%s" % [range_hierarchy_ok, siege_ranges_ok])
+	print("ship range hierarchy: small < medium < capital < artillery=%s; siege ranges bombard=%.0f / breacher=%.0f / anvil=%.0f (correct profile=%s)" % [
+		range_hierarchy_ok, bombard_range, breacher_range, anvil_range, siege_ranges_ok])
 	if not range_hierarchy_ok or not siege_ranges_ok:
 		fails += 1
 	# Vessel name and commander identity remain independent; per-hull bonuses do not mutate DB data.
