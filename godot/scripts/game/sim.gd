@@ -985,7 +985,10 @@ func spawn_group(team: String, ships: Array, y: float, wing := false, warp := fa
 				u.woff = Vector2(float(ships[i].off[0]), float(ships[i].off[1]))
 			var an: String = str(ships[i].get("ace", ""))
 			u.vessel_name = str(ships[i].get("vessel_name", ""))
-			if u.vessel_name == "" and campaign and VESSEL_VARIANTS.has(sid) and randf() < 0.08:
+			# Named individuals are reserved for medium, large and capital hulls.
+			if DB.ship_class(sid) == "light":
+				u.vessel_name = ""
+			if u.vessel_name == "" and campaign and DB.ship_class(sid) != "light" and VESSEL_VARIANTS.has(sid) and randf() < 0.08:
 				u.vessel_name = str(VESSEL_VARIANTS[sid])
 			if u.vessel_name != "":
 				# Named vessels are elite variants of an existing hull, not new ship classes.
@@ -1019,25 +1022,42 @@ func spawn_group(team: String, ships: Array, y: float, wing := false, warp := fa
 func queue_tutorial_warp_group(team: String, ships: Array, y: float, interval := 0.26) -> int:
 	var queued := 0
 	var reserved: Array = []
-	var total: int = ships.size()
+	var ordered: Array = ships.duplicate(true)
+	# Match the campaign battle-line doctrine: the smallest hulls form the leading screen;
+	# progressively heavier hulls deploy behind them for both factions.
+	var size_rank := {"light": 0, "medium": 1, "large": 2, "capital": 3}
+	ordered.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var ca: String = DB.ship_class(str(a.get("id", ""))) if DB.U.has(str(a.get("id", ""))) else "capital"
+		var cb: String = DB.ship_class(str(b.get("id", ""))) if DB.U.has(str(b.get("id", ""))) else "capital"
+		return int(size_rank.get(ca, 3)) < int(size_rank.get(cb, 3))
+	)
+	var total: int = ordered.size()
 	var rot: float = 0.0 if team == "blue" else PI
+	var front_class := ""
+	var row_depth := 0.0
 	for i in total:
-		var ship: Dictionary = ships[i].duplicate(true)
+		var ship: Dictionary = ordered[i]
 		var sid: String = str(ship.get("id", ""))
 		if not DB.U.has(sid):
 			continue
+		var cls: String = DB.ship_class(sid)
+		if cls != front_class:
+			if front_class != "":
+				row_depth += 72.0
+			front_class = cls
 		var radius: float = DB.ships[sid].bounds.hw * float(DB.U[sid].sc) + 12.0
 		var x: float = DB.CX + (float(i) - float(total - 1) * 0.5) * 112.0
+		var lateral: float = 18.0 if i % 2 == 1 else 0.0
+		# Red advances down-map; blue advances up-map. Heavy rows sit behind the screen.
 		var desired := Vector2(
 			clampf(x, radius + 18.0, DB.W - radius - 18.0),
-			clampf(y + float(i % 2) * 48.0, radius + 18.0, DB.H - radius - 18.0)
+			clampf(y + fwd_of(team) * (row_depth + lateral), radius + 18.0, DB.H - radius - 18.0)
 		)
 		var safe := _safe_spawn_position(desired, radius, null, reserved, true)
 		if safe == Vector2.INF:
 			push_warning("Tutorial warp arrival has no safe drop point for %s" % sid)
 			continue
 		reserved.append([safe, radius])
-		var cls: String = DB.ship_class(sid)
 		var duration: float = WARP_T[cls] + float(i) * maxf(0.0, interval)
 		var length: float = (DB.ships[sid].bounds.bot - DB.ships[sid].bounds.top) * float(DB.U[sid].sc)
 		pending_warps.append({
