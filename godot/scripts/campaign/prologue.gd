@@ -21,10 +21,14 @@ var _base_fall_said := false
 var _siege_reinforce_at := 40.0
 
 func create_sim(difficulty: String) -> Sim:
-	var cfg := {"blue_flag": true, "blue": [], "red_flag": false,
+	var cfg := {"blue_flag": true, "blue": [
+		{"id": "heavydock"}, {"id": "miningdock"}, {"id": "lab"},
+		{"id": "defense"}, {"id": "torpedo"}, {"id": "raytower"}
+	], "red_flag": false,
 		"red": [], "lane": DB.H0, "width": DB.W0, "disable_director": true, "eng": {}}
 	var battle := Sim.new(difficulty, true, cfg)
 	battle.stance = "hold"
+	battle.wing_free = true
 	battle.spawn_group("blue", [{"id": "vanguard"}, {"id": "aegis"}], DB.H * 0.68, false, true)
 	return battle
 
