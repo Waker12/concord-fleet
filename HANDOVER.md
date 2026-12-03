@@ -845,3 +845,9 @@ Next: node variety (siege / defend / assist / intercept framing, missions like B
 - Branch: `agent/combat/tutorial-siege-engagement`. Review its PR and CI before integrating.
 - Scope: remove visible stance controls, preserve automatic doctrine logic, stabilize tutorial contact/line release and passing traffic, square the tutorial arena, and add dedicated Bombard/Breacher/Anvil spinal siege slots with visible charge, unique heavy slug and slot-bound structural multiplier. Anvil range is 420 px; ranged siege hulls acquire hostile ships when no structure objective exists.
 - Required verification: `./godot/dev.sh check`, combat and prologue targeted suites, full `./godot/dev.sh qa`, Web export, and browser visual review. Confirm enemy initial warp-in formation remains intact, friendly ships engage without orbital avoidance, Anvils reach their firing envelope, and siege charge is readable at normal gameplay zoom. Headless tests alone do not establish visual/device correctness.
+
+
+### Tactical map layout follow-up (2026-12-03)
+- PR #48 follow-up changes the shared tactical layout, not only the tutorial: skirmish/tutorial 1800×1800, campaign siege 1440×1440, open-space campaign arena 1050×1050. `DB.W0=520` remains the authored reference width used to scale existing formations/fields; live default `DB.W` is 1800.
+- The landscape quarter-turned camera is retained to preserve the agreed left-to-right battle orientation. A world-space arena perimeter/corner frame makes the true square boundary visible; minimap sizing now preserves the battlefield aspect, and the tactical arrival preview is square. The galaxy sector-network map is intentionally unchanged.
+- Status: implementation submitted on the PR #48 branch; CI plus rendered browser review are pending for this layout revision. No manual device verification is claimed.
