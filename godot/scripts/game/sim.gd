@@ -3634,17 +3634,18 @@ func update(dt: float) -> void:
 			if st.sid == "outpost":
 				pd_update(st, dt)
 			continue
-		var tg = nearest(st, foes(st.team), 260)
+		var defense_platform: bool = st.sid == "defense"
+		var platform_range: float = 360.0 if defense_platform else 260.0
+		var tg = nearest(st, foes(st.team), platform_range)
 		if tg == null:
-			tg = nearest(st, softs(st.team), 260)
+			tg = nearest(st, softs(st.team), platform_range)
 		pd_update(st, dt)
 		aim_turrets(st, tg, dt)
 		st.cd -= dt
 		if tg != null and st.cd <= 0 and aimed(st, 0, tg) and not st.ts[0].busy:
-			# Defense platforms are fixed heavy batteries: a full volley should threaten a large hull.
-			if st.sid == "defense":
+			if defense_platform:
 				st.cd = DEFENSE_PLATFORM_COOLDOWN
-				fire_battery(st, 0, tg, DEFENSE_PLATFORM_DAMAGE, "", 20.0)
+				fire_battery(st, 0, tg, DEFENSE_PLATFORM_DAMAGE, "", DEFENSE_PLATFORM_SPLASH)
 			else:
 				st.cd = 8.4
 				fire_battery(st, 0, tg, 60.0, "", 14.0)
