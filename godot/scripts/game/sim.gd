@@ -498,7 +498,7 @@ func pick_target(u: Ent.Unit) -> Ent.Body:
 	_profile_end("target_acquisition", started_usec)
 	return result
 
-func _pick_target_impl(pick_target(
+func _pick_target_impl(u: Ent.Unit) -> Ent.Body:
 	var rng: float = u.def.rng * range_k
 	var best: Ent.Body = null
 	var bs = 1e9
@@ -560,7 +560,7 @@ func nearest(e, list: Array, max_d: float):
 	_profile_end("nearest_scan", started_usec)
 	return result
 
-func _nearest_impl(nearest(
+func _nearest_impl(e, list: Array, max_d: float):
 	var best = null
 	var bd = max_d
 	for o in list:
@@ -2933,7 +2933,7 @@ func formation(team: String, dt: float) -> void:
 	_profile_end("formation_assignment", started_usec)
 	return
 
-func _formation_impl(formation(
+func _formation_impl(team: String, dt: float) -> void:
 	var Fm: Dictionary = F[team]
 	var previous_line_y: float = Fm.ay
 	var fw = fwd_of(team)
@@ -3098,7 +3098,7 @@ func steer_ship(u: Ent.Unit, dt: float, has_target) -> void:
 	_profile_end("ship_steering", started_usec)
 	return
 
-func _steer_ship_impl(steer_ship(
+func _steer_ship_impl(u: Ent.Unit, dt: float, has_target) -> void:
 	var aim_t = u.aim_tgt if u.aim_tgt != null else (has_target if (u.def.get("aimHull", 0) or u.def.has("siege_weapon")) and has_target != null else null)
 	var def = u.def
 	var fwd_h = 0.0 if u.team == "blue" else PI
@@ -3676,7 +3676,7 @@ func _update_unit(u: Ent.Unit, dt: float) -> void:
 	_profile_end("unit_update", started_usec)
 	return
 
-func _update_unit_impl(_update_unit(
+func _update_unit_impl(u: Ent.Unit, dt: float) -> void:
 	if u.leave_t >= 0.0:
 		_warp_out_tick(u, dt)
 		return
