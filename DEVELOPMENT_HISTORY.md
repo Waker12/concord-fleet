@@ -366,3 +366,11 @@ Update this document when a meaningful feature is merged, a major design decisio
 - PR #3 was closed as superseded after its selected strategic campaign systems were integrated through PR #41.
 - PR #42 reviews fixes for the duplicate tutorial station and dialogue hidden by paused tutorial cards.
 - PR #43 includes those tutorial fixes plus continuous turn momentum, moving-hull separation, visible warp effects, a softer siege charge-up, longer siege range, a stronger scripted tutorial escort force, stronger enemy base garrisons, removal of capital-ship presence ambience, persistent pirate-nest and colony battle state, and excluding civilian colonies from siege targeting. It also defers sound-variant loading until a sound is first played, reducing startup decoding work. The branch remains pending full CI and browser gameplay review; no measured startup-time or download-size improvement is claimed yet.
+
+
+### WebGL atlas startup follow-up (2026-12-03)
+- Browser playtesting on the PR #43 preview showed the game remained on “Assembling fleet” for roughly 40 seconds after the engine splash. This is a measured browser session on one desktop environment, not a representative device benchmark.
+- Web/mobile art atlas density was reduced from 2.0/6.0/1.4 to 1.8/5.0/1.2 for hulls/turrets/rocks; desktop settings are unchanged. The change reduces source raster area by roughly 19–31% by category. The atlas baker now reports elapsed milliseconds so the new export can be compared directly.
+- PR #43 head `6c822d349885d82a7f7d48a6f1309a38db13c4df` passed all nine QA/build/preview jobs. The preview files were present on `gh-pages`, but the browser returned 404 until the separate GitHub Pages deployment completed; the site then loaded to the menu.
+- Export sizes at that head: `index.wasm` 39,514,754 bytes; `index.pck` 20,367,124 bytes; workflow artifact 29,790,429 bytes. These do not measure compressed browser transfer or the final effect of the new atlas density.
+- Still required: verify the updated PR preview after CI, compare `bake_ms` with the observed baseline, inspect ship/rock clarity, and check a mobile browser. No PR has been merged or production build published by this work.
