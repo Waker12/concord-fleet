@@ -134,6 +134,7 @@ func _ready() -> void:
 		second_min_y = minf(second_min_y, normalized_y)
 		second_max_y = maxf(second_max_y, normalized_y)
 		second_sum_y += normalized_y
+	print("[PROLOGUE_DEBUG] H=", DB.H, " first_mean=", first_sum_y / maxf(1.0, float(first_wave_warps.size())), " second_min=", second_min_y, " second_max=", second_max_y, " second_mean=", second_sum_y / maxf(1.0, float(second_wave_warps.size())), " positions=", second_wave_warps.map(func(w): return {"ship": w.ship.id, "pos": w.pos}))
 	_check(second_min_y >= 0.50 and second_max_y <= 0.94 and second_sum_y / maxf(1.0, float(second_wave_warps.size())) > first_sum_y / maxf(1.0, float(first_wave_warps.size())) + 0.08, "Second siege wave did not warp into the lower-middle approach zone.")
 	for tick in 70:
 		battle.update(0.1)
