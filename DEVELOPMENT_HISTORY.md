@@ -458,3 +458,23 @@ Update this document when a meaningful feature is merged, a major design decisio
 - Campaign base placement was tightened after checking the scaled asteroid layout: seeded site selection now prefers clear pockets around asteroid fields, building clusters are tighter, and regression QA checks field clearance as well as repeatability and separation.
 
 - Campaign tactical fleets now keep their own persistent fleet-ID formations in the interior arena and move toward nearby hostile ships or structures until reaching a useful stand-off range; the legacy edge-to-edge formation remains only for untagged authored director set pieces. The base-site sampler now scores every configured station footprint and the flagship radius against asteroid pockets, and live-campaign QA checks physical overlap and clearance rather than only center spacing.
+
+
+### Tutorial engagement and dedicated siege hardpoints (2026-12-03)
+- Pending review on `agent/combat/tutorial-siege-engagement`: remove visible Push/Hold/Retreat controls while retaining automatic doctrine logic; suppress quiet patrol bobbing during contact; release scripted line formations into firing lanes only once hostiles reach engagement range; and use deterministic one-sided yielding rather than opposing tangential avoidance.
+- The tutorial arena is configured as 1800×1800 with camera framing recalculated for the quarter-turned view. The authored enemy warp-in wedge remains in place through its initial arrival.
+- Bombard, Breacher and Anvil receive independent spinal siege slots with separate charge state, hull mounts and heavy siege projectile. The structural multiplier is attached to this slot; ordinary secondary weapons do not inherit it. Anvil range is set to 420 px. Ranged siege hulls may engage hostile ships when no hostile structure/flagship objective remains; Auger remains structure-only.
+- Verification status: regression assertions have been added, but Godot check, combat/prologue QA, full QA, Web export and browser visual review are not yet recorded as passing. Do not mark the work complete until the PR head passes CI and siege/movement presentation is visually reviewed.
+
+
+### Square tactical arena standardization (2026-12-03)
+- PR #48 follow-up standardizes combat geometry across the game: default/skirmish/tutorial arenas are 1800×1800; campaign sieges are 1440×1440 and fleet-only sectors are 1050×1050. The 520 px content-data width remains a reference coordinate system, not the live world width.
+- Formation slots, authored asteroid/field data and skirmish relay positions are scaled from that reference width into the square arena. The world renderer adds a restrained perimeter and corner marks so the actual playfield reads as square against the space backdrop.
+- The landscape camera keeps the established left-to-right combat presentation and fits the square arena to the shorter viewport axis. The minimap now preserves the rotated battlefield aspect within its size cap; the sector arrival inset is square. The galaxy-level starmap remains landscape because it depicts the sector network, not the tactical arena.
+- Regression coverage checks the default square arena, square campaign sector dimensions and square camera framing. Automated and browser checks must pass on the updated PR head before visual behaviour is marked verified; real-device visual confirmation remains separate.
+
+- Follow-up: campaign tactical bases now use stable seeded interior cluster centers rather than edge-based line positions; the captain spawns near the local allied base (or central safe point for an unclaimed sector), and fleets enter from repeatable interior drop zones while avoiding the player's chosen arrival point. The tutorial is excluded and keeps its far-right Earth Station. The strategic starmap now renders individual fleet hull miniatures, route direction arrows, and explicit ally/hostile intent badges while preserving fog-of-war rules.
+
+- Campaign base placement was tightened after checking the scaled asteroid layout: seeded site selection now prefers clear pockets around asteroid fields, building clusters are tighter, and regression QA checks field clearance as well as repeatability and separation.
+
+- Campaign tactical fleets now keep their own persistent fleet-ID formations in the interior arena and move toward nearby hostile ships or structures until reaching a useful stand-off range; the legacy edge-to-edge formation remains only for untagged authored director set pieces. The base-site sampler now scores every configured station footprint and the flagship radius against asteroid pockets, and live-campaign QA checks physical overlap and clearance rather than only center spacing.
