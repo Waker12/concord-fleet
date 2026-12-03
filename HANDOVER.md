@@ -763,3 +763,11 @@ Next: node variety (siege / defend / assist / intercept framing, missions like B
 - Campaign garrisons retain a three-ship core before detachments form roaming fleets, helping prevent enemy bases from being left thinly defended.
 - Disabled the continuous capital-ship presence hum. Combat, weapon, and event audio remain available.
 - These additions are on PR #43 and still need CI and gameplay review.
+
+
+### 3 December — Persistent sector battles
+
+- Campaign re-entry now carries forward untagged pirate/event casualties and damage. Pirate nests do not recreate their initial guards after the sector has been written back.
+- Colony civilian ships and stations persist their surviving state, positions and damage across warp-outs and re-entry.
+- Siege ships no longer select civilian stations as structure targets.
+- PR #43 includes these changes; automated checks and gameplay review remain pending.
