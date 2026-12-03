@@ -464,6 +464,7 @@ func def_for(team: String, ship: String) -> Dictionary:
 	if SIEGE_SLOT_PROFILES.has(ship) and not d.w.is_empty():
 		var siege_weapon: Dictionary = d.w[0].duplicate(true)
 		d.w.remove_at(0)
+		siege_weapon["source_turret"] = int(siege_weapon.get("tur", -1))
 		siege_weapon.erase("tur")
 		siege_weapon["t"] = "siege_cannon"
 		siege_weapon["mult"] = float(d.get("siege", 1.0))

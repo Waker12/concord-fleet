@@ -408,6 +408,9 @@ func _draw_turret_mounts(g: CanvasItem, e, s: float, alpha := 1.0) -> void:
 	var bank_scale := 1.0 - absf(e.bank) * 0.12 if e.kind == Ent.UNIT else 1.0
 	var mounts: Array = e.d.get("turrets", [])
 	for i in mounts.size():
+		# The original primary turret is replaced by the independent siege hardpoint.
+		if e.kind == Ent.UNIT and e.def.has("siege_weapon") and i == int(e.def.siege_weapon.get("source_turret", -1)):
+			continue
 		var tt: Dictionary = mounts[i]
 		var p: Vector2 = e.pos + Vector2(tt.x * bank_scale, tt.y).rotated(e.rot) * s
 		var a: float = e.angs[i] if i < e.angs.size() else e.rot - PI / 2.0

@@ -146,7 +146,7 @@ func _ready() -> void:
 	cannon_ship.vel = Vector2.ZERO
 	cannon_ship.siege_cd = 0.0
 	var cannon_weapon: Dictionary = cannon_ship.def.get("siege_weapon", {})
-	var cannon_slot_ok: bool = not cannon_weapon.is_empty() and not cannon_ship.def.w.any(func(w): return w.get("t") == "cannon" and w.get("tur", -1) == 0)
+	var cannon_slot_ok: bool = not cannon_weapon.is_empty() and int(cannon_weapon.get("source_turret", -1)) == 0 and not cannon_ship.def.w.any(func(w): return w.get("t") == "cannon" and w.get("tur", -1) == 0)
 	cannon_probe._update_siege_slot(cannon_ship, cannon_target, 0.1)
 	var charge_started: bool = cannon_ship.siege_busy
 	for tick in 40:
