@@ -1,0 +1,362 @@
+# Concord Fleet — Development History
+
+Last updated: 3 December 2026  
+Repository: [Waker12/concord-fleet](https://github.com/Waker12/concord-fleet)  
+Current engine: Godot 4.7.2, typed GDScript  
+Current default branch: `main`
+
+This document records the project's evolution from the original HTML prototype through the Godot port, the GitHub migration, the major feature and engineering milestones, and the current development direction. It combines the repository's commit/PR history with the project's maintained `HANDOVER.md` and recorded design decisions.
+
+## How to read this history
+
+- **Implemented / merged** means the change is present on `main` or was part of the documented pre-GitHub project.
+- **Open / pending** means it is not yet integrated into `main`.
+- **Design decision** records an agreed direction; it does not imply the feature has already been built.
+- GitHub was created on 1 December 2026. The earlier 29–30 November entries are reconstructed from the project's handover and commit history, not from a separate GitHub issue/PR trail.
+- CI and headless QA prove only the checks they actually run. They do not prove touch feel, audio quality, browser compatibility on every device, or a successful Android launch on a physical phone.
+
+---
+
+## 1. Before and during the GitHub port
+
+### 29 November 2026 — Original HTML prototype and initial Godot port
+
+The project began as a playable HTML/JavaScript space tug-of-war RTS prototype. The `art/` directory remained the source of truth for ship definitions, stats, costs, upgrades, rendering recipes, effects and synthesized sound recipes.
+
+The Godot 4.7.2 port brought the prototype into a native game architecture while preserving the HTML data pipeline:
+
+- 24 ship designs, seven refit variants and nine stations.
+- Fixed-step combat simulation, ship AI, formations, inertia-based steering, targeting and free placement.
+- Polygon hulls baked into atlases, with separate turret rendering and layered battlefield drawing.
+- Projectiles, weapon effects, shields, explosions, warp-ins and synthesized sound effects.
+- Research/refit upgrades, construction, resources, victory/defeat conditions, menus and settings.
+- Landscape-first presentation for phone and PC.
+
+Early gameplay work addressed match resolution and siege warfare: victory requires destroying the enemy flagship and all enemy structures; siege weapons specialize in attacking structures; structures gained protection from ordinary ship damage; an artillery platform and overtime pressure were introduced. Derelict relays added neutral objectives, fleet-cap benefits and resource income.
+
+The ship-art pass established the visual language: readable silhouettes, layered hull plating, functional detail, strong engines, restrained lighting and distinctive capital-ship profiles.
+
+### 30 November 2026 — From skirmish battles to a living war
+
+The design moved beyond isolated lane battles:
+
+- Named commanders and allied officers.
+- Large set-piece clashes and siege fleets arranged in battle lines.
+- War zones that begin with two forces already engaged.
+- Dynamic battle chatter based on losses, kills, critical damage and commander encounters.
+- Assistance calls that can draw nearby campaign forces into a battle.
+- Relief task forces that can leave a quiet sector to help an allied sector under siege.
+- Comms portraits, tactical pause, minimap controls and improved handling of large ships.
+- Bigger ships and more substantial formations appear as the campaign progresses.
+
+This established the idea that the player enters battles taking place within a wider conflict.
+
+### 1 December 2026 — Strategic fleet movement and GitHub foundation
+
+The project added a strategic starmap layer with fleets moving between connected nodes, staged deployments, visible routes and telegraphed movements. Battle lines and squad-based formations scale with the campaign's war phase.
+
+The GitHub repository was created on 1 December. Its initial engineering work established:
+
+- GitHub Pages deployment for the exported Web build.
+- Godot 4.7.2 Web export automation.
+- Mobile WebGL memory diagnostics and rendering safeguards.
+- A clearer README, handover documentation and repository rules for coordinated agent work.
+
+**PR #1 — Improve mobile WebGL memory usage and diagnostics**  
+Merged 1 December. Added render-resolution/device-pixel-ratio limits, a byte-budgeted browser canvas cache, lower-cost mobile asset baking, reduced-resolution nebula rendering, limits for cosmetic effects, a diagnostics overlay and the initial Godot Web build/deployment workflow.
+
+---
+
+## 2. GitHub development chronology
+
+### 1 December — Browser deployment and strategic campaign foundations
+
+The Web build became available through GitHub Pages. The repository gained repeatable export and deployment automation, and the mobile renderer gained diagnostics rather than relying only on visual guesses.
+
+The strategic-war work was developed in parallel. The initial browser playthrough harness was proposed to test an exported build in Chromium and record browser evidence.
+
+**PR #2 — Add rendered browser playthrough harness**  
+Opened 1 December; still open in the latest audit. It is intended to automate an actual browser playthrough rather than only exporting the project. Do not treat it as merged.
+
+**PR #3 — Make campaign warfare strategic and telegraphed**  
+Opened 1 December; still open in the latest audit. This became the large source branch for strategic warfare features. It accumulated substantial work on fleet movement, doctrine, staged deployments, reserves, sensors, distress response and campaign persistence. It was not merged wholesale. Some of its functionality was selectively integrated later through PR #41.
+
+### 2 December — Campaign experience, visuals and player progression
+
+This was the project's largest burst of feature development.
+
+**Tutorial and campaign opening**
+- Improved prologue objective guidance and waypoint prompts.
+- Added an authored opening sequence with dialogue and controlled tutorial progression.
+- Added the ability to skip the guided tutorial and enter the standard campaign.
+- Isolated the scripted prologue simulation from the normal campaign lifecycle.
+- Added regression tests for the prologue flow and its acknowledgement/pause behavior.
+
+**Ship presentation and damage**
+- Added progressive physical hull destruction rather than relying only on scorch marks.
+- Improved capital bridge-hit lighting and directional weapon-impact feedback.
+- Added more readable shield collapse, capital breaches and siege-charge effects.
+- Added fire-lit smoke and improved station details, glow spill and radar pulses.
+- Reworked several major hulls and improved the ship bestiary/codex.
+
+**Bestiary and ship previews**
+- Added an in-game ship bestiary with class-filtered catalogue cards.
+- Generated hull renders and combat preview clips from the actual Godot renderer.
+- Added attack, shield and damage-state previews, refit selectors and roster navigation.
+- Added regression coverage for the bestiary UI and ship roster.
+- Merged PR #4 and PR #5 for the bestiary/renderer and generated artwork.
+
+**Campaign systems and progression**
+- Added strategic fleet staging, doctrine-based composition and named force deployments.
+- Made major campaign encounters emerge from strategic fleet movement rather than random tactical timers.
+- Added route visibility, arrival estimates, relief status and more reliable fleet lifecycle handling.
+- Improved campaign research progression and redesigned refit as a dedicated workstation.
+- Added mission brief and faction corrections, clearer bounty objectives and automatic salvage recovery after a sector is cleared.
+- Improved touch formation dragging and cleaned up obsolete recruitment/fleet controls.
+
+**Relevant merged PRs**
+- **#4 — Merge ship bestiary, renderer and campaign updates.**
+- **#5 — Add generated Godot bestiary artwork.**
+- **#6 — Improve capital bridge-hit lighting.**
+- **#7 — Add progressive physical hull destruction.**
+- **#8 — Improve prologue objective guidance.**
+- **#9 — Automatically collect salvage after sector clear.**
+- **#10 — Overhaul tutorial guidance, pacing and ship handling.**
+- **#11 — Prevent overlapping tactical and battle-line warp-ins.**
+- **#13 — Make campaign battles emerge from strategic fleet movement.**
+
+PR #12 was a test adjustment for fleet-size variation and was closed without merging; it should not be counted as a shipped feature.
+
+### 2 December — Automated QA and development acceleration
+
+As the project grew, the workflow shifted from relying on manual inspection to repeatable automated validation.
+
+The repository gained:
+- A local developer toolkit for import/check, focused test suites, full QA and benchmarks.
+- Seeded/replayable campaign runs.
+- Better parser and script-load diagnostics.
+- A broader headless QA suite covering combat, campaign progression, strategic warfare, prologue and bestiary/refit UI.
+- Better failure summaries from CI.
+- Parallel QA jobs and cached Godot setup.
+- Explicit branch/worktree ownership rules for coding agents.
+
+**PR #20 — Add guarded Copilot CLI coding automation**  
+Merged 2 December. Added a controlled workflow to dispatch approved GitHub Copilot coding tasks from issues/comments, publish the resulting branch/PR and validate the output. This was designed to let the project use multiple focused coding/QA tasks without letting agents freely overwrite the integration branch.
+
+### 2 December — Mobile performance and combat audio
+
+Real-device/browser testing exposed severe frame-rate drops and overlapping/choppy combat sound under larger battles. The response was to measure individual costs and put central safeguards in place.
+
+**Performance work**
+- **PR #23 — Copilot: Optimize mobile battle performance.** Merged.
+- **PR #25 — Add adaptive Battle Performance Manager.** Merged.
+- The performance manager monitors frame time and applies presentation-quality levels with hysteresis, rather than allowing every effect system to make unrelated quality decisions.
+- FX batching and in-place effect-array compaction reduced avoidable render operations and per-frame allocations.
+- Cosmetic work was reduced on mobile where it was expensive but did not affect combat outcomes.
+
+**Audio work**
+- **PR #24 — Fix mobile combat audio overload.** Merged.
+- Added voice limits and priority-aware voice handling for mobile/Web so routine weapon sounds cannot overwhelm critical cues.
+- **PR #33 — Throttle cross-weapon mobile audio overload.** Merged.
+- Added a shared token-bucket budget across low-priority weapon and routine sound effects, plus a cap on simultaneous low-priority voices. High-priority combat cues are kept outside that low-priority budget.
+
+**Measurement work**
+- **PR #31 — Combine browser frame diagnostics with FX batching benchmark.** Merged.
+- Added browser animation-frame cadence measurements, device/browser metadata and separate simulation/render measurements.
+- **PR #34 — Instrument real campaign battle frame costs.** Merged.
+- Added per-render-layer CPU timing and campaign simulation timing to the diagnostics overlay.
+
+The key engineering conclusion was that simulation CPU time alone does not explain the poor phone experience. Rendering, browser cadence, draw calls, effect volume and audio voice pressure must be measured separately.
+
+### 2 December — Usability and combat controls
+
+Several smaller changes improved the in-battle interface without changing core balance:
+
+- **PR #28 — Add 1.5× battle speed toggle.** Merged. Added an in-game 1×/1.5× speed control and desktop shortcut.
+- **PR #29 — Remove round and countdown from top HUD bar.** Merged. Removed those presentation elements while leaving simulation timing intact.
+- **PR #30 — Integrate fleet refit UI improvements on current main.** Merged. Improved installed-equipment/cargo separation, hardpoint compatibility feedback, stat previews, confirmation messages, compact-screen layout and allied module-shop information.
+
+PR #27 was an earlier draft for refit UI work and was closed without merging after the work was integrated through PR #30. PR #26 was similarly superseded by the merged adaptive performance work in PR #25. PR #22's browser diagnostics work was superseded by the combined PR #31.
+
+### 2–3 December — Android export pipeline
+
+The project moved from Web-only distribution toward an Android ARM64 debug APK pipeline.
+
+Commits added:
+- Android ARM64 debug APK export.
+- Android SDK setup corrections in CI.
+- ETC2 texture import and ETC2/ASTC rendering settings.
+
+A successful APK build is not the same as a verified Android launch. The user reported that an APK displayed the Godot logo and then closed. That remains a separate runtime issue until a device logcat trace or equivalent crash evidence confirms the cause.
+
+### 3 December — Strategic campaign integration
+
+**PR #41 — Integrate strategic campaign systems onto current main**  
+Merged 3 December by squash merge. Merge commit: `998f9df132f65743da4eb1ecebe014b51836c8f9`.
+
+PR #41 selectively ported strategic campaign functionality from PR #3 onto the current `main`, preserving newer work already on main rather than merging the old branch wholesale.
+
+Integrated features include:
+- Doctrine-based fleet-point values and force classifications.
+- A 15-FP threshold for announcing a major clash; smaller forces remain patrol skirmishes.
+- Doctrine templates and garrison splits that preserve escorts for large and capital ships.
+- One-hop live sensor coverage from the player, allied fleets and allied-held stations.
+- Reserve squadrons purchasable at allied shipyards, staged one at a time and deployed as visible strategic fleets.
+- Improved derelict-capital investigation, comms and arrival warnings.
+- Distress calls that issue strategic reinforcement orders; nearby fleets are telegraphed and arrive on the next strategic turn rather than warping directly into the active battle.
+- Three manual save slots, autosave and rolling checkpoints.
+- Tactical state write-back before saves and exact campaign RNG-state serialization.
+- Regression coverage for doctrine, sensors, reserves, save/load, checkpoints, derelicts and distress response.
+
+The PR's nine CI jobs passed, including Web export, live campaign/strategic-war QA, simulation performance, refit UI, campaign progression, bestiary, prologue, combat regression and PR preview deployment.
+
+**Important:** this does not establish that every feature from PR #3 is integrated. PR #3 remains open pending a feature-parity audit.
+
+---
+
+## 3. Major systems now present
+
+This is a high-level inventory, not a claim that every system has been exhaustively tested on physical devices.
+
+### Combat and simulation
+- Fixed-step combat simulation with ship AI, formations, targeting, inertia steering and tactical controls.
+- Ship classes ranging from small craft to large and capital ships.
+- Weapons, projectiles, shields, special abilities, damage states, hull breaches, explosions and warp-in effects.
+- Siege ships and structure-focused combat.
+- Named officers, battle lines, set-piece clashes, war zones and dynamic battle chatter.
+- Automatic resolution for strategic battles away from the player, with detailed tactical battles when the player is involved.
+
+### Campaign and galaxy
+- Starmap nodes and connected routes.
+- Strategic fleets, movement, staging, doctrine and telegraphed deployments.
+- Allied and enemy factions, shipyards, construction, missions, research and resources.
+- Derelicts, distress calls, reinforcements, reserve squadrons and sensor coverage.
+- Campaign save slots, autosave, checkpoints and deterministic RNG restoration.
+
+### Player progression and customization
+- Player flagship and recruited/private wing.
+- Salvage, credits, research points and mission rewards.
+- Engineering/refit workstation, hardpoints, equipment compatibility and stat previews.
+- Allied module shop and ship previews.
+- Research and refit progression tied to existing equipment systems.
+
+### Presentation and usability
+- Godot-rendered hull art, turrets, station detail and generated bestiary assets.
+- Landscape UI for phone and PC.
+- Tutorial/prologue, comms portraits, minimap and tactical pause.
+- 1.5× battle speed.
+- Mobile rendering quality governor and performance diagnostics.
+- Mobile/Web audio concurrency and priority controls.
+
+### Build, deployment and QA
+- Godot 4.7.2 Web export through GitHub Actions.
+- GitHub Pages deployment and isolated PR previews.
+- Local developer toolkit and multi-suite headless QA.
+- Browser render benchmark and downloadable JSON report.
+- Android ARM64 debug APK build workflow.
+- Guarded Copilot CLI task automation and documented agent handoff rules.
+
+---
+
+## 4. Product direction decisions
+
+The design has evolved. These are the current agreed direction, not all completed features.
+
+### Earlier direction
+The initial Godot port was a lane-based tug-of-war RTS. The 30 November direction moved toward a Battlevoid-style captain experience connected to a sector map, with an allied AI managing larger forces and the player commanding one upgradeable ship plus wingmen.
+
+### Current direction — independent elite commander in a living galaxy
+The latest design discussion refined the role further:
+
+- The player is an independent elite commander with a personal flagship and a small, capable squadron.
+- Allied and enemy commanders run their own war. They move fleets, build forces, develop technology, attack, defend, win and lose without requiring the player to direct every action.
+- The player influences the wider conflict through operations, technology recovery, strategic intervention and broad orders to allied fleets.
+- The player may direct an allied fleet to attack, defend, reinforce or hold a node; the allied commander handles routing, staging and tactical execution.
+- Technology assistance should reuse the existing Engineering/refit and ship-class unlock systems. It should enable real equipment refits on eligible ships and unlock larger ship classes at allied shipyards—not add a disconnected second research tree or hidden global stat multipliers.
+- The galaxy war should continue when the player is elsewhere. Strategic battles away from the player should be resolved abstractly for performance; detailed tactical simulation should be reserved for player-involved or otherwise important battles.
+- The player's influence should grow more than the size of their personal fleet.
+
+### Explicitly deferred
+- A full player-controlled multi-node fleet-management system with a large fleet-point budget.
+- Managing many personal fleets across the galaxy.
+- A complex diplomacy/commander relationship simulation before the core strategic command loop is working.
+
+The current player force should remain small and elite. Large fleet caps and force allocation can be reconsidered as a later expansion.
+
+---
+
+## 5. Current open work and known gaps
+
+Status checked against GitHub on 3 December 2026:
+
+| Item | Status | Notes |
+|---|---|---|
+| PR #2 — rendered browser playthrough harness | Open | Not merged in the latest audit. |
+| PR #3 — strategic warfare branch | Open | PR #41 ported selected features; complete parity audit still required. |
+| PR #21 — combat hit and bridge-damage visuals | Open | Not merged in the latest audit. |
+| PR #41 — strategic campaign integration | Merged | Main includes the selective port. |
+| Android APK launch failure | Unresolved | Build pipeline exists, but device launch crash needs logcat evidence and a fix. |
+| Allied fleet orders | Planned | Extend existing campaign objective/path/staging systems. |
+| Faction-wide refit and ship-class unlock progression | Planned | Reuse Engineering, ship DB, research and shipyard eligibility systems. |
+| Physical-device touch/audio/performance QA | Ongoing | CI/headless QA cannot replace real-device validation. |
+
+### Immediate engineering priorities
+1. Audit PR #3 against current `main`; identify any genuinely missing feature before closing it as superseded or porting further work.
+2. Implement allied fleet strategic orders by extending existing campaign fleet goals, routes, staging and Starmap UI.
+3. Implement faction technology sharing through existing refit modules and ship-class unlock gates.
+4. Diagnose the Android startup crash using a captured device logcat trace.
+5. Continue measuring and optimizing actual target-device rendering and audio behavior.
+
+---
+
+## 6. Selected pull-request register
+
+| PR | Subject | Latest audited outcome |
+|---:|---|---|
+| #1 | Mobile WebGL memory usage and diagnostics | Merged |
+| #2 | Rendered browser playthrough harness | Open |
+| #3 | Strategic, telegraphed campaign warfare | Open; selective features ported by #41 |
+| #4 | Ship bestiary, renderer and campaign updates | Merged |
+| #5 | Generated Godot bestiary artwork | Merged |
+| #6 | Capital bridge-hit lighting | Merged |
+| #7 | Progressive physical hull destruction | Merged |
+| #8 | Prologue objective guidance | Merged |
+| #9 | Automatic salvage collection | Merged |
+| #10 | Tutorial, pacing and ship handling | Merged |
+| #11 | Prevent overlapping warp-ins | Merged |
+| #12 | Clash test robustness | Closed without merge |
+| #13 | Strategic fleet movement drives campaign battles | Merged |
+| #20 | Guarded Copilot CLI automation | Merged |
+| #21 | Combat hit and bridge-damage visuals | Open |
+| #22 | Browser frame-pacing diagnostics | Closed/superseded by #31 |
+| #23 | Mobile battle performance optimization | Merged |
+| #24 | Mobile combat audio overload fix | Merged |
+| #25 | Adaptive Battle Performance Manager | Merged |
+| #26 | Earlier adaptive performance draft | Closed/superseded by #25 |
+| #27 | Earlier refit UI draft | Closed/superseded by #30 |
+| #28 | 1.5× battle speed toggle | Merged |
+| #29 | Remove round/countdown from top HUD | Merged |
+| #30 | Fleet refit UI improvements | Merged |
+| #31 | Browser frame diagnostics and FX benchmark | Merged |
+| #33 | Shared mobile combat audio event budget | Merged |
+| #34 | Campaign render-stage diagnostics | Merged |
+| #41 | Selective strategic campaign integration | Merged |
+
+PR numbers not listed above were not included in this selected milestone register. Closed/superseded PRs are not counted as shipped independently when their work was delivered by another PR.
+
+---
+
+## 7. Reference links
+
+- [Repository](https://github.com/Waker12/concord-fleet)
+- [Current main branch](https://github.com/Waker12/concord-fleet/tree/main)
+- [GitHub Pages game](https://waker12.github.io/concord-fleet/)
+- [Rendered performance benchmark](https://waker12.github.io/concord-fleet/?renderbench=1)
+- [Campaign debug view](https://waker12.github.io/concord-fleet/?debug=1)
+- [PR #3 — strategic warfare source branch](https://github.com/Waker12/concord-fleet/pull/3)
+- [PR #41 — strategic campaign integration](https://github.com/Waker12/concord-fleet/pull/41)
+- [PR #41 CI run](https://github.com/Waker12/concord-fleet/actions/runs/47003744584)
+
+## 8. Maintenance rule
+
+Update this document when a meaningful feature is merged, a major design decision changes, a platform issue is resolved, or a milestone is verified. Keep implementation status separate from planned work, and record the relevant PR/commit and the exact verification performed.
