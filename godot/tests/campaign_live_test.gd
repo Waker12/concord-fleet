@@ -309,11 +309,37 @@ func _ready() -> void:
 		interior_drop = interior_drop and deployed.pos.distance_to(Vector2(520.0, 530.0)) > 300.0
 		interior_drop = interior_drop and deployed.pos.x > deployed.rad + 20.0 and deployed.pos.x < DB.W - deployed.rad - 20.0 \
 			and deployed.pos.y > deployed.rad + 20.0 and deployed.pos.y < DB.H - deployed.rad - 20.0
+	# Campaign fleet formations must advance toward each other from their seeded interior drop zones,
+	# not be reassigned to the legacy fixed blue/red map edges.
+	var ally_slot_before := Vector2.ZERO
+	var enemy_slot_before := Vector2.ZERO
+	for deployed in ally_drop:
+		deployed.warp_t = 0.0
+		ally_slot_before += deployed.slot
+	for deployed in enemy_drop:
+		deployed.warp_t = 0.0
+		enemy_slot_before += deployed.slot
+	ally_slot_before /= maxf(1.0, float(ally_drop.size()))
+	enemy_slot_before /= maxf(1.0, float(enemy_drop.size()))
+	deployment_sim.formation("blue", 1.0)
+	deployment_sim.formation("red", 1.0)
+	var ally_slot_after := Vector2.ZERO
+	var enemy_slot_after := Vector2.ZERO
+	for deployed in ally_drop:
+		ally_slot_after += deployed.slot
+	for deployed in enemy_drop:
+		enemy_slot_after += deployed.slot
+	ally_slot_after /= maxf(1.0, float(ally_drop.size()))
+	enemy_slot_after /= maxf(1.0, float(enemy_drop.size()))
+	var dynamic_approach: bool = ally_slot_after.distance_to(enemy_slot_before) < ally_slot_before.distance_to(enemy_slot_before) \
+		and enemy_slot_after.distance_to(ally_slot_after) < enemy_slot_before.distance_to(ally_slot_before)
+	var kept_interior: bool = minf(minf(ally_slot_after.x, DB.W - ally_slot_after.x), minf(ally_slot_after.y, DB.H - ally_slot_after.y)) > 100.0 \
+		and minf(minf(enemy_slot_after.x, DB.W - enemy_slot_after.x), minf(enemy_slot_after.y, DB.H - enemy_slot_after.y)) > 100.0
 	CampaignBridge.write_back(deployment_campaign, deployment_sim)
 	var ally_persisted: bool = deployment_campaign.fleets.any(func(f): return f.id == ally_deployment.id and f.ships.size() == 2)
 	var enemy_persisted: bool = deployment_campaign.fleets.any(func(f): return f.id == enemy_deployment.id and f.ships.size() == 2)
-	print("campaign fleet deployment: allied and hostile hulls placed inside map and clear of jump point=%s; persistent hull records=%s" % [interior_drop, ally_persisted and enemy_persisted])
-	if not (interior_drop and ally_persisted and enemy_persisted):
+	print("campaign fleet deployment: interior/jump clearance=%s, dynamic approach=%s, stays interior=%s, persistent hull records=%s" % [interior_drop, dynamic_approach, kept_interior, ally_persisted and enemy_persisted])
+	if not (interior_drop and dynamic_approach and kept_interior and ally_persisted and enemy_persisted):
 		fails += 1
 	# distress: a nearby allied fleet is telegraphed on the map and only joins after a strategic turn
 	var dc := Campaign.new(4)
