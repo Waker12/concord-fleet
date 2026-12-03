@@ -2862,7 +2862,7 @@ func _prepare_avoidance() -> void:
 			var clearance: float = gap + pad
 			var relative_velocity: Vector2 = a.vel - b.vel
 			var relative_speed_sq: float = relative_velocity.length_squared()
-			var limit: float = clearance * 1.15
+			var limit: float = clearance * 1.32
 			var max_reach: float = sqrt(relative_speed_sq) * 1.8 + limit
 			if dist_sq > max_reach * max_reach:
 				continue
@@ -2971,7 +2971,7 @@ func steer_ship(u: Ent.Unit, dt: float, has_target) -> void:
 	var avoid: Vector2 = u.avoidance
 	var avoid_active: bool = avoid.length_squared() > 0.0001
 	if avoid_active:
-		target += avoid.normalized() * maxf(80.0, u.avoidance_distance * 1.25)
+		target += avoid.normalized() * maxf(110.0, u.avoidance_distance * 1.5)
 	var dv = target - u.pos
 	var d = maxf(dv.length(), 0.001)
 	var max_v: float = def.sp * 1.15 * u.sp_k * (0.6 if u.slow_t > 0.0 else 1.0) * (1.25 if u.team == "blue" and stance == "retreat" else 1.0)
