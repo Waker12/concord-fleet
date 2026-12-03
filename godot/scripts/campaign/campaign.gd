@@ -522,7 +522,7 @@ func distress() -> Dictionary:
 				if f.garrison and nodes[l].owner == TEAM_ALLY and not side_structs(nodes[l], TEAM_ALLY).is_empty():
 					var ally_defenders: Array = f.ships.duplicate(true)
 					ally_defenders.sort_custom(func(a, b): return ship_fire(str(a.id)) > ship_fire(str(b.id)))
-					var ally_held: int = garrison_core_size(ally_defenders)
+					var ally_held: int = garrison_core_size(ally_defenders, TEAM_ALLY)
 					if ally_defenders.size() <= ally_held:
 						continue
 					ships = ally_defenders.slice(ally_held)
@@ -536,7 +536,7 @@ func distress() -> Dictionary:
 				if f.garrison and nodes[l].owner == TEAM_ENEMY and not side_structs(nodes[l], TEAM_ENEMY).is_empty():
 					var enemy_defenders: Array = f.ships.duplicate(true)
 					enemy_defenders.sort_custom(func(a, b): return ship_fire(str(a.id)) > ship_fire(str(b.id)))
-					var enemy_held: int = garrison_core_size(enemy_defenders)
+					var enemy_held: int = garrison_core_size(enemy_defenders, TEAM_ENEMY)
 					if enemy_defenders.size() <= enemy_held:
 						continue
 					ships = enemy_defenders.slice(enemy_held)
