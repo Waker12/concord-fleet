@@ -41,7 +41,7 @@ const CAMP_NAMES := {"torpedo": "Torpedo Bastion", "plasmabat": "Plasma Battery"
 const S_HP := {"flagship": 3000, "capyard": 900, "heavydock": 600, "lightdock": 450, "defense": 700, "artillery": 650,
 	"torpedo": 1000, "plasmabat": 1200, "silo": 900, "raytower": 1000,
 	"miningdock": 350, "lab": 350, "relay": 400, "outpost": 300, "citadel": 1500}
-const S_FIRE := {"torpedo": 140, "plasmabat": 150, "silo": 180, "raytower": 170, "citadel": 150, "flagship": 220, "defense": 120, "artillery": 150, "outpost": 30}
+const S_FIRE := {"torpedo": 140, "plasmabat": 150, "silo": 180, "raytower": 170, "citadel": 150, "flagship": 220, "defense": 220, "artillery": 150, "outpost": 30}
 const CAPTAIN_HP := 2400.0
 const CAPTAIN_FIRE := 240.0
 const ARMADA_EVERY := 7          # turns between enemy armadas (the pressure clock)
