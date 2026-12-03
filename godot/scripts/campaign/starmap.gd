@@ -75,8 +75,8 @@ class SectorPick extends Control:
 		for i in 9:
 			var x := size.x * i / 8.0
 			draw_line(Vector2(x, 0), Vector2(x, size.y), Color(0.12, 0.83, 0.78, 0.08), 1.0)
-		for i in 4:
-			var y := size.y * i / 3.0
+		for i in 9:
+			var y := size.y * i / 8.0
 			draw_line(Vector2(0, y), Vector2(size.x, y), Color(0.12, 0.83, 0.78, 0.08), 1.0)
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.12, 0.83, 0.78, 0.6), false, 1.0)
 		var font: Font = UI.mono
@@ -161,7 +161,8 @@ func _ready() -> void:
 	v.add_child(UI.label("ARRIVAL", 10, TEAL, UI.mono))
 	picker = SectorPick.new()
 	picker.view = self
-	picker.custom_minimum_size = Vector2(296, 104)
+	picker.custom_minimum_size = Vector2(168, 168)
+	picker.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	picker.mouse_filter = Control.MOUSE_FILTER_STOP
 	v.add_child(picker)
 	reserve_b = UI.button("Move reserve arrival", func():

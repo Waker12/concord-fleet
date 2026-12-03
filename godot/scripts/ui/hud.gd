@@ -2077,12 +2077,17 @@ func _process(dt: float) -> void:
 		toast_l.modulate.a = clampf(_toast_t * 3.0, 0, 1)
 		if _toast_t <= 0:
 			toast_l.visible = false
-	var mh: float = clampf(mm_w * DB.W / DB.H, 48.0, minf(200.0, size.y * 0.24))
+	var max_map_h: float = minf(200.0, size.y * 0.24)
+	# The minimap is rotated with the tactical lane; fit its true H:W screen aspect without stretching.
+	var map_w: float = minf(mm_w, max_map_h * DB.H / maxf(1.0, DB.W))
+	var map_h: float = map_w * DB.W / maxf(1.0, DB.H)
+	var map_size := Vector2(map_w, map_h)
 	minimap.visible = Settings.minimap_on
 	map_b.modulate = Color.WHITE if Settings.minimap_on else Color(1, 1, 1, 0.45)
-	if absf(minimap.size.y - mh) > 1.0:
-		minimap.size = Vector2(mm_w, mh)
-	side.position.y = (minimap.position.y + mh + 8.0) if Settings.minimap_on else minimap.position.y
+	if minimap.size.distance_to(map_size) > 1.0:
+		minimap.size = map_size
+	minimap.position.x = size.x - map_size.x - 10.0
+	side.position.y = (minimap.position.y + map_h + 8.0) if Settings.minimap_on else minimap.position.y
 	if sheet.visible:
 		# wide content must never push the sheet off the right edge (or under the side buttons)
 		var max_x: float = size.x - 44.0 - 26.0 - sheet.size.x

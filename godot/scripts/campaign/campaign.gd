@@ -488,7 +488,8 @@ func fleet_power(f: Dictionary) -> float:
 const LANE_SIEGE := 1440.0
 const LANE_ARENA := 1050.0
 func lane_w(id: int) -> float:
-	return 1150.0 if not nodes[id].structs.is_empty() else 1000.0
+	# Tactical battles use a square playfield in every sector type.
+	return lane(id)
 
 func lane(id: int) -> float:
 	return LANE_SIEGE if not nodes[id].structs.is_empty() else LANE_ARENA
