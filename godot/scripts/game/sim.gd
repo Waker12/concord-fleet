@@ -3189,16 +3189,11 @@ func update(dt: float) -> void:
 		for r in f.rocks:
 			r.rot += r.vr * dt
 	front += ((F.blue.ay + F.red.ay) / 2.0 - front) * minf(1.0, dt * 0.8)
-	# capital presence: a low hum while capitals are on screen, a distant horn the first time
-	# you see an enemy one
-	var pres = 0.0
+	# A distant horn plays the first time an enemy capital enters view; the continuous hum is disabled.
 	for u in units:
-		if u.def.get("cap", 0) and vis(u.pos, 0):
-			pres += 1.2 if u.team == "red" else 0.8
-			if u.team == "red" and not u.seen:
-				u.seen = true
-				fx.snd("horn_foe", u.pos)
-	Audio.presence(minf(1.5, pres))
+		if u.team == "red" and u.def.get("cap", 0) and vis(u.pos, 0) and not u.seen:
+			u.seen = true
+			fx.snd("horn_foe", u.pos)
 
 func _update_unit(u: Ent.Unit, dt: float) -> void:
 	if u.leave_t >= 0.0:
