@@ -96,6 +96,28 @@ func _ready() -> void:
 		red_holds_in_campaign, red_waits_for_more_support, red_rejoins_when_reinforced, blue_holds_symmetrically])
 	if not red_holds_in_campaign or not red_waits_for_more_support or not red_rejoins_when_reinforced or not blue_holds_symmetrically:
 		fails += 1
+	# Fleet traffic: deterministic right-of-way makes lighter hulls yield to capitals.
+	var traffic := Sim.new("normal", false, {"blue_flag": false, "red_flag": false, "blue": [], "red": [], "lane": DB.H0, "width": DB.W0, "disable_director": true, "eng": {}})
+	var traffic_cap: Ent.Unit = traffic.spawn("blue", "leviathan", Vector2(420.0, 700.0), 0.0)[0]
+	var traffic_light: Ent.Unit = traffic.spawn("blue", "wasp", Vector2(470.0, 700.0), 0.0)[0]
+	traffic_cap.vel = Vector2(0.0, -65.0)
+	traffic_light.vel = Vector2(0.0, -65.0)
+	traffic_cap.avoid_target = null
+	traffic_light.avoid_target = null
+	traffic._prepare_avoidance()
+	var priority_yield_ok: bool = traffic_cap.avoidance.length_squared() < 0.001 and traffic_light.avoidance.length_squared() > 0.001
+	# Inelastic overlap resolution separates hulls without generating rebound velocity.
+	traffic_cap.pos = Vector2(420.0, 700.0)
+	traffic_light.pos = Vector2(420.0, 700.0)
+	traffic_cap.vel = Vector2(0.0, -20.0)
+	traffic_light.vel = Vector2(0.0, 20.0)
+	traffic._separate_overlapping_hulls()
+	var separated_gap: float = traffic_cap.pos.distance_to(traffic_light.pos)
+	var no_rebound: bool = traffic_cap.vel.dot(traffic_light.vel) >= -0.001
+	var contact_clearance_ok: bool = separated_gap >= maxf(traffic_cap.rad, traffic_cap.length * 0.25) + maxf(traffic_light.rad, traffic_light.length * 0.25) + 30.0 - 0.1
+	print("fleet movement: capital right-of-way=%s, contact clearance=%s, no rebound=%s" % [priority_yield_ok, contact_clearance_ok, no_rebound])
+	if not priority_yield_ok or not contact_clearance_ok or not no_rebound:
+		fails += 1
 	# Adaptive presentation limits must never discard callback-driven weapon effects.
 	var saved_tier: int = BattlePerf.tier
 	BattlePerf.tier = BattlePerf.Tier.CRITICAL
