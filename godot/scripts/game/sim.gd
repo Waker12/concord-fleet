@@ -261,7 +261,7 @@ func _campaign_site_clearance(p: Vector2) -> float:
 		clearance = minf(clearance, p.distance_to(field_pos) - field_radius)
 	return clearance
 
-## Stable per-sector base locations. Opposing bases are separated, but neither team is assigned a map edge.
+## Stable per-sector base locations. Opposing bases are selected as a pair so both have clear asteroid approaches.
 func _campaign_cluster_centers() -> Dictionary:
 	var result: Dictionary = {}
 	var rng := RandomNumberGenerator.new()
@@ -270,37 +270,56 @@ func _campaign_cluster_centers() -> Dictionary:
 	var separation: float = minf(DB.W, DB.H) * 0.50
 	var blue_present: bool = bool(cfg.get("blue_flag", false)) or not Array(cfg.get("blue", [])).is_empty()
 	var red_present: bool = bool(cfg.get("red_flag", false)) or not Array(cfg.get("red", [])).is_empty()
+	var sites: Array = []
+	for attempt in 256:
+		var site := Vector2(rng.randf_range(margin, DB.W - margin), rng.randf_range(margin, DB.H - margin))
+		sites.append({"pos": site, "clearance": _campaign_site_clearance(site)})
 	var blue_center := Vector2(DB.CX, DB.H * 0.5)
-	if blue_present:
-		var blue_score: float = -INF
-		for attempt in 192:
-			var candidate := Vector2(rng.randf_range(margin, DB.W - margin), rng.randf_range(margin, DB.H - margin))
-			var score: float = _campaign_site_clearance(candidate) + rng.randf_range(0.0, 18.0)
-			if score > blue_score:
-				blue_center = candidate
-				blue_score = score
-			result["blue"] = blue_center
-	if red_present:
-		var red_center := Vector2(DB.CX, DB.H * 0.5)
-		var red_score: float = -INF
-		for attempt in 256:
-			var candidate := Vector2(rng.randf_range(margin, DB.W - margin), rng.randf_range(margin, DB.H - margin))
-			var distance: float = candidate.distance_to(blue_center) if blue_present else separation
-			if blue_present and distance < separation:
-				continue
-			var score: float = _campaign_site_clearance(candidate) + rng.randf_range(0.0, 18.0)
-			if score > red_score:
-				red_center = candidate
-				red_score = score
-		# Extremely constrained layouts still keep the opposing base separated as far as possible.
-		if blue_present and red_score == -INF:
+	var red_center := Vector2(DB.CX, DB.H * 0.5)
+	if blue_present and red_present:
+		# Optimize the weaker site first: neither side should receive the only good pocket.
+		var best_pair_score: float = -INF
+		for blue_site in sites:
+			for red_site in sites:
+				var candidate_blue: Vector2 = blue_site.pos
+				var candidate_red: Vector2 = red_site.pos
+				var distance: float = candidate_blue.distance_to(candidate_red)
+				if distance < separation:
+					continue
+				var min_clearance: float = minf(float(blue_site.clearance), float(red_site.clearance))
+				var mean_clearance: float = (float(blue_site.clearance) + float(red_site.clearance)) * 0.5
+				var score: float = min_clearance + mean_clearance * 0.08 + rng.randf_range(0.0, 12.0)
+				if score > best_pair_score:
+					best_pair_score = score
+					blue_center = candidate_blue
+					red_center = candidate_red
+		# If a future arena is too constrained, retain the strongest separation available.
+		if best_pair_score == -INF:
 			var best_distance: float = -INF
-			for attempt in 256:
-				var candidate := Vector2(rng.randf_range(margin, DB.W - margin), rng.randf_range(margin, DB.H - margin))
-				var distance: float = candidate.distance_to(blue_center)
-				if distance > best_distance:
-					red_center = candidate
-					best_distance = distance
+			for blue_site in sites:
+				for red_site in sites:
+					var candidate_blue: Vector2 = blue_site.pos
+					var candidate_red: Vector2 = red_site.pos
+					var distance: float = candidate_blue.distance_to(candidate_red)
+					if distance > best_distance:
+						best_distance = distance
+						blue_center = candidate_blue
+						red_center = candidate_red
+	elif blue_present or red_present:
+		var best_score: float = -INF
+		var selected := Vector2(DB.CX, DB.H * 0.5)
+		for site in sites:
+			var score: float = float(site.clearance) + rng.randf_range(0.0, 18.0)
+			if score > best_score:
+				best_score = score
+				selected = site.pos
+		if blue_present:
+			blue_center = selected
+		else:
+			red_center = selected
+	if blue_present:
+		result["blue"] = blue_center
+	if red_present:
 		result["red"] = red_center
 	return result
 
