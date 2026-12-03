@@ -1265,27 +1265,25 @@ func _draw_vessel_nameplates(g: CanvasItem) -> void:
 			var mode := vessel_nameplate_mode(u.vessel_name, selected, distance_to_player, zoom_k, tutorial_force_visible)
 			if mode == 0 or not _vis(u.pos, u.length + 70.0):
 				continue
-			if drawn >= 4:
+			if drawn >= 3:
 				return
-			var label_pos: Vector2 = u.pos + Vector2(0.0, -u.length * 0.5 - 25.0 * scale)
-			var box_h := 38.0 if mode == 2 else 23.0
-			var box_top := -box_h * 0.5
-			var box := Rect2(-91.0, box_top, 182.0, box_h)
+			var label_pos: Vector2 = u.pos + Vector2(0.0, -u.length * 0.5 - 20.0 * scale)
 			var gold := Color("#ffc861")
-			var line_end := label_pos + Vector2(0.0, box_h * 0.5 * scale)
-			g.draw_line(u.pos + Vector2(0.0, -u.length * 0.5), line_end, Color(gold, 0.58 if mode == 2 else 0.32), 1.0 * scale, true)
 			g.draw_set_transform(label_pos, _screen_rot(), Vector2.ONE * scale)
-			# Nameplates are text-only: no filled panel or enclosing border over the battlefield.
-			# A restrained dark text outline keeps names readable over bright effects and nebulae.
+			# Fully transparent nameplate: text only, with no panel, border or connector line.
+			# Nearby labels are intentionally dimmer and smaller; selection restores emphasis.
 			var name_pos := Vector2(-88.0, 4.0 if mode == 1 else -5.0)
 			var vessel_text: String = u.vessel_name.to_upper()
-			g.draw_string_outline(UI.display_bold, name_pos, vessel_text, HORIZONTAL_ALIGNMENT_LEFT, 176.0, 11, 2, Color("#050a10", 0.92))
-			g.draw_string(UI.display_bold, name_pos, vessel_text, HORIZONTAL_ALIGNMENT_LEFT, 176.0, 11, gold)
+			var name_size: int = 9 if mode == 1 else 10
+			var text_alpha: float = 0.68 if mode == 1 else 0.90
+			var outline_alpha: float = 0.48 if mode == 1 else 0.62
+			g.draw_string_outline(UI.display_bold, name_pos, vessel_text, HORIZONTAL_ALIGNMENT_LEFT, 176.0, name_size, 1, Color("#050a10", outline_alpha))
+			g.draw_string(UI.display_bold, name_pos, vessel_text, HORIZONTAL_ALIGNMENT_LEFT, 176.0, name_size, Color(gold, text_alpha))
 			if mode == 2 and not u.ace.is_empty():
 				var commander_text: String = "CMD " + u.ace.to_upper()
-				var commander_pos := Vector2(-88.0, 13.0)
-				g.draw_string_outline(UI.mono, commander_pos, commander_text, HORIZONTAL_ALIGNMENT_LEFT, 176.0, 8, 2, Color("#050a10", 0.92))
-				g.draw_string(UI.mono, commander_pos, commander_text, HORIZONTAL_ALIGNMENT_LEFT, 176.0, 8, Color("#c7d2df", 0.96))
+				var commander_pos := Vector2(-88.0, 8.0)
+				g.draw_string_outline(UI.mono, commander_pos, commander_text, HORIZONTAL_ALIGNMENT_LEFT, 176.0, 7, 1, Color("#050a10", 0.52))
+				g.draw_string(UI.mono, commander_pos, commander_text, HORIZONTAL_ALIGNMENT_LEFT, 176.0, 7, Color("#c7d2df", 0.76))
 			g.draw_set_transform(Vector2.ZERO)
 			drawn += 1
 
