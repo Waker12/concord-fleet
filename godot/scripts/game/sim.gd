@@ -1659,6 +1659,8 @@ func make_named_vessel(u: Ent.Unit, nm: String) -> void:
 		return
 	u.vessel_name = nm
 	u.def = u.def.duplicate(true)
+	# Preserve the legacy named-vessel support aura while adding the stronger hull profile.
+	u.def.aura = maxf(float(u.def.get("aura", 0.0)), 180.0)
 	u.maxhp *= 1.35
 	u.hp *= 1.35
 	u.maxsh *= 1.25
