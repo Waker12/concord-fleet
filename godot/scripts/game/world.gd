@@ -969,12 +969,12 @@ func _draw_ships(g: CanvasItem) -> void:
 		return
 	var list = _sorted_units()
 	for u in list:
-		if u.alive and _vis(u.pos, u.length):
+		if u.alive and u.warp_t <= 0.0 and _vis(u.pos, u.length):
 			var ca = _cloak_alpha(u)
 			if ca > 0.5:
 				_shadow(g, u, u.s, Vector2(12, 20) if u.def.get("cap", 0) else Vector2(2 + u.s * 3, 3.5 + u.s * 5), ca)
 	for u in list:
-		if not u.alive or not _vis(u.pos, u.length):
+		if not u.alive or u.warp_t > 0.0 or not _vis(u.pos, u.length):
 			continue
 		var ca = _cloak_alpha(u)
 		if u.arrive > 0:
@@ -1173,13 +1173,6 @@ func _draw_chaos(g: CanvasItem) -> void:
 			var fl: float = 0.6 + 0.4 * sin(time * 17.0 + k * 2.1 + u.id)
 			g.draw_circle(fp, 3.2 * fl * u.s, Color(1.0, 0.55, 0.15, 0.55))
 			g.draw_circle(fp, 1.6 * fl * u.s, Color(1.0, 0.9, 0.55, 0.9))
-	# ace name tags
-	for u in sim.units:
-		if u.ace != "" and _vis(u.pos, u.length):
-			var tp: Vector2 = _bar_offset(u, 6) - Vector2(0, 1).rotated(cam.rotation) * (u.length + 24.0)
-			g.draw_set_transform(tp, _screen_rot())
-			g.draw_string(UI.mono, Vector2(-120, 0), u.ace.to_upper(), HORIZONTAL_ALIGNMENT_CENTER, 240, 10, Color("#ffc861") if u.team == "red" else (DB.TEAMS.blue.l if u.team == "blue" else DB.TEAMS.pirate.l))
-			g.draw_set_transform(Vector2.ZERO)
 	# arrows to off-screen arrivals
 	var inner := vr.grow(-40.0 / cam.zoom.x)
 	for c in sim.callouts:
@@ -1272,13 +1265,6 @@ func _draw_top(g: CanvasItem) -> void:
 	for u in sim.units:
 		if not _vis(u.pos, u.length):
 			continue
-		if u.rank > 0:
-			var c = _bar_offset(u, 5) - Vector2(0, 1).rotated(cam.rotation) * (u.length + 10)
-			g.draw_set_transform(c, _screen_rot())
-			for r in u.rank:
-				var yy = -r * 2.6
-				g.draw_polyline(PackedVector2Array([Vector2(-4, yy + 1.6), Vector2(0, yy - 0.6), Vector2(4, yy + 1.6)]), Color("#ffc861"), 1.1)
-			g.draw_set_transform(Vector2.ZERO)
 		_hp_bar(g, u, _bar_offset(u, 6), maxf(12.0, u.rad * 2.0))
 	for st in sim.stations:
 		if _vis(st.pos, 90):
