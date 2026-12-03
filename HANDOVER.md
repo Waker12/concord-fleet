@@ -748,3 +748,11 @@ Next: node variety (siege / defend / assist / intercept framing, missions like B
 - Distress calls no longer warp neighbor fleets directly into the live battle. Eligible nearby forces receive a one-hop strategic order, are telegraphed, and join only after the next strategic turn.
 - Campaign saves use three manual slots, an autosave and three rolling checkpoints. Autosaves run during active campaign battles; start, sector-arrival, strategic-turn and menu transitions checkpoint. Tactical write-back precedes saves, campaign `RandomNumberGenerator.state` is serialized exactly, and loading reconstructs a non-live battle from the restored campaign state.
 - Regression coverage was added for doctrine points/classification/escort cores, live sensors, reserve purchase/deployment, save/load and checkpoint rotation, campaign encounter classification, derelict activation/comms, and strategic distress arrival. Godot 4.7.2 headless QA does not validate the visual/touch/audio experience; manual save/reload, small-screen layout, real-device touch/audio, browser and device-performance checks remain outstanding.
+
+### Ship movement, warp effects and siege presentation (2026-12-03)
+- Ships retain their existing velocity through U-turns; heading changes no longer zero forward momentum. Formation slots are wider and a post-movement hull separation correction prevents units passing through one another.
+- Ordinary scripted/spawned arrivals now call the class-scaled hyperspace tunnel effect used by reinforcements.
+- Siege ships use 1.25× weapon range, allowing them to open fire earlier. The pulsing expanding siege muzzle rings were removed; the regular capital-style turret charge glow remains.
+- The prologue siege now fields a larger escort force intended to beat the local guard squadron while the player can still intervene.
+- Comms lines are assigned to the label immediately so pause state cannot leave an empty dialogue box.
+- Automated QA and rendered playtesting have not yet run on this branch.
