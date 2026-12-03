@@ -58,6 +58,23 @@ func _ready() -> void:
 	print("ship range hierarchy: small < medium < capital < artillery=%s; siege standoff ranges=%s" % [range_hierarchy_ok, siege_ranges_ok])
 	if not range_hierarchy_ok or not siege_ranges_ok:
 		fails += 1
+	# Vessel name and commander identity remain independent; per-hull bonuses do not mutate DB data.
+	var vessel_probe: Ent.Unit = range_probe.spawn("blue", "paladin", Vector2(DB.CX, DB.H * 0.5), 0.0)[0]
+	var vessel_base_hp: float = vessel_probe.maxhp
+	var vessel_base_sh: float = vessel_probe.maxsh
+	var vessel_base_dmg: float = float(vessel_probe.def.w[0].dmg)
+	range_probe.make_named_vessel(vessel_probe, "Spirit of Fire")
+	vessel_probe.ace = "Admiral Mira Solenne"
+	var named_vessel_ok: bool = vessel_probe.vessel_name == "Spirit of Fire" and vessel_probe.ace == "Admiral Mira Solenne" \
+		and vessel_probe.maxhp > vessel_base_hp and vessel_probe.maxsh > vessel_base_sh \
+		and is_equal_approx(float(vessel_probe.def.w[0].dmg), vessel_base_dmg * 1.2)
+	var defense_battery_ok: bool = Sim.DEFENSE_BATTERY_DAMAGE == 150.0 and Sim.DEFENSE_BATTERY_COOLDOWN == 7.2 and Sim.DEFENSE_BATTERY_SPLASH == 18.0
+	var siege_profile: Dictionary = range_probe.def_for("blue", "bombard")
+	var siege_slot_ok: bool = siege_profile.has("siege_weapon") and siege_profile.siege_weapon.get("t", "") == "siege_cannon" \
+		and float(siege_profile.siege_weapon.get("mult", 0.0)) > 1.0
+	print("named vessel=%s, defense battery=%s, independent siege hardpoint=%s" % [named_vessel_ok, defense_battery_ok, siege_slot_ok])
+	if not named_vessel_ok or not defense_battery_ok or not siege_slot_ok:
+		fails += 1
 	# Both factions hold when available force falls below 70% of hostile force.
 	# A side already holding needs 80% strength to resume, preventing threshold flicker.
 	var ratio_rules_ok: bool = (
@@ -116,6 +133,10 @@ func _ready() -> void:
 	BattlePerf.tier = saved_tier
 	for diff in ["normal"]:
 		var sim := Sim.new(diff)
+		var square_default := is_equal_approx(DB.W, DB.H)
+		print("default tactical arena: %.0f x %.0f square=%s" % [DB.W, DB.H, square_default])
+		if not square_default:
+			fails += 1
 		var over := [""]
 		sim.game_over.connect(func(w): over[0] = w)
 		var peak := 0
@@ -179,13 +200,35 @@ func _ready() -> void:
 	var st0: Ent.Station = ss.stations.filter(func(s): return s.team == "red" and s.sid == "lightdock")[0]
 	st0.sh = 0.0
 	var h0: float = st0.hp
-	ss.damage(st0, 100.0, "kinetic", st0.pos, "m", b)
+	var bombard_cannon: Dictionary = b.def.get("siege_weapon", {})
+	ss.damage_w(bombard_cannon, st0, 100.0, "kinetic", st0.pos, "m", b, true)
+	if not is_equal_approx(float(bombard_cannon.get("mult", 0.0)), 3.0):
+		printerr("siege check: Bombard's dedicated cannon does not carry its 3x structure multiplier")
+		fails += 1
 	var e: Ent.Unit = ss.spawn("red", "vanguard", Vector2(260, 700), PI)[0]
 	e.sh = 0.0
 	var h1: float = e.hp
 	ss.damage(e, 100.0, "kinetic", e.pos, "m", b)
 	print("siege check: 100 dmg -> station %.0f, ship %.0f" % [h0 - st0.hp, h1 - e.hp])
 	if h0 - st0.hp <= (h1 - e.hp) * 2.0:
+		fails += 1
+	# The Anvil cannon is an independent hardpoint, charges, and fires its own heavy slug.
+	var cannon_probe := Sim.new("normal")
+	var cannon_ship: Ent.Unit = cannon_probe.spawn("blue", "anvil", Vector2(DB.CX, 1100), 0.0)[0]
+	var cannon_target: Ent.Station = cannon_probe.stations.filter(func(s): return s.team == "red" and s.sid == "lightdock")[0]
+	cannon_ship.pos = cannon_target.pos + Vector2(0, 320.0)
+	cannon_ship.vel = Vector2.ZERO
+	cannon_ship.siege_cd = 0.0
+	var cannon_weapon: Dictionary = cannon_ship.def.get("siege_weapon", {})
+	var cannon_slot_ok: bool = not cannon_weapon.is_empty() and int(cannon_weapon.get("source_turret", -1)) == 0 and not cannon_ship.def.w.any(func(w): return w.get("t") == "cannon" and w.get("tur", -1) == 0)
+	cannon_probe._update_siege_slot(cannon_ship, cannon_target, 0.1)
+	var charge_started: bool = cannon_ship.siege_busy
+	for tick in 40:
+		cannon_probe._update_siege_slot(cannon_ship, cannon_target, 0.1)
+	var cannon_charge_ok: bool = charge_started and not cannon_ship.siege_busy and cannon_probe.shots_by.get("siege_cannon", 0) == 1
+	var cannon_mount_ok: bool = Sim.SIEGE_SLOT_PROFILES.has("anvil") and Sim.SIEGE_SLOT_PROFILES.anvil.get("length", 0) > 0
+	print("siege slot check: dedicated mount=%s charge/fire=%s shots=%d" % [cannon_mount_ok, cannon_charge_ok, int(cannon_probe.shots_by.get("siege_cannon", 0))])
+	if not cannon_slot_ok or not cannon_charge_ok or not cannon_mount_ok:
 		fails += 1
 	# relays: a lone blue ship captures the middle relay; a red ship then reverts it to neutral
 	var rs := Sim.new("normal")
@@ -389,6 +432,44 @@ func _ready() -> void:
 	print("inelastic hull recovery: required %.1f, actual %.1f, inward velocity %.3f, safe=%s" % [
 		required_gap, resolved_gap, closing_after, collision_ok])
 	if not collision_ok:
+		fails += 1
+	# Hull impacts follow the incoming direction; bridge damage is a bounded one-shot event.
+	var impact_fx := FX.new()
+	var impact_from := Vector2(12.0, 18.0)
+	var impact_pos := Vector2(64.0, 43.0)
+	impact_fx.impact(impact_pos, "m", impact_from)
+	var impact_trace: Dictionary = impact_fx.beams[0] if not impact_fx.beams.is_empty() else {}
+	var impact_dir: Vector2 = (impact_pos - impact_from).normalized()
+	var trace_dir: Vector2 = (impact_trace.t - impact_trace.f).normalized() if not impact_trace.is_empty() else Vector2.ZERO
+	var directional_impact: bool = not impact_trace.is_empty() and impact_trace.t == impact_pos and trace_dir.dot(impact_dir) > 0.99 and impact_trace.life <= 0.1
+	var bridge_sim := Sim.new("normal", false)
+	var bridge_cap: Ent.Unit = bridge_sim.spawn("red", "paladin", Vector2(260.0, 700.0), PI)[0]
+	bridge_sim.fx.clear()
+	bridge_cap.sh = 0.0
+	bridge_cap.hp = bridge_cap.maxhp * 0.21
+	bridge_cap.dstate = 2
+	var bridge_from := bridge_cap.pos + Vector2(-80.0, -120.0)
+	var bridge_local := Vector2(0.0, bridge_cap.d.bounds.top + 8.0)
+	var bridge_pos: Vector2 = bridge_sim.l2w(bridge_cap, bridge_local.x, bridge_local.y)
+	bridge_sim.damage(bridge_cap, bridge_cap.maxhp * 0.02, "kinetic", bridge_from, "m")
+	var bridge_trace_found := false
+	for trace in bridge_sim.fx.beams:
+		if trace.get("k") != "rail" or trace.t.distance_to(bridge_pos) > 0.01:
+			continue
+		var bridge_trace_dir: Vector2 = (trace.t - trace.f).normalized()
+		bridge_trace_found = bridge_trace_dir.dot((bridge_pos - bridge_from).normalized()) > 0.99
+	var bridge_sparks := 0
+	for particle in bridge_sim.fx.parts:
+		if particle.get("k") == "spark": bridge_sparks += 1
+	var bridge_debris: int = bridge_sim.fx.chunks.size()
+	var bridge_parts: int = bridge_sim.fx.parts.size()
+	var bridge_position: Vector2 = bridge_cap.pos
+	bridge_sim._damage_state(bridge_cap, bridge_from)
+	var bridge_once: bool = bridge_sim.fx.parts.size() == bridge_parts and bridge_sim.fx.chunks.size() == bridge_debris
+	var bridge_ok: bool = bridge_cap.dstate == 3 and bridge_cap.stun_t >= 2.5 and bridge_cap.pos == bridge_position \
+		and bridge_trace_found and bridge_sparks >= 11 and bridge_debris == 2 and bridge_once
+	print("hit feedback: directional=%s, bridge trace=%s sparks=%d debris=%d one-shot=%s" % [directional_impact, bridge_trace_found, bridge_sparks, bridge_debris, bridge_once])
+	if not directional_impact or not bridge_ok:
 		fails += 1
 	print("RESULT ", "FAIL" if fails else "PASS")
 	get_tree().quit(1 if fails else 0)
