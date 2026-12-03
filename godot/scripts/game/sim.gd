@@ -34,6 +34,8 @@ var callouts: Array = []           # off-screen arrivals to point at: {pos, col,
 var pending_warps: Array = []      # ships still in the warp tunnel: {team, ship, pos, rot, t, cls}
 ## how long a warp-in takes by class: bigger ships take longer and arrive harder
 const WARP_T := {"light": 1.2, "medium": 1.8, "large": 3.0, "capital": 4.5}
+const DEFENSE_PLATFORM_DAMAGE := 150.0
+const DEFENSE_PLATFORM_COOLDOWN := 6.0
 var fled: Array = []               # ships that warped out this battle: {team, id, dmg, ace}
 var wrecks: Array = []             # hulks of destroyed ships (pirates salvage them): {pos, key, s, rot, t, size}
 var pirates_hired := false         # bribed: the clan fights on your side for this battle
@@ -3216,8 +3218,8 @@ func update(dt: float) -> void:
 		if tg != null and st.cd <= 0 and aimed(st, 0, tg) and not st.ts[0].busy:
 			# Defense platforms are fixed heavy batteries: a full volley should threaten a large hull.
 			if st.sid == "defense":
-				st.cd = 6.0
-				fire_battery(st, 0, tg, 150.0, "", 20.0)
+				st.cd = DEFENSE_PLATFORM_COOLDOWN
+				fire_battery(st, 0, tg, DEFENSE_PLATFORM_DAMAGE, "", 20.0)
 			else:
 				st.cd = 8.4
 				fire_battery(st, 0, tg, 60.0, "", 14.0)
