@@ -52,7 +52,7 @@ func _run_profile(profile: Dictionary) -> Dictionary:
 	var ships_per_side := int(profile.ships_per_side)
 	seed(20261202 + ships_per_side)
 	# Disable unrelated base-building AI/director while retaining ship movement, targeting, weapons and FX.
-	var sim := Sim.new("normal", false, {"disable_director": true, "blue": [], "red": []})
+	var sim := Sim.new("normal", false, {"disable_director": true, "profile_hotloops": true, "blue": [], "red": []})
 	for side_value in ["blue", "red"]:
 		var side: String = str(side_value)
 		for i in range(ships_per_side):
@@ -65,6 +65,7 @@ func _run_profile(profile: Dictionary) -> Dictionary:
 	var start_units := sim.units.size()
 	for _i in range(WARMUP_STEPS):
 		sim.update(DT)
+	sim.hotloop_profile.clear() # exclude JIT/cache and cold-start effects from the profile window
 	var samples: Array[float] = []
 	samples.resize(SAMPLE_STEPS)
 	var total := 0.0
@@ -95,8 +96,23 @@ func _run_profile(profile: Dictionary) -> Dictionary:
 		"p99_ms": _percentile(samples, 0.99),
 		"max_ms": samples.back(),
 		"over_60fps": over_60, "over_30fps": over_30,
-		"sample_count": SAMPLE_STEPS
+		"sample_count": SAMPLE_STEPS,
+		"hotloop_profile": _profile_report(sim.hotloop_profile)
 	}
+
+func _profile_report(raw: Dictionary) -> Dictionary:
+	var out := {}
+	for key in raw.keys():
+		var row: Dictionary = raw[key]
+		var calls: int = int(row.get("calls", 0))
+		var total_usec: int = int(row.get("total_usec", 0))
+		out[str(key)] = {
+			"calls": calls,
+			"total_ms": float(total_usec) / 1000.0,
+			"average_us": float(total_usec) / maxf(1.0, float(calls)),
+			"max_us": int(row.get("max_usec", 0))
+		}
+	return out
 
 func _percentile(sorted_samples: Array[float], percentile: float) -> float:
 	var index := clampi(int(ceil(float(sorted_samples.size()) * percentile)) - 1, 0, sorted_samples.size() - 1)
