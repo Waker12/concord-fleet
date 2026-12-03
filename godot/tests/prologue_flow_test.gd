@@ -19,6 +19,8 @@ func _ready() -> void:
 	world.start(battle)
 	hud.setup(battle, world)
 	prologue.begin(battle, hud)
+	var opening_warps := battle.units.filter(func(u): return u.team == "blue" and not u.captain and u.warp_t > 0.0)
+	_check(opening_warps.size() == 2, "Opening tutorial escorts should be hidden until their warp-in finishes.")
 	_check(prologue.stage == Prologue.Stage.REFIT, "Prologue did not begin at the refit step.")
 	_check(not get_tree().paused, "The opening instruction paused the simulation.")
 	_check(hud.comms_box.text_l.text.is_empty(), "Opening dialogue should begin with a typewriter reveal.")
@@ -55,7 +57,7 @@ func _ready() -> void:
 	var patrol_spaced := true
 	for i in patrol.size():
 		for j in range(i + 1, patrol.size()):
-			if patrol[i].pos.distance_to(patrol[j].pos) < 48.0:
+			if patrol[i].pos.distance_to(patrol[j].pos) < 82.0:
 				patrol_spaced = false
 	_check(patrol_spaced, "Patrol warp-in left ships overlapping instead of in formation.")
 

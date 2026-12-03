@@ -385,3 +385,40 @@ Update this document when a meaningful feature is merged, a major design decisio
 - The panel now reserves enough height for the dialogue row, and the tutorial flow test checks the label and panel dimensions as well as non-empty text.
 - On the tuned preview, the browser console reported a 6,306.9 ms art atlas bake and 11.9 MB estimated atlas memory, versus 14.6 MB on the prior build (18.5% lower estimated atlas memory). This measures runtime atlas construction, not network transfer.
 - The Web export remains ~39.5 MB WASM, ~20.4 MB PCK and ~29.8 MB workflow artifact ZIP. Atlas-density tuning does not materially reduce those download assets; work on network payload optimization remains open.
+
+
+### Fleet movement, spacing and tutorial warp-in (2026-12-03)
+- PR #45 (branch `agent/fleet/formation-movement-polish`) updates ship steering to maintain forward thrust through turns, adds gentle patrol motion around quiet objectives, increases formation and collision clearance for larger hulls, and centers warp squads into compact wedges.
+- Tutorial arrivals now keep hulls, engines, turrets and health bars hidden through warp-in; the arrival handler no longer starts a second warp effect. Tutorial patrol and siege units are grouped into escort and heavy wedges. Desktop comms are larger, and map-only veterancy pips and commander name labels are removed. Crisp turret rendering remains on the dedicated nearest-filter layer from PR #44.
+- Regression coverage added for turn speed, opening escort warp timing and patrol spacing. Godot 4.7.2 CI on code head `dc780c6cacfc40c44924deb74fa080d26dd44bc2` passed all six QA suites, Web export and the performance benchmark. The PR preview upload contains the expected WebGL files; the Pages URL returned 404 during the first browser check, so visual confirmation remains pending.
+- Status: implemented and automated checks passed; preview/browser verification pending. PR #45 is open and has not been merged.
+
+
+### Combat approach and non-rebounding hull separation (2026-12-03)
+- PR #46 stacks the combat movement follow-up on the PR #45 formation/momentum pass and targets `main` as one reviewable integration set.
+- Targeted non-captain ships now derive a deterministic firing lane from their assigned formation slot, so the approach point does not rotate around the target as the ship moves. Ships steer toward weapon-range positions while retaining the existing forward-thrust/turning model.
+- Predictive velocity steering starts separation before contact. The final overlap resolver restores the full hull clearance only when needed and removes inward relative velocity without adding rebound energy; mass-weighted correction gives larger hulls greater positional inertia.
+- Added focused simulation regressions for target approach and safe range, plus full hull-clearance and non-rebounding contact resolution.
+- Verification status at this entry: source changes committed; full Godot QA, Web export, performance benchmark and visual attack-pass review are pending. Do not treat this movement pass as complete or merge before those checks pass.
+
+
+### Tactical-order safeguards for combat approach (2026-12-03)
+- Attack-lane steering now yields to explicit line holds, temporary formation holds, damage-driven fall-back, wingmen configured to stay with the flagship, captain control, and the player's retreat stance. This prevents target pursuit from overriding higher-priority tactical orders.
+- Simulation regression now checks that an attacker stays near its firing station for a further 20 seconds and that line/hold/fall/wing/captain/retreat states suppress opportunistic approach.
+- The first full CI pass passed all six Godot suites, Web export, performance benchmark and Android export. The browser playthrough was still running when this follow-up was added; the updated head requires a fresh full run before merge.
+
+
+### Crossing-traffic avoidance regression (2026-12-03)
+- Added a 10-second head-on crossing test for two allied ships with opposing movement vectors. It records the minimum live hull gap before the overlap resolver runs and fails if predictive steering allows contact. This directly covers the intended no-collision behavior rather than only testing emergency overlap recovery.
+- The latest code/test head must pass all QA, Web export, benchmark, Android export and browser playthrough before merge.
+
+
+### Predictive collision avoidance and braking refinement (2026-12-03)
+- The expanded movement regression exposed insufficient lead time for collision avoidance and overshoot at firing stations. Steering now predicts closest approach over a bounded horizon, selects deterministic opposite-side passing lanes, and permits braking while avoiding traffic. Long-range cruise thrust is limited by calculated stopping distance; ships actively brake near assigned stations.
+- The attack test now allows a full 20-second approach window before checking the weapon envelope, then separately checks 20 seconds of station-keeping. The crossing-traffic test checks clearance before the emergency resolver. Full QA must pass on the latest head before this is marked complete.
+
+
+### Per-tick avoidance optimization (2026-12-03)
+- Browser Playwright QA passed on the prior head with no console/page errors or failed requests. Its 48-ship SwiftShader render sample showed 27.94 ms average simulation update, revealing that per-ship repeated all-unit avoidance scans were too costly in the Web runtime.
+- Consolidated closest-approach prediction into one pairwise pass per simulation tick. Each unit now consumes an accumulated avoidance vector; direct target pairs are excluded when a safe firing approach is active. Added a broad-phase reach check and replaced repeated ship-class lookups with cached unit size/role fields.
+- Re-run all six Godot suites, browser playthrough, Web export, Android export and performance benchmark on the optimized head before merge. The prior browser result does not validate this optimization.

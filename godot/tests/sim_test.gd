@@ -226,5 +226,130 @@ func _ready() -> void:
 	print("captain check: %.0f px from its order after 12 s, overdrive=%s, death ends the run=%s" % [moved, od_ok, dead_ends])
 	if moved > 40.0 or not od_ok or not dead_ends:
 		fails += 1
+	# A hull changing course through a full half-turn must keep way-on instead of stopping.
+	var turn_probe := Sim.new("normal", false, {"blue_flag": false, "red_flag": false, "blue": [], "red": [],
+		"lane": DB.H0, "width": DB.W0, "disable_director": true, "eng": {}})
+	var turn_units: Array = turn_probe.spawn_group("blue", [{"id": "vanguard"}], DB.H * 0.45, false, false)
+	var turn_ship: Ent.Unit = turn_units[0]
+	turn_ship.pos = Vector2(DB.CX, DB.H * 0.45)
+	turn_ship.slot = turn_ship.pos + Vector2(0, 500)
+	turn_ship.has_slot = true
+	turn_ship.vel = Vector2(0, -turn_ship.def.sp)
+	var turn_start_speed: float = turn_ship.vel.length()
+	var turn_min_speed: float = turn_start_speed
+	for tick in 60:
+		turn_probe.steer_ship(turn_ship, 1.0 / 30.0, null)
+		turn_min_speed = minf(turn_min_speed, turn_ship.vel.length())
+	var turn_ok: bool = turn_min_speed > turn_start_speed * 0.62 and absf(wrapf(turn_ship.rot, -PI, PI)) > 0.8
+	print("turn check: kept %.0f%% speed through a half-turn=%s" % [turn_min_speed / maxf(1.0, turn_start_speed) * 100.0, turn_ok])
+	if not turn_ok:
+		fails += 1
+	# Target-aware combat steering must advance ships out of their formation slot
+	# toward a stable firing lane instead of merely turning turrets from formation (20 s approach window).
+	var attack_probe := Sim.new("normal", false, {"blue_flag": false, "red_flag": false, "blue": [], "red": [],
+		"lane": DB.H0, "width": DB.W0, "disable_director": true, "eng": {}})
+	var attacker: Ent.Unit = attack_probe.spawn("blue", "vanguard", Vector2(DB.CX, DB.H * 0.68), 0.0)[0]
+	var attack_target: Ent.Unit = attack_probe.spawn("red", "paladin", Vector2(DB.CX, DB.H * 0.36), PI)[0]
+	attacker.slot = attacker.pos
+	attacker.has_slot = true
+	attacker.vel = Vector2.ZERO
+	var attack_start_distance: float = attacker.pos.distance_to(attack_target.pos)
+	for tick in 600:
+		attack_probe.steer_ship(attacker, 1.0 / 30.0, attack_target)
+	var attack_end_distance: float = attacker.pos.distance_to(attack_target.pos)
+	var attack_advanced: bool = attack_end_distance < attack_start_distance - 120.0
+	var attack_lane_safe: bool = attack_end_distance > attacker.rad + attack_target.rad + 20.0
+	var attack_in_weapon_range: bool = attack_end_distance <= attacker.def.rng + attack_target.rad
+	var expected_firing_range: float = clampf(attacker.def.rng * 0.72,
+		attack_target.rad + attacker.rad + 28.0, maxf(attack_target.rad + attacker.rad + 28.0, attacker.def.rng - 12.0))
+	var expected_lane_distance: float = sqrt(expected_firing_range * expected_firing_range + pow(minf(36.0, attacker.def.rng * 0.10), 2.0))
+	var lane_error: float = absf(attack_end_distance - expected_lane_distance)
+	var attack_lane_reached: bool = lane_error < 45.0
+	print("combat approach: distance %.0f -> %.0f, advanced=%s, hull clearance=%s, weapon range=%s, lane error=%.1f" % [
+		attack_start_distance, attack_end_distance, attack_advanced, attack_lane_safe, attack_in_weapon_range, lane_error])
+	if not attack_advanced or not attack_lane_safe or not attack_in_weapon_range or not attack_lane_reached:
+		fails += 1
+	var attack_hold_pos: Vector2 = attacker.pos
+	for tick in 600:
+		attack_probe.steer_ship(attacker, 1.0 / 30.0, attack_target)
+	var attack_hold_drift: float = attacker.pos.distance_to(attack_hold_pos)
+	var attack_stable: bool = attack_hold_drift < 24.0
+	print("attack station-keeping: drift %.1f px over 20 s, stable=%s" % [attack_hold_drift, attack_stable])
+	if not attack_stable:
+		fails += 1
+	var approach_guard_ok: bool = attack_probe._uses_combat_approach(attacker, attack_target)
+	attacker.line = 0
+	approach_guard_ok = approach_guard_ok and not attack_probe._uses_combat_approach(attacker, attack_target)
+	attacker.line = -1
+	attacker.hold_t = 1.0
+	approach_guard_ok = approach_guard_ok and not attack_probe._uses_combat_approach(attacker, attack_target)
+	attacker.hold_t = 0.0
+	attacker.fall = true
+	approach_guard_ok = approach_guard_ok and not attack_probe._uses_combat_approach(attacker, attack_target)
+	attacker.fall = false
+	attacker.wing = true
+	attack_probe.wing_free = false
+	approach_guard_ok = approach_guard_ok and not attack_probe._uses_combat_approach(attacker, attack_target)
+	attack_probe.wing_free = true
+	approach_guard_ok = approach_guard_ok and attack_probe._uses_combat_approach(attacker, attack_target)
+	attacker.wing = false
+	attacker.captain = true
+	approach_guard_ok = approach_guard_ok and not attack_probe._uses_combat_approach(attacker, attack_target)
+	attacker.captain = false
+	attack_probe.stance = "retreat"
+	approach_guard_ok = approach_guard_ok and not attack_probe._uses_combat_approach(attacker, attack_target)
+	attack_probe.stance = "push"
+	print("combat approach respects line/hold/fall/wing/captain/retreat orders=%s" % approach_guard_ok)
+	if not approach_guard_ok:
+		fails += 1
+	# Two allied hulls on crossing attack vectors must brake/avoid before contact.
+	var traffic_probe := Sim.new("normal", false, {"blue_flag": false, "red_flag": false,
+		"blue": [], "red": [], "lane": DB.H0, "width": DB.W0, "disable_director": true, "eng": {}})
+	var cross_a: Ent.Unit = traffic_probe.spawn("blue", "vanguard", Vector2(DB.CX - 180.0, DB.H * 0.5), PI / 2.0)[0]
+	var cross_b: Ent.Unit = traffic_probe.spawn("blue", "vanguard", Vector2(DB.CX + 180.0, DB.H * 0.5), -PI / 2.0)[0]
+	cross_a.slot = cross_b.pos
+	cross_b.slot = cross_a.pos
+	cross_a.has_slot = true
+	cross_b.has_slot = true
+	cross_a.vel = Vector2(1.0, 0.0) * cross_a.def.sp * 0.8
+	cross_b.vel = Vector2(-1.0, 0.0) * cross_b.def.sp * 0.8
+	var traffic_gap: float = maxf(cross_a.rad, cross_a.length * 0.25) + maxf(cross_b.rad, cross_b.length * 0.25) + 20.0
+	var min_traffic_gap: float = INF
+	var precontact_overlap_frames := 0
+	for tick in 300:
+		traffic_probe._prepare_avoidance()
+		traffic_probe.steer_ship(cross_a, 1.0 / 30.0, null)
+		traffic_probe.steer_ship(cross_b, 1.0 / 30.0, null)
+		var live_gap: float = cross_a.pos.distance_to(cross_b.pos)
+		min_traffic_gap = minf(min_traffic_gap, live_gap)
+		if live_gap < traffic_gap - 0.1:
+			precontact_overlap_frames += 1
+		traffic_probe._separate_overlapping_hulls()
+	var traffic_ok: bool = precontact_overlap_frames == 0 and min_traffic_gap >= traffic_gap - 0.1
+	print("crossing allied traffic: min gap %.1f / required %.1f, overlap frames=%d, safe=%s" % [
+		min_traffic_gap, traffic_gap, precontact_overlap_frames, traffic_ok])
+	if not traffic_ok:
+		fails += 1
+	# Deep-overlap recovery must restore full hull clearance without rebound.
+	var collision_probe := Sim.new("normal", false, {"blue_flag": false, "red_flag": false,
+		"blue": [], "red": [], "lane": DB.H0, "width": DB.W0, "disable_director": true, "eng": {}})
+	var hull_a: Ent.Unit = collision_probe.spawn("blue", "vanguard", Vector2(DB.CX, DB.H * 0.5), 0.0)[0]
+	var hull_b: Ent.Unit = collision_probe.spawn("blue", "paladin", Vector2(DB.CX + 8.0, DB.H * 0.5), 0.0)[0]
+	hull_a.pos = Vector2(DB.CX, DB.H * 0.5)
+	hull_b.pos = Vector2(DB.CX + 8.0, DB.H * 0.5)
+	hull_a.vel = Vector2(24.0, 0.0)
+	hull_b.vel = Vector2(-24.0, 0.0)
+	var hull_a_heavy: bool = DB.ship_class(hull_a.ship) in ["large", "capital"]
+	var hull_b_heavy: bool = DB.ship_class(hull_b.ship) in ["large", "capital"]
+	var hull_pad: float = 38.0 if hull_a_heavy and hull_b_heavy else (30.0 if hull_a_heavy or hull_b_heavy else 20.0)
+	var required_gap: float = maxf(hull_a.rad, hull_a.length * 0.25) + maxf(hull_b.rad, hull_b.length * 0.25) + hull_pad
+	collision_probe._separate_overlapping_hulls()
+	var resolved_gap: float = hull_a.pos.distance_to(hull_b.pos)
+	var closing_after: float = (hull_a.vel - hull_b.vel).dot((hull_a.pos - hull_b.pos).normalized())
+	var collision_ok: bool = resolved_gap >= required_gap - 0.1 and closing_after >= -0.01
+	print("hull separation: required %.1f, actual %.1f, inward velocity %.3f, safe=%s" % [
+		required_gap, resolved_gap, closing_after, collision_ok])
+	if not collision_ok:
+		fails += 1
 	print("RESULT ", "FAIL" if fails else "PASS")
 	get_tree().quit(1 if fails else 0)

@@ -185,11 +185,23 @@ func _spawn(ids: Array, y: float, name_nemesis := false) -> void:
 		ships[ships.size() - 1]["ace"] = NEMESIS
 	if ships.is_empty():
 		return
-	# Scripted waves arrive in the battle-line system: escorts form first, then
-	# heavier hulls drop behind them and hold position until their warp-ins finish.
-	var hold := 7.0 if ships.any(func(ship): return ["large", "capital"].has(DB.ship_class(ship.id))) else 3.0
+	# Scripted waves use two compact wedges: escorts first, heavier hulls behind.
+	# This keeps tutorial patrols together instead of spreading each ship across the map.
+	var escorts: Array = []
+	var heavies: Array = []
+	for ship in ships:
+		if DB.ship_class(ship.id) in ["large", "capital"]:
+			heavies.append(ship)
+		else:
+			escorts.append(ship)
+	var items: Array = []
+	if not escorts.is_empty():
+		items.append({"squad": escorts})
+	if not heavies.is_empty():
+		items.append({"squad": heavies})
+	var hold := 7.0 if not heavies.is_empty() else 3.0
 	var line_id: int = sim.new_line("red", hold, 160.0, y)
-	sim.warp_line(line_id, ships)
+	sim.warp_line(line_id, items)
 
 func dispose() -> void:
 	_disposed = true

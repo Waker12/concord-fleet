@@ -802,3 +802,40 @@ Next: node variety (siege / defend / assist / intercept framing, missions like B
 - PR #3 is closed without merge; PR #43 remains open against main. No production deploy or merge has been performed.
 
 - Godot's Web export documentation lists GitHub Pages as providing gzip compression for WebAssembly and pack files. The repo's separate gzip-and-fetch shim is intended for hosts without server compression, so it is not applied to this Pages deployment. The browser's exact transferred byte counts are not available from the current in-app inspection surface.
+
+
+## Current fleet-movement pass (2026-12-03)
+- Main remains `b80375277372a016bdb76c2afcf35cecda9f5a63` (PR #44 merged). PR #3 is closed without merge; PR #43 was merged, followed by PR #44.
+- PR #45, branch `agent/fleet/formation-movement-polish`, contains ship-turning thrust, low-speed patrol drift, wider class-aware fleet and siege spacing, compact centered warp squads, hidden hull layers until warp completion, larger desktop comms, and removal of map veterancy/name labels. Turrets remain on the crisp nearest-filter rendering layer.
+- Automated verification passed on gameplay code head `dc780c6cacfc40c44924deb74fa080d26dd44bc2`: six QA suites, Web export and performance benchmark. The prologue regression also confirms that patrol warp-ins are delayed until completion and that the three ships remain at least 82 px apart.
+- The preview files were published under `previews/pr-45` on `gh-pages`, but the first browser request still showed GitHub Pages 404. Retry the preview URL and visually inspect the tutorial opening, patrol/siege formation, desktop comms and turret sharpness before marking the visual pass done. Production main is not updated by PR #45 yet.
+
+
+## Combat movement follow-up (2026-12-03)
+- PR #46 now targets `main` and contains the PR #45 movement/formation changes plus the combat follow-up as one integration diff. PR #45 is therefore a stacked predecessor; avoid merging it separately if #46 is accepted.
+- Attack lanes are anchored to each ship's assigned slot relative to its target (not the ship's continuously changing position), preventing the destination itself from orbiting as the ship approaches.
+- Hull avoidance begins before contact. Deep-overlap recovery restores full class-aware clearance, uses mass-weighted positional correction, and removes inward relative velocity without elastic rebound.
+- `godot/tests/sim_test.gd` covers target approach/firing-lane clearance and verifies collision resolution restores the full required gap without inward closing velocity.
+- Current code head before this handover update: `d37855f419c3a85839fa84ff483c61a8ceb6bbdd`. Full six-suite Godot QA, Web export, benchmark, preview deployment and visual review remain pending. Do not merge until checks and visual review are complete.
+
+
+### Follow-up: preserve tactical orders (2026-12-03)
+- Added `_uses_combat_approach()` to ensure target pursuit does not override line/hold orders, fall-back, wing formation lock, flagship control or blue retreat stance.
+- Extended `sim_test.gd` with a 20-second firing-station drift check and explicit tactical-order precedence assertions. Full clearance/inelastic collision and target-approach tests remain in place.
+- A prior head passed six Godot suites, Web export, performance benchmark and Android export; browser playthrough was still running. These results do not certify the updated head. Re-run all workflows against the latest PR head before merging.
+
+
+### Crossing-traffic regression (2026-12-03)
+- `godot/tests/sim_test.gd` now drives two allied Vanguard hulls toward swapped crossing slots for 10 seconds and checks the pre-resolver minimum gap, so predictive avoidance itself is tested rather than relying only on overlap recovery.
+- Re-run all workflows against the newest branch head; prior results do not validate this additional regression.
+
+
+### Predictive passing lanes and braking refinement (2026-12-03)
+- Replaced proximity-only separation with closest-approach prediction (1.8 s horizon), deterministic side-passing steering, and earlier braking. Cruise thrust is now suppressed when avoidance is active or stopping distance is near; station-keeping brakes inside the destination envelope.
+- Combat regression now gives the attack run 20 seconds to reach weapon range, then measures a separate 20-second hold. Crossing traffic is checked before collision correction. Latest head still requires full CI and browser validation.
+
+
+### Per-tick avoidance optimization (2026-12-03)
+- Consolidated predictive collision avoidance from one O(n²) scan per ship into one pairwise pass per simulation tick, stored on `Ent.Unit`. The traffic regression now calls `_prepare_avoidance()` once per tick and verifies pre-resolver clearance.
+- Skip a ship's active target pair while a safe combat approach is assigned, avoiding unnecessary detours around the intended firing target. A distance/reach broad phase reduces work on distant pairs.
+- Prior browser QA passed with no JS/network errors, but its SwiftShader 48-ship sample reported 27.94 ms average Sim.update. Validate the optimized head with fresh full CI and browser render evidence before merge.

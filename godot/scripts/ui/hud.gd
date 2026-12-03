@@ -397,10 +397,11 @@ func _layout() -> void:
 	bottom.position = Vector2(m, vs.y - 44 - m)
 	bottom.size = Vector2(vs.x - m * 2, 44)
 	build_b.position = Vector2(m, vs.y - 44 - m - 50)
-	var comms_w := minf(560.0, maxf(220.0, vs.x - m * 2.0))
-	comms_box.position = Vector2((vs.x - comms_w) * 0.5, vs.y - 44.0 - m - 8.0 - 94.0)
-	comms_box.custom_minimum_size = Vector2(comms_w, 0)
-	comms_box.size = Vector2(comms_w, 94.0)
+	var comms_h: float = 112.0 if Settings.is_desktop() else 94.0
+	var comms_w := minf(680.0 if Settings.is_desktop() else 560.0, maxf(220.0, vs.x - m * 2.0))
+	comms_box.position = Vector2((vs.x - comms_w) * 0.5, vs.y - 44.0 - m - 8.0 - comms_h)
+	comms_box.custom_minimum_size = Vector2(comms_w, comms_h)
+	comms_box.size = Vector2(comms_w, comms_h)
 	comms_box.clip_contents = true
 	placebar.position = Vector2(m, vs.y - 52 - m)
 	placebar.size = Vector2(vs.x - m * 2, 52)
