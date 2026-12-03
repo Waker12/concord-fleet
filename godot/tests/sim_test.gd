@@ -58,6 +58,22 @@ func _ready() -> void:
 	print("ship range hierarchy: small < medium < capital < artillery=%s; siege standoff ranges=%s" % [range_hierarchy_ok, siege_ranges_ok])
 	if not range_hierarchy_ok or not siege_ranges_ok:
 		fails += 1
+	# Named vessels are stronger named hulls; commander identity remains a separate field.
+	var named_probe := Sim.new("normal", false, {"blue_flag": false, "red_flag": false,
+		"blue": [], "red": [], "lane": DB.H0, "width": DB.W0, "disable_director": true, "eng": {}})
+	var named_hull: Ent.Unit = named_probe.spawn("blue", "paladin", Vector2(DB.CX, DB.H * 0.5), 0.0)[0]
+	var ordinary_hp: float = named_hull.maxhp
+	named_probe.make_named_ship(named_hull, "Spirit of Fire")
+	named_probe.make_ace(named_hull, "Commander Mira Solenne")
+	var named_identity_ok: bool = (
+		named_hull.ship_name == "Spirit of Fire"
+		and named_hull.ace == "Commander Mira Solenne"
+		and named_hull.maxhp > ordinary_hp
+		and named_hull.def.w[0].dmg > DB.U.paladin.w[0].dmg
+	)
+	print("named vessel identity and elite hull buff=%s" % named_identity_ok)
+	if not named_identity_ok:
+		fails += 1
 	# Adaptive presentation limits must never discard callback-driven weapon effects.
 	var saved_tier: int = BattlePerf.tier
 	BattlePerf.tier = BattlePerf.Tier.CRITICAL
