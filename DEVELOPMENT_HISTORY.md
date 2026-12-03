@@ -5,6 +5,10 @@ Repository: [Waker12/concord-fleet](https://github.com/Waker12/concord-fleet)
 Current engine: Godot 4.7.2, typed GDScript  
 Current default branch: `main`
 
+## 3 December 2026 — Heavy defense platforms and named vessels (PR pending)
+
+Completed defense platforms now hit with a 150-damage heavy battery on a 7.2-second cycle, replacing the old 60-damage / 8.4-second battery. The Citadel's separate battery behaviour is unchanged. Rare named large and capital hulls can appear as individually buffed vessel instances; the vessel name is stored independently from its named commander, and the bonus applies only to that unit (35% hull, 25% shields, 20% weapon damage). Names include Spirit of Fire, Light Eater and The Eternity. Vessel identity persists when fleets retreat and across campaign battles. Inspection displays the vessel name as the ship title and retains the commander as a separate identity. Regression coverage checks the separate identities and named-hull damage bonus.
+
 This document records the project's evolution from the original HTML prototype through the Godot port, the GitHub migration, the major feature and engineering milestones, and the current development direction. It combines the repository's commit/PR history with the project's maintained `HANDOVER.md` and recorded design decisions.
 
 ## 3 December 2026 — Minimap removal, strict camera bounds and ship pass-through (PR #49 pending)
