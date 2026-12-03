@@ -8,9 +8,12 @@ clashes, sieges, war zones, pirates and Old Ones. Ship-to-ship combat is inspire
 
 ## Where to start (people and AI assistants)
 
-1. **`HANDOVER.md`**: current state, every system, gotchas, and a dated changelog. Read this first.
-2. **`CLAUDE.md`**: project rules and the design decisions not to regress.
-3. **`godot/README.md`**: Godot project layout, controls and tests.
+1. **`DEVELOPMENT_HISTORY.md`**: full project history, major milestones, architecture evolution and current design direction. Read this first.
+2. **`HANDOVER.md`**: current implementation state, gotchas and dated changelog.
+3. **`CLAUDE.md`**: project rules and design decisions not to regress.
+4. **`godot/README.md`**: Godot project layout, controls and tests.
+
+All coding and QA agents must read `DEVELOPMENT_HISTORY.md` before starting. Update it in the same PR whenever meaningful project history changes; see `AGENTS.md` and `.github/AGENT_WORKFLOW.md`.
 
 ## Contributing and parallel development
 
