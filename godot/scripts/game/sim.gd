@@ -91,6 +91,20 @@ var campaign_engagement := "none" # none | skirmish | clash; calculated from str
 var campaign_blue_points := 0
 var campaign_red_points := 0
 var cfg := {}
+var hotloop_profile: Dictionary = {}
+
+func _profile_start() -> int:
+	return Time.get_ticks_usec() if bool(cfg.get("profile_hotloops", false)) else 0
+
+func _profile_end(label: String, started_usec: int) -> void:
+	if started_usec <= 0:
+		return
+	var elapsed: int = Time.get_ticks_usec() - started_usec
+	var row: Dictionary = hotloop_profile.get(label, {"calls": 0, "total_usec": 0, "max_usec": 0})
+	row.calls = int(row.calls) + 1
+	row.total_usec = int(row.total_usec) + elapsed
+	row.max_usec = maxi(int(row.max_usec), elapsed)
+	hotloop_profile[label] = row
 const CAMP_SLOTS := [10, 0, 5, 1, 6, 2, 7, 3, 8, 4, 9, 11]            # false for the menu's background battle
 var lost_by := ""
 var loot: Array = []               # campaign salvage floating in space: {pos, vel, kind, amt, t}
@@ -479,6 +493,12 @@ func foes(team: String) -> Array:
 	return _cache[k]
 
 func pick_target(u: Ent.Unit) -> Ent.Body:
+	var started_usec: int = _profile_start()
+	var result = _pick_target_impl(u)
+	_profile_end("target_acquisition", started_usec)
+	return result
+
+func _pick_target_impl(u: Ent.Unit) -> Ent.Body:
 	var rng: float = u.def.rng * range_k
 	var best: Ent.Body = null
 	var bs = 1e9
@@ -535,6 +555,12 @@ func softs(team: String) -> Array:
 	return out
 
 func nearest(e, list: Array, max_d: float):
+	var started_usec: int = _profile_start()
+	var result = _nearest_impl(e, list, max_d)
+	_profile_end("nearest_scan", started_usec)
+	return result
+
+func _nearest_impl(e, list: Array, max_d: float):
 	var best = null
 	var bd = max_d
 	for o in list:
@@ -2902,6 +2928,12 @@ func _campaign_formation_group(team: String, group: Array, dt: float) -> void:
 			clampf(u.slot.y + advance.y, u.rad + 24.0, DB.H - u.rad - 24.0))
 
 func formation(team: String, dt: float) -> void:
+	var started_usec: int = _profile_start()
+	_formation_impl(team, dt)
+	_profile_end("formation_assignment", started_usec)
+	return
+
+func _formation_impl(team: String, dt: float) -> void:
 	var Fm: Dictionary = F[team]
 	var previous_line_y: float = Fm.ay
 	var fw = fwd_of(team)
@@ -3061,6 +3093,12 @@ func _uses_combat_approach(u: Ent.Unit, has_target) -> bool:
 	)
 
 func steer_ship(u: Ent.Unit, dt: float, has_target) -> void:
+	var started_usec: int = _profile_start()
+	_steer_ship_impl(u, dt, has_target)
+	_profile_end("ship_steering", started_usec)
+	return
+
+func _steer_ship_impl(u: Ent.Unit, dt: float, has_target) -> void:
 	var aim_t = u.aim_tgt if u.aim_tgt != null else (has_target if (u.def.get("aimHull", 0) or u.def.has("siege_weapon")) and has_target != null else null)
 	var def = u.def
 	var fwd_h = 0.0 if u.team == "blue" else PI
@@ -3633,6 +3671,12 @@ func _update_siege_slot(u: Ent.Unit, tg, dt: float) -> void:
 	fx.snd("battery_charge", muzzle, 1.2)
 
 func _update_unit(u: Ent.Unit, dt: float) -> void:
+	var started_usec: int = _profile_start()
+	_update_unit_impl(u, dt)
+	_profile_end("unit_update", started_usec)
+	return
+
+func _update_unit_impl(u: Ent.Unit, dt: float) -> void:
 	if u.leave_t >= 0.0:
 		_warp_out_tick(u, dt)
 		return
