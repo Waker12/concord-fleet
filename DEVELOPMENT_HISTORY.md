@@ -360,3 +360,9 @@ PR numbers not listed above were not included in this selected milestone registe
 ## 8. Maintenance rule
 
 Update this document when a meaningful feature is merged, a major design decision changes, a platform issue is resolved, or a milestone is verified. Keep implementation status separate from planned work, and record the relevant PR/commit and the exact verification performed.
+
+### 3 December — Tutorial and combat presentation follow-up
+
+- PR #3 was closed as superseded after its selected strategic campaign systems were integrated through PR #41.
+- PR #42 reviews fixes for the duplicate tutorial station and dialogue hidden by paused tutorial cards.
+- A stacked follow-up review branch adds continuous turn momentum, moving-hull separation, visible warp effects, a softer siege charge-up, longer siege range, and a stronger scripted tutorial escort force. These changes remain pending CI and gameplay review.
