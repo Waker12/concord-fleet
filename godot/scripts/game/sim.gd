@@ -40,6 +40,9 @@ const OUTGUNNED_HOLD_RATIO := 0.70       # hold if our available force is below 
 const OUTGUNNED_RESUME_RATIO := 0.80     # require an 80% ratio to resume, preventing stance flicker
 ## Named elite buffer variants reuse normal hulls and receive a support aura.
 const VESSEL_VARIANTS := {"anvil": "The Eternity", "breacher": "Light Eater", "bastion": "Spirit of Fire", "leviathan": "Worldbreaker", "bombard": "Oathkeeper", "condor": "The Long Watch"}
+static func named_hull_allowed(ship_id: String) -> bool:
+	return DB.U.has(ship_id) and DB.ship_class(ship_id) != "light"
+
 var fled: Array = []               # ships that warped out this battle: {team, id, dmg, ace}
 var wrecks: Array = []             # hulks of destroyed ships (pirates salvage them): {pos, key, s, rot, t, size}
 var pirates_hired := false         # bribed: the clan fights on your side for this battle
@@ -985,10 +988,11 @@ func spawn_group(team: String, ships: Array, y: float, wing := false, warp := fa
 				u.woff = Vector2(float(ships[i].off[0]), float(ships[i].off[1]))
 			var an: String = str(ships[i].get("ace", ""))
 			u.vessel_name = str(ships[i].get("vessel_name", ""))
-			# Named individuals are reserved for medium, large and capital hulls.
-			if DB.ship_class(sid) == "light":
+			# Named commanders and named vessels are both reserved for medium-to-capital hulls.
+			if not named_hull_allowed(sid):
+				an = ""
 				u.vessel_name = ""
-			if u.vessel_name == "" and campaign and DB.ship_class(sid) != "light" and VESSEL_VARIANTS.has(sid) and randf() < 0.08:
+			if u.vessel_name == "" and campaign and named_hull_allowed(sid) and VESSEL_VARIANTS.has(sid) and randf() < 0.08:
 				u.vessel_name = str(VESSEL_VARIANTS[sid])
 			if u.vessel_name != "":
 				# Named vessels are elite variants of an existing hull, not new ship classes.
@@ -1002,7 +1006,7 @@ func spawn_group(team: String, ships: Array, y: float, wing := false, warp := fa
 				make_ace(u, an)
 			elif u.vessel_name != "":
 				make_ace(u, ACE_NAMES[randi() % ACE_NAMES.size()])
-			elif team == "red" and campaign and u.size != "s" and randf() < 0.06:
+			elif team == "red" and campaign and named_hull_allowed(sid) and u.size != "s" and randf() < 0.06:
 				make_ace(u, ACE_NAMES[randi() % ACE_NAMES.size()])
 			if warp:
 				u.arrive = 1.0
