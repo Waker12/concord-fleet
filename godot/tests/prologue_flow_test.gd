@@ -21,6 +21,11 @@ func _ready() -> void:
 	prologue.begin(battle, hud)
 	var opening_warps := battle.units.filter(func(u): return u.team == "blue" and not u.captain and u.warp_t > 0.0)
 	_check(opening_warps.size() == 2, "Opening tutorial escorts should be hidden until their warp-in finishes.")
+	var base_ids: Array = battle.stations.filter(func(st): return st.team == "blue").map(func(st): return st.sid)
+	_check(base_ids.size() == 6, "Tutorial Earth Station should begin with six supporting structures; found %d." % base_ids.size())
+	_check(["heavydock", "miningdock", "lab", "defense", "torpedo", "raytower"].all(func(id): return base_ids.has(id)),
+		"Tutorial base is missing one or more shipyard, economy, research or defensive structures.")
+	_check(battle.wing_free, "Tutorial allied escorts should be allowed to break formation and engage nearby hostiles.")
 	_check(prologue.stage == Prologue.Stage.REFIT, "Prologue did not begin at the refit step.")
 	_check(not get_tree().paused, "The opening instruction paused the simulation.")
 	_check(hud.comms_box.text_l.text.is_empty(), "Opening dialogue should begin with a typewriter reveal.")
