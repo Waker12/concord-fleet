@@ -62,7 +62,6 @@ class Unit extends Body:
 	var av := 0.0
 	var bank := 0.0
 	var th := 1.3
-	var adv := 0.0
 	var cds: Array[float] = []
 	var jitter := 0.0
 	var cl := 0.0
@@ -82,9 +81,6 @@ class Unit extends Body:
 	var fall := false
 	var tgt: Body = null
 	var aim_tgt: Body = null
-	var avoid_target: Body = null
-	var avoidance := Vector2.ZERO
-	var avoidance_distance := 0.0
 	var dec_t := 0.0
 	var was_dec := false
 	var warp_t := 0.0
