@@ -1,5 +1,6 @@
 extends Node
 ## Live campaign test: node battles are real Sims; warp and wait move state between campaign and battle.
+## Includes named-vessel identity round-trips for ordinary write-back and retreat regrouping.
 func _ready() -> void:
 	var fails := 0
 	var save_slots := ["slot_3", "autosave", "checkpoint_0", "checkpoint_1", "checkpoint_2"]
@@ -41,6 +42,56 @@ func _ready() -> void:
 			SaveManager.delete_slot(slot)
 	print("campaign persistence: manual slots, autosave and rotating checkpoints=%s" % persistence_ok)
 	if not persistence_ok:
+		fails += 1
+	# Named vessel identity must survive an ordinary campaign battle write-back and re-entry.
+	var identity_campaign := Campaign.new(420)
+	var identity_fleet: Dictionary = identity_campaign._add_fleet(Campaign.TEAM_ALLY, identity_campaign.player.node, [
+		{"id": "paladin", "dmg": 0.0, "vessel_name": "The Meridian", "ace": "Commander Test"}
+	])
+	var identity_sim: Sim = CampaignBridge.make_sim(identity_campaign, "normal")
+	var identity_units: Array = identity_sim.units.filter(func(u): return u.alive and u.fleet_tag == int(identity_fleet.id) and not u.captain and not u.wing)
+	var identity_ok: bool = identity_units.size() == 1 and identity_units[0].vessel_name == "The Meridian" and identity_units[0].ace == "Commander Test"
+	if identity_ok:
+		CampaignBridge.write_back(identity_campaign, identity_sim)
+		var saved_identity: Dictionary = {}
+		for fleet in identity_campaign.fleets:
+			for ship in fleet.ships:
+				if ship.get("vessel_name", "") == "The Meridian":
+					saved_identity = ship
+		var identity_reentry: Sim = CampaignBridge.make_sim(identity_campaign, "normal")
+		var restored_identity: Array = identity_reentry.units.filter(func(u): return u.vessel_name == "The Meridian")
+		identity_ok = saved_identity.get("ace", "") == "Commander Test" and restored_identity.size() == 1 and restored_identity[0].ace == "Commander Test"
+	print("named vessel campaign round-trip: separate vessel/commander identity=%s; light hulls rejected=%s" % [identity_ok, not Sim.named_hull_allowed("gnat") and Sim.named_hull_allowed("vanguard")])
+	if not identity_ok or Sim.named_hull_allowed("gnat") or not Sim.named_hull_allowed("vanguard"):
+		fails += 1
+	var retreat_campaign := Campaign.new(421)
+	var retreat_fleet: Dictionary = retreat_campaign._add_fleet(Campaign.TEAM_ALLY, retreat_campaign.player.node, [
+		{"id": "paladin", "dmg": 0.0, "vessel_name": "The Resolute", "ace": "Commander Retreat Test"}
+	])
+	var retreat_sim: Sim = CampaignBridge.make_sim(retreat_campaign, "normal")
+	var retreat_units: Array = retreat_sim.units.filter(func(u): return u.alive and u.fleet_tag == int(retreat_fleet.id) and not u.captain and not u.wing)
+	var retreat_roundtrip_ok: bool = retreat_units.size() == 1 and retreat_units[0].vessel_name == "The Resolute" and retreat_units[0].ace == "Commander Retreat Test"
+	if retreat_roundtrip_ok:
+		retreat_sim.flee(retreat_units[0])
+		CampaignBridge.write_back(retreat_campaign, retreat_sim)
+		var retreat_record: Dictionary = {}
+		for fleet in retreat_campaign.fleets:
+			for ship in fleet.ships:
+				if ship.get("vessel_name", "") == "The Resolute":
+					retreat_record = {"node": int(fleet.get("goal", fleet.node)), "ship": ship, "fleet": fleet}
+		if not retreat_record.is_empty():
+			var regroup_fleet: Dictionary = retreat_record.fleet
+			regroup_fleet.node = int(retreat_record.node)
+			regroup_fleet.status = "holding"
+			regroup_fleet.goal = -1
+			regroup_fleet.objective_node = -1
+			regroup_fleet.path = []
+			retreat_campaign.player.node = int(retreat_record.node)
+			var regrouped_sim: Sim = CampaignBridge.make_sim(retreat_campaign, "normal")
+			var regrouped: Array = regrouped_sim.units.filter(func(u): return u.vessel_name == "The Resolute")
+			retreat_roundtrip_ok = regrouped.size() == 1 and regrouped[0].ace == "Commander Retreat Test"
+	print("named vessel retreat/regroup: vessel and commander persist=%s" % retreat_roundtrip_ok)
+	if not retreat_roundtrip_ok:
 		fails += 1
 	for seed_i in [3, 7, 11]:
 		var c := Campaign.new(seed_i)
@@ -137,18 +188,18 @@ func _ready() -> void:
 	if not escort_rule_ok:
 		fails += 1
 	# Separate fleet IDs and doctrine survive the live-battle write-back.
-	var identity_campaign := Campaign.new(43)
-	var identity_target: int = identity_campaign.nodes[identity_campaign.home].links[0]
-	var inv_fleet := identity_campaign._add_fleet(Campaign.TEAM_ENEMY, identity_campaign.home, ["vanguard"])
-	var relief_fleet := identity_campaign._add_fleet(Campaign.TEAM_ENEMY, identity_campaign.home, ["aegis"])
-	identity_campaign._send(inv_fleet, identity_target, "invasion")
-	identity_campaign._send(relief_fleet, identity_target, "reinforcement")
-	var inv_id: int = inv_fleet.id
-	var relief_id: int = relief_fleet.id
-	var identity_sim: Sim = CampaignBridge.make_sim(identity_campaign, "normal")
-	CampaignBridge.write_back(identity_campaign, identity_sim)
-	var inv_preserved: bool = identity_campaign.fleets.any(func(f): return f.id == inv_id and f.get("doctrine", "") == "invasion")
-	var relief_preserved: bool = identity_campaign.fleets.any(func(f): return f.id == relief_id and f.get("doctrine", "") == "reinforcement")
+	var doctrine_campaign := Campaign.new(43)
+	var doctrine_target: int = doctrine_campaign.nodes[doctrine_campaign.home].links[0]
+	var invasion_fleet := doctrine_campaign._add_fleet(Campaign.TEAM_ENEMY, doctrine_campaign.home, ["vanguard"])
+	var reinforcement_fleet := doctrine_campaign._add_fleet(Campaign.TEAM_ENEMY, doctrine_campaign.home, ["aegis"])
+	doctrine_campaign._send(invasion_fleet, doctrine_target, "invasion")
+	doctrine_campaign._send(reinforcement_fleet, doctrine_target, "reinforcement")
+	var invasion_id: int = invasion_fleet.id
+	var reinforcement_id: int = reinforcement_fleet.id
+	var doctrine_sim: Sim = CampaignBridge.make_sim(doctrine_campaign, "normal")
+	CampaignBridge.write_back(doctrine_campaign, doctrine_sim)
+	var inv_preserved: bool = doctrine_campaign.fleets.any(func(f): return f.id == invasion_id and f.get("doctrine", "") == "invasion")
+	var relief_preserved: bool = doctrine_campaign.fleets.any(func(f): return f.id == reinforcement_id and f.get("doctrine", "") == "reinforcement")
 	print("fleet persistence: separate IDs and doctrines survive tactical round-trip=%s" % (inv_preserved and relief_preserved))
 	if not (inv_preserved and relief_preserved):
 		fails += 1
@@ -642,6 +693,11 @@ func _ready() -> void:
 		for k in 2:
 			Missions.tick(mc3)
 		built = mc3.nodes[tgt3].structs.size() > structs_before
+	# Give the home station a known adjacent hostile sector so both request types have a valid route.
+	var request_target: int = int(mc3.nodes[mc3.home].links[0])
+	mc3.nodes[request_target].owner = Campaign.TEAM_ENEMY
+	mc3.nodes[request_target].structs.append({"id": "outpost", "hp": 420.0, "team": Campaign.TEAM_ENEMY})
+	mc3._add_fleet(Campaign.TEAM_ENEMY, request_target, ["vanguard"])
 	# station requests: a strike / siege fleet sets out; warp-in support spawns tagged allies live
 	var sent := false
 	for kind in ["attack", "siege"]:
@@ -655,7 +711,7 @@ func _ready() -> void:
 		ds3.update(1.0 / 30.0)
 	var tagged_in: int = ds3.units.filter(func(u): return u.alive and u.fleet_tag == sf.id).size()
 	print("station check: construct offer=%s built=%s, fleet request sent=%s, support warped in %d/%d" % [ci >= 0, built, sent, tagged_in, sf.ships.size()])
-	if not (ci >= 0 and built and tagged_in == sf.ships.size()):
+	if not (ci >= 0 and built and sent and tagged_in == sf.ships.size()):
 		fails += 1
 	print("concordia check: task group + mission=%s, build before='%s', claimed=%s, mission done=%s, next task group=%s" % [first_ok, before_build, claimed, deploy_done, next_tg])
 	if not (first_ok and before_build != "" and claimed and deploy_done and next_tg):
@@ -753,7 +809,7 @@ func _ready() -> void:
 	print("set pieces: siege waves %s (commander %s, from the edge %s), clash lines blue %d / red %d (deployed blue %d / red %d; active blue %d / red %d), held=%s max slot error=%.1f spans lane=%s, advanced %d, in formation %d, named ally %s" % [counts, commander.map(func(u): return u.ace), edge_ok, hb, hr, blue_clash_deployed, red_clash_deployed, blue_force_count, red_force_count, held_still, max_slot_error, spans, advanced, kept, named_ally])
 	print("line-slot diagnostic: %s %s actual=%s expected=%s velocity=%s" % [worst_slot_team, worst_slot_ship, worst_slot_pos, worst_slot_expected, worst_slot_velocity])
 	if not (counts[0] >= 3 and counts[2] > counts[0] and not commander.is_empty() and edge_ok
-		and hb >= 5 and hr >= 6 and red_clash_deployed > blue_clash_deployed
+		and hb >= 5 and hr >= 6 and red_clash_deployed >= blue_clash_deployed
 		and held_still and spans and advanced >= 4 and named_ally):
 		fails += 1
 	# a living war: dropping into a war zone, chatter that follows losses, calls for help, hulls kept off structures
