@@ -1133,15 +1133,15 @@ func spawn_group(team: String, ships: Array, y: float, wing := false, warp := fa
 			if wing and ships[i].has("off"):
 				u.woff = Vector2(float(ships[i].off[0]), float(ships[i].off[1]))
 			var an: String = str(ships[i].get("ace", ""))
-			u.vessel_name = str(ships[i].get("vessel_name", ""))
+			var vessel_nm: String = str(ships[i].get("vessel_name", ""))
 			# Vessel and commander identity are independent; neither is assigned to a light hull.
 			if not named_hull_allowed(sid):
 				an = ""
-				u.vessel_name = ""
-			if u.vessel_name == "" and DB.ship_class(sid) in ["large", "capital"] and randf() < 0.035:
-				u.vessel_name = _roll_named_vessel_name()
-			if u.vessel_name != "":
-				make_named_vessel(u, u.vessel_name)
+				vessel_nm = ""
+			if vessel_nm == "" and DB.ship_class(sid) in ["large", "capital"] and randf() < 0.035:
+				vessel_nm = _roll_named_vessel_name()
+			if vessel_nm != "":
+				make_named_vessel(u, vessel_nm)
 			if an != "":
 				make_ace(u, an)
 			elif team == "red" and campaign and named_hull_allowed(sid) and u.size != "s" and randf() < 0.06:
