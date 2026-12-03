@@ -3806,10 +3806,10 @@ func _update_unit(u: Ent.Unit, dt: float) -> void:
 					var dc: float = e.pos.distance_to(captain.pos)
 					var dw: float = e.pos.distance_to(u.pos)
 					var score: float = dc * (0.5 if guard else 1.0)
-					if (dw < u.def.rng + 120.0 or dc < 300.0) and score < td:
+					if (dw < u.def.rng + 260.0 or dc < 650.0) and score < td:
 						td = score
 						threat = e
-				if threat != null and threat.pos.distance_to(captain.pos) < 520.0:
+				if threat != null and threat.pos.distance_to(captain.pos) < 760.0:
 					u.slot = threat.pos + (u.pos - threat.pos).normalized() * u.def.rng * 0.75
 		else:
 			u.slot = u.pos
