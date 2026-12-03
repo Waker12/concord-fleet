@@ -427,14 +427,14 @@ func generate_doctrine_fleet(tier: String) -> Array:
 			ships = [_pick_hull(LIGHT_HULLS)]
 	return ships
 
-func garrison_core_size(ships: Array) -> int:
+func garrison_core_size(ships: Array, team: String) -> int:
 	if ships.is_empty():
 		return 0
 	var lead_id: String = str(ships[0].get("id", "")) if ships[0] is Dictionary else str(ships[0])
 	match DB.ship_class(lead_id) if DB.U.has(lead_id) else "light":
 		"capital": return mini(3, ships.size())
 		"large": return mini(2, ships.size())
-		_: return mini(3, ships.size())
+		_: return mini(3, ships.size()) if team == TEAM_ENEMY else mini(1, ships.size())
 
 ## Fleets announce their strategic intent before leaving a node.
 func _stage_fleet(f: Dictionary, target: int, doctrine: String, strategic_intel := false) -> void:
@@ -826,7 +826,7 @@ func _detach_garrison(f: Dictionary, min_mobile := 2) -> Array:
 	if mobile.size() <= min_mobile:
 		return []
 	mobile.sort_custom(func(a, b): return ship_fire(str(a.id)) > ship_fire(str(b.id)))
-	var keep_count: int = garrison_core_size(mobile)
+	var keep_count: int = garrison_core_size(mobile, str(f.team))
 	if mobile.size() <= keep_count + min_mobile:
 		return []
 	var reserved: Array = mobile.slice(0, keep_count)
