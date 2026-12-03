@@ -2837,6 +2837,89 @@ func formation(team: String, dt: float) -> void:
 		Fm.ay += signf(d) * minf(absf(d), slow * 0.8 * coh * push * dt)
 
 
+func _prepare_avoidance() -> void:
+	for u in units:
+		u.avoidance = Vector2.ZERO
+		u.avoidance_distance = 0.0
+	for i in units.size():
+		var a: Ent.Unit = units[i]
+		if not a.alive or a.warp_t > 0.0:
+			continue
+		var a_heavy: bool = a.size == "l" or a.def.get("cap", 0)
+		for j in range(i + 1, units.size()):
+			var b: Ent.Unit = units[j]
+			if not b.alive or b.warp_t > 0.0 or a.avoid_target == b or b.avoid_target == a:
+				continue
+			var away: Vector2 = a.pos - b.pos
+			var dist_sq: float = away.length_squared()
+			if dist_sq < 0.0001:
+				continue
+			var b_heavy: bool = b.size == "l" or b.def.get("cap", 0)
+			var gap: float = maxf(a.rad, a.length * 0.25) + maxf(b.rad, b.length * 0.25)
+			var hull_pad: float = 38.0 if a_heavy and b_heavy else (30.0 if a_heavy or b_heavy else 26.0)
+			var clearance: float = gap + hull_pad
+			var relative_velocity: Vector2 = a.vel - b.vel
+			var relative_speed_sq: float = relative_velocity.length_squared()
+			var limit: float = clearance * 1.15
+			# Cheap broad phase: distant pairs cannot meet inside the prediction horizon.
+			var max_reach: float = sqrt(relative_speed_sq) * 1.8 + limit
+			if dist_sq > max_reach * max_reach:
+				continue
+			var closest_time: float = 0.0
+			if relative_speed_sq > 1.0:
+				closest_time = clampf(-away.dot(relative_velocity) / relative_speed_sq, 0.0, 1.8)
+			var closest_delta: Vector2 = away + relative_velocity * closest_time
+			var closest_sq: float = closest_delta.length_squared()
+			if closest_sq >= limit * limit:
+				continue
+			var urgency: float = clampf((limit - sqrt(closest_sq)) / limit, 0.0, 1.0)
+			# One deterministic right-of-way decision per pair. Heavier hulls keep their lane.
+			var a_priority: float = (100.0 if a.def.get("cap", 0) else (36.0 if a.size == "l" else (16.0 if a.size == "m" else 7.0))) + minf(a.vel.length(), 80.0) * 0.02
+			var b_priority: float = (100.0 if b.def.get("cap", 0) else (36.0 if b.size == "l" else (16.0 if b.size == "m" else 7.0))) + minf(b.vel.length(), 80.0) * 0.02
+			var a_yields: bool = a_priority < b_priority or (is_equal_approx(a_priority, b_priority) and a.id > b.id)
+			var yielding: Ent.Unit = a if a_yields else b
+			var passing: Ent.Unit = b if a_yields else a
+			var normal: Vector2 = (yielding.pos - passing.pos).normalized()
+			var heading: Vector2 = Vector2(sin(yielding.rot), -cos(yielding.rot))
+			var tangent: Vector2 = Vector2(-heading.y, heading.x)
+			var side: float = 1.0 if (yielding.id + passing.id) % 2 == 0 else -1.0
+			yielding.avoidance += (normal * 0.28 + tangent * side * 0.92) * urgency
+			yielding.avoidance_distance = maxf(yielding.avoidance_distance, clearance)
+
+## Final hull-clearance safety net for any contact missed by predictive steering.
+## The correction is inelastic and mass-weighted, so it does not create rebound energy.
+
+func _separate_overlapping_hulls() -> void:
+	for i in units.size():
+		var a: Ent.Unit = units[i]
+		if not a.alive:
+			continue
+		for j in range(i + 1, units.size()):
+			var b: Ent.Unit = units[j]
+			if not b.alive:
+				continue
+			var delta: Vector2 = a.pos - b.pos
+			var a_heavy: bool = a.size == "l" or a.def.get("cap", 0)
+			var b_heavy: bool = b.size == "l" or b.def.get("cap", 0)
+			var hull_clearance: float = 38.0 if a_heavy and b_heavy else (30.0 if a_heavy or b_heavy else 20.0)
+			var min_gap: float = maxf(a.rad, a.length * 0.25) + maxf(b.rad, b.length * 0.25) + hull_clearance
+			var d: float = delta.length()
+			if d >= min_gap:
+				continue
+			var normal: Vector2 = delta / d if d > 0.001 else Vector2.RIGHT.rotated(float((a.id * 31 + b.id * 17) % 628) / 100.0)
+			var penetration: float = min_gap - d
+			var mass_a: float = 8.0 if a_heavy and a.def.get("cap", 0) else (4.0 if a_heavy else (2.0 if a.size == "m" else 1.0))
+			var mass_b: float = 8.0 if b_heavy and b.def.get("cap", 0) else (4.0 if b_heavy else (2.0 if b.size == "m" else 1.0))
+			var total_mass: float = mass_a + mass_b
+			a.pos += normal * penetration * (mass_b / total_mass)
+			b.pos -= normal * penetration * (mass_a / total_mass)
+			var closing: float = (a.vel - b.vel).dot(normal)
+			if closing < 0.0:
+				# Inelastic contact: remove only inward relative velocity. Do not add
+				# rebound energy, so a correction cannot turn into visible bouncing.
+				a.vel -= normal * closing * (mass_b / total_mass)
+				b.vel += normal * closing * (mass_a / total_mass)
+
 func _uses_combat_approach(u: Ent.Unit, has_target) -> bool:
 	# Explicit formation/retreat orders outrank opportunistic target pursuit.
 	return (
@@ -2882,6 +2965,11 @@ func steer_ship(u: Ent.Unit, dt: float, has_target) -> void:
 				break
 	u.adv = 0.0 if u.captain or u.wing else clampf(u.adv + (10.0 if near else -18.0) * dt, 0, 14)
 	var target = Vector2(slot.x, slot.y + fw * u.adv)
+	var avoid: Vector2 = u.avoidance
+	var avoid_active: bool = avoid.length_squared() > 0.001
+	if avoid_active:
+		# Yielding hulls take a clear passing lane; ships not in conflict keep their exact route.
+		target += avoid.normalized() * maxf(80.0, u.avoidance_distance * 1.25)
 	var dv = target - u.pos
 	var d = maxf(dv.length(), 0.001)
 	var max_v: float = def.sp * 1.15 * u.sp_k * (0.6 if u.slow_t > 0.0 else 1.0) * (1.25 if u.team == "blue" and stance == "retreat" else 1.0)
@@ -2913,13 +3001,16 @@ func steer_ship(u: Ent.Unit, dt: float, has_target) -> void:
 	var braking_speed: float = sqrt(maxf(0.0, 2.0 * def.acc * maxf(0.0, d - 10.0)))
 	var ds: float = minf(max_v, braking_speed) * ((0.25 + 0.75 * align) if far else 1.0)
 	var acc = dv / d * ds - u.vel
+	if avoid_active:
+		acc += avoid.normalized() * def.acc * 0.18
 	# Lateral thrust is deliberately weaker than forward thrust; hulls have mass
 	# and cannot instantly sidestep their way around other ships.
-	var al := clampf(acc.dot(lv), -def.acc * 0.20, def.acc * 0.20)
-	var af := clampf(acc.dot(fv), -def.acc * 0.16, def.acc)
+	var lateral_limit: float = def.acc * (0.32 if avoid_active else 0.20)
+	var al := clampf(acc.dot(lv), -lateral_limit, lateral_limit)
+	var af := clampf(acc.dot(fv), -def.acc * (0.22 if avoid_active else 0.16), def.acc)
 	# Preserve a useful cruise speed on long approaches, but never force it while
 	# avoiding traffic or inside the ship's calculated braking distance.
-	if far and d > stopping_distance + 100.0:
+	if far and not avoid_active and d > stopping_distance + 100.0:
 		var cruise_speed: float = max_v * 0.72
 		var forward_speed: float = u.vel.dot(fv)
 		if forward_speed < cruise_speed:
@@ -3267,9 +3358,11 @@ func update(dt: float) -> void:
 				launch_from(st)
 	formation("blue", dt)
 	formation("red", dt)
+	_prepare_avoidance()
 	for u in units:
 		if u.alive:
 			_update_unit(u, dt)
+	_separate_overlapping_hulls()
 	units = units.filter(func(u): return u.alive)
 	_update_drones(dt)
 	for team in ["blue", "red"]:
