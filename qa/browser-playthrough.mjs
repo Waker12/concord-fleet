@@ -10,10 +10,14 @@ const browser = await chromium.launch({
 });
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
 const consoleErrors = [];
+const consoleLogs = [];
 const pageErrors = [];
 const failedRequests = [];
 const badResponses = [];
-page.on("console", msg => { if (msg.type() === "error") consoleErrors.push(msg.text()); });
+page.on("console", msg => {
+  if (msg.type() === "error") consoleErrors.push(msg.text());
+  else if (msg.type() === "log" || msg.type() === "warning") consoleLogs.push(msg.text());
+});
 page.on("pageerror", error => pageErrors.push(String(error)));
 page.on("requestfailed", request => failedRequests.push({
   url: request.url(), error: request.failure()?.errorText ?? "unknown"
@@ -26,7 +30,7 @@ const report = {
   startedAt: new Date().toISOString(),
   url: "http://127.0.0.1:4173/",
   checkpoints: [],
-  consoleErrors, pageErrors, failedRequests, badResponses
+  consoleLogs, consoleErrors, pageErrors, failedRequests, badResponses
 };
 const capture = async name => {
   const buffer = await page.screenshot({ path: `${out}/${name}.png`, fullPage: true });
@@ -124,7 +128,23 @@ try {
   // a script excluded from Web exports and leave the page black after loading.
   await page.goto(`${report.url}?renderbench=1`, { waitUntil: "domcontentloaded", timeout: 120000 });
   await page.locator("canvas").waitFor({ state: "visible", timeout: 120000 });
-  await page.waitForTimeout(60000);
+  // Wait for all three profiles and the report writer, not a fixed delay that can
+  // capture the heavy profile before its sample window is complete.
+  await page.waitForFunction(() => window.__cfRenderBenchmarkComplete === true, null, { timeout: 180000 });
+  const [renderDownload] = await Promise.all([
+    page.waitForEvent("download", { timeout: 15000 }),
+    page.mouse.click(120, 270)
+  ]);
+  await renderDownload.saveAs(`${out}/render-perf-report.json`);
+  const renderReport = JSON.parse(fs.readFileSync(`${out}/render-perf-report.json`, "utf8"));
+  const renderSummary = (renderReport.profiles || []).map(profile => ({
+    name: profile.name, ships: profile.ships, frame_p50_ms: profile.frame_ms_p50,
+    frame_p95_ms: profile.frame_ms_p95, avg_draw_calls: profile.draw_calls_avg,
+    render_cpu_ms_avg: profile.render_cpu_ms_avg, render_gpu_ms_avg: profile.render_gpu_ms_avg,
+    sim_update_cpu_ms_avg: profile.sim_update_cpu_ms_avg, peak_fx: profile.fx_objects_peak
+  }));
+  report.renderBenchmark = { engine: renderReport.engine, renderer: renderReport.renderer, browser: renderReport.browser_environment, profiles: renderSummary };
+  console.log("RENDER_BENCHMARK_SUMMARY " + JSON.stringify(renderSummary));
   const renderBenchmark = await capture("08-render-benchmark");
   assertNotBlank("web-render-benchmark-rendered", renderBenchmark);
 } catch (error) {
@@ -132,6 +152,7 @@ try {
   try { await page.screenshot({ path: `${out}/failure.png`, fullPage: true }); } catch {}
 } finally {
   report.finishedAt = new Date().toISOString();
+  report.consoleLogs = consoleLogs;
   report.consoleErrors = consoleErrors;
   report.pageErrors = pageErrors;
   report.failedRequests = failedRequests;
