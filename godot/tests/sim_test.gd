@@ -317,6 +317,7 @@ func _ready() -> void:
 	var min_traffic_gap: float = INF
 	var precontact_overlap_frames := 0
 	for tick in 300:
+		traffic_probe._prepare_avoidance()
 		traffic_probe.steer_ship(cross_a, 1.0 / 30.0, null)
 		traffic_probe.steer_ship(cross_b, 1.0 / 30.0, null)
 		var live_gap: float = cross_a.pos.distance_to(cross_b.pos)
