@@ -675,16 +675,6 @@ func _turret_glows(g: CanvasItem, e, s: float) -> void:
 		g.draw_texture_rect(Art.dot, Rect2(mz - Vector2(r, r) * (0.5 + st.c * 0.6), Vector2(r, r) * (1.0 + st.c * 1.2)), false, Color(col, minf(1.0, k)))
 		if st.c > 0:
 			g.draw_line(p + Vector2(cos(a), sin(a)) * r * 1.1, mz, Color(col, st.c * 0.35), r * 0.18, true)
-			if float(e.def.get("siege", 0.0)) > 0.0:
-				# Siege batteries visibly spool at the muzzle: pulsing containment rings
-				# and a hot barrel line make the long charge readable before the shot.
-				var pulse: float = 0.72 + 0.28 * sin(time * (8.0 + st.c * 18.0) + i)
-				var charge_col := Color("#ffb45f")
-				var muzzle_r: float = (3.0 + st.c * 5.0) * r * pulse
-				g.draw_circle(mz, muzzle_r * 1.8, Color(charge_col, st.c * 0.16))
-				g.draw_circle(mz, muzzle_r * 0.72, Color("#fff0c4", st.c * 0.82))
-				g.draw_arc(mz, muzzle_r * 1.55, time * 2.5, time * 2.5 + TAU * st.c, 20, Color(charge_col, st.c * 0.9), maxf(0.8, r * 0.12), true)
-				g.draw_line(p, mz, Color(charge_col, st.c * 0.28), maxf(1.0, r * 0.24), true)
 
 func _nav(g: CanvasItem, e, s: float, alpha := 1.0) -> void:
 	var lights: Array = e.d.get("lights", [])
