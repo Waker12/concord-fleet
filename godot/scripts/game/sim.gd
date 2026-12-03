@@ -3832,6 +3832,10 @@ func _update_unit_impl(u: Ent.Unit, dt: float) -> void:
 		u.hold_t -= dt
 		u.slot = u.hold_p
 		u.has_slot = true
+	# Keep the hull's fixed spinal alignment assigned to the structural objective.
+	# Conventional turret targeting remains independent and can still screen ships.
+	if def.has("siege_weapon") and siege_tg != null and siege_tg.alive:
+		u.aim_tgt = siege_tg
 	steer_ship(u, dt, tg)
 	if def.get("pd", 0) and not (u.stun_t > 0):
 		pd_update(u, dt)
