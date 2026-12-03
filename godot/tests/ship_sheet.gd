@@ -14,6 +14,8 @@ func _ready() -> void:
 		ids = args.slice(1)
 	if ids.is_empty():
 		ids = ["bastion", "minotaur", "heimdall"]
+	elif ids.size() == 1 and ids[0] == "@allships":
+		ids = ["heimdall", "paladin", "falchion", "condor", "warden", "bombard", "vanguard", "wasp", "anvil", "breacher", "auger", "aegis", "lancer", "hornet", "maw", "kraken"]
 	await Art.bake_all()
 	# fit the big row into the window width
 	var w := 0.0
@@ -48,6 +50,44 @@ func _draw() -> void:
 	var vs := get_viewport_rect().size
 	draw_rect(Rect2(Vector2.ZERO, vs), Color("#04060b"))
 	var font := ThemeDB.fallback_font
+	if ids[0] == "@combatfx":
+		seed(20261203)
+		var fx := FX.new()
+		fx.view = Rect2(Vector2.ZERO, vs)
+		fx.font = font
+		fx.shake_enabled = false
+		fx.slug(Vector2(250, 170), Vector2(520, 170), {"col": DB.WC.kinetic, "sp": 220.0, "len": 22.0, "w": 2.8})
+		fx.plasma(Vector2(700, 170), Vector2(980, 170), {"col": DB.WC.laser, "sp": 230.0, "w": 4.0})
+		fx.siege_slug(Vector2(1190, 170), Vector2(1530, 170), {"col": DB.WC.hammer, "sp": 145.0, "len": 34.0, "w": 7.0})
+		fx.rail_shot(Vector2(230, 470), Vector2(570, 470), {"w": 4.0, "over": 30.0})
+		# Target hulls make the impact scale legible against real ship silhouettes.
+		draw_set_transform(Vector2(820, 470), 0.0, Vector2.ONE)
+		Art.draw(self, "ship:vanguard:blue", 1.25)
+		draw_set_transform(Vector2(1190, 470), 0.0, Vector2.ONE)
+		Art.draw(self, "ship:vanguard:red", 1.25)
+		draw_set_transform(Vector2(1570, 470), 0.0, Vector2.ONE)
+		Art.draw(self, "ship:paladin:blue", 1.45)
+		draw_set_transform(Vector2(1570, 690), 0.0, Vector2.ONE)
+		Art.draw(self, "ship:heimdall:red", 1.0)
+		draw_set_transform(Vector2.ZERO)
+		fx.impact(Vector2(820, 470), "m", Vector2(740, 410), "ap")
+		fx.bridge_hit(Vector2(1190, 470), Vector2(1100, 400))
+		fx.impact(Vector2(1570, 470), "l", Vector2(1460, 400), "plasma")
+		fx.boom(Vector2(1570, 690), "l")
+		fx.update(0.06)
+		fx.draw_under(self)
+		fx.draw_over(self)
+		fx.draw_top(self)
+		draw_set_transform(Vector2.ZERO)
+		draw_string(font, Vector2(60, 72), "KINETIC BOLT", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#c7d0dc"))
+		draw_string(font, Vector2(650, 72), "PLASMA", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#c7d0dc"))
+		draw_string(font, Vector2(1150, 72), "STRUCTURAL SIEGE SLUG", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#c7d0dc"))
+		draw_string(font, Vector2(210, 385), "RAIL IMPACT", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#c7d0dc"))
+		draw_string(font, Vector2(760, 385), "DIRECTIONAL HULL IMPACT", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#c7d0dc"))
+		draw_string(font, Vector2(1100, 385), "BRIDGE HIT", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#c7d0dc"))
+		draw_string(font, Vector2(1490, 385), "HEAVY PLASMA IMPACT", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#c7d0dc"))
+		draw_string(font, Vector2(1490, 650), "CAPITAL DESTRUCTION", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#c7d0dc"))
+		return
 	if ids[0] == "@stations":
 		var sx := 60.0
 		var sy := 130.0
@@ -99,8 +139,10 @@ func _draw() -> void:
 		var cx: float = x + b.hw * big
 		_ship(id, Vector2(cx, top + 20.0 - b.top * big), big, ("old" if Art.has("ship:%s:old" % id) else ("pirate" if Art.has("ship:%s:pirate" % id) and not Art.has("ship:%s:blue" % id) else "blue")))
 		draw_set_transform(Vector2.ZERO)
-		draw_string(font, Vector2(x, top + 14.0), id, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.7, 0.75, 0.8))
-		x += b.hw * 2.0 * big + 16.0 * big
+		var cell_w: float = b.hw * 2.0 * big + 16.0 * big
+		var label_w: float = font.get_string_size(id, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
+		draw_string(font, Vector2(x + (cell_w - label_w) * 0.5, top + 14.0), id, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.7, 0.75, 0.8))
+		x += cell_w
 	# in-game size row (zoom ~1.2): what the player actually sees
 	x = 40.0
 	var y2 := top + tallest + 60.0
@@ -108,6 +150,11 @@ func _draw() -> void:
 		var b: Dictionary = DB.ships[id].bounds
 		var s := 1.2 * float(DB.U[id].get("sc", 1.0)) if DB.U.has(id) else 1.2
 		_ship(id, Vector2(x + b.hw * s, y2 - b.top * s), s, ("old" if Art.has("ship:%s:old" % id) else ("pirate" if Art.has("ship:%s:pirate" % id) and not Art.has("ship:%s:red" % id) else "red")))
-		x += b.hw * 2.0 * s + 40.0
+		draw_set_transform(Vector2.ZERO)
+		var cell_w: float = b.hw * 2.0 * s + 40.0
+		var label_y: float = y2 + (b.bot - b.top) * s + 14.0
+		var label_w: float = font.get_string_size(id, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
+		draw_string(font, Vector2(x + (cell_w - label_w) * 0.5, label_y), id, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.7, 0.75, 0.8))
+		x += cell_w
 	draw_set_transform(Vector2.ZERO)
 	draw_string(font, Vector2(40, y2 - 10.0), "in-game size", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.5, 0.55, 0.6))
