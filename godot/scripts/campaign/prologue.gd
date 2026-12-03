@@ -22,7 +22,7 @@ var _siege_reinforce_at := 40.0
 
 func create_sim(difficulty: String) -> Sim:
 	var cfg := {"blue_flag": true, "blue": [], "red_flag": false,
-		"red": [], "lane": DB.H0, "width": DB.W0, "disable_director": true, "eng": {}}
+		"red": [], "blue": [{"id": "lightdock"}, {"id": "miningdock"}, {"id": "lab"}, {"id": "defense"}, {"id": "capyard"}], "lane": DB.H0, "width": DB.W0, "disable_director": true, "eng": {}}
 	var battle := Sim.new(difficulty, true, cfg)
 	battle.stance = "hold"
 	battle.spawn_group("blue", [{"id": "vanguard"}, {"id": "aegis"}], DB.H * 0.68, false, true)
@@ -67,6 +67,7 @@ func update(dt: float) -> void:
 			if sim.captain != null and sim.captain.pos.distance_to(home) < 210.0:
 				stage = Stage.PATROL
 				stage_t = 0.0
+				sim.stance = "push" # allied patrol ships should intercept the contacts, not sit at the base
 				hud.world.clear_tutorial_waypoint()
 				hud.comms_box.say("opening_return", "home", "")
 				hud.comms_box.say("opening_contact", "command", "")
@@ -85,6 +86,7 @@ func update(dt: float) -> void:
 			if stage_t >= 9.0:
 				stage = Stage.SIEGE
 				stage_t = 0.0
+				sim.stance = "push"
 				siege_t = 0.0
 				hud.comms_box.say("opening_anomaly", "command", "")
 				hud.comms_box.say("opening_nemesis", "red", "", {"ace": NEMESIS})
@@ -183,6 +185,7 @@ func _spawn(ids: Array, y: float, name_nemesis := false) -> void:
 			ships.append({"id": sid})
 	if name_nemesis and not ships.is_empty():
 		ships[ships.size() - 1]["ace"] = NEMESIS
+		ships[ships.size() - 1]["vessel_name"] = "The Eternity"
 	if ships.is_empty():
 		return
 	# Scripted waves use two compact wedges: escorts first, heavier hulls behind.
