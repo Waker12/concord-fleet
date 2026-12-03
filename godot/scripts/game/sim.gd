@@ -3816,7 +3816,7 @@ func _update_unit_impl(u: Ent.Unit, dt: float) -> void:
 			tg = siege_target
 	if u.captain and cap_focus != null and cap_focus.alive and u.pos.distance_to(cap_focus.pos) < def.rng + 30.0:
 		tg = cap_focus   # the player's focus-fire order
-	if u.line >= 0 and lines.has(u.line):
+	if u.line >= 0 and lines.has(u.line) and not def.has("siege_weapon"):
 		# Battle-line ships keep their assigned slot while firing; they do not peel
 		# out to chase targets and break the shared advance/hold order.
 		var ln: Dictionary = lines[u.line]
