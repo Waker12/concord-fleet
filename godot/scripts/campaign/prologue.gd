@@ -22,8 +22,9 @@ var _siege_reinforce_at := 40.0
 
 func create_sim(difficulty: String) -> Sim:
 	var cfg := {"blue_flag": true, "red_flag": false,
-		"red": [], "blue": [{"id": "lightdock"}, {"id": "miningdock"}, {"id": "lab"}, {"id": "defense"}, {"id": "capyard"}], "lane": DB.H0, "width": DB.H0, "tutorial": true, "disable_director": true, "tutorial_aggressive": true, "eng": {}}
+		"red": [], "blue": [{"id": "heavydock"}, {"id": "miningdock"}, {"id": "lab"}, {"id": "defense"}, {"id": "torpedo"}, {"id": "raytower"}], "lane": DB.H0, "width": DB.H0, "tutorial": true, "disable_director": true, "tutorial_aggressive": true, "eng": {}}
 	var battle := Sim.new(difficulty, true, cfg)
+	battle.wing_free = true
 	battle.stance = "hold"
 	battle.F.blue.ay = DB.H * 0.68
 	var opening_allies := battle.spawn_group("blue", [{"id": "vanguard"}, {"id": "aegis"}], DB.H * 0.68, false, true)
