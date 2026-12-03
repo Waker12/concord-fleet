@@ -2794,11 +2794,46 @@ func steer_ship(u: Ent.Unit, dt: float, has_target) -> void:
 				break
 	u.adv = 0.0 if u.captain or u.wing else clampf(u.adv + (10.0 if near else -18.0) * dt, 0, 14)
 	var target = Vector2(slot.x, slot.y + fw * u.adv)
+	# Predict closest approach, not just current proximity. This gives hulls time
+	# to brake and pass on opposite sides before their collision envelopes touch.
+	var avoid := Vector2.ZERO
+	var avoid_distance: float = 0.0
+	for other in units:
+		if other == u or not other.alive:
+			continue
+		var away: Vector2 = u.pos - other.pos
+		var dist: float = away.length()
+		if dist <= 0.01:
+			continue
+		var normal: Vector2 = away / dist
+		var gap: float = maxf(u.rad, u.length * 0.25) + maxf(other.rad, other.length * 0.25)
+		var clearance: float = gap + (38.0 if DB.ship_class(u.ship) in ["large", "capital"] or DB.ship_class(other.ship) in ["large", "capital"] else 26.0)
+		var relative_velocity: Vector2 = u.vel - other.vel
+		var relative_speed_sq: float = relative_velocity.length_squared()
+		var closest_time: float = 0.0
+		if relative_speed_sq > 1.0:
+			closest_time = clampf(-away.dot(relative_velocity) / relative_speed_sq, 0.0, 1.8)
+		var closest_delta: Vector2 = away + relative_velocity * closest_time
+		var closest_distance: float = closest_delta.length()
+		if closest_distance < clearance * 1.15:
+			var urgency: float = clampf((clearance * 1.15 - closest_distance) / (clearance * 1.15), 0.0, 1.0)
+			var tangent: Vector2 = Vector2(-normal.y, normal.x)
+			# Each hull takes the same local passing side; opposite relative normals
+			# naturally produce opposite world-space detours for a head-on pair.
+			avoid += (normal * 0.22 + tangent * 0.78) * urgency
+			avoid_distance = maxf(avoid_distance, clearance)
+	var avoid_active: bool = avoid.length_squared() > 0.001
+	if avoid_active:
+		target += avoid.normalized() * maxf(96.0, avoid_distance * 1.8)
 	var dv = target - u.pos
 	var d = maxf(dv.length(), 0.001)
 	var max_v: float = def.sp * 1.15 * u.sp_k * (0.6 if u.slow_t > 0.0 else 1.0) * (1.25 if u.team == "blue" and stance == "retreat" else 1.0)
 	var far = d > 18.0
-	# ships handle like ships at sea: the hull points where it's going, turning needs way on, and big hulls
+	# Ships retain way-on while far from a destination, then brake using a
+	# stopping-distance envelope instead of carrying cruise thrust into the slot.
+	var sp0: float = u.vel.length()
+	var stopping_distance: float = sp0 * sp0 / maxf(1.0, def.acc * 2.0)
+	# Ships handle like ships at sea: the hull points where it is going, turning needs way on, and big hulls
 	# turn slowly. Only fixed-gun ships swing the hull to aim.
 	var want: float
 	if far:
@@ -2807,7 +2842,6 @@ func steer_ship(u: Ent.Unit, dt: float, has_target) -> void:
 		want = atan2(aim_t.pos.x - u.pos.x, -(aim_t.pos.y - u.pos.y))
 	else:
 		want = fwd_h
-	var sp0 = u.vel.length()
 	var turn_cap: float = {"s": 1.5, "m": 0.75, "l": 0.3}.get(u.size, 0.75) * (1.4 if u.captain else 1.0)
 	var turn_max: float = minf(def.turn, turn_cap)
 	var turn_eff: float = turn_max * (0.35 + 0.65 * minf(1.0, sp0 / maxf(1.0, max_v)))
@@ -2815,31 +2849,21 @@ func steer_ship(u: Ent.Unit, dt: float, has_target) -> void:
 	u.av += (t_av - u.av) * minf(1.0, dt * 1.8)
 	u.rot += u.av * dt
 	u.bank = clampf(u.av / maxf(0.01, turn_max), -1, 1)
-	# Thrust is forward-only; lateral drift bleeds off while the hull coasts on its momentum
+	# Thrust is forward-only; lateral drift bleeds off while the hull coasts.
 	var fv = Vector2(sin(u.rot), -cos(u.rot))
 	var lv = Vector2(cos(u.rot), sin(u.rot))
 	var align = maxf(0.0, cos(wrapa(atan2(dv.x, -dv.y) - u.rot)))
-	var ds: float = max_v * minf(1.0, d / 80.0) * ((0.25 + 0.75 * align) if far else 1.0)
+	var braking_speed: float = sqrt(maxf(0.0, 2.0 * def.acc * maxf(0.0, d - 10.0)))
+	var ds: float = minf(max_v, braking_speed) * ((0.25 + 0.75 * align) if far else 1.0)
 	var acc = dv / d * ds - u.vel
-	# Predictive soft separation: begin steering away before hulls touch. This is
-	# velocity control, not a positional spring, so ships do not bounce/shuffle.
-	var avoid := Vector2.ZERO
-	for other in units:
-		if other == u or not other.alive:
-			continue
-		var away: Vector2 = u.pos - other.pos
-		var gap: float = maxf(u.rad, u.length * 0.25) + maxf(other.rad, other.length * 0.25)
-		var clear: float = gap + (38.0 if DB.ship_class(u.ship) in ["large", "capital"] or DB.ship_class(other.ship) in ["large", "capital"] else 22.0)
-		var dist: float = away.length()
-		if dist > 0.01 and dist < clear * 1.55:
-			avoid += away / dist * ((clear * 1.55 - dist) / (clear * 1.55))
-	if avoid.length_squared() > 0.001:
-		acc += avoid.normalized() * def.acc * 0.55
-	var al := clampf(acc.dot(lv), -def.acc * 0.20, def.acc * 0.20)
-	var af := clampf(acc.dot(fv), -def.acc * 0.16, def.acc)
-	# Keep thrust on through a turn. When the bow points away from the slot, sustain
-	# forward cruise and let the hull carve a wide arc instead of braking to a stop.
-	if far:
+	if avoid_active:
+		acc += avoid.normalized() * def.acc * 0.32
+	var lateral_limit: float = def.acc * (0.32 if avoid_active else 0.20)
+	var al := clampf(acc.dot(lv), -lateral_limit, lateral_limit)
+	var af := clampf(acc.dot(fv), -def.acc * (0.22 if avoid_active else 0.16), def.acc)
+	# Preserve a useful cruise speed on long approaches, but never force it while
+	# avoiding traffic or inside the ship's calculated braking distance.
+	if far and not avoid_active and d > stopping_distance + 100.0:
 		var cruise_speed: float = max_v * 0.72
 		var forward_speed: float = u.vel.dot(fv)
 		if forward_speed < cruise_speed:
@@ -2850,8 +2874,8 @@ func steer_ship(u: Ent.Unit, dt: float, has_target) -> void:
 	var sp = u.vel.length()
 	if sp > max_v * 1.15 and not (u.warp_t > 0):
 		u.vel *= max_v * 1.15 / sp
-	if d < 10.0:
-		u.vel *= pow(0.02, dt)  # station-keeping: hold position firmly instead of drifting around the slot
+	if d < 28.0:
+		u.vel = u.vel.move_toward(Vector2.ZERO, def.acc * 1.4 * dt)
 	u.pos.x = clampf(u.pos.x + u.vel.x * dt, 14, DB.W - 14)
 	u.pos.y += u.vel.y * dt
 	for s in stations:
