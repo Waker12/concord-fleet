@@ -51,9 +51,15 @@ func _ready() -> void:
 	world = World.new()
 	add_child(world)
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
-	overlay.text = "CONCORD FLEET · RENDER BENCHMARK\nPreparing ship artwork…"
-	await Art.bake_all()
+	overlay.text = "CONCORD FLEET · RENDER BENCHMARK\nPreparing benchmark ship artwork…"
+	Art.bake_progress.connect(_on_bake_progress)
+	await Art.bake_all(ROSTER)
+	Art.bake_progress.disconnect(_on_bake_progress)
 	_start_profile(0)
+
+func _on_bake_progress(stage: String, completed: int, total: int) -> void:
+	var percent: int = roundi(float(completed) / maxf(1.0, float(total)) * 100.0)
+	overlay.text = "CONCORD FLEET · RENDER BENCHMARK\n%s · %d%% (%d/%d)" % [stage, percent, completed, total]
 
 func _start_profile(index: int) -> void:
 	profile_index = index
