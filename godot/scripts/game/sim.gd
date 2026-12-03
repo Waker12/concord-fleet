@@ -50,8 +50,8 @@ var convoy_lost := 0
 
 const SLOTS := [[66, 1500], [146, 1528], [66, 1585], [146, 1613], [100, 1690], [454, 1500], [374, 1528], [454, 1585], [374, 1613], [420, 1690], [260, 1562], [260, 1428]]
 # Campaign bases are local clusters centred at a seeded interior point, never fixed to the two map edges.
-const CAMP_CLUSTER_OFFSETS := [Vector2(-78, -75), Vector2(0, -85), Vector2(78, -75), Vector2(-85, 0), Vector2(85, 0),
-	Vector2(-78, 75), Vector2(0, 85), Vector2(78, 75), Vector2(-40, -155), Vector2(40, -155), Vector2(-40, 155), Vector2(40, 155)]
+const CAMP_CLUSTER_OFFSETS := [Vector2(-140, 0), Vector2(-70, -121), Vector2(70, -121), Vector2(140, 0), Vector2(70, 121), Vector2(-70, 121),
+	Vector2(-200, -180), Vector2(0, -240), Vector2(200, -180), Vector2(200, 180), Vector2(0, 240), Vector2(-200, 180)]
 const XPAD := 11
 const CTRL_FLAG := 360.0
 const CTRL_OUTPOST := 190.0
@@ -261,6 +261,23 @@ func _campaign_site_clearance(p: Vector2) -> float:
 		clearance = minf(clearance, p.distance_to(field_pos) - field_radius)
 	return clearance
 
+## Clearance for the entire local base footprint, not just its centre.
+func _campaign_cluster_clearance(center: Vector2, team: String) -> float:
+	var clearance: float = INF
+	if bool(cfg.get(team + "_flag", false)):
+		clearance = _campaign_site_clearance(center) - float(flag[team].rad)
+	var structures: Array = cfg.get(team, [])
+	for i in mini(structures.size(), CAMP_CLUSTER_OFFSETS.size()):
+		var spec: Dictionary = structures[i]
+		var sid: String = str(spec.get("id", ""))
+		if not DB.stations.has(sid):
+			continue
+		var bounds: Dictionary = DB.stations[sid].bounds
+		var footprint_radius: float = maxf(float(bounds.hw), (float(bounds.bot) - float(bounds.top)) * 0.5) * float(DB.STS.get(sid, 1.0)) + 6.0
+		var station_pos: Vector2 = center + CAMP_CLUSTER_OFFSETS[i]
+		clearance = minf(clearance, _campaign_site_clearance(station_pos) - footprint_radius)
+	return clearance if clearance != INF else _campaign_site_clearance(center)
+
 ## Stable per-sector base locations. Opposing bases are selected as a pair so both have clear asteroid approaches.
 func _campaign_cluster_centers() -> Dictionary:
 	var result: Dictionary = {}
@@ -278,10 +295,12 @@ func _campaign_cluster_centers() -> Dictionary:
 			var site := Vector2(
 				lerpf(margin, DB.W - margin, float(gx) / float(grid_steps - 1)),
 				lerpf(margin, DB.H - margin, float(gy) / float(grid_steps - 1)))
-			sites.append({"pos": site, "clearance": _campaign_site_clearance(site)})
+			sites.append({"pos": site, "blue_clearance": _campaign_cluster_clearance(site, "blue"),
+			"red_clearance": _campaign_cluster_clearance(site, "red")})
 	for attempt in 256:
 		var site := Vector2(rng.randf_range(margin, DB.W - margin), rng.randf_range(margin, DB.H - margin))
-		sites.append({"pos": site, "clearance": _campaign_site_clearance(site)})
+		sites.append({"pos": site, "blue_clearance": _campaign_cluster_clearance(site, "blue"),
+			"red_clearance": _campaign_cluster_clearance(site, "red")})
 	var blue_center := Vector2(DB.CX, DB.H * 0.5)
 	var red_center := Vector2(DB.CX, DB.H * 0.5)
 	if blue_present and red_present:
@@ -294,8 +313,8 @@ func _campaign_cluster_centers() -> Dictionary:
 				var distance: float = candidate_blue.distance_to(candidate_red)
 				if distance < separation:
 					continue
-				var min_clearance: float = minf(float(blue_site.clearance), float(red_site.clearance))
-				var mean_clearance: float = (float(blue_site.clearance) + float(red_site.clearance)) * 0.5
+				var min_clearance: float = minf(float(blue_site.blue_clearance), float(red_site.red_clearance))
+				var mean_clearance: float = (float(blue_site.blue_clearance) + float(red_site.red_clearance)) * 0.5
 				var score: float = min_clearance + mean_clearance * 0.08 + rng.randf_range(0.0, 12.0)
 				if score > best_pair_score:
 					best_pair_score = score
@@ -317,7 +336,7 @@ func _campaign_cluster_centers() -> Dictionary:
 		var best_score: float = -INF
 		var selected := Vector2(DB.CX, DB.H * 0.5)
 		for site in sites:
-			var score: float = float(site.clearance) + rng.randf_range(0.0, 18.0)
+			var score: float = float(site.blue_clearance if blue_present else site.red_clearance) + rng.randf_range(0.0, 18.0)
 			if score > best_score:
 				best_score = score
 				selected = site.pos
