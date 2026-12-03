@@ -3198,15 +3198,17 @@ func update(dt: float) -> void:
 			if st.sid == "outpost":
 				pd_update(st, dt)
 			continue
-		var tg = nearest(st, foes(st.team), 260)
+		var defense_platform: bool = st.sid == "defense"
+		var platform_range: float = 360.0 if defense_platform else 260.0
+		var tg = nearest(st, foes(st.team), platform_range)
 		if tg == null:
-			tg = nearest(st, softs(st.team), 260)
+			tg = nearest(st, softs(st.team), platform_range)
 		pd_update(st, dt)
 		aim_turrets(st, tg, dt)
 		st.cd -= dt
 		if tg != null and st.cd <= 0 and aimed(st, 0, tg) and not st.ts[0].busy:
-			st.cd = 8.4
-			fire_battery(st, 0, tg, 60, "", 14)
+			st.cd = 6.2 if defense_platform else 8.4
+			fire_battery(st, 0, tg, 110.0 if defense_platform else 60.0, "", 18.0 if defense_platform else 14.0)
 	update_builders(dt)
 	if campaign:
 		_update_loot(dt)
@@ -3285,10 +3287,10 @@ func _update_unit(u: Ent.Unit, dt: float) -> void:
 					var dc: float = e.pos.distance_to(captain.pos)
 					var dw: float = e.pos.distance_to(u.pos)
 					var score: float = dc * (0.5 if guard else 1.0)
-					if (dw < u.def.rng + 120.0 or dc < 300.0) and score < td:
+					if (dw < u.def.rng + 260.0 or dc < 650.0) and score < td:
 						td = score
 						threat = e
-				if threat != null and threat.pos.distance_to(captain.pos) < 520.0:
+				if threat != null and threat.pos.distance_to(captain.pos) < 760.0:
 					u.slot = threat.pos + (u.pos - threat.pos).normalized() * u.def.rng * 0.75
 		else:
 			u.slot = u.pos
