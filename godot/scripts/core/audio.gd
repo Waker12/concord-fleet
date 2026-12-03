@@ -290,9 +290,9 @@ func _acquire_voice(positional: bool, priority: int) -> Node:
 func ui(snd: String) -> void:
 	play(snd, null, 0.0, 0.0)
 
-## Capital ships on screen raise a low hum (0 = none, 1.5 = several capitals).
-func presence(level: float) -> void:
-	_presence_target = clampf(level, 0.0, 1.5) * 0.5
+## Capital-ship presence ambience is disabled; combat and event sounds remain active.
+func presence(_level: float) -> void:
+	_presence_target = 0.0
 
 func stop_all() -> void:
 	for p in _all_players():
