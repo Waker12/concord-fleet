@@ -115,7 +115,7 @@ func _ready() -> void:
 	clip_contents = true
 	var h := UI.hbox(10)
 	portrait = TextureRect.new()
-	portrait.custom_minimum_size = Vector2(46, 46)
+	portrait.custom_minimum_size = Vector2(58, 58) if Settings.is_desktop() else Vector2(46, 46)
 	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	portrait.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -123,15 +123,15 @@ func _ready() -> void:
 	var v := UI.vbox(2)
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	v.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	name_l = UI.label("", 12, UI.FG, UI.mono)
+	name_l = UI.label("", 14 if Settings.is_desktop() else 12, UI.FG, UI.mono)
 	v.add_child(name_l)
-	text_l = UI.label("", 12, UI.FG)
+	text_l = UI.label("", 14 if Settings.is_desktop() else 12, UI.FG)
 	text_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	text_l.custom_minimum_size = Vector2(0, 30)
+	text_l.custom_minimum_size = Vector2(0, 48 if Settings.is_desktop() else 30)
 	text_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	text_l.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	text_l.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-	text_l.max_lines_visible = 3
+	text_l.max_lines_visible = 4 if Settings.is_desktop() else 3
 	text_l.clip_text = true
 	v.add_child(text_l)
 	h.add_child(v)
