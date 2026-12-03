@@ -326,6 +326,8 @@ func _ready() -> void:
 	# not be reassigned to the legacy fixed blue/red map edges.
 	var ally_slot_before := Vector2.ZERO
 	var enemy_slot_before := Vector2.ZERO
+	if not ally_drop.is_empty():
+		deployment_sim.make_named_vessel(ally_drop[0], "Spirit of Fire")
 	for deployed in ally_drop:
 		deployed.warp_t = 0.0
 		ally_slot_before += deployed.slot
@@ -351,8 +353,10 @@ func _ready() -> void:
 	CampaignBridge.write_back(deployment_campaign, deployment_sim)
 	var ally_persisted: bool = deployment_campaign.fleets.any(func(f): return f.id == ally_deployment.id and f.ships.size() == 2)
 	var enemy_persisted: bool = deployment_campaign.fleets.any(func(f): return f.id == enemy_deployment.id and f.ships.size() == 2)
-	print("campaign fleet deployment: interior/jump clearance=%s, dynamic approach=%s, stays interior=%s, persistent hull records=%s" % [interior_drop, dynamic_approach, kept_interior, ally_persisted and enemy_persisted])
-	if not (interior_drop and dynamic_approach and kept_interior and ally_persisted and enemy_persisted):
+	var vessel_persisted: bool = deployment_campaign.fleets.any(func(f):
+		return f.id == ally_deployment.id and f.ships.any(func(ship): return ship.get("vessel_name", "") == "Spirit of Fire"))
+	print("campaign fleet deployment: interior/jump clearance=%s, dynamic approach=%s, stays interior=%s, persistent hull records=%s, named vessel persists=%s" % [interior_drop, dynamic_approach, kept_interior, ally_persisted and enemy_persisted, vessel_persisted])
+	if not (interior_drop and dynamic_approach and kept_interior and ally_persisted and enemy_persisted and vessel_persisted):
 		fails += 1
 	# distress: a nearby allied fleet is telegraphed on the map and only joins after a strategic turn
 	var dc := Campaign.new(4)
