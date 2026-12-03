@@ -18,7 +18,7 @@ func _ready() -> void:
 	var battle: Sim = prologue.create_sim("normal")
 	var base_ids: Array = battle.stations.filter(func(st): return st.team == "blue").map(func(st): return st.sid)
 	_check(base_ids.size() == 6, "Tutorial Earth Station should begin with six supporting structures; found %d." % base_ids.size())
-	_check(["heavydock", "miningdock", "lab", "defense", "torpedo", "raytower"].all(func(id): return base_ids.has(id),
+	_check(["heavydock", "miningdock", "lab", "defense", "torpedo", "raytower"].all(func(id): return base_ids.has(id)),
 		"Tutorial base is missing one or more shipyard, economy, research or defensive structures.")
 	_check(battle.wing_free, "Tutorial allied escorts should be allowed to break formation and engage nearby hostiles.")
 	_check(is_equal_approx(DB.W, DB.H), "Tutorial arena should use square tactical geometry.")
