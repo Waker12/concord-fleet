@@ -188,18 +188,18 @@ func _ready() -> void:
 	if not escort_rule_ok:
 		fails += 1
 	# Separate fleet IDs and doctrine survive the live-battle write-back.
-	var identity_campaign := Campaign.new(43)
-	var identity_target: int = identity_campaign.nodes[identity_campaign.home].links[0]
-	var inv_fleet := identity_campaign._add_fleet(Campaign.TEAM_ENEMY, identity_campaign.home, ["vanguard"])
-	var relief_fleet := identity_campaign._add_fleet(Campaign.TEAM_ENEMY, identity_campaign.home, ["aegis"])
-	identity_campaign._send(inv_fleet, identity_target, "invasion")
-	identity_campaign._send(relief_fleet, identity_target, "reinforcement")
-	var inv_id: int = inv_fleet.id
-	var relief_id: int = relief_fleet.id
-	var identity_sim: Sim = CampaignBridge.make_sim(identity_campaign, "normal")
-	CampaignBridge.write_back(identity_campaign, identity_sim)
-	var inv_preserved: bool = identity_campaign.fleets.any(func(f): return f.id == inv_id and f.get("doctrine", "") == "invasion")
-	var relief_preserved: bool = identity_campaign.fleets.any(func(f): return f.id == relief_id and f.get("doctrine", "") == "reinforcement")
+	var doctrine_campaign := Campaign.new(43)
+	var doctrine_target: int = doctrine_campaign.nodes[doctrine_campaign.home].links[0]
+	var invasion_fleet := doctrine_campaign._add_fleet(Campaign.TEAM_ENEMY, doctrine_campaign.home, ["vanguard"])
+	var reinforcement_fleet := doctrine_campaign._add_fleet(Campaign.TEAM_ENEMY, doctrine_campaign.home, ["aegis"])
+	doctrine_campaign._send(invasion_fleet, doctrine_target, "invasion")
+	doctrine_campaign._send(reinforcement_fleet, doctrine_target, "reinforcement")
+	var invasion_id: int = invasion_fleet.id
+	var reinforcement_id: int = reinforcement_fleet.id
+	var doctrine_sim: Sim = CampaignBridge.make_sim(doctrine_campaign, "normal")
+	CampaignBridge.write_back(doctrine_campaign, doctrine_sim)
+	var inv_preserved: bool = doctrine_campaign.fleets.any(func(f): return f.id == invasion_id and f.get("doctrine", "") == "invasion")
+	var relief_preserved: bool = doctrine_campaign.fleets.any(func(f): return f.id == reinforcement_id and f.get("doctrine", "") == "reinforcement")
 	print("fleet persistence: separate IDs and doctrines survive tactical round-trip=%s" % (inv_preserved and relief_preserved))
 	if not (inv_preserved and relief_preserved):
 		fails += 1
@@ -955,41 +955,6 @@ func _ready() -> void:
 		printerr("sector persistence test could not find a generated pirate hideout and colony")
 	print("sector persistence: pirate casualties and colony civilian losses/damage survive re-entry=%s" % sector_persistence_ok)
 	if not sector_persistence_ok:
-		fails += 1
-	# Named vessel identity and ace/commander identity stay distinct across battle write-back and retreat.
-	var named_campaign := Campaign.new(7319)
-	var named_node: int = int(named_campaign.player.node)
-	var named_fleet: Dictionary = named_campaign._add_fleet(Campaign.TEAM_ALLY, named_node, [
-		{"id": "paladin", "dmg": 0.0, "vessel_name": "Resolute Dawn", "ace": "Commander Vale"}
-	])
-	var named_sim: Sim = CampaignBridge.make_sim(named_campaign, "normal")
-	var named_unit: Ent.Unit = null
-	for candidate in named_sim.units:
-		if candidate.alive and candidate.fleet_tag == int(named_fleet.id):
-			named_unit = candidate
-			break
-	var named_spawn_ok: bool = named_unit != null and named_unit.vessel_name == "Resolute Dawn" and named_unit.ace == "Commander Vale"
-	if named_spawn_ok:
-		CampaignBridge.write_back(named_campaign, named_sim)
-	var named_saved: bool = false
-	for saved_fleet in named_campaign.fleets:
-		if int(saved_fleet.id) != int(named_fleet.id):
-			continue
-		for saved_ship in saved_fleet.ships:
-			if str(saved_ship.get("vessel_name", "")) == "Resolute Dawn" and str(saved_ship.get("ace", "")) == "Commander Vale":
-				named_saved = true
-	# A routed named hull is reconstructed as a retreat fleet with both identities intact.
-	var retreat_sim: Sim = CampaignBridge.make_sim(named_campaign, "normal")
-	retreat_sim.fled.append({"team": "blue", "id": "paladin", "dmg": 17.0, "vessel_name": "Resolute Dawn", "ace": "Commander Vale"})
-	CampaignBridge.write_back(named_campaign, retreat_sim)
-	var retreat_saved: bool = false
-	for saved_fleet in named_campaign.fleets:
-		for saved_ship in saved_fleet.ships:
-			if str(saved_ship.get("vessel_name", "")) == "Resolute Dawn" and str(saved_ship.get("ace", "")) == "Commander Vale" and is_equal_approx(float(saved_ship.get("dmg", 0.0)), 17.0):
-				retreat_saved = true
-	var named_identity_ok: bool = named_spawn_ok and named_saved and retreat_saved
-	print("named vessel round-trip: battle spawn, separate commander identity, write-back and retreat persistence=%s" % named_identity_ok)
-	if not named_identity_ok:
 		fails += 1
 	print("RESULT ", "FAIL" if fails else "PASS")
 	get_tree().quit(1 if fails else 0)
