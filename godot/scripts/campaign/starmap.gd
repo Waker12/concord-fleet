@@ -589,7 +589,7 @@ func _draw() -> void:
 	var fleet_stack := {}
 	for f in camp.fleets:
 		var intel: bool = f.get("strategic_intel", false)
-		var disclosed: bool = camp.is_known(f.node) or intel
+		var disclosed: bool = f.team == Campaign.TEAM_ALLY or camp.is_known(f.node) or camp.is_visible(f.node) or intel
 		if not disclosed or f.get("nemesis", false) or f.team == "old":
 			continue
 		var col: Color = ALLY if f.team == Campaign.TEAM_ALLY else (DB.TEAMS.pirate.t if f.team == Campaign.TEAM_PIRATE else ENEMY)
@@ -602,7 +602,7 @@ func _draw() -> void:
 		var side_x: float = -1.0 if f.team == Campaign.TEAM_ALLY else 1.0
 		var stack_row: int = stack_i % 3
 		var stack_col: int = int(stack_i / 3)
-		var p0 := node_pos + Vector2(side_x * (42.0 + float(stack_col) * 58.0), -18.0 + float(stack_row) * 38.0)
+		var p0 := node_pos + Vector2(side_x * (60.0 + float(stack_col) * 58.0), -18.0 + float(stack_row) * 38.0)
 		var composition_known: bool = f.team == Campaign.TEAM_ALLY or intel or camp.is_visible(f.node)
 		_draw_fleet_token(f, p0, col, composition_known)
 		draw_string(font, p0 + Vector2(0, 31), str(f.ships.size()), HORIZONTAL_ALIGNMENT_CENTER, 30, 9, col)
@@ -636,7 +636,7 @@ func _draw() -> void:
 		var intent_label := "%s · %s" % [prefix, intent_name]
 		var lp: Vector2 = (P(f.node) + P(f.path[0])) / 2.0 + Vector2(0, -10) if not f.path.is_empty() else node_pos + Vector2(0, 68)
 		var lk := "%d>%d" % [f.node, f.path[0] if not f.path.is_empty() else -1]
-		lp.y -= 13.0 * int(_lbl_seen.get(lk, 0))
+		lp.y -= 17.0 * int(_lbl_seen.get(lk, 0))
 		_lbl_seen[lk] = int(_lbl_seen.get(lk, 0)) + 1
 		var badge_col: Color = Color("#5be08a") if f.team == Campaign.TEAM_ALLY else col
 		var badge := Rect2(lp + Vector2(-55, -11), Vector2(110, 15))
