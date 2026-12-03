@@ -421,6 +421,9 @@ func def_for(team: String, ship: String) -> Dictionary:
 	if _defc.has(key):
 		return _defc[key]
 	var d: Dictionary = DB.U[ship].duplicate(true)
+	# Siege ships open fire from farther out than frontline ships.
+	if float(d.get("siege", 0.0)) > 0.0:
+		d.rng = float(d.rng) * 1.25
 	for uid in ups[team].keys():
 		var up: Dictionary = DB.upg.get(uid, {})
 		if up.get("ship") != ship:
@@ -953,12 +956,15 @@ func spawn_group(team: String, ships: Array, y: float, wing := false, warp := fa
 				make_ace(u, ACE_NAMES[randi() % ACE_NAMES.size()])
 			if warp:
 				u.arrive = 1.0
-				u.warp_t = 1.2
-				if vis(u.pos):
-					fx.flash(u.pos, 10, DB.TEAMS[team].e, 0.3)
+				u.warp_t = WARP_T[DB.ship_class(sid)]
 			out.append(u)
 	if not wing and not out.is_empty():
 		_place_in_formation(team, out)
+	if warp:
+		for u in out:
+			if vis(u.pos):
+				var length: float = (u.d.bounds.bot - u.d.bounds.top) * u.s
+				fx.warp_in(u.pos, u.rot, length, DB.TEAMS[team].e, WARP_T[DB.ship_class(u.ship)])
 	return out
 
 func warp_group_at(team: String, ships: Array, at: Vector2, tag := -1) -> Array:
@@ -2597,9 +2603,9 @@ func formation(team: String, dt: float) -> void:
 			var tot = 0.0
 			for u in row:
 				depth = maxf(depth, u.length)
-				ws.append(u.rad * 2.0 + 66.0)
-				tot += u.rad * 2.0 + 66.0
-			off = off + prev_depth / 2.0 + depth / 2.0 + 62.0 if prev_depth > 0 else 0.0
+				ws.append(u.rad * 2.0 + 76.0)
+				tot += u.rad * 2.0 + 76.0
+			off = off + prev_depth / 2.0 + depth / 2.0 + 76.0 if prev_depth > 0 else 0.0
 			prev_depth = depth
 			half_max = maxf(half_max, tot / 2.0)
 			var x: float = DB.CX - tot / 2.0
@@ -2685,6 +2691,31 @@ func formation(team: String, dt: float) -> void:
 		var d: float = goal - Fm.ay
 		Fm.ay += signf(d) * minf(absf(d), slow * 0.8 * coh * push * dt)
 
+
+## Keep hulls from passing through each other while preserving motion.
+func _separate_overlapping_hulls() -> void:
+	for i in units.size():
+		var a: Ent.Unit = units[i]
+		if not a.alive:
+			continue
+		for j in range(i + 1, units.size()):
+			var b: Ent.Unit = units[j]
+			if not b.alive:
+				continue
+			var delta: Vector2 = a.pos - b.pos
+			var min_gap: float = maxf(a.rad, a.length * 0.25) + maxf(b.rad, b.length * 0.25) + 8.0
+			var d2: float = delta.length_squared()
+			if d2 >= min_gap * min_gap:
+				continue
+			var normal: Vector2 = delta.normalized() if d2 > 0.001 else Vector2.RIGHT.rotated(float((a.id * 31 + b.id * 17) % 628) / 100.0)
+			var push: Vector2 = normal * ((min_gap - sqrt(d2)) * 0.5 + 0.1)
+			a.pos += push
+			b.pos -= push
+			var closing: float = (a.vel - b.vel).dot(normal)
+			if closing < 0.0:
+				a.vel -= normal * closing * 0.5
+				b.vel += normal * closing * 0.5
+
 func steer_ship(u: Ent.Unit, dt: float, has_target) -> void:
 	var aim_t = u.aim_tgt if u.aim_tgt != null else (has_target if u.def.get("aimHull", 0) and has_target != null else null)
 	var def = u.def
@@ -2736,8 +2767,8 @@ func steer_ship(u: Ent.Unit, dt: float, has_target) -> void:
 	var af = clampf(acc.dot(fv), -def.acc * 0.08, def.acc)
 	var al = clampf(acc.dot(lv), -def.acc * 0.12, def.acc * 0.12)
 	u.vel += (fv * af + lv * al) * dt
-	# keel: sideways drift bleeds off, the hull carries its way forward
-	u.vel = fv * maxf(0.0, u.vel.dot(fv)) + lv * u.vel.dot(lv) * pow(0.2, dt)
+	# Keep existing velocity through a turn; do not erase momentum when the bow points away from it.
+	u.vel = fv * u.vel.dot(fv) + lv * u.vel.dot(lv) * pow(0.2, dt)
 	var sp = u.vel.length()
 	if sp > max_v * 1.15 and not (u.warp_t > 0):
 		u.vel *= max_v * 1.15 / sp
@@ -3081,6 +3112,7 @@ func update(dt: float) -> void:
 	for u in units:
 		if u.alive:
 			_update_unit(u, dt)
+	_separate_overlapping_hulls()
 	units = units.filter(func(u): return u.alive)
 	_update_drones(dt)
 	for team in ["blue", "red"]:
