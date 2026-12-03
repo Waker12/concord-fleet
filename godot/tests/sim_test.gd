@@ -260,9 +260,14 @@ func _ready() -> void:
 	var attack_advanced: bool = attack_end_distance < attack_start_distance - 120.0
 	var attack_lane_safe: bool = attack_end_distance > attacker.rad + attack_target.rad + 20.0
 	var attack_in_weapon_range: bool = attack_end_distance <= attacker.def.rng + attack_target.rad
-	print("combat approach: distance %.0f -> %.0f, advanced=%s, hull clearance=%s, weapon range=%s" % [
-		attack_start_distance, attack_end_distance, attack_advanced, attack_lane_safe, attack_in_weapon_range])
-	if not attack_advanced or not attack_lane_safe or not attack_in_weapon_range:
+	var expected_firing_range: float = clampf(attacker.def.rng * 0.72,
+		attack_target.rad + attacker.rad + 28.0, maxf(attack_target.rad + attacker.rad + 28.0, attacker.def.rng - 12.0))
+	var expected_lane_distance: float = sqrt(expected_firing_range * expected_firing_range + pow(minf(36.0, attacker.def.rng * 0.10), 2.0))
+	var lane_error: float = absf(attack_end_distance - expected_lane_distance)
+	var attack_lane_reached: bool = lane_error < 45.0
+	print("combat approach: distance %.0f -> %.0f, advanced=%s, hull clearance=%s, weapon range=%s, lane error=%.1f" % [
+		attack_start_distance, attack_end_distance, attack_advanced, attack_lane_safe, attack_in_weapon_range, lane_error])
+	if not attack_advanced or not attack_lane_safe or not attack_in_weapon_range or not attack_lane_reached:
 		fails += 1
 	var attack_hold_pos: Vector2 = attacker.pos
 	for tick in 600:
