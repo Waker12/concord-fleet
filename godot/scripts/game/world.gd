@@ -444,11 +444,9 @@ func _draw_siege_mount(g: CanvasItem, u: Ent.Unit, s: float, alpha := 1.0) -> vo
 	g.draw_rect(Rect2(-width * 0.30, -length + recoil, width * 0.60, length * 0.76), Color("#101a25", alpha))
 	g.draw_line(Vector2(-width * 0.42, -length * 0.88 + recoil), Vector2(-width * 0.42, -length * 0.12 + recoil), Color("#718091", alpha * 0.9), maxf(1.1, width * 0.14), true)
 	g.draw_line(Vector2(width * 0.42, -length * 0.88 + recoil), Vector2(width * 0.42, -length * 0.12 + recoil), Color("#718091", alpha * 0.9), maxf(1.1, width * 0.14), true)
-	g.draw_line(Vector2(0, -length * 0.08 + recoil), Vector2(0, -length * (0.12 + charge * 0.78) + recoil), Color(1.0, 0.53, 0.18, alpha * (0.3 + charge * 0.7)), maxf(1.4, width * (0.18 + charge * 0.24)), true)
-	g.draw_circle(Vector2(0, -length + recoil), width * (0.24 + charge * 0.26), Color("#ffac58", alpha * (0.5 + charge * 0.5) * pulse))
-	if charge > 0.01:
-		g.draw_circle(Vector2(0, -length + recoil), width * (0.55 + charge * 0.52), Color(1.0, 0.55, 0.18, alpha * (0.22 + charge * 0.28) * pulse))
-		g.draw_arc(Vector2(0, -length * 0.48), length * 0.50, -PI * 0.5, -PI * 0.5 + TAU * charge, 32, Color("#ffd28c", alpha * (0.55 + charge * 0.4)), maxf(1.2, width * 0.13), true)
+	# Subtle internal glow only; no sweeping charge arc or bright expanding halo.
+	g.draw_line(Vector2(0, -length * 0.08 + recoil), Vector2(0, -length * (0.12 + charge * 0.72) + recoil), Color(1.0, 0.53, 0.18, alpha * (0.10 + charge * 0.22)), maxf(1.0, width * 0.10), true)
+	g.draw_circle(Vector2(0, -length + recoil), width * 0.18, Color("#ffac58", alpha * (0.12 + charge * 0.20) * pulse))
 	g.draw_set_transform(Vector2.ZERO)
 
 func _draw_turrets(g: CanvasItem) -> void:
@@ -1235,58 +1233,6 @@ func _draw_chaos(g: CanvasItem) -> void:
 
 ## Draw a few contextual labels for named vessels only.  All geometry is screen-sized
 ## through inverse camera scaling, while the anchor follows the ship in world space.
-static func vessel_nameplate_mode(vessel_name: String, selected: bool, distance_to_player: float, zoom_level: float, tutorial_force_visible := false) -> int:
-	if vessel_name.is_empty():
-		return 0
-	if selected:
-		return 2
-	# Scripted tutorial heroes must be identifiable even while the camera is staging the siege.
-	if tutorial_force_visible:
-		return 1
-	if zoom_level < 0.82 or distance_to_player > 460.0:
-		return 0
-	return 1
-
-func _draw_vessel_nameplates(g: CanvasItem) -> void:
-	if sim == null:
-		return
-	var drawn := 0
-	var scale := 1.0 / maxf(0.01, cam.zoom.x)
-	# Selected named ships take priority over contextual nearby labels.
-	for pass_index in 2:
-		for u in sim.units:
-			if not u.alive or u.warp_t > 0.0 or u.vessel_name.is_empty():
-				continue
-			var selected: bool = u == sim.captain or u == sim.cap_focus
-			if (pass_index == 0 and not selected) or (pass_index == 1 and selected):
-				continue
-			var distance_to_player := sim.captain.pos.distance_to(u.pos) if sim.captain != null and sim.captain.alive else 99999.0
-			var tutorial_force_visible: bool = bool(sim.cfg.get("tutorial_aggressive", false))
-			var mode := vessel_nameplate_mode(u.vessel_name, selected, distance_to_player, zoom_k, tutorial_force_visible)
-			if mode == 0 or not _vis(u.pos, u.length + 70.0):
-				continue
-			if drawn >= 3:
-				return
-			var label_pos: Vector2 = u.pos + Vector2(0.0, -u.length * 0.5 - 20.0 * scale)
-			var gold := Color("#ffc861")
-			g.draw_set_transform(label_pos, _screen_rot(), Vector2.ONE * scale)
-			# Fully transparent nameplate: text only, with no panel, border or connector line.
-			# Nearby labels are intentionally dimmer and smaller; selection restores emphasis.
-			var name_pos := Vector2(-88.0, 4.0 if mode == 1 else -5.0)
-			var vessel_text: String = u.vessel_name.to_upper()
-			var name_size: int = 9 if mode == 1 else 10
-			var text_alpha: float = 0.68 if mode == 1 else 0.90
-			var outline_alpha: float = 0.48 if mode == 1 else 0.62
-			g.draw_string_outline(UI.display_bold, name_pos, vessel_text, HORIZONTAL_ALIGNMENT_LEFT, 176.0, name_size, 1, Color("#050a10", outline_alpha))
-			g.draw_string(UI.display_bold, name_pos, vessel_text, HORIZONTAL_ALIGNMENT_LEFT, 176.0, name_size, Color(gold, text_alpha))
-			if mode == 2 and not u.ace.is_empty():
-				var commander_text: String = "CMD " + u.ace.to_upper()
-				var commander_pos := Vector2(-88.0, 8.0)
-				g.draw_string_outline(UI.mono, commander_pos, commander_text, HORIZONTAL_ALIGNMENT_LEFT, 176.0, 7, 1, Color("#050a10", 0.52))
-				g.draw_string(UI.mono, commander_pos, commander_text, HORIZONTAL_ALIGNMENT_LEFT, 176.0, 7, Color("#c7d2df", 0.76))
-			g.draw_set_transform(Vector2.ZERO)
-			drawn += 1
-
 func _draw_top(g: CanvasItem) -> void:
 	if sim == null:
 		return
@@ -1380,7 +1326,6 @@ func _draw_top(g: CanvasItem) -> void:
 	for b in sim.builders:
 		if _vis(b.pos):
 			_hp_bar(g, b, _bar_offset(b, 4), 16)
-	_draw_vessel_nameplates(g)
 	# placement ghost
 	if not sim.place.is_empty():
 		var P: Dictionary = sim.place

@@ -3662,15 +3662,14 @@ func _update_siege_slot(u: Ent.Unit, tg, dt: float) -> void:
 	if distance > float(u.def.rng) + 24.0 or distance < float(profile.min_range):
 		return
 	u.aim_tgt = tg
-	if not aimed_at_hull(u, tg, 0.22):
+	if not aimed_at_hull(u, tg, 0.32):
 		return
 	u.siege_target = tg
 	u.siege_busy = true
 	u.siege_charge = 0.0
 	var muzzle: Vector2 = _siege_muzzle(u)
-	fx.ring(muzzle, 5.0, float(profile.width) * u.s * 2.8, DB.WC.hammer, 0.45, 1.8)
-	fx.flash(muzzle, float(profile.width) * u.s * 2.0, Color("#ffd18a"), 0.22)
-	fx.snd("battery_charge", muzzle, 1.2)
+	# Keep the wind-up understated: the barrel glow carries the cue without a bright ring/flash.
+	fx.snd("battery_charge", muzzle, 0.32)
 
 func _update_unit(u: Ent.Unit, dt: float) -> void:
 	var started_usec: int = _profile_start()

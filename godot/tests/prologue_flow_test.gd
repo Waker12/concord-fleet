@@ -24,11 +24,6 @@ func _ready() -> void:
 		"Defense platform battery profile is incorrect.")
 	_check(Sim.NAMED_VESSELS.size() >= 10, "Named-vessel roster is incomplete.")
 	_check(not Sim.named_hull_allowed("wasp") and Sim.named_hull_allowed("anvil"), "Named characters and vessels must be restricted to medium, large and capital hulls.")
-	_check(World.vessel_nameplate_mode("The Eternity", false, 100.0, 1.0) == 1, "Nearby named vessel should receive a compact nameplate.")
-	_check(World.vessel_nameplate_mode("The Eternity", true, 9000.0, 0.5) == 2, "Selected named vessel should retain its full nameplate at any zoom.")
-	_check(World.vessel_nameplate_mode("", true, 0.0, 1.0) == 0, "Unnamed ships must not receive individual nameplates.")
-	_check(World.vessel_nameplate_mode("The Eternity", false, 500.0, 1.0) == 0, "Distant named vessels should not clutter the tactical view.")
-	_check(World.vessel_nameplate_mode("The Eternity", false, 9000.0, 0.5, true) == 1, "Tutorial named ships must keep a visible nameplate while the camera stages the siege.")
 	world.start(battle)
 	_check(is_equal_approx(DB.W, DB.H), "Tutorial tactical arena dimensions should be square.")
 	var viewport_size: Vector2 = get_viewport().get_visible_rect().size
@@ -165,6 +160,25 @@ func _ready() -> void:
 		battle.update(0.1)
 	var siege_total := battle.units.filter(func(u): return u.alive and u.team == "red").size()
 	_check(siege_total >= 8, "The second siege wave did not complete its warp-in.")
+
+	# Let the scripted siege fight on its own. Heavy hulls must keep advancing,
+	# acquire a structure, charge and fire their dedicated cannon, and damage the base.
+	var blue_structure_hp_before := 0.0
+	for structure in battle.stations:
+		if structure.team == "blue" and structure.alive:
+			blue_structure_hp_before += structure.hp
+	var blue_flag_hp_before: float = battle.flag.blue.hp
+	for tick in 600:
+		battle.update(0.1)
+	var blue_structure_hp_after := 0.0
+	for structure in battle.stations:
+		if structure.team == "blue" and structure.alive:
+			blue_structure_hp_after += structure.hp
+	var siege_shots: int = int(battle.shots_by.get("siege_cannon", 0))
+	print("[PROLOGUE_FLOW] autonomous siege: cannon_shots=%d structure_hp=%.1f->%.1f flagship_hp=%.1f->%.1f" % [siege_shots, blue_structure_hp_before, blue_structure_hp_after, blue_flag_hp_before, battle.flag.blue.hp])
+	_check(siege_shots > 0, "Siege ships stopped without firing their dedicated structural cannon.")
+	_check(blue_structure_hp_after < blue_structure_hp_before or battle.flag.blue.hp < blue_flag_hp_before,
+		"Siege cannon fired but failed to damage the hostile base.")
 
 	# Force the station's actual destruction path and verify evacuation/handoff state.
 	battle.flag_down(battle.flag.blue)
