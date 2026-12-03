@@ -513,7 +513,7 @@ func spawn(team: String, ship: String, p: Vector2, rot: float) -> Array:
 	return out
 
 # ------------------------------------------------------------------ damage
-func damage(tg, amt: float, type: String, from: Vector2, cal: String = "m", by = null, siege_slot := false) -> void:
+func damage(tg, amt: float, type: String, from: Vector2, cal: String = "m", by = null, siege_slot := false, siege_multiplier := 0.0) -> void:
 	if by != null and by.team == "red":
 		amt *= diff.dmg
 	if tg == null or not tg.alive or over != "":
@@ -541,7 +541,8 @@ func damage(tg, amt: float, type: String, from: Vector2, cal: String = "m", by =
 		amt *= overtime()
 	if by != null and by is Ent.Unit and by.def.has("siege"):
 		if tg.kind == Ent.STATION or tg.kind == Ent.FLAG:
-			amt *= by.def.siege if (siege_slot or not by.def.has("siege_weapon")) else DB.FORT
+			var slot_mult: float = siege_multiplier if siege_slot and siege_multiplier > 0.0 else float(by.def.siege)
+			amt *= slot_mult if (siege_slot or not by.def.has("siege_weapon")) else DB.FORT
 		else:
 			amt *= by.def.get("vsShip", 1.0)
 	elif by != null and by is Ent.Unit and (tg.kind == Ent.STATION or tg.kind == Ent.FLAG):
@@ -1838,7 +1839,8 @@ func fire_battery(e, i: int, tg, dmg: float, laser: String = "", splash := 0.0, 
 var _wmod := Vector2.ONE
 func damage_w(w: Dictionary, tg, amt: float, type: String, from: Vector2, cal: String = "m", by = null, siege_slot := false) -> void:
 	_wmod = Vector2(float(w.get("sk", 1.0)), float(w.get("hk", 1.0)))
-	damage(tg, amt, type, from, cal, by, siege_slot)
+	var slot_mult: float = float(w.get("mult", by.def.get("siege", 1.0))) if siege_slot and by is Ent.Unit else 0.0
+	damage(tg, amt, type, from, cal, by, siege_slot, slot_mult)
 	_wmod = Vector2.ONE
 
 ## Weapons that fire on their own from weapon stations.
@@ -2892,7 +2894,7 @@ func steer_ship(u: Ent.Unit, dt: float, has_target) -> void:
 	var want: float
 	if far:
 		want = atan2(dv.x, -dv.y)
-	elif def.get("aimHull", 0) and aim_t != null:
+	elif (def.get("aimHull", 0) or def.has("siege_weapon")) and aim_t != null:
 		want = atan2(aim_t.pos.x - u.pos.x, -(aim_t.pos.y - u.pos.y))
 	else:
 		want = fwd_h
