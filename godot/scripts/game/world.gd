@@ -88,6 +88,7 @@ func start(s: Sim) -> void:
 	sim = s
 	sim.fx.font = font
 	zoom_k = 1.0
+	_on_resize()
 	tutorial_waypoint.clear()
 	cam.position = Vector2(DB.CX, DB.H - _half_view().y)
 	cam_goal = Vector2.INF
@@ -97,8 +98,8 @@ func start(s: Sim) -> void:
 func _on_resize() -> void:
 	var vs = get_viewport_rect().size
 	cam.rotation = -PI / 2
-	# fit the lane (520 wide) across the screen height
-	base_zoom = vs.y / 600.0
+	# The camera is quarter-turned: world X maps to screen height, world Y to width.
+	base_zoom = minf(vs.y / maxf(600.0, DB.W), vs.x / maxf(600.0, DB.H))
 	_apply_zoom()
 
 func _apply_zoom() -> void:
@@ -417,12 +418,41 @@ func _draw_turret_mounts(g: CanvasItem, e, s: float, alpha := 1.0) -> void:
 		Art.draw(g, "tur:%s:top:%s" % [tt.type, e.team], tt.r * s, Color(1, 1, 1, alpha))
 	g.draw_set_transform(Vector2.ZERO)
 
+func _draw_siege_mount(g: CanvasItem, u: Ent.Unit, s: float, alpha := 1.0) -> void:
+	var profile: Dictionary = Sim.SIEGE_SLOT_PROFILES.get(u.ship, {})
+	if profile.is_empty():
+		return
+	var charge: float = clampf(u.siege_charge, 0.0, 1.0)
+	var pulse: float = 0.7 + 0.3 * sin(time * 15.0 + u.id)
+	var width: float = float(profile.width) * s
+	var length: float = float(profile.length) * s
+	var mount := Vector2(float(profile.mount_x), float(profile.mount_y))
+	var p: Vector2 = u.pos + mount.rotated(u.rot) * s
+	var recoil: float = u.siege_recoil * 2.2 * s
+	g.draw_set_transform(p, u.rot)
+	g.draw_colored_polygon(PackedVector2Array([
+		Vector2(-width * 0.72, 4.0 * s), Vector2(width * 0.72, 4.0 * s),
+		Vector2(width * 0.60, -length * 0.55), Vector2(width * 0.36, -length),
+		Vector2(-width * 0.36, -length), Vector2(-width * 0.60, -length * 0.55)
+	]), Color("#182432", alpha))
+	g.draw_rect(Rect2(-width * 0.52, -length + recoil, width * 1.04, length * 0.78), Color("#354452", alpha))
+	g.draw_rect(Rect2(-width * 0.30, -length + recoil, width * 0.60, length * 0.76), Color("#101a25", alpha))
+	g.draw_line(Vector2(-width * 0.42, -length * 0.88 + recoil), Vector2(-width * 0.42, -length * 0.12 + recoil), Color("#718091", alpha * 0.9), maxf(1.1, width * 0.14), true)
+	g.draw_line(Vector2(width * 0.42, -length * 0.88 + recoil), Vector2(width * 0.42, -length * 0.12 + recoil), Color("#718091", alpha * 0.9), maxf(1.1, width * 0.14), true)
+	g.draw_line(Vector2(0, -length * 0.08 + recoil), Vector2(0, -length * (0.12 + charge * 0.78) + recoil), Color(1.0, 0.53, 0.18, alpha * (0.3 + charge * 0.7)), maxf(1.4, width * (0.18 + charge * 0.24)), true)
+	g.draw_circle(Vector2(0, -length + recoil), width * (0.24 + charge * 0.26), Color("#ffac58", alpha * (0.5 + charge * 0.5) * pulse))
+	if charge > 0.01:
+		g.draw_circle(Vector2(0, -length + recoil), width * (0.55 + charge * 0.52), Color(1.0, 0.55, 0.18, alpha * (0.22 + charge * 0.28) * pulse))
+		g.draw_arc(Vector2(0, -length * 0.48), length * 0.50, -PI * 0.5, -PI * 0.5 + TAU * charge, 32, Color("#ffd28c", alpha * (0.55 + charge * 0.4)), maxf(1.2, width * 0.13), true)
+	g.draw_set_transform(Vector2.ZERO)
+
 func _draw_turrets(g: CanvasItem) -> void:
 	if sim == null:
 		return
 	for u in _sorted_units():
 		if u.alive and u.warp_t <= 0.0 and _vis(u.pos, u.length):
 			_draw_turret_mounts(g, u, u.s, _cloak_alpha(u))
+			_draw_siege_mount(g, u, u.s, _cloak_alpha(u))
 	for station in sim.stations:
 		if station.alive and _vis(station.pos, station.length):
 			_draw_turret_mounts(g, station, station.s)

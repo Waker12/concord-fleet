@@ -55,6 +55,11 @@ const CTRL_OUTPOST := 190.0
 const LIMIT := {"gantry": 1, "capyard": 2, "artillery": 2, "silo": 1, "raytower": 1}
 const DIFF := {"easy": {"cap": 6, "warp": 1.5, "res": 1.5, "dmg": 0.85}, "normal": {"cap": 8, "warp": 1.0, "res": 1.0, "dmg": 1.0}, "hard": {"cap": 10, "warp": 0.75, "res": 0.75, "dmg": 1.15}}
 const SIZE_ORDER := {"l": 0, "m": 1, "s": 2}
+const SIEGE_SLOT_PROFILES := {
+	"bombard": {"mount_x": 0.0, "mount_y": -9.0, "length": 19.0, "width": 7.0, "charge": 1.9, "cooldown": 12.0, "min_range": 72.0, "splash": 38.0, "speed": 145.0},
+	"breacher": {"mount_x": 0.0, "mount_y": -26.0, "length": 31.0, "width": 7.5, "charge": 2.4, "cooldown": 14.0, "min_range": 82.0, "splash": 24.0, "speed": 205.0},
+	"anvil": {"mount_x": 0.0, "mount_y": -40.0, "length": 46.0, "width": 11.0, "charge": 3.4, "cooldown": 17.0, "min_range": 105.0, "splash": 48.0, "speed": 128.0}
+}
 
 var fx = FX.new()
 var diff: Dictionary
@@ -336,6 +341,9 @@ func detected(team: String, e) -> bool:
 	for o in units:
 		if o.alive and o.team == team:
 			var dd: float = o.pos.distance_to(e.pos)
+			# Tutorial escorts share local sensor contacts for ordinary uncloaked hulls.
+			if cfg.get("tutorial", false) and team == "blue" and not e.def.get("cloak", 0) and dd < 260.0:
+				return true
 			if o.def.get("aura", 0) and dd < 200:
 				return true
 			if dd < (170.0 if o.ship == "aegis" else 60.0):
@@ -421,8 +429,11 @@ func def_for(team: String, ship: String) -> Dictionary:
 	if _defc.has(key):
 		return _defc[key]
 	var d: Dictionary = DB.U[ship].duplicate(true)
-	# Siege ships open fire from farther out than frontline ships.
-	if float(d.get("siege", 0.0)) > 0.0:
+	# Siege ships open fire from farther out than frontline ships; the Anvil gets a
+	# dedicated spinal cannon with a 420 px engagement envelope.
+	if ship == "anvil":
+		d.rng = 420.0
+	elif float(d.get("siege", 0.0)) > 0.0:
 		d.rng = float(d.rng) * 1.25
 	for uid in ups[team].keys():
 		var up: Dictionary = DB.upg.get(uid, {})
@@ -449,6 +460,16 @@ func def_for(team: String, ship: String) -> Dictionary:
 						d[k] = d[k] * m[k]
 		for w in up.get("wadd", []):
 			d.w.append(w.duplicate(true))
+	# Move the primary ranged siege weapon into an independent hull hardpoint.
+	if SIEGE_SLOT_PROFILES.has(ship) and not d.w.is_empty():
+		var siege_weapon: Dictionary = d.w[0].duplicate(true)
+		d.w.remove_at(0)
+		siege_weapon.erase("tur")
+		siege_weapon["t"] = "siege_cannon"
+		siege_weapon["mult"] = float(d.get("siege", 1.0))
+		siege_weapon["ch"] = float(SIEGE_SLOT_PROFILES[ship].charge)
+		d["siege_weapon"] = siege_weapon
+		d["siege_slot"] = SIEGE_SLOT_PROFILES[ship].duplicate(true)
 	_defc[key] = d
 	return d
 
@@ -492,7 +513,7 @@ func spawn(team: String, ship: String, p: Vector2, rot: float) -> Array:
 	return out
 
 # ------------------------------------------------------------------ damage
-func damage(tg, amt: float, type: String, from: Vector2, cal: String = "m", by = null) -> void:
+func damage(tg, amt: float, type: String, from: Vector2, cal: String = "m", by = null, siege_slot := false) -> void:
 	if by != null and by.team == "red":
 		amt *= diff.dmg
 	if tg == null or not tg.alive or over != "":
@@ -519,7 +540,10 @@ func damage(tg, amt: float, type: String, from: Vector2, cal: String = "m", by =
 	if tg.kind == Ent.STATION or tg.kind == Ent.FLAG:
 		amt *= overtime()
 	if by != null and by is Ent.Unit and by.def.has("siege"):
-		amt *= by.def.siege if (tg.kind == Ent.STATION or tg.kind == Ent.FLAG) else by.def.get("vsShip", 1.0)
+		if tg.kind == Ent.STATION or tg.kind == Ent.FLAG:
+			amt *= by.def.siege if (siege_slot or not by.def.has("siege_weapon")) else DB.FORT
+		else:
+			amt *= by.def.get("vsShip", 1.0)
 	elif by != null and by is Ent.Unit and (tg.kind == Ent.STATION or tg.kind == Ent.FLAG):
 		amt *= DB.FORT  # building armor: only siege ships hit bases at full strength
 	var m: Array = DB.MULT.get(type, [1, 1])
@@ -1812,9 +1836,9 @@ func fire_battery(e, i: int, tg, dmg: float, laser: String = "", splash := 0.0, 
 
 ## Weapon damage with that weapon's upgrade bonuses (hk: vs hull, sk: vs shields).
 var _wmod := Vector2.ONE
-func damage_w(w: Dictionary, tg, amt: float, type: String, from: Vector2, cal: String = "m", by = null) -> void:
+func damage_w(w: Dictionary, tg, amt: float, type: String, from: Vector2, cal: String = "m", by = null, siege_slot := false) -> void:
 	_wmod = Vector2(float(w.get("sk", 1.0)), float(w.get("hk", 1.0)))
-	damage(tg, amt, type, from, cal, by)
+	damage(tg, amt, type, from, cal, by, siege_slot)
 	_wmod = Vector2.ONE
 
 ## Weapons that fire on their own from weapon stations.
@@ -2677,12 +2701,17 @@ func formation(team: String, dt: float) -> void:
 	for u in src:
 		reach = minf(reach, u.def.rng - u.row_off - u.length * 0.3 - 10.0)
 	var need = maxf(clampf(reach, 150, 240), front_half + 180.0)
+	# Contact suppresses patrol oscillation for every doctrine, including Hold.
 	var engaged = false
-	if stn == "push":
-		for e in enemies_of(team):
-			if not e.def.get("fighter", 0) and absf(e.pos.y - Fm.ay) < need and absf(e.pos.x - DB.CX) < 240:
+	for e in enemies_of(team):
+		if e.def.get("fighter", 0):
+			continue
+		for friendly in all:
+			if friendly.alive and friendly.pos.distance_to(e.pos) < maxf(230.0, friendly.def.rng * 0.72):
 				engaged = true
 				break
+		if engaged:
+			break
 	var err = 0.0
 	for u in ships:
 		err += u.slot.distance_to(u.pos)
@@ -2754,14 +2783,18 @@ func _prepare_avoidance() -> void:
 			if closest_sq >= limit * limit:
 				continue
 			var urgency: float = clampf((limit - sqrt(closest_sq)) / limit, 0.0, 1.0)
-			var normal: Vector2 = away / sqrt(dist_sq)
-			var tangent: Vector2 = Vector2(-normal.y, normal.x)
-			# Opposite normals make a head-on pair take opposite world-space passing lanes.
-			var steer: Vector2 = (normal * 0.22 + tangent * 0.78) * urgency
-			a.avoidance += steer
-			b.avoidance -= steer
-			a.avoidance_distance = maxf(a.avoidance_distance, clearance)
-			b.avoidance_distance = maxf(b.avoidance_distance, clearance)
+			# One deterministic right-of-way decision per pair. Heavier hulls keep their lane.
+			var a_priority: float = (100.0 if a.def.get("cap", 0) else (36.0 if a.size == "l" else (16.0 if a.size == "m" else 7.0))) + minf(a.vel.length(), 80.0) * 0.02
+			var b_priority: float = (100.0 if b.def.get("cap", 0) else (36.0 if b.size == "l" else (16.0 if b.size == "m" else 7.0))) + minf(b.vel.length(), 80.0) * 0.02
+			var a_yields: bool = a_priority < b_priority or (is_equal_approx(a_priority, b_priority) and a.id > b.id)
+			var yielding: Ent.Unit = a if a_yields else b
+			var passing: Ent.Unit = b if a_yields else a
+			var normal: Vector2 = (yielding.pos - passing.pos).normalized()
+			var heading: Vector2 = Vector2(sin(yielding.rot), -cos(yielding.rot))
+			var tangent: Vector2 = Vector2(-heading.y, heading.x)
+			var side: float = 1.0 if (yielding.id + passing.id) % 2 == 0 else -1.0
+			yielding.avoidance += (normal * 0.28 + tangent * side * 0.92) * urgency
+			yielding.avoidance_distance = maxf(yielding.avoidance_distance, clearance)
 
 ## Final hull-clearance safety net for any contact missed by predictive steering.
 ## The correction is inelastic and mass-weighted, so it does not create rebound energy.
@@ -2845,7 +2878,7 @@ func steer_ship(u: Ent.Unit, dt: float, has_target) -> void:
 	if avoid_active:
 		# Give crossing ships enough lateral room to clear each other's full hull footprint.
 		# This offset is applied only during a predicted close encounter, not during normal station keeping.
-		target += avoid.normalized() * maxf(120.0, u.avoidance_distance * 2.2)
+		target += avoid.normalized() * maxf(80.0, u.avoidance_distance * 1.25)
 	var dv = target - u.pos
 	var d = maxf(dv.length(), 0.001)
 	var max_v: float = def.sp * 1.15 * u.sp_k * (0.6 if u.slow_t > 0.0 else 1.0) * (1.25 if u.team == "blue" and stance == "retreat" else 1.0)
@@ -2878,9 +2911,9 @@ func steer_ship(u: Ent.Unit, dt: float, has_target) -> void:
 	var ds: float = minf(max_v, braking_speed) * ((0.25 + 0.75 * align) if far else 1.0)
 	var acc = dv / d * ds - u.vel
 	if avoid_active:
-		acc += avoid.normalized() * def.acc * 0.32
+		acc += avoid.normalized() * def.acc * 0.18
 	# Collision-avoidance thrust may use a little more lateral authority; routine steering stays damped.
-	var lateral_limit: float = def.acc * (0.40 if avoid_active else 0.20)
+	var lateral_limit: float = def.acc * (0.32 if avoid_active else 0.20)
 	var al := clampf(acc.dot(lv), -lateral_limit, lateral_limit)
 	var af := clampf(acc.dot(fv), -def.acc * (0.22 if avoid_active else 0.16), def.acc)
 	# Preserve a useful cruise speed on long approaches, but never force it while
@@ -3318,6 +3351,71 @@ func update(dt: float) -> void:
 			u.seen = true
 			fx.snd("horn_foe", u.pos)
 
+func _siege_muzzle(u: Ent.Unit) -> Vector2:
+	var profile: Dictionary = SIEGE_SLOT_PROFILES.get(u.ship, {})
+	var mount := Vector2(float(profile.get("mount_x", 0.0)), float(profile.get("mount_y", -20.0)))
+	return u.pos + mount.rotated(u.rot) * u.s + Vector2(sin(u.rot), -cos(u.rot)) * float(profile.get("length", 20.0)) * u.s
+
+func _update_siege_slot(u: Ent.Unit, tg, dt: float) -> void:
+	var w: Dictionary = u.def.get("siege_weapon", {})
+	if w.is_empty():
+		return
+	var profile: Dictionary = SIEGE_SLOT_PROFILES.get(u.ship, {})
+	u.siege_recoil = maxf(0.0, u.siege_recoil - dt * 2.4)
+	if u.siege_busy:
+		if u.siege_target == null or not u.siege_target.alive:
+			u.siege_busy = false
+			u.siege_charge = 0.0
+			u.siege_target = null
+			return
+		u.siege_charge = minf(1.0, u.siege_charge + dt / maxf(0.2, float(profile.charge)))
+		if u.siege_charge >= 1.0:
+			var target = u.siege_target
+			var from: Vector2 = _siege_muzzle(u)
+			var to: Vector2 = hit_pt(target, from)
+			var slot_weapon: Dictionary = w
+			var radius: float = float(profile.splash)
+			fx.siege_slug(from, to, {"sp": float(profile.speed), "w": float(profile.width) * 0.72,
+				"len": float(profile.length) * 0.68, "on_hit": func(point: Vector2):
+					fx.boom(point, "l")
+					fx.ring(point, 10.0, radius, DB.WC.hammer, 0.65, 2.2)
+					if target.alive:
+						damage_w(slot_weapon, target, float(slot_weapon.dmg), "kinetic", from, "l", u, true)
+					for structure in stations:
+						if structure.alive and hostile(u.team, structure.team) and structure != target and structure.pos.distance_to(point) < radius + structure.rad:
+							damage_w(slot_weapon, structure, float(slot_weapon.dmg) * 0.45, "kinetic", from, "m", u, true)
+					var enemy_flag: Ent.Flag = flag[other(u.team)]
+					if enemy_flag.alive and enemy_flag != target and enemy_flag.pos.distance_to(point) < radius + enemy_flag.rad:
+						damage_w(slot_weapon, enemy_flag, float(slot_weapon.dmg) * 0.45, "kinetic", from, "m", u, true)
+					for enemy in enemies_of(u.team):
+						if enemy != target and enemy.pos.distance_to(point) < radius + enemy.rad:
+							damage_w(slot_weapon, enemy, float(slot_weapon.dmg) * 0.35, "kinetic", from, "m", u, true)})
+			fx.kick(3.5)
+			fx.snd("battery_fire_huge", from)
+			shots_by["siege_cannon"] = int(shots_by.get("siege_cannon", 0)) + 1
+			u.siege_busy = false
+			u.siege_charge = 0.0
+			u.siege_cd = float(profile.cooldown)
+			u.siege_recoil = 1.0
+			u.siege_target = null
+		return
+	u.siege_cd = maxf(0.0, u.siege_cd - dt * (1.25 if u.buff else 1.0) * (1.7 if u.od_t > 0.0 else 1.0))
+	if u.siege_cd > 0.0 or tg == null or not tg.alive:
+		return
+	var distance: float = u.pos.distance_to(tg.pos)
+	if distance > float(u.def.rng) + 24.0 or distance < float(profile.min_range):
+		return
+	u.aim_tgt = tg
+	if not aimed_at_hull(u, tg, 0.22):
+		return
+	u.siege_target = tg
+	u.siege_busy = true
+	u.siege_charge = 0.0
+	var muzzle: Vector2 = _siege_muzzle(u)
+	fx.ring(muzzle, 5.0, float(profile.width) * u.s * 2.8, DB.WC.hammer, 0.45, 1.8)
+	fx.flash(muzzle, float(profile.width) * u.s * 2.0, Color("#ffd18a"), 0.22)
+	fx.snd("battery_charge", muzzle, 1.2)
+
 func _update_unit(u: Ent.Unit, dt: float) -> void:
 	if u.leave_t >= 0.0:
 		_warp_out_tick(u, dt)
@@ -3426,30 +3524,42 @@ func _update_unit(u: Ent.Unit, dt: float) -> void:
 		if tg == null and ef.alive and u.pos.distance_to(ef.pos) < def.rng + 50:
 			tg = ef
 	if def.get("siege", 0):
-		tg = _siege_target(u)  # siege ships ignore enemy ships entirely
+		var structure_target = _siege_target(u)
+		if structure_target != null:
+			tg = structure_target
+		elif def.has("siege_weapon"):
+			tg = pick_target(u)
+		else:
+			tg = null
 	if u.captain and cap_focus != null and cap_focus.alive and u.pos.distance_to(cap_focus.pos) < def.rng + 30.0:
 		tg = cap_focus   # the player's focus-fire order
 	if u.line >= 0 and lines.has(u.line):
 		var ln: Dictionary = lines[u.line]
-		u.slot = Vector2(u.line_off.x, float(ln.y) - fwd_of(u.team) * u.line_off.y)   # hold your place in the line
-		u.has_slot = true
-		u.fall = false
-	elif u.hold_t > 0.0:
+		# Preserve the staged warp-in wedge until hostiles reach engagement distance.
+		if tg != null and tg.alive and u.warp_t <= 0.0 and u.pos.distance_to(tg.pos) < def.rng + 180.0:
+			u.line = -1
+			u.hold_t = 0.0
+		else:
+			u.slot = Vector2(u.line_off.x, float(ln.y) - fwd_of(u.team) * u.line_off.y)
+			u.has_slot = true
+			u.fall = false
+	if u.line < 0 and u.hold_t > 0.0:
 		u.hold_t -= dt
-		u.slot = u.hold_p   # forming up: hold the line until the order to advance
+		u.slot = u.hold_p
 		u.has_slot = true
 	u.avoid_target = tg if _uses_combat_approach(u, tg) and tg is Ent.Unit else null
 	steer_ship(u, dt, tg)
 	if def.get("pd", 0) and not (u.stun_t > 0):
 		pd_update(u, dt)
 	var heal_t = null
-	if def.w[0].t == "heal":
+	if not def.w.is_empty() and def.w[0].t == "heal":
 		var best_f = 2.0
 		for a in units:
 			if a.alive and a.team == u.team and a != u and a.pos.distance_to(u.pos) < def.rng and a.hp < a.maxhp and a.hp / a.maxhp < best_f:
 				best_f = a.hp / a.maxhp
 				heal_t = a
 	aim_turrets(u, heal_t if heal_t != null else tg, dt)
+	_update_siege_slot(u, tg, dt)
 	u.buff = false
 	for h in units:
 		if h != u and h.alive and h.team == u.team and h.def.get("aura", 0) and h.pos.distance_to(u.pos) < h.def.aura:

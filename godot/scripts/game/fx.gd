@@ -156,6 +156,15 @@ func slug(f: Vector2, to: Vector2, o := {}) -> void:
 	flash(f, o.get("mr", 4.5) * 0.7, col, 0.07)
 	spark(f, 2, col, 50, 0.2)
 
+func siege_slug(f: Vector2, to: Vector2, o := {}) -> void:
+	var b = _mk(f, to, o.get("sp", 145.0))
+	var col: Color = o.get("col", DB.WC.hammer)
+	b.merge({"kind": "siege_slug", "col": col, "len": o.get("len", 28.0), "w": o.get("w", 6.0), "on_hit": o.get("on_hit")})
+	bolts.append(b)
+	flash(f, o.get("mr", 12.0), Color("#ffe1ab"), 0.16)
+	ring(f, 5.0, 30.0, col, 0.42, 2.0)
+	spark(f, 9, Color("#ffd18a"), 150.0, 0.34)
+
 func plasma(f: Vector2, to: Vector2, o := {}) -> void:
 	var b = _mk(f, to, o.get("sp", 230.0))
 	var col: Color = o.get("col", DB.WC.laser)
@@ -489,11 +498,11 @@ func update(dt: float) -> void:
 			b.hist.push_front(b.p)
 			if b.hist.size() > 7:
 				b.hist.pop_back()
-		elif b.kind == "hammer" and visible(b.p):
+		elif (b.kind == "hammer" or b.kind == "siege_slug") and visible(b.p):
 			var dir: Vector2 = b.v.normalized()
-			for e in 2:
-				parts.append({"k": "spark", "p": b.p - dir * rnd(4, 14) + Vector2(rnd(-3, 3), rnd(-3, 3)), "v": -b.v * 0.25 + Vector2(rnd(-40, 40), rnd(-40, 40)),
-					"life": rnd(0.2, 0.45), "max": 0.45, "col": Color("#ffb04a") if randf() < 0.5 else Color("#ffe2b0")})
+			for e in (5 if b.kind == "siege_slug" else 2):
+				parts.append({"k": "spark", "p": b.p - dir * rnd(4, 20) + Vector2(rnd(-5, 5), rnd(-5, 5)), "v": -b.v * 0.18 + Vector2(rnd(-55, 55), rnd(-55, 55)),
+					"life": rnd(0.2, 0.48), "max": 0.48, "col": b.col if b.kind == "siege_slug" else (Color("#ffb04a") if randf() < 0.5 else Color("#ffe2b0"))})
 		if b.life <= 0:
 			bolts.remove_at(i)
 			if b.on_hit != null:
@@ -834,6 +843,12 @@ func draw_over(g: CanvasItem) -> void:
 				var sz = 2.2 + sin(qq * PI) * 1.6
 				_dot(g, b.p - Vector2(0, lift), sz * 2.4, Color(1, 0.67, 0.35, 0.9))
 				g.draw_circle(b.p - Vector2(0, lift), sz * 0.5, Color(1, 0.94, 0.82))
+			"siege_slug":
+				var pr = 1.0 + sin(t * 24.0) * 0.08
+				_glow_line(g, b.p - dir * b.len, b.p, b.col, b.w * 1.15, 1.0, Color("#fff2d8"))
+				_dot(g, b.p, b.w * 1.4 * pr, Color(b.col, 0.72))
+				_dot(g, b.p, b.w * 0.58, Color.WHITE)
+				_ellipse_arc(g, b.p - dir * b.len * 0.72, b.w * 1.15, b.w * 1.15, 0, TAU, Color(b.col, 0.55), 1.6, 16)
 			"hammer":
 				var pr = 1.0 + sin(t * 38.0) * 0.12
 				_glow_line(g, b.p - dir * b.len, b.p, b.col, b.w * 0.8, 0.8, Color("#ffe6c0"))

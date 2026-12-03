@@ -126,13 +126,31 @@ func _ready() -> void:
 	var st0: Ent.Station = ss.stations.filter(func(s): return s.team == "red" and s.sid == "lightdock")[0]
 	st0.sh = 0.0
 	var h0: float = st0.hp
-	ss.damage(st0, 100.0, "kinetic", st0.pos, "m", b)
+	ss.damage(st0, 100.0, "kinetic", st0.pos, "m", b, true)
 	var e: Ent.Unit = ss.spawn("red", "vanguard", Vector2(260, 700), PI)[0]
 	e.sh = 0.0
 	var h1: float = e.hp
 	ss.damage(e, 100.0, "kinetic", e.pos, "m", b)
 	print("siege check: 100 dmg -> station %.0f, ship %.0f" % [h0 - st0.hp, h1 - e.hp])
 	if h0 - st0.hp <= (h1 - e.hp) * 2.0:
+		fails += 1
+	# The Anvil cannon is an independent hardpoint, charges, and fires its own heavy slug.
+	var cannon_probe := Sim.new("normal")
+	var cannon_ship: Ent.Unit = cannon_probe.spawn("blue", "anvil", Vector2(DB.CX, 1100), 0.0)[0]
+	var cannon_target: Ent.Station = cannon_probe.stations.filter(func(s): return s.team == "red" and s.sid == "lightdock")[0]
+	cannon_ship.pos = cannon_target.pos + Vector2(0, 320.0)
+	cannon_ship.vel = Vector2.ZERO
+	cannon_ship.siege_cd = 0.0
+	var cannon_weapon: Dictionary = cannon_ship.def.get("siege_weapon", {})
+	var cannon_slot_ok: bool = not cannon_weapon.is_empty() and not cannon_ship.def.w.any(func(w): return w.get("t") == "cannon" and w.get("tur", -1) == 0)
+	cannon_probe._update_siege_slot(cannon_ship, cannon_target, 0.1)
+	var charge_started: bool = cannon_ship.siege_busy
+	for tick in 40:
+		cannon_probe._update_siege_slot(cannon_ship, cannon_target, 0.1)
+	var cannon_charge_ok: bool = charge_started and not cannon_ship.siege_busy and cannon_probe.shots_by.get("siege_cannon", 0) == 1
+	var cannon_mount_ok: bool = Sim.SIEGE_SLOT_PROFILES.has("anvil") and Sim.SIEGE_SLOT_PROFILES.anvil.get("length", 0) > 0
+	print("siege slot check: dedicated mount=%s charge/fire=%s shots=%d" % [cannon_mount_ok, cannon_charge_ok, int(cannon_probe.shots_by.get("siege_cannon", 0))])
+	if not cannon_slot_ok or not cannon_charge_ok or not cannon_mount_ok:
 		fails += 1
 	# relays: a lone blue ship captures the middle relay; a red ship then reverts it to neutral
 	var rs := Sim.new("normal")
@@ -210,6 +228,18 @@ func _ready() -> void:
 		print("siege type check: %s structure dmg %.0f, ship dmg %.0f" % [sid, sd, dd])
 		if sd < 150.0 or dd > 0.0:
 			fails += 1
+	# Ranged siege hulls acquire ships when no hostile structure or flagship remains.
+	var siege_duel := Sim.new("normal", false, {"blue_flag": true, "blue": [], "red_flag": false, "red": [],
+		"lane": DB.H0, "width": DB.H0, "disable_director": true, "eng": {}})
+	var duel_anvil: Ent.Unit = siege_duel.spawn("blue", "anvil", Vector2(DB.CX, 900), 0.0)[0]
+	var duel_enemy: Ent.Unit = siege_duel.spawn("red", "vanguard", Vector2(DB.CX, 620), PI)[0]
+	var duel_target = siege_duel._siege_target(duel_anvil)
+	if duel_target == null:
+		duel_target = siege_duel.pick_target(duel_anvil)
+	var siege_fallback_ok: bool = duel_target == duel_enemy
+	print("siege fallback check: Anvil acquires ships without a hostile structure=%s" % siege_fallback_ok)
+	if not siege_fallback_ok:
+		fails += 1
 	# captain: follows a move order, Overdrive works, respawns after being destroyed
 	var cs := Sim.new("normal")
 	var c0: Ent.Unit = cs.captain

@@ -22,6 +22,7 @@ func _ready() -> void:
 	var opening_warps := battle.units.filter(func(u): return u.team == "blue" and not u.captain and u.warp_t > 0.0)
 	_check(opening_warps.size() == 2, "Opening tutorial escorts should be hidden until their warp-in finishes.")
 	_check(prologue.stage == Prologue.Stage.REFIT, "Prologue did not begin at the refit step.")
+	_check(is_equal_approx(DB.W, DB.H), "Tutorial battlefield dimensions should be square.")
 	_check(not get_tree().paused, "The opening instruction paused the simulation.")
 	_check(hud.comms_box.text_l.text.is_empty(), "Opening dialogue should begin with a typewriter reveal.")
 	hud.comms_box._process(0.2)

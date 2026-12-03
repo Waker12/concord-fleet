@@ -70,6 +70,11 @@ class Unit extends Body:
 	var st_t := 1.2
 	var shots := 0
 	var bwcd := 4.0
+	var siege_charge := 0.0
+	var siege_busy := false
+	var siege_cd := 2.0
+	var siege_recoil := 0.0
+	var siege_target = null
 	var bubble_t := 0.0
 	var slot := Vector2.ZERO
 	var has_slot := false

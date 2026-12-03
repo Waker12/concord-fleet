@@ -55,7 +55,6 @@ var side: VBoxContainer
 var sound_b: Button
 var speed_b: Button
 var bottom: HBoxContainer
-var stance_b = {}
 var warp_b: Button
 var research_b: Button
 var build_b: Button
@@ -92,7 +91,6 @@ func setup(s: Sim, w: World) -> void:
 	minimap.world = w
 	sim.toast.connect(show_toast)
 	close_sheet()
-	_set_stance_buttons()
 	_layout()
 
 # ------------------------------------------------------------------ construction
@@ -295,13 +293,6 @@ func _build() -> void:
 	# bottom bar
 	bottom = UI.hbox(6)
 	add_child(bottom)
-	var stance_box = UI.hbox(0)
-	for s in ["push", "hold", "retreat"]:
-		var b := _icon_btn(s, UI.BLUE_L, {"push": "Push: advance on the enemy (1)", "hold": "Hold the line (2)", "retreat": "Retreat and repair (3)"}[s], _set_stance.bind(s), 50)
-		b.toggle_mode = true
-		stance_b[s] = b
-		stance_box.add_child(b)
-	bottom.add_child(stance_box)
 	var sp3 = Control.new()
 	sp3.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sp3.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -429,8 +420,6 @@ func _layout() -> void:
 		for child in sheet_rows.get_children():
 			child.queue_free()
 		_build_eng()
-	for s in stance_b:
-		_cap(stance_b[s], {"push": "1", "hold": "2", "retreat": "3"}[s] if desktop else "")
 
 func _refit_wide_layout() -> bool:
 	var viewport := get_viewport_rect().size
@@ -442,18 +431,10 @@ func _set_stance(s: String) -> void:
 	if sim == null:
 		return
 	sim.stance = s
-	_set_stance_buttons()
 	Audio.ui("tap")
 
 func set_stance(s: String) -> void:
 	_set_stance(s)
-
-func _set_stance_buttons() -> void:
-	for k in stance_b:
-		stance_b[k].set_pressed_no_signal(sim != null and sim.stance == k)
-		var g: Glyph = stance_b[k].get_meta("glyph")
-		g.col = Color("#04121f") if stance_b[k].button_pressed else UI.BLUE_L
-		g.queue_redraw()
 
 func set_speed_label(speed: float) -> void:
 	if speed_b != null:
@@ -2150,8 +2131,6 @@ func _process(dt: float) -> void:
 	front_b.visible = camp == null
 	warp_b.visible = camp == null
 	research_b.visible = camp == null
-	for k in stance_b:
-		stance_b[k].visible = camp == null
 	_update_hover()
 	_cap(eng_b, "K" if desktop else "")
 	if camp != null:

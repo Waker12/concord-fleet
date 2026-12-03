@@ -839,3 +839,9 @@ Next: node variety (siege / defend / assist / intercept framing, missions like B
 - Consolidated predictive collision avoidance from one O(n²) scan per ship into one pairwise pass per simulation tick, stored on `Ent.Unit`. The traffic regression now calls `_prepare_avoidance()` once per tick and verifies pre-resolver clearance.
 - Skip a ship's active target pair while a safe combat approach is assigned, avoiding unnecessary detours around the intended firing target. A distance/reach broad phase reduces work on distant pairs.
 - Prior browser QA passed with no JS/network errors, but its SwiftShader 48-ship sample reported 27.94 ms average Sim.update. Validate the optimized head with fresh full CI and browser render evidence before merge.
+
+
+### Pending: tutorial combat flow and siege hardpoints (2026-12-03)
+- Branch: `agent/combat/tutorial-siege-engagement`. Review its PR and CI before integrating.
+- Scope: remove visible stance controls, preserve automatic doctrine logic, stabilize tutorial contact/line release and passing traffic, square the tutorial arena, and add dedicated Bombard/Breacher/Anvil spinal siege slots with visible charge, unique heavy slug and slot-bound structural multiplier. Anvil range is 420 px; ranged siege hulls acquire hostile ships when no structure objective exists.
+- Required verification: `./godot/dev.sh check`, combat and prologue targeted suites, full `./godot/dev.sh qa`, Web export, and browser visual review. Confirm enemy initial warp-in formation remains intact, friendly ships engage without orbital avoidance, Anvils reach their firing envelope, and siege charge is readable at normal gameplay zoom. Headless tests alone do not establish visual/device correctness.
