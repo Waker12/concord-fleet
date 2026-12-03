@@ -594,10 +594,15 @@ func _draw() -> void:
 			continue
 		var col: Color = ALLY if f.team == Campaign.TEAM_ALLY else (DB.TEAMS.pirate.t if f.team == Campaign.TEAM_PIRATE else ENEMY)
 		var node_pos := P(f.node)
-		var stack_i: int = int(fleet_stack.get(f.node, 0))
-		fleet_stack[f.node] = stack_i + 1
-		var stack_off := Vector2((stack_i % 3) * 16.0, int(stack_i / 3) * 16.0)
-		var p0 := node_pos + (Vector2(-42, -16) if f.team == Campaign.TEAM_ALLY else Vector2(42, -16)) + stack_off
+		var stack_key := "%d:%s" % [f.node, f.team]
+		var stack_i: int = int(fleet_stack.get(stack_key, 0))
+		fleet_stack[stack_key] = stack_i + 1
+		# Keep allied and hostile hull strips on opposite sides of the sector marker;
+		# subsequent fleets get their own row/column instead of overlapping the previous marker.
+		var side_x: float = -1.0 if f.team == Campaign.TEAM_ALLY else 1.0
+		var stack_row: int = stack_i % 3
+		var stack_col: int = int(stack_i / 3)
+		var p0 := node_pos + Vector2(side_x * (42.0 + float(stack_col) * 58.0), -18.0 + float(stack_row) * 38.0)
 		var composition_known: bool = f.team == Campaign.TEAM_ALLY or intel or camp.is_visible(f.node)
 		_draw_fleet_token(f, p0, col, composition_known)
 		draw_string(font, p0 + Vector2(0, 31), str(f.ships.size()), HORIZONTAL_ALIGNMENT_CENTER, 30, 9, col)
