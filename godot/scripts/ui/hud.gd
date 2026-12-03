@@ -81,7 +81,6 @@ func setup(s: Sim, w: World) -> void:
 	world = w
 	sim.toast.connect(show_toast)
 	close_sheet()
-	_set_stance_buttons()
 	_layout()
 
 # ------------------------------------------------------------------ construction
@@ -277,7 +276,6 @@ func _build() -> void:
 	bottom = UI.hbox(6)
 	add_child(bottom)
 	# Stance controls remain available through keyboard/game logic; tactical icons are intentionally hidden.
-	stance_b.clear()
 	var sp3 = Control.new()
 	sp3.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sp3.mouse_filter = Control.MOUSE_FILTER_IGNORE
