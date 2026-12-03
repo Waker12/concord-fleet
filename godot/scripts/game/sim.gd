@@ -265,7 +265,7 @@ func _campaign_site_clearance(p: Vector2) -> float:
 func _campaign_cluster_clearance(center: Vector2, team: String) -> float:
 	var clearance: float = INF
 	if bool(cfg.get(team + "_flag", false)):
-		clearance = _campaign_site_clearance(center) - float(flag[team].rad)
+		clearance = _campaign_site_clearance(center) - 52.0  # campaign flagship collision radius
 	var structures: Array = cfg.get(team, [])
 	for i in mini(structures.size(), CAMP_CLUSTER_OFFSETS.size()):
 		var spec: Dictionary = structures[i]
