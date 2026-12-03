@@ -1233,7 +1233,7 @@ func _draw_vessel_nameplates(g: CanvasItem) -> void:
 			if mode == 2 and not u.ace.is_empty():
 				g.draw_string(UI.mono, Vector2(-70.0, 13.0), "CMD " + u.ace.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, 150.0, 8, Color("#c7d2df", 0.92))
 			g.draw_set_transform(Vector2.ZERO)
-		drawn += 1
+			drawn += 1
 
 func _draw_top(g: CanvasItem) -> void:
 	if sim == null:
