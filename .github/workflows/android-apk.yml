@@ -2,6 +2,12 @@ name: Build Android APK
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - "godot/**"
+      - ".github/workflows/android-apk.yml"
+      - ".github/actions/setup-godot/**"
   push:
     branches: [main]
     paths:
