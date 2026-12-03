@@ -434,7 +434,7 @@ func garrison_core_size(ships: Array) -> int:
 	match DB.ship_class(lead_id) if DB.U.has(lead_id) else "light":
 		"capital": return mini(3, ships.size())
 		"large": return mini(2, ships.size())
-		_: return 1
+		_: return mini(3, ships.size())
 
 ## Fleets announce their strategic intent before leaving a node.
 func _stage_fleet(f: Dictionary, target: int, doctrine: String, strategic_intel := false) -> void:
