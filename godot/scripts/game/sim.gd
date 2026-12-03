@@ -49,6 +49,9 @@ var convoy_in := 0                 # escort mission: freighters that made it acr
 var convoy_lost := 0
 
 const SLOTS := [[66, 1500], [146, 1528], [66, 1585], [146, 1613], [100, 1690], [454, 1500], [374, 1528], [454, 1585], [374, 1613], [420, 1690], [260, 1562], [260, 1428]]
+# Campaign bases are local clusters centred at a seeded interior point, never fixed to the two map edges.
+const CAMP_CLUSTER_OFFSETS := [Vector2(-110, -115), Vector2(0, -125), Vector2(110, -115), Vector2(-125, 0), Vector2(125, 0),
+	Vector2(-110, 115), Vector2(0, 125), Vector2(110, 115), Vector2(-55, -230), Vector2(55, -230), Vector2(-55, 230), Vector2(55, 230)]
 const XPAD := 11
 const CTRL_FLAG := 360.0
 const CTRL_OUTPOST := 190.0
@@ -137,6 +140,8 @@ func _init(difficulty := "normal", with_captain := true, config := {}) -> void:
 		tier[xt] = 3
 		pending[xt] = false
 	DB.set_lane(float(config.get("lane", DB.H0)), float(config.get("width", DB.H0)))
+	if campaign and not bool(cfg.get("tutorial", false)):
+		cfg["_cluster_centers"] = _campaign_cluster_centers()
 	diff = DIFF.get(difficulty, DIFF.normal)
 	cap.red = diff.cap
 	for w in [[125.0, "wraith"]]:
@@ -154,6 +159,9 @@ func _init(difficulty := "normal", with_captain := true, config := {}) -> void:
 		fl.kind = Ent.FLAG
 		fl.team = team
 		fl.pos = Vector2(DB.CX, DB.by(1712.0) if team == "blue" else DB.H - DB.by(1712.0))
+		if campaign and not bool(cfg.get("tutorial", false)):
+			var cluster_centers: Dictionary = cfg.get("_cluster_centers", {})
+			fl.pos = cluster_centers.get(team, Vector2(DB.CX, DB.H * 0.5))
 		fl.rot = 0.0 if team == "blue" else PI
 		fl.d = DB.stations.citadel
 		fl.key = "st:citadel:" + team
@@ -244,15 +252,45 @@ func other(t2: String) -> String:
 func fwd_of(t2: String) -> float:
 	return -1.0 if t2 == "blue" else 1.0
 
+## Stable per-sector base locations. Opposing bases are separated, but neither team is assigned a map edge.
+func _campaign_cluster_centers() -> Dictionary:
+	var result: Dictionary = {}
+	var rng := RandomNumberGenerator.new()
+	rng.seed = (int(cfg.get("node", 0)) + 1) * 104729 + int(DB.W) * 31 + int(DB.H) * 17 + 9187
+	var margin: float = minf(DB.W, DB.H) * 0.30
+	var blue_present: bool = bool(cfg.get("blue_flag", false)) or not Array(cfg.get("blue", [])).is_empty()
+	var red_present: bool = bool(cfg.get("red_flag", false)) or not Array(cfg.get("red", [])).is_empty()
+	var blue_center := Vector2.ZERO
+	if blue_present:
+		blue_center = Vector2(rng.randf_range(margin, DB.W - margin), rng.randf_range(margin, DB.H - margin))
+		result["blue"] = blue_center
+	if red_present:
+		var red_center := Vector2(rng.randf_range(margin, DB.W - margin), rng.randf_range(margin, DB.H - margin))
+		if blue_present:
+			var best_center := red_center
+			var best_distance: float = red_center.distance_to(blue_center)
+			for attempt in 48:
+				var candidate := Vector2(rng.randf_range(margin, DB.W - margin), rng.randf_range(margin, DB.H - margin))
+				var distance: float = candidate.distance_to(blue_center)
+				if distance > best_distance:
+					best_center = candidate
+					best_distance = distance
+				if distance >= minf(DB.W, DB.H) * 0.50:
+					break
+			red_center = best_center
+		result["red"] = red_center
+	return result
+
 func slot_pos(team: String, i: int) -> Vector2:
 	var s: Array = SLOTS[i]
+	if campaign and not bool(cfg.get("tutorial", false)):
+		var centers: Dictionary = cfg.get("_cluster_centers", {})
+		var center: Vector2 = centers.get(team, Vector2(DB.CX, DB.H * 0.5))
+		var order: int = CAMP_SLOTS.find(i)
+		var offset: Vector2 = CAMP_CLUSTER_OFFSETS[clampi(order, 0, CAMP_CLUSTER_OFFSETS.size() - 1)]
+		return center + offset
 	var x: float = DB.CX + (float(s[0]) - DB.W0 / 2.0) * DB.W / DB.W0
 	var y: float = DB.by(s[1])
-	if campaign:
-		# each sector lays its bases out differently (seeded by the node, so it's the same every visit)
-		var seed_v: float = float(cfg.get("node", 0)) * 7.31 + i * 3.7 + (0.0 if team == "blue" else 11.0)
-		x += sin(seed_v) * 90.0 * (DB.W / DB.W0 - 1.0)
-		y += cos(seed_v * 1.3) * 60.0
 	return Vector2(clampf(x, 70.0, DB.W - 70.0), y if team == "blue" else DB.H - y)
 
 func add_station(team: String, slot_id: String, id: String, ship: String, built: float, p: Vector2) -> Ent.Station:
