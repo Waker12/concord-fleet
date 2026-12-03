@@ -1,5 +1,5 @@
 # Notes for AI coding assistants
 
-Read `README.md`, then `HANDOVER.md` (current state and changelog) and `CLAUDE.md` (project rules and design
-decisions not to regress) before changing anything. Keep the headless tests passing and add a dated section to
-`HANDOVER.md` describing what you changed.
+Before doing any work, read `README.md`, `DEVELOPMENT_HISTORY.md` (project history, architecture evolution, shipped milestones and current design direction), `HANDOVER.md` (current state and changelog), and `CLAUDE.md` (project rules and design decisions not to regress). Also follow `.github/AGENT_WORKFLOW.md` and `.github/AGENT_TASK_TEMPLATE.md` when working as an agent.
+
+Treat `DEVELOPMENT_HISTORY.md` as the shared long-term project memory. Use it to understand why systems exist and which decisions are current; do not assume historical plans are still approved. When a task produces a meaningful feature, architectural change, resolved issue, important regression/fix, or verified milestone, update the history in the same PR with a dated entry, relevant PR/commit reference, implementation status, and exact verification performed. Do not record proposed work as shipped. For small mechanical changes with no lasting project significance, leave the history unchanged but still read it. Keep the headless tests passing and add a dated section to `HANDOVER.md` describing what you changed.
