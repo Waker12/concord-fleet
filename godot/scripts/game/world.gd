@@ -99,7 +99,8 @@ func _on_resize() -> void:
 	var vs = get_viewport_rect().size
 	cam.rotation = -PI / 2
 	# The camera is quarter-turned: world X maps to screen height, world Y to width.
-	base_zoom = minf(vs.y / maxf(600.0, DB.W), vs.x / maxf(600.0, DB.H))
+	base_zoom = maxf(vs.y / maxf(600.0, DB.W), vs.x / maxf(600.0, DB.H))
+	zoom_k = maxf(zoom_k, DB.ZMIN)
 	_apply_zoom()
 
 func _apply_zoom() -> void:
@@ -821,21 +822,6 @@ func _draw_bg(g: CanvasItem) -> void:
 		var p = Vector2(fposmod(i * 137.7 - off.x, DB.W + 200) - 100, fposmod(i * 263.3 - off.y, DB.H + 200) - 100)
 		if _vis(p, 4):
 			g.draw_rect(Rect2(p, Vector2(1, 1)), Color(0.82, 0.88, 1, 0.45))
-	# A readable arena perimeter makes the square tactical playfield distinct from the deep-space backdrop.
-	var frame := Rect2(Vector2.ZERO, Vector2(DB.W, DB.H))
-	g.draw_rect(frame, Color(0.20, 0.58, 0.75, 0.42), false, 2.0)
-	g.draw_rect(Rect2(Vector2(14, 14), Vector2(DB.W - 28, DB.H - 28)), Color(0.20, 0.58, 0.75, 0.10), false, 1.0)
-	var edge_col := Color(0.28, 0.72, 0.9, 0.78)
-	var mark := 58.0
-	g.draw_line(Vector2(0, 0), Vector2(mark, 0), edge_col, 2.2)
-	g.draw_line(Vector2(0, 0), Vector2(0, mark), edge_col, 2.2)
-	g.draw_line(Vector2(DB.W, 0), Vector2(DB.W - mark, 0), edge_col, 2.2)
-	g.draw_line(Vector2(DB.W, 0), Vector2(DB.W, mark), edge_col, 2.2)
-	g.draw_line(Vector2(0, DB.H), Vector2(mark, DB.H), edge_col, 2.2)
-	g.draw_line(Vector2(0, DB.H), Vector2(0, DB.H - mark), edge_col, 2.2)
-	g.draw_line(Vector2(DB.W, DB.H), Vector2(DB.W - mark, DB.H), edge_col, 2.2)
-	g.draw_line(Vector2(DB.W, DB.H), Vector2(DB.W, DB.H - mark), edge_col, 2.2)
-
 func _draw_ground(g: CanvasItem) -> void:
 	if sim == null:
 		return
