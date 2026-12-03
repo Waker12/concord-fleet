@@ -144,11 +144,21 @@ jobs:
           unzip -l godot/build/android/ConcordFleet.apk | grep -E "lib/(arm64-v8a|x86_64)/libgodot_android.so"
           sha256sum godot/build/android/ConcordFleet.apk | tee godot/build/android/ConcordFleet.apk.sha256
 
+      - name: Upload exported APK (pre-launch verification)
+        uses: actions/upload-artifact@v4
+        with:
+          name: ConcordFleet-Android-APK-build
+          path: |
+            godot/build/android/ConcordFleet.apk
+            godot/build/android/ConcordFleet.apk.sha256
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Install and launch APK on Android emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 35
-          target: google_apis
+          api-level: 29
+          target: default
           arch: x86_64
           profile: pixel_2
           disable-animations: true
