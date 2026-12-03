@@ -184,9 +184,11 @@ func _ready() -> void:
 		print("[PROLOGUE_FLOW] siege hull=%s alive=%s pos=%s slot=%s vel=%s rot=%.2f line=%d fall=%s hp=%.0f/%.0f siege=%.2f out=%s objective=%s target_pos=%s distance=%.1f range=%.1f cooldown=%.1f" % [siege_unit.ship, siege_unit.alive, siege_unit.pos, siege_unit.slot, siege_unit.vel, siege_unit.rot, siege_unit.line, siege_unit.fall, siege_unit.hp, siege_unit.maxhp, float(siege_unit.def.get("siege", 0.0)), battle.F.red.out, str(objective.kind if objective != null else "none"), objective.pos if objective != null else Vector2.ZERO, siege_unit.pos.distance_to(objective.pos) if objective != null else -1.0, siege_unit.def.rng, siege_unit.siege_cd])
 	var siege_shots: int = int(battle.shots_by.get("siege_cannon", 0))
 	var siege_structure_shots: int = int(battle.shots_by.get("siege_cannon_structure", 0))
-	print("[PROLOGUE_FLOW] autonomous siege: cannon_shots=%d structural_shots=%d structure_hp=%.1f->%.1f flagship_hp=%.1f->%.1f over=%s" % [siege_shots, siege_structure_shots, blue_structure_hp_before, blue_structure_hp_after, blue_flag_hp_before, battle.flag.blue.hp, battle.over])
+	var siege_structural_damage: float = float(battle.shots_by.get("siege_cannon_structural_damage", 0.0))
+	print("[PROLOGUE_FLOW] autonomous siege: cannon_shots=%d structural_shots=%d structural_damage=%.1f structure_hp=%.1f->%.1f flagship_hp=%.1f->%.1f over=%s" % [siege_shots, siege_structure_shots, siege_structural_damage, blue_structure_hp_before, blue_structure_hp_after, blue_flag_hp_before, battle.flag.blue.hp, battle.over])
 	_check(siege_shots > 0, "Siege ships stopped without firing their dedicated cannon.")
 	_check(siege_structure_shots > 0, "Siege cannon never selected a base structure or flagship as its target.")
+	_check(siege_structural_damage > 0.0, "Dedicated siege cannon projectiles did not apply structural damage.")
 	_check(blue_structure_hp_after < blue_structure_hp_before or battle.flag.blue.hp < blue_flag_hp_before,
 		"Siege cannon fired but failed to damage the hostile base.")
 
