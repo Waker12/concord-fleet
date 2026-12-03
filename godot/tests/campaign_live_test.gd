@@ -498,6 +498,8 @@ func _ready() -> void:
 	var hsh: float = hs.captain.sh
 	for i in 30 * 5:
 		hs.update(1.0 / 30.0)
+		if hs.director.flare_hit.has(hs.captain.id):
+			break
 	var flare_ok: bool = hs.director.flare_hit.has(hs.captain.id)
 	print("morale/hazard check: routed ace carried to a neighbour=%s, flare hit your ship=%s (shield was %.0f)" % [carried, flare_ok, hsh])
 	if not carried or not flare_ok:
