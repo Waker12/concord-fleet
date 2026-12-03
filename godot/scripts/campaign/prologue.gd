@@ -31,8 +31,15 @@ func create_sim(difficulty: String) -> Sim:
 func begin(battle: Sim, interface: Hud) -> void:
 	sim = battle
 	hud = interface
-	home = Vector2(DB.CX, DB.by(1712.0))
-	relay = Vector2(DB.CX + 230.0, DB.H * 0.52)
+	home = sim.flag.blue.pos
+	relay = sim.relays.back().pos if not sim.relays.is_empty() else Vector2(DB.CX + 150.0, DB.H * 0.52)
+	if sim.captain != null:
+		var captain := sim.captain
+		var warp_duration: float = Sim.WARP_T[DB.ship_class(captain.ship)]
+		captain.arrive = 1.0
+		captain.warp_t = warp_duration
+		sim.fx.warp_in(captain.pos, captain.rot, captain.length, DB.TEAMS.blue.e, warp_duration)
+		hud.world.focus_brief(captain.pos, warp_duration + 0.8)
 	hud.comms_box.say("opening_station", "home", "")
 	hud.banner("PROLOGUE · EARTH STATION", Color("#1fd4c8"), 5.0)
 	_instruction("ENGINEERING · REFIT BAY", "Before departure, fit the supplied Kinetic Battery to your Falcon's first weapon hardpoint.", [["Fit Kinetic Battery", _perform_refit]])
@@ -65,16 +72,11 @@ func update(dt: float) -> void:
 				hud.comms_box.say("opening_contact", "command", "")
 				hud.comms_box.say("opening_patrol", "home", "")
 				sim.spawn_group("blue", [{"id": "aegis", "ace": "Commander Mira Solenne"}, {"id": "vanguard"}], DB.H * 0.67, false, true)
-				var patrol := _spawn(["wasp", "vanguard", "hornet"], DB.H * 0.31)
-				if not patrol.is_empty():
-					var patrol_centre := Vector2.ZERO
-					for enemy in patrol:
-						patrol_centre += enemy.pos
-					patrol_centre /= float(patrol.size())
-					hud.world.focus_brief(patrol_centre, 5.5)
+				_spawn(["wasp", "vanguard", "hornet"], DB.H * 0.31)
+				hud.world.focus_brief(Vector2(DB.CX, DB.H * 0.31), 5.5)
 				hud.banner("PATROL CONTACT · HOSTILES DROPPING IN", Color("#1fd4c8"), 6.0)
 		Stage.PATROL:
-			if sim.units.filter(func(u): return u.alive and u.team == "red").is_empty():
+			if sim.units.filter(func(u): return u.alive and u.team == "red").is_empty() and sim.pending_warps.filter(func(w): return w.team == "red").is_empty():
 				stage = Stage.FALSE_ALARM
 				stage_t = 0.0
 				hud.comms_box.say("opening_false_alarm", "home", "")
@@ -170,21 +172,24 @@ func _accept_mission() -> void:
 	hud.banner("REACH THE LUNAR RELAY · CLICK IN SPACE TO SET COURSE", Color("#1fd4c8"), 7.0)
 	_instruction("FLIGHT CONTROLS · PLOT A COURSE", "Click open space to set your destination. The Falcon must turn to face its course before accelerating. Follow the cyan Lunar Relay waypoint.", [["Understood · begin flight", _resume_flight]])
 
-## Instruction cards freeze the complete simulation until the player acts.
+## Instruction cards stay available while the battle simulation continues underneath.
 func _instruction(title: String, body: String, options: Array) -> void:
-	hud.get_tree().paused = true
 	hud.show_event(title, body, options)
 
-func _spawn(ids: Array, y: float, name_nemesis := false) -> Array:
+func _spawn(ids: Array, y: float, name_nemesis := false) -> void:
 	var ships: Array = []
 	for sid in ids:
 		if DB.U.has(sid):
 			ships.append({"id": sid})
 	if name_nemesis and not ships.is_empty():
 		ships[ships.size() - 1]["ace"] = NEMESIS
-	if not ships.is_empty():
-		return sim.spawn_group("red", ships, y, false, true)
-	return []
+	if ships.is_empty():
+		return
+	# Scripted waves arrive in the battle-line system: escorts form first, then
+	# heavier hulls drop behind them and hold position until their warp-ins finish.
+	var hold := 7.0 if ships.any(func(ship): return ["large", "capital"].has(DB.ship_class(ship.id))) else 3.0
+	var line_id: int = sim.new_line("red", hold, 160.0, y)
+	sim.warp_line(line_id, ships)
 
 func dispose() -> void:
 	_disposed = true

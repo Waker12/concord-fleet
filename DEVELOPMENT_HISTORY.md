@@ -9,6 +9,10 @@ This document records the project's evolution from the original HTML prototype t
 
 ## How to read this history
 
+### 3 December 2026 — Tutorial cinematic and presentation polish (pending review)
+
+A focused change is in progress for the Godot tutorial: the player ship visibly warps in at the opening, tutorial instructions no longer freeze the battle, comms appear along the bottom and type at a natural pace, scripted enemy fleets use staged battle-line warp-ins, objective indicators point toward actual targets, turret textures render with a crisp filter, and warp effects scale by hull size. This entry remains pending until the pull request and its checks are reviewed.
+
 - **Implemented / merged** means the change is present on `main` or was part of the documented pre-GitHub project.
 - **Open / pending** means it is not yet integrated into `main`.
 - **Design decision** records an agreed direction; it does not imply the feature has already been built.
