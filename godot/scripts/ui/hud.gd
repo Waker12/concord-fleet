@@ -763,16 +763,19 @@ func _ship_card(sid: String, action: String, cb: Callable, can: bool, note: Stri
 	head_row.add_child(tv)
 	v.add_child(head_row)
 	# stats
+	var displayed_range: String = "420" if sid == "anvil" else str(d.get("rng", u.get("rng", "")))
 	var grid := GridContainer.new()
 	grid.columns = 5
 	grid.add_theme_constant_override("h_separation", 14)
 	for st in [["HULL", str(int(u.get("hp", d.get("hu", 0)))), UI.HEAL], ["SHIELDS", str(int(u.get("sh", d.get("sh", 0)))), UI.SHIELD],
-			["ARMOR", str(int(d.get("ar", 0))), UI.MUTED], ["SPEED", str(d.get("spd", "")), UI.FG], ["RANGE", "%s (%d)" % [str(d.get("rng", "")), int(u.get("rng", 0))], UI.ACCENT]]:
+			["ARMOR", str(int(d.get("ar", 0))), UI.MUTED], ["SPEED", str(d.get("spd", "")), UI.FG], ["RANGE", displayed_range, UI.ACCENT]]:
 		var c := UI.vbox(0)
 		c.add_child(UI.label(st[0], 10, UI.MUTED, UI.mono))
 		c.add_child(UI.label(st[1], 14, st[2], UI.mono))
 		grid.add_child(c)
 	v.add_child(grid)
+	if Sim.SIEGE_SLOT_PROFILES.has(sid):
+		v.add_child(UI.label("DEDICATED SIEGE CANNON  ·  %.1f× STRUCTURE DAMAGE" % float(u.get("siege", 1.0)), 11, UI.ORE, UI.mono))
 	# armaments, coloured by damage type
 	v.add_child(UI.label("ARMAMENTS", 10, UI.MUTED, UI.mono))
 	for w in d.get("wpn", []):
