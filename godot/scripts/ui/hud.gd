@@ -277,13 +277,8 @@ func _build() -> void:
 	# bottom bar
 	bottom = UI.hbox(6)
 	add_child(bottom)
-	var stance_box = UI.hbox(0)
-	for s in ["push", "hold", "retreat"]:
-		var b := _icon_btn(s, UI.BLUE_L, {"push": "Push: advance on the enemy (1)", "hold": "Hold the line (2)", "retreat": "Retreat and repair (3)"}[s], _set_stance.bind(s), 50)
-		b.toggle_mode = true
-		stance_b[s] = b
-		stance_box.add_child(b)
-	bottom.add_child(stance_box)
+	# Stance controls remain available through keyboard/game logic; tactical icons are intentionally hidden.
+	stance_b.clear()
 	var sp3 = Control.new()
 	sp3.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sp3.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -305,7 +300,8 @@ func _build() -> void:
 	research_b = _icon_btn("research", UI.SHIELD, "Research (R)", func(): open_sheet("research"))
 	bottom.add_child(research_b)
 	build_b = _icon_btn("build", UI.BLUE_L, "Build a station (B)", func(): open_sheet("build"))
-	add_child(build_b)
+	# Build remains available through its command path; hide the redundant corner icon.
+	build_b.visible = false
 	comms_box = Comms.new()
 	add_child(comms_box)
 	# placement bar
@@ -374,7 +370,6 @@ func _layout() -> void:
 	side.position = Vector2(vs.x - 44 - m, 60)
 	bottom.position = Vector2(m, vs.y - 44 - m)
 	bottom.size = Vector2(vs.x - m * 2, 44)
-	build_b.position = Vector2(m, vs.y - 44 - m - 50)
 	var comms_h: float = 112.0 if Settings.is_desktop() else 94.0
 	var comms_w := minf(680.0 if Settings.is_desktop() else 560.0, maxf(220.0, vs.x - m * 2.0))
 	comms_box.position = Vector2((vs.x - comms_w) * 0.5, vs.y - 44.0 - m - 8.0 - comms_h)
@@ -2088,7 +2083,7 @@ func _process(dt: float) -> void:
 	var placing = not sim.place.is_empty()
 	placebar.visible = placing
 	bottom.visible = not placing
-	build_b.visible = not placing and camp == null
+	build_b.visible = false
 	if placing:
 		var msg: String = sim.place.msg
 		place_l.text = (("Click to build · right-click to cancel" if desktop else "Ready to build") if msg == "" else msg)
@@ -2154,5 +2149,5 @@ func _process(dt: float) -> void:
 	_cap(warp_b, ("%d ready" % ready_w) if ready_w > 0 else ("G" if hints else ""))
 	_cap(research_b, ("%d/%d" % [mine.size(), sim.labs("blue")]) if mine.size() > 0 else ("R" if hints else ""))
 	_cap(build_b, "B" if hints else "")
-	build_b.visible = camp == null and sim.place.is_empty()
+	build_b.visible = false
 	_refresh_sheet()
