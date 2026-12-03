@@ -22,6 +22,8 @@ func _ready() -> void:
 	_check(prologue.stage == Prologue.Stage.REFIT, "Prologue did not begin at the refit step.")
 	_check(get_tree().paused, "The opening instruction did not pause the simulation.")
 	_check(not hud.comms_box.text_l.text.strip_edges().is_empty(), "The opening command text is blank while the instruction pauses gameplay.")
+	_check(hud.comms_box.text_l.custom_minimum_size.y >= 30.0, "Comms dialogue has no reserved visible text height.")
+	_check(hud.comms_box.size.y >= 94.0, "The comms panel is too short to show its dialogue line.")
 
 	# Exercise the same callbacks wired to the tutorial's instruction buttons.
 	prologue._perform_refit()
