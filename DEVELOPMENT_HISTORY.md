@@ -374,3 +374,10 @@ Update this document when a meaningful feature is merged, a major design decisio
 - PR #43 head `6c822d349885d82a7f7d48a6f1309a38db13c4df` passed all nine QA/build/preview jobs. The preview files were present on `gh-pages`, but the browser returned 404 until the separate GitHub Pages deployment completed; the site then loaded to the menu.
 - Export sizes at that head: `index.wasm` 39,514,754 bytes; `index.pck` 20,367,124 bytes; workflow artifact 29,790,429 bytes. These do not measure compressed browser transfer or the final effect of the new atlas density.
 - Still required: verify the updated PR preview after CI, compare `bake_ms` with the observed baseline, inspect ship/rock clarity, and check a mobile browser. No PR has been merged or production build published by this work.
+
+
+### Browser confirmation: dialogue and atlas bake (2026-12-03)
+- A direct browser playtest reproduced the empty Earth Command dialogue panel in a cached PR preview. A hard reload loaded the current preview; the opening line then rendered and stayed visible while the tutorial instruction card held gameplay paused.
+- The panel now reserves enough height for the dialogue row, and the tutorial flow test checks the label and panel dimensions as well as non-empty text.
+- On the tuned preview, the browser console reported a 6,306.9 ms art atlas bake and 11.9 MB estimated atlas memory, versus 14.6 MB on the prior build (18.5% lower estimated atlas memory). This measures runtime atlas construction, not network transfer.
+- The Web export remains ~39.5 MB WASM, ~20.4 MB PCK and ~29.8 MB workflow artifact ZIP. Atlas-density tuning does not materially reduce those download assets; work on network payload optimization remains open.
