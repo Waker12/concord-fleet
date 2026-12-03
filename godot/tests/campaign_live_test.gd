@@ -702,7 +702,14 @@ func _ready() -> void:
 	# Director.army() intentionally uses the engine RNG for varied compositions.
 	# Pin that RNG here so this formation-readiness regression tests one repeatable clash.
 	seed(10010)
+	var units_before_clash: Dictionary = {}
+	for unit in cs2.units:
+		units_before_clash[unit.id] = true
 	cs2.director._ev_clash()
+	# Compare only the ships deployed by this clash; the campaign's starting player fleet
+	# is not part of either battle line and must not inflate the allied count.
+	var blue_clash_deployed: int = cs2.units.filter(func(u): return u.team == "blue" and not units_before_clash.has(u.id)).size()
+	var red_clash_deployed: int = cs2.units.filter(func(u): return u.team == "red" and not units_before_clash.has(u.id)).size()
 	for i in 30 * 9:
 		cs2.update(1.0 / 30.0)
 	var holders: Array = cs2.units.filter(func(u): return u.alive and u.line >= 0)
@@ -743,10 +750,10 @@ func _ready() -> void:
 	# formation kept while advancing: ships of each line stay near their slots
 	var kept: int = holders.filter(func(u): return u.alive and u.line >= 0 and cs2.lines.has(u.line) and u.pos.distance_to(Vector2(u.line_off.x, float(cs2.lines[u.line].y) - cs2.fwd_of(u.team) * u.line_off.y)) < 70.0).size()
 	var named_ally: bool = cs2.units.any(func(u): return u.team == "blue" and u.ace != "" and not u.captain)
-	print("set pieces: siege waves %s (commander %s, from the edge %s), clash lines blue %d / red %d (active force blue %d / red %d), held=%s max slot error=%.1f spans lane=%s, advanced %d, in formation %d, named ally %s" % [counts, commander.map(func(u): return u.ace), edge_ok, hb, hr, blue_force_count, red_force_count, held_still, max_slot_error, spans, advanced, kept, named_ally])
+	print("set pieces: siege waves %s (commander %s, from the edge %s), clash lines blue %d / red %d (deployed blue %d / red %d; active blue %d / red %d), held=%s max slot error=%.1f spans lane=%s, advanced %d, in formation %d, named ally %s" % [counts, commander.map(func(u): return u.ace), edge_ok, hb, hr, blue_clash_deployed, red_clash_deployed, blue_force_count, red_force_count, held_still, max_slot_error, spans, advanced, kept, named_ally])
 	print("line-slot diagnostic: %s %s actual=%s expected=%s velocity=%s" % [worst_slot_team, worst_slot_ship, worst_slot_pos, worst_slot_expected, worst_slot_velocity])
 	if not (counts[0] >= 3 and counts[2] > counts[0] and not commander.is_empty() and edge_ok
-		and hb >= 5 and hr >= 6 and red_force_count > blue_force_count
+		and hb >= 5 and hr >= 6 and red_clash_deployed > blue_clash_deployed
 		and held_still and spans and advanced >= 4 and named_ally):
 		fails += 1
 	# a living war: dropping into a war zone, chatter that follows losses, calls for help, hulls kept off structures
