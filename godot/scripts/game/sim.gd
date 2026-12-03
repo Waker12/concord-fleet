@@ -950,6 +950,15 @@ func spawn_group(team: String, ships: Array, y: float, wing := false, warp := fa
 			if wing and ships[i].has("off"):
 				u.woff = Vector2(float(ships[i].off[0]), float(ships[i].off[1]))
 			var an: String = str(ships[i].get("ace", ""))
+			u.vessel_name = str(ships[i].get("vessel_name", ""))
+			if u.vessel_name != "":
+				# Named vessels are elite variants of an existing hull, not new ship classes.
+				u.def = u.def.duplicate(true)
+				u.def.aura = maxf(float(u.def.get("aura", 0.0)), 180.0)
+				u.maxhp *= 1.3
+				u.hp *= 1.3
+				u.maxsh *= 1.2
+				u.sh *= 1.2
 			if an != "":
 				make_ace(u, an)
 			elif team == "red" and campaign and u.size != "s" and randf() < 0.06:
@@ -3205,8 +3214,13 @@ func update(dt: float) -> void:
 		aim_turrets(st, tg, dt)
 		st.cd -= dt
 		if tg != null and st.cd <= 0 and aimed(st, 0, tg) and not st.ts[0].busy:
-			st.cd = 8.4
-			fire_battery(st, 0, tg, 60, "", 14)
+			# Defense platforms are fixed heavy batteries: a full volley should threaten a large hull.
+			if st.sid == "defense":
+				st.cd = 6.0
+				fire_battery(st, 0, tg, 150.0, "", 20.0)
+			else:
+				st.cd = 8.4
+				fire_battery(st, 0, tg, 60.0, "", 14.0)
 	update_builders(dt)
 	if campaign:
 		_update_loot(dt)
