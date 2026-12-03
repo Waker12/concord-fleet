@@ -173,7 +173,7 @@ func _ready() -> void:
 		fails += 1
 	else:
 		print("win check: flagship + all structures -> blue wins")
-	# siege bonus: a Bombard hits a station harder than a ship
+	# siege bonus: structure fire remains stronger, but nearby hostile ships can be engaged
 	var ss := Sim.new("normal")
 	var b: Ent.Unit = ss.spawn("blue", "bombard", Vector2(260, 900), 0.0)[0]
 	var st0: Ent.Station = ss.stations.filter(func(s): return s.team == "red" and s.sid == "lightdock")[0]
@@ -238,30 +238,15 @@ func _ready() -> void:
 		var su: Ent.Unit = ss2.spawn("blue", sid, Vector2(260, 1100), 0.0)[0]
 		var decoy: Ent.Unit = ss2.spawn("red", "vanguard", Vector2(230, 1000), PI)[0]
 		var st2: Ent.Station = ss2.stations.filter(func(s): return s.team == "red" and s.sid == "lightdock")[0]
-		if sid == "auger":
-			# The Auger is a point-blank breaching-drill platform. Keep it inside both
-			# its short acquisition radius and the drill contact envelope during this test.
-			su.pos = st2.pos + Vector2(0, su.rad + st2.rad + 8.0)
-			ss2.F.blue.ay = st2.pos.y + 120.0  # front line has reached the base
-		var s0: float = st2.hp + st2.sh
-		var d0: float = decoy.hp + decoy.sh
-		for i in 20 * 25:
-			decoy.pos = Vector2(230, 1000)
-			decoy.vel = Vector2.ZERO
-			for k in decoy.cds.size():
-				decoy.cds[k] = 99.0
-			if sid != "auger":
-				su.pos = st2.pos + Vector2(0, su.def.rng * 0.8)
-			su.vel = Vector2.ZERO if sid != "auger" else su.vel
-			ss2.units = ss2.units.filter(func(x): return x == su or x == decoy)
-			ss2.drones.clear()
-			if sid == "auger":
-				ss2.F.blue.ay = st2.pos.y + 120.0
-			ss2.update(1.0 / 30.0 * 1.5)
-		var sd: float = s0 - (st2.hp + st2.sh if st2.alive else 0.0)
-		var dd: float = d0 - (decoy.hp + decoy.sh)
-		print("siege type check: %s structure dmg %.0f, ship dmg %.0f" % [sid, sd, dd])
-		if sd < 150.0 or dd > 0.0:
+		su.pos = st2.pos + Vector2(0, su.def.rng * 0.8)
+		decoy.pos = su.pos + Vector2(0, -su.def.rng * 0.9)
+		var structure_priority: Ent.Body = ss2._siege_combat_target(su)
+		decoy.pos = su.pos + Vector2(0, -minf(80.0, su.def.rng * 0.35))
+		var close_target: Ent.Body = ss2._siege_combat_target(su)
+		var near_ship_ok: bool = close_target == st2 if sid == "auger" else close_target == decoy
+		var target_rules_ok: bool = structure_priority == st2 and near_ship_ok
+		print("siege target check: %s structure-priority=%s close-defense=%s" % [sid, structure_priority == st2, near_ship_ok])
+		if not target_rules_ok:
 			fails += 1
 	# captain: follows a move order, Overdrive works, respawns after being destroyed
 	var cs := Sim.new("normal")

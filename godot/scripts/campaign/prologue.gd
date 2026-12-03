@@ -22,11 +22,23 @@ var _siege_reinforce_at := 40.0
 
 func create_sim(difficulty: String) -> Sim:
 	var cfg := {"blue_flag": true, "red_flag": false,
-		"red": [], "blue": [{"id": "lightdock"}, {"id": "miningdock"}, {"id": "lab"}, {"id": "defense"}, {"id": "capyard"}], "lane": DB.H0, "width": DB.W0, "disable_director": true, "eng": {}}
+		"red": [], "blue": [{"id": "lightdock"}, {"id": "miningdock"}, {"id": "lab"}, {"id": "defense"}, {"id": "capyard"}], "lane": DB.H0, "width": DB.W0, "disable_director": true, "tutorial_aggressive": true, "eng": {}}
 	var battle := Sim.new(difficulty, true, cfg)
 	battle.stance = "hold"
-	battle.spawn_group("blue", [{"id": "vanguard"}, {"id": "aegis"}], DB.H * 0.68, false, true)
+	battle.F.blue.ay = DB.H * 0.68
+	var opening_allies := battle.spawn_group("blue", [{"id": "vanguard"}, {"id": "aegis"}], DB.H * 0.68, false, true)
+	_set_tutorial_roles(battle, opening_allies)
 	return battle
+
+
+## The Aegis is the forward screen; the heavier Vanguard follows immediately behind it.
+func _set_tutorial_roles(battle: Sim, group: Array) -> void:
+	for ally in group:
+		if ally.ship == "aegis":
+			ally.role = "front"
+		elif ally.ship == "vanguard":
+			ally.role = "mid"
+	battle.formation("blue", 0.0)
 
 func begin(battle: Sim, interface: Hud) -> void:
 	sim = battle
@@ -72,7 +84,9 @@ func update(dt: float) -> void:
 				hud.comms_box.say("opening_return", "home", "")
 				hud.comms_box.say("opening_contact", "command", "")
 				hud.comms_box.say("opening_patrol", "home", "")
-				sim.spawn_group("blue", [{"id": "aegis", "ace": "Commander Mira Solenne"}, {"id": "vanguard"}], DB.H * 0.67, false, true)
+				sim.F.blue.ay = DB.H * 0.67
+				var patrol_allies := sim.spawn_group("blue", [{"id": "aegis", "ace": "Commander Mira Solenne"}, {"id": "vanguard"}], DB.H * 0.67, false, true)
+				_set_tutorial_roles(sim, patrol_allies)
 				_spawn(["wasp", "vanguard", "hornet"], DB.H * 0.31)
 				hud.world.focus_brief(Vector2(DB.CX, DB.H * 0.31), 5.5)
 				hud.banner("PATROL CONTACT · HOSTILES DROPPING IN", Color("#1fd4c8"), 6.0)
@@ -188,23 +202,15 @@ func _spawn(ids: Array, y: float, name_nemesis := false) -> void:
 		ships[ships.size() - 1]["vessel_name"] = "The Eternity"
 	if ships.is_empty():
 		return
-	# Scripted waves use two compact wedges: escorts first, heavier hulls behind.
-	# This keeps tutorial patrols together instead of spreading each ship across the map.
-	var escorts: Array = []
-	var heavies: Array = []
-	for ship in ships:
-		if DB.ship_class(ship.id) in ["large", "capital"]:
-			heavies.append(ship)
-		else:
-			escorts.append(ship)
-	var items: Array = []
-	if not escorts.is_empty():
-		items.append({"squad": escorts})
-	if not heavies.is_empty():
-		items.append({"squad": heavies})
-	var hold := 7.0 if not heavies.is_empty() else 3.0
-	var line_id: int = sim.new_line("red", hold, 160.0, y)
-	sim.warp_line(line_id, items)
+	# Queue ships as independent arrivals: no fixed script line, but a staged warp-in.
+	# Once each hull arrives it joins the live fleet formation and can immediately engage.
+	var red_active: bool = sim.units.any(func(u): return u.alive and u.team == "red")
+	var red_warping: bool = sim.pending_warps.any(func(w): return w.team == "red")
+	var spawn_y: float = sim.F.red.ay
+	if not red_active and not red_warping:
+		spawn_y = y
+		sim.F.red.ay = spawn_y
+	sim.queue_tutorial_warp_group("red", ships, spawn_y)
 
 func dispose() -> void:
 	_disposed = true

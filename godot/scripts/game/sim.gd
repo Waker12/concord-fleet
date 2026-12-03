@@ -779,6 +779,25 @@ func _siege_target(u: Ent.Unit):
 			best = ef
 	return best
 
+## Siege batteries prefer structures, but switch to nearby hostile ships when they threaten the firing line.
+## Their existing vsShip multiplier keeps this secondary anti-ship fire weaker than their structure damage.
+func _siege_combat_target(u: Ent.Unit) -> Ent.Body:
+	var structure_target = _siege_target(u)
+	# Auger is a contact-range breaching drill; keep its specialist role structure-only.
+	if u.ship == "auger":
+		return structure_target
+	var ship_target: Ent.Body = pick_target(u)
+	if ship_target == null:
+		return structure_target
+	if structure_target == null:
+		return ship_target
+	var ship_distance: float = u.pos.distance_to(ship_target.pos)
+	var structure_distance: float = u.pos.distance_to(structure_target.pos)
+	var screen_range: float = minf(260.0, u.def.rng * 0.62)
+	if ship_distance <= screen_range or ship_distance < structure_distance * 0.78:
+		return ship_target
+	return structure_target
+
 ## ---- captain (player ship) ------------------------------------------------------------------
 func _captain_def() -> Dictionary:
 	var d: Dictionary = def_for("blue", "falchion").duplicate(true)
@@ -994,6 +1013,45 @@ func spawn_group(team: String, ships: Array, y: float, wing := false, warp := fa
 				var length: float = (u.d.bounds.bot - u.d.bounds.top) * u.s
 				fx.warp_in(u.pos, u.rot, length, DB.TEAMS[team].e, WARP_T[DB.ship_class(u.ship)])
 	return out
+
+## Tutorial wave arrivals are staggered without assigning ships to a scripted line.
+## Each hull joins the normal fleet formation only after its warp-in completes.
+func queue_tutorial_warp_group(team: String, ships: Array, y: float, interval := 0.26) -> int:
+	var queued := 0
+	var reserved: Array = []
+	var total: int = ships.size()
+	var rot: float = 0.0 if team == "blue" else PI
+	for i in total:
+		var ship: Dictionary = ships[i].duplicate(true)
+		var sid: String = str(ship.get("id", ""))
+		if not DB.U.has(sid):
+			continue
+		var radius: float = DB.ships[sid].bounds.hw * float(DB.U[sid].sc) + 12.0
+		var x: float = DB.CX + (float(i) - float(total - 1) * 0.5) * 112.0
+		var desired := Vector2(
+			clampf(x, radius + 18.0, DB.W - radius - 18.0),
+			clampf(y + float(i % 2) * 48.0, radius + 18.0, DB.H - radius - 18.0)
+		)
+		var safe := _safe_spawn_position(desired, radius, null, reserved, true)
+		if safe == Vector2.INF:
+			push_warning("Tutorial warp arrival has no safe drop point for %s" % sid)
+			continue
+		reserved.append([safe, radius])
+		var cls: String = DB.ship_class(sid)
+		var duration: float = WARP_T[cls] + float(i) * maxf(0.0, interval)
+		var length: float = (DB.ships[sid].bounds.bot - DB.ships[sid].bounds.top) * float(DB.U[sid].sc)
+		pending_warps.append({
+			"team": team,
+			"ship": ship,
+			"pos": safe,
+			"rot": rot,
+			"t": duration,
+			"cls": cls,
+			"tag": -1
+		})
+		fx.warp_in(safe, rot, length, DB.TEAMS[team].e, duration)
+		queued += 1
+	return queued
 
 func warp_group_at(team: String, ships: Array, at: Vector2, tag := -1) -> Array:
 	var out: Array = spawn_group(team, ships, at.y, false, true)
@@ -2622,7 +2680,7 @@ func formation(team: String, dt: float) -> void:
 	var own_power := power(team)
 	var enemy_power := power(other(team))
 	var ratio: float = own_power / maxf(1.0, enemy_power)
-	var outgunned: bool = should_hold_for_reinforcements(own_power, enemy_power, bool(Fm.out))
+	var outgunned: bool = false if bool(cfg.get("tutorial_aggressive", false)) else should_hold_for_reinforcements(own_power, enemy_power, bool(Fm.out))
 	Fm.out = outgunned
 	var all = units.filter(func(u): return u.team == team and not u.captain and not u.wing and not u.convoy)
 	for u in all:
@@ -2692,7 +2750,7 @@ func formation(team: String, dt: float) -> void:
 	else:
 		goal = Lp.home
 	# a side holding this sector guards its structures instead of marching down the lane
-	if campaign and stn == "push" and (structures_left(team) > 0 or flag[team].alive) and structures_left(other(team)) == 0 and not flag[other(team)].alive:
+	if campaign and not bool(cfg.get("tutorial_aggressive", false)) and stn == "push" and (structures_left(team) > 0 or flag[team].alive) and structures_left(other(team)) == 0 and not flag[other(team)].alive:
 		goal = _guard_y(team)
 		stn = "guard"
 	if stn == "push":
@@ -2758,7 +2816,7 @@ func _uses_combat_approach(u: Ent.Unit, has_target) -> bool:
 		and u.line < 0 and u.hold_t <= 0.0 and not u.fall
 		and (not u.wing or wing_free)
 		and not (u.team == "blue" and stance == "retreat")
-		and not F[u.team].out
+		and (bool(cfg.get("tutorial_aggressive", false)) or not F[u.team].out)
 	)
 
 func steer_ship(u: Ent.Unit, dt: float, has_target) -> void:
@@ -3378,7 +3436,9 @@ func _update_unit(u: Ent.Unit, dt: float) -> void:
 		if tg == null and ef.alive and u.pos.distance_to(ef.pos) < def.rng + 50:
 			tg = ef
 	if def.get("siege", 0):
-		tg = _siege_target(u)  # siege ships ignore enemy ships entirely
+		var siege_target = _siege_combat_target(u)
+		if siege_target != null:
+			tg = siege_target
 	if u.captain and cap_focus != null and cap_focus.alive and u.pos.distance_to(cap_focus.pos) < def.rng + 30.0:
 		tg = cap_focus   # the player's focus-fire order
 	if u.line >= 0 and lines.has(u.line):
