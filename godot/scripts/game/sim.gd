@@ -3666,6 +3666,8 @@ func _update_siege_slot(u: Ent.Unit, tg, dt: float) -> void:
 			fx.kick(3.5)
 			fx.snd("battery_fire_huge", from)
 			shots_by["siege_cannon"] = int(shots_by.get("siege_cannon", 0)) + 1
+			if target.kind == Ent.STATION or target.kind == Ent.FLAG:
+				shots_by["siege_cannon_structure"] = int(shots_by.get("siege_cannon_structure", 0)) + 1
 			u.siege_busy = false
 			u.siege_charge = 0.0
 			u.siege_cd = float(profile.cooldown)
