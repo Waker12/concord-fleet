@@ -2734,10 +2734,10 @@ func _separate_overlapping_hulls() -> void:
 			var hull_clearance: float = 38.0 if a_heavy and b_heavy else (30.0 if a_heavy or b_heavy else 20.0)
 			var min_gap: float = maxf(a.rad, a.length * 0.25) + maxf(b.rad, b.length * 0.25) + hull_clearance
 			var d: float = delta.length()
-			if d >= min_gap * 0.72:
+			if d >= min_gap:
 				continue
 			var normal: Vector2 = delta / d if d > 0.001 else Vector2.RIGHT.rotated(float((a.id * 31 + b.id * 17) % 628) / 100.0)
-			var penetration: float = min_gap * 0.72 - d
+			var penetration: float = min_gap - d
 			var mass_a: float = 8.0 if a_heavy and a.def.get("cap", 0) else (4.0 if a_heavy else (2.0 if a.size == "m" else 1.0))
 			var mass_b: float = 8.0 if b_heavy and b.def.get("cap", 0) else (4.0 if b_heavy else (2.0 if b.size == "m" else 1.0))
 			var total_mass: float = mass_a + mass_b
@@ -2745,9 +2745,10 @@ func _separate_overlapping_hulls() -> void:
 			b.pos -= normal * penetration * (mass_a / total_mass)
 			var closing: float = (a.vel - b.vel).dot(normal)
 			if closing < 0.0:
-				var impulse: float = closing * 0.8
-				a.vel -= normal * impulse * (mass_b / total_mass)
-				b.vel += normal * impulse * (mass_a / total_mass)
+				# Inelastic contact: remove only inward relative velocity. Do not add
+				# rebound energy, so a correction cannot turn into visible bouncing.
+				a.vel -= normal * closing * (mass_b / total_mass)
+				b.vel += normal * closing * (mass_a / total_mass)
 
 func steer_ship(u: Ent.Unit, dt: float, has_target) -> void:
 	var aim_t = u.aim_tgt if u.aim_tgt != null else (has_target if u.def.get("aimHull", 0) and has_target != null else null)
@@ -2758,7 +2759,9 @@ func steer_ship(u: Ent.Unit, dt: float, has_target) -> void:
 	# Attackers receive a real firing-lane destination instead of remaining glued
 	# to their formation slot. The lane is selected deterministically per hull.
 	if has_target != null and has_target.alive and not u.captain:
-		var radial: Vector2 = u.pos - has_target.pos
+		# Anchor the approach vector to the assigned formation slot. Using the
+		# ship's changing position here makes the firing lane orbit with the hull.
+		var radial: Vector2 = slot - has_target.pos
 		if radial.length_squared() < 1.0:
 			radial = Vector2(0.0, -fw)
 		radial = radial.normalized()
