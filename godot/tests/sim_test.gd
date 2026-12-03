@@ -329,113 +329,78 @@ func _ready() -> void:
 	print("turn check: kept %.0f%% speed through a half-turn=%s" % [turn_min_speed / maxf(1.0, turn_start_speed) * 100.0, turn_ok])
 	if not turn_ok:
 		fails += 1
-	# Target-aware combat steering must advance ships out of their formation slot
-	# toward a stable firing lane instead of merely turning turrets from formation (20 s approach window).
+	# A ship already inside weapon range holds its formation slot while its turrets engage.
 	var attack_probe := Sim.new("normal", false, {"blue_flag": false, "red_flag": false, "blue": [], "red": [],
 		"lane": DB.H0, "width": DB.W0, "disable_director": true, "eng": {}})
 	var attacker: Ent.Unit = attack_probe.spawn("blue", "vanguard", Vector2(DB.CX, DB.H * 0.68), 0.0)[0]
-	var attack_target: Ent.Unit = attack_probe.spawn("red", "paladin", Vector2(DB.CX, DB.H * 0.36), PI)[0]
+	var attack_target: Ent.Unit = attack_probe.spawn("red", "paladin", Vector2(DB.CX, DB.H * 0.68 - 120.0), PI)[0]
 	attacker.slot = attacker.pos
 	attacker.has_slot = true
 	attacker.vel = Vector2.ZERO
-	var attack_start_distance: float = attacker.pos.distance_to(attack_target.pos)
-	for tick in 600:
-		attack_probe.t += 1.0 / 30.0
+	var attack_start: Vector2 = attacker.pos
+	for tick in 120:
 		attack_probe.steer_ship(attacker, 1.0 / 30.0, attack_target)
-	var attack_end_distance: float = attacker.pos.distance_to(attack_target.pos)
-	var attack_advanced: bool = attack_end_distance < attack_start_distance - 120.0
-	var attack_lane_safe: bool = attack_end_distance > attacker.rad + attack_target.rad + 20.0
-	var attack_in_weapon_range: bool = attack_end_distance <= attacker.def.rng + attack_target.rad
-	var expected_firing_range: float = clampf(attacker.def.rng * 0.72,
-		attack_target.rad + attacker.rad + 28.0, maxf(attack_target.rad + attacker.rad + 28.0, attacker.def.rng - 12.0))
-	var expected_lane_distance: float = sqrt(expected_firing_range * expected_firing_range + pow(minf(36.0, attacker.def.rng * 0.10), 2.0))
-	var lane_error: float = absf(attack_end_distance - expected_lane_distance)
-	var attack_lane_reached: bool = lane_error < 45.0
-	print("combat approach: distance %.0f -> %.0f, advanced=%s, hull clearance=%s, weapon range=%s, lane error=%.1f" % [
-		attack_start_distance, attack_end_distance, attack_advanced, attack_lane_safe, attack_in_weapon_range, lane_error])
-	if not attack_advanced or not attack_lane_safe or not attack_in_weapon_range or not attack_lane_reached:
+	var attack_hold_ok: bool = attacker.pos.distance_to(attack_start) < 1.0 		and attacker.pos.distance_to(attack_target.pos) <= attacker.def.rng + attack_target.rad
+	print("formation firing: holds assigned slot while engaging within range=%s" % attack_hold_ok)
+	if not attack_hold_ok:
 		fails += 1
-	var attack_strafe_start: Vector2 = attacker.pos
-	var attack_range_start: float = attacker.pos.distance_to(attack_target.pos)
+
+	# The fleet controller moves every assigned slot by the same amount while
+	# already engaged, rather than sending ships on separate target orbits.
+	var advance_probe := Sim.new("normal", false, {"blue_flag": false, "red_flag": false, "blue": [], "red": [],
+		"lane": DB.H0, "width": DB.W0, "disable_director": true, "eng": {}})
+	var advance_a: Ent.Unit = advance_probe.spawn("blue", "vanguard", Vector2(DB.CX - 60.0, DB.H * 0.60), 0.0)[0]
+	var advance_b: Ent.Unit = advance_probe.spawn("blue", "paladin", Vector2(DB.CX + 60.0, DB.H * 0.60), 0.0)[0]
+	var advance_enemy: Ent.Unit = advance_probe.spawn("red", "vanguard", Vector2(DB.CX, DB.H * 0.60 - 120.0), PI)[0]
+	advance_probe.F.blue.ay = DB.H * 0.60
+	advance_probe.F.red.ay = DB.H * 0.35
+	advance_probe.formation("blue", 0.0)
+	advance_a.pos = advance_a.slot
+	advance_b.pos = advance_b.slot
+	var advance_before: float = advance_probe.F.blue.ay
+	var slot_a_before: Vector2 = advance_a.slot
+	var slot_b_before: Vector2 = advance_b.slot
+	advance_probe.formation("blue", 1.0)
+	var fleet_delta: float = advance_probe.F.blue.ay - advance_before
+	var slot_a_delta: float = advance_a.slot.y - slot_a_before.y
+	var slot_b_delta: float = advance_b.slot.y - slot_b_before.y
+	var fleet_advance_ok: bool = fleet_delta < -1.0 		and absf(slot_a_delta - fleet_delta) < 0.1 and absf(slot_b_delta - fleet_delta) < 0.1 		and absf((advance_a.slot.x - advance_b.slot.x) - (slot_a_before.x - slot_b_before.x)) < 0.1
+	print("coordinated fleet advance: line %.1f px, slot deltas %.1f / %.1f, coherent=%s" % [
+		fleet_delta, slot_a_delta, slot_b_delta, fleet_advance_ok])
+	if not fleet_advance_ok:
+		fails += 1
+
+	# Ship hulls can overlap and pass through one another; there is no traffic steering
+	# or post-movement overlap correction.
+	var pass_probe := Sim.new("normal", false, {"blue_flag": false, "red_flag": false,
+		"blue": [], "red": [], "lane": DB.H0, "width": DB.W0, "disable_director": true, "eng": {}})
+	var pass_a: Ent.Unit = pass_probe.spawn("blue", "vanguard", Vector2(DB.CX - 160.0, DB.H * 0.5), PI / 2.0)[0]
+	var pass_b: Ent.Unit = pass_probe.spawn("red", "vanguard", Vector2(DB.CX + 160.0, DB.H * 0.5), -PI / 2.0)[0]
+	pass_a.rot = PI / 2.0
+	pass_b.rot = -PI / 2.0
+	pass_a.slot = Vector2(DB.CX + 220.0, DB.H * 0.5)
+	pass_b.slot = Vector2(DB.CX - 220.0, DB.H * 0.5)
+	pass_a.has_slot = true
+	pass_b.has_slot = true
+	pass_a.vel = Vector2.ZERO
+	pass_b.vel = Vector2.ZERO
+	var pass_required_gap: float = maxf(pass_a.rad, pass_a.length * 0.25) + maxf(pass_b.rad, pass_b.length * 0.25)
+	var pass_min_gap: float = INF
+	var passed_through := false
+	var overlap_seen := false
 	for tick in 600:
-		attack_probe.t += 1.0 / 30.0
-		attack_probe.steer_ship(attacker, 1.0 / 30.0, attack_target)
-	var attack_strafe_distance: float = attacker.pos.distance_to(attack_strafe_start)
-	var attack_range_end: float = attacker.pos.distance_to(attack_target.pos)
-	var attack_strafe_ok: bool = attack_strafe_distance > 35.0 and absf(attack_range_end - attack_range_start) < 75.0
-	print("combat strafe: moved %.1f px while holding firing distance (range %.1f -> %.1f), controlled=%s" % [
-		attack_strafe_distance, attack_range_start, attack_range_end, attack_strafe_ok])
-	if not attack_strafe_ok:
-		fails += 1
-	var approach_guard_ok: bool = attack_probe._uses_combat_approach(attacker, attack_target)
-	attacker.line = 0
-	approach_guard_ok = approach_guard_ok and not attack_probe._uses_combat_approach(attacker, attack_target)
-	attacker.line = -1
-	attacker.hold_t = 1.0
-	approach_guard_ok = approach_guard_ok and not attack_probe._uses_combat_approach(attacker, attack_target)
-	attacker.hold_t = 0.0
-	attacker.fall = true
-	approach_guard_ok = approach_guard_ok and not attack_probe._uses_combat_approach(attacker, attack_target)
-	attacker.fall = false
-	attacker.wing = true
-	attack_probe.wing_free = false
-	approach_guard_ok = approach_guard_ok and not attack_probe._uses_combat_approach(attacker, attack_target)
-	attack_probe.wing_free = true
-	approach_guard_ok = approach_guard_ok and attack_probe._uses_combat_approach(attacker, attack_target)
-	attacker.wing = false
-	attacker.captain = true
-	approach_guard_ok = approach_guard_ok and not attack_probe._uses_combat_approach(attacker, attack_target)
-	attacker.captain = false
-	attack_probe.stance = "retreat"
-	approach_guard_ok = approach_guard_ok and not attack_probe._uses_combat_approach(attacker, attack_target)
-	attack_probe.stance = "push"
-	print("combat approach respects line/hold/fall/wing/captain/retreat orders=%s" % approach_guard_ok)
-	if not approach_guard_ok:
-		fails += 1
-	# Crossing hulls predict traffic conflicts and yield before contact; overlap recovery is inelastic.
-	var traffic_probe := Sim.new("normal", false, {"blue_flag": false, "red_flag": false,
-		"blue": [], "red": [], "lane": DB.H0, "width": DB.W0, "disable_director": true, "eng": {}})
-	var cross_a: Ent.Unit = traffic_probe.spawn("blue", "vanguard", Vector2(DB.CX - 180.0, DB.H * 0.5), PI / 2.0)[0]
-	var cross_b: Ent.Unit = traffic_probe.spawn("blue", "vanguard", Vector2(DB.CX + 180.0, DB.H * 0.5), -PI / 2.0)[0]
-	cross_a.slot = cross_b.pos
-	cross_b.slot = cross_a.pos
-	cross_a.has_slot = true
-	cross_b.has_slot = true
-	cross_a.vel = Vector2.RIGHT * cross_a.def.sp * 0.8
-	cross_b.vel = Vector2.LEFT * cross_b.def.sp * 0.8
-	var traffic_gap: float = maxf(cross_a.rad, cross_a.length * 0.25) + maxf(cross_b.rad, cross_b.length * 0.25) + 20.0
-	var min_traffic_gap: float = INF
-	var overlap_frames := 0
-	for tick in 300:
-		traffic_probe._prepare_avoidance()
-		traffic_probe.steer_ship(cross_a, 1.0 / 30.0, null)
-		traffic_probe.steer_ship(cross_b, 1.0 / 30.0, null)
-		var live_gap: float = cross_a.pos.distance_to(cross_b.pos)
-		min_traffic_gap = minf(min_traffic_gap, live_gap)
-		if live_gap < traffic_gap - 0.1:
-			overlap_frames += 1
-		traffic_probe._separate_overlapping_hulls()
-	var traffic_ok: bool = overlap_frames == 0 and min_traffic_gap >= traffic_gap - 0.1
-	print("crossing allied traffic: min gap %.1f / required %.1f, overlap frames=%d, safe=%s" % [
-		min_traffic_gap, traffic_gap, overlap_frames, traffic_ok])
-	if not traffic_ok:
-		fails += 1
-	var collision_probe := Sim.new("normal", false, {"blue_flag": false, "red_flag": false,
-		"blue": [], "red": [], "lane": DB.H0, "width": DB.W0, "disable_director": true, "eng": {}})
-	var hull_a: Ent.Unit = collision_probe.spawn("blue", "vanguard", Vector2(DB.CX, DB.H * 0.5), 0.0)[0]
-	var hull_b: Ent.Unit = collision_probe.spawn("blue", "paladin", Vector2(DB.CX + 8.0, DB.H * 0.5), 0.0)[0]
-	hull_a.pos = Vector2(DB.CX, DB.H * 0.5)
-	hull_b.pos = Vector2(DB.CX + 8.0, DB.H * 0.5)
-	hull_a.vel = Vector2(24.0, 0.0)
-	hull_b.vel = Vector2(-24.0, 0.0)
-	var required_gap: float = maxf(hull_a.rad, hull_a.length * 0.25) + maxf(hull_b.rad, hull_b.length * 0.25) + 30.0
-	collision_probe._separate_overlapping_hulls()
-	var resolved_gap: float = hull_a.pos.distance_to(hull_b.pos)
-	var closing_after: float = (hull_a.vel - hull_b.vel).dot((hull_a.pos - hull_b.pos).normalized())
-	var collision_ok: bool = resolved_gap >= required_gap - 0.1 and closing_after >= -0.01
-	print("inelastic hull recovery: required %.1f, actual %.1f, inward velocity %.3f, safe=%s" % [
-		required_gap, resolved_gap, closing_after, collision_ok])
-	if not collision_ok:
+		pass_probe.steer_ship(pass_a, 1.0 / 30.0, null)
+		pass_probe.steer_ship(pass_b, 1.0 / 30.0, null)
+		var live_gap: float = pass_a.pos.distance_to(pass_b.pos)
+		pass_min_gap = minf(pass_min_gap, live_gap)
+		if live_gap < pass_required_gap:
+			overlap_seen = true
+		if pass_a.pos.x > pass_b.pos.x:
+			passed_through = true
+	var pass_through_ok: bool = passed_through and overlap_seen and pass_min_gap < pass_required_gap
+	print("ship pass-through: minimum gap %.1f / hull envelope %.1f, crossed=%s, allowed=%s" % [
+		pass_min_gap, pass_required_gap, passed_through, pass_through_ok])
+	if not pass_through_ok:
 		fails += 1
 	# Hull impacts follow the incoming direction; bridge damage is a bounded one-shot event.
 	var impact_fx := FX.new()
