@@ -7,6 +7,10 @@ Current default branch: `main`
 
 This document records the project's evolution from the original HTML prototype through the Godot port, the GitHub migration, the major feature and engineering milestones, and the current development direction. It combines the repository's commit/PR history with the project's maintained `HANDOVER.md` and recorded design decisions.
 
+## 3 December 2026 — Symmetric outgunned hold doctrine (PR pending)
+
+Both blue and red fleets now assess available frontline strength using surviving, non-withdrawing ships that have completed warp-in. A fleet holds its line when its available strength falls below 70% of the opposing fleet, and resumes its advance only after reaching 80% strength. This hysteresis prevents rapid attack/hold switching. While holding, ships continue firing at targets within weapon range but do not break formation to pursue; wing escorts stay with their formation, and siege ships do not rush ahead to firing positions. The prior red-campaign-attacker exception was removed. Production and existing strategic reinforcement systems remain responsible for bringing in additional ships; arriving ships count once they are combat-ready. Simulation tests cover both factions, the campaign attacker case, the hold/resume thresholds and reinforcement recovery.
+
 ## 3 December 2026 — Minimap removal, strict camera bounds and ship pass-through (PR #49 pending)
 
 The battle minimap was removed from the HUD, its toggle and hotkey were retired, and its settings key and drawing script were deleted. The camera now clamps the full visible viewport to the battlefield rectangle, centring on an axis when the viewport is larger than that map dimension. Ship-to-ship predictive avoidance and overlap correction were removed so crossing ships no longer reroute, brake or push each other apart; structure avoidance remains intact. The regression test now verifies that overlapping ship hulls are not forcibly separated.
