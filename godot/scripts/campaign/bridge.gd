@@ -178,6 +178,8 @@ static func write_back(camp: Campaign, sim: Sim) -> void:
 		var se := {"id": fe.id, "dmg": fe.dmg}
 		if fe.ace != "":
 			se["ace"] = fe.ace
+		if str(fe.get("vessel_name", "")) != "":
+			se["vessel_name"] = fe.vessel_name
 		ff.ships = [se]
 		camp._stage_fleet(ff, dest, "retreat")
 		camp._log("%s retreats from %s toward %s." % [DB.ships[fe.id].name, n.name, camp.nodes[dest].name])
@@ -195,6 +197,8 @@ static func write_back(camp: Campaign, sim: Sim) -> void:
 		if not u.alive or u.leave_t >= 0.0 or u.captain or u.convoy  or u.ship == "brood" or u.team == "civ":
 			continue
 		var e := {"id": u.ship, "dmg": _unit_dmg(u)}
+		if u.vessel_name != "":
+			e["vessel_name"] = u.vessel_name
 		if u.ace != "" and u.ace != "Derelict":
 			e["ace"] = u.ace
 		if u.wing:
