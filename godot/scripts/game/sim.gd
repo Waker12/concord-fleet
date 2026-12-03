@@ -2764,12 +2764,10 @@ func steer_ship(u: Ent.Unit, dt: float, has_target) -> void:
 	var ds: float = max_v * minf(1.0, d / 80.0) * ((0.25 + 0.75 * align) if far else 1.0)
 	var acc = dv / d * ds - u.vel
 	var turning_away: bool = far and align < 0.35
-	if turning_away:
-		# Coast on the existing trajectory during a hard turn; rotate first, then thrust into the new course.
-		pass
-	else:
-		var af = clampf(acc.dot(fv), -def.acc * 0.08, def.acc)
-		var al = clampf(acc.dot(lv), -def.acc * 0.12, def.acc * 0.12)
+	var af := 0.0
+	if not turning_away:
+		var al := clampf(acc.dot(lv), -def.acc * 0.12, def.acc * 0.12)
+		af = clampf(acc.dot(fv), -def.acc * 0.08, def.acc)
 		u.vel += (fv * af + lv * al) * dt
 		# Preserve backwards momentum briefly as the bow swings around; bleed only lateral drift.
 		u.vel = fv * u.vel.dot(fv) + lv * u.vel.dot(lv) * pow(0.2, dt)
