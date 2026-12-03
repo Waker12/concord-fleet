@@ -1162,7 +1162,7 @@ func new_line(team: String, hold: float, depth: float, at_y := INF) -> int:
 
 ## Warp `ships` into line `id` as new rows behind the ones already there.
 ## Squad wedge: leader first, then wingmates beside and behind (x across, y rows back), scaled by the leader's size.
-const SQUAD_OFF := [Vector2(0, 0), Vector2(-42, 28), Vector2(42, 28), Vector2(0, 62), Vector2(-82, 58), Vector2(82, 58)]
+const SQUAD_OFF := [Vector2(0, 0), Vector2(-72, 34), Vector2(72, 34), Vector2(0, 74), Vector2(-138, 78), Vector2(138, 78)]
 
 func _squad_slot_width(squad: Array) -> float:
 	var lead_class: String = DB.ship_class(squad[0].id)
@@ -1712,7 +1712,7 @@ func _siege_slot(u: Ent.Unit, i: int, n: int, Fm: Dictionary, fw: float) -> void
 	if best == null and flag[foe].alive:
 		best = flag[foe]
 	var front_y: float = Fm.ay - fw * 30.0
-	var spread: float = (i - (n - 1) / 2.0) * 58.0
+	var spread: float = (i - (n - 1) / 2.0) * 144.0
 	var spot := Vector2(DB.CX + spread, Fm.ay - fw * 50.0)
 	if best != null:
 		var melee: bool = u.def.get("melee", 0)
