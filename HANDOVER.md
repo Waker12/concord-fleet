@@ -6,6 +6,8 @@ Always research (web) before designing new content: the user asked for this expl
 
 ## Where things stand
 
+**Tutorial presentation work in progress:** A focused review branch is updating the opening sequence with a player warp-in, non-pausing bottom-screen typewriter comms, formation-based staged enemy arrivals, sharper turret rendering, corrected waypoint pointers, and stronger ship-class warp effects. Treat this as pending until its checks and browser preview pass.
+
 | Part | State |
 |---|---|
 | `art/` HTML prototype | Complete and the **source of truth for data** (ships, stats, costs). Still portrait. Playable via `art/play.html` (published artifact). |
