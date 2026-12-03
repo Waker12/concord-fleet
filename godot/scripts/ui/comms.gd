@@ -122,12 +122,15 @@ func _ready() -> void:
 	h.add_child(portrait)
 	var v := UI.vbox(2)
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	name_l = UI.label("", 12, UI.FG, UI.mono)
 	v.add_child(name_l)
 	text_l = UI.label("", 12, UI.FG)
 	text_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	text_l.custom_minimum_size = Vector2.ZERO
+	text_l.custom_minimum_size = Vector2(0, 30)
 	text_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text_l.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	text_l.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	text_l.max_lines_visible = 3
 	text_l.clip_text = true
 	v.add_child(text_l)
