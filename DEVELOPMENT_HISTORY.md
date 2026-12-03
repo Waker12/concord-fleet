@@ -438,3 +438,5 @@ Update this document when a meaningful feature is merged, a major design decisio
 - Regression coverage checks the default square arena, square campaign sector dimensions and square camera framing. Automated and browser checks must pass on the updated PR head before visual behaviour is marked verified; real-device visual confirmation remains separate.
 
 - Follow-up: campaign tactical bases now use stable seeded interior cluster centers rather than edge-based line positions; the captain spawns near the local allied base (or central safe point for an unclaimed sector), and fleets enter from repeatable interior drop zones while avoiding the player's chosen arrival point. The tutorial is excluded and keeps its far-right Earth Station. The strategic starmap now renders individual fleet hull miniatures, route direction arrows, and explicit ally/hostile intent badges while preserving fog-of-war rules.
+
+- Campaign base placement was tightened after checking the scaled asteroid layout: seeded site selection now prefers clear pockets around asteroid fields, building clusters are tighter, and regression QA checks field clearance as well as repeatability and separation.

@@ -854,3 +854,5 @@ Next: node variety (siege / defend / assist / intercept framing, missions like B
 
 - Campaign battlefield positioning is now seeded per sector: each side's flagship/structures form a compact interior cluster, campaign captains rally near their local allied installation (or a central safe rally point in unclaimed space), and persistent allied/enemy fleets warp into deterministic interior drop zones. Player-selected arrival points are kept clear of those fleet drop zones. Tutorial remains authored and keeps Earth Station at its far-right location.
 - Strategic fleet markers show individual persistent hull miniatures and ship counts; route arrows and side/status badges make movement, assembly, engagement and holding intent easier to distinguish. Hostile composition and full intent remain masked without sensor visibility or strategic intelligence.
+
+- Base-site sampling also scores the scaled asteroid fields. The compact building offsets were tightened and the deterministic placement sampler chooses clear pockets first, then separates opposing clusters. Campaign placement regression checks asteroid clearance.
