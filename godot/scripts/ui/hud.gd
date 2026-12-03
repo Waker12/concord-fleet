@@ -400,7 +400,7 @@ func _layout() -> void:
 	comms_box.position = Vector2(m, 88)
 	var comms_w := minf(380.0, maxf(220.0, vs.x * 0.46))
 	comms_box.custom_minimum_size = Vector2(comms_w, 0)
-	comms_box.size = Vector2(comms_w, 76.0)
+	comms_box.size = Vector2(comms_w, 94.0)
 	comms_box.clip_contents = true
 	placebar.position = Vector2(m, vs.y - 52 - m)
 	placebar.size = Vector2(vs.x - m * 2, 52)
