@@ -99,9 +99,29 @@ func _ready() -> void:
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 	if OS.has_feature("web"):
 		JavaScriptBridge.eval(RAF_BOOTSTRAP, true)
-	overlay.text = "CONCORD FLEET · DIAGNOSTIC BENCHMARK\nPreparing ship artwork…"
-	await Art.bake_all()
+		JavaScriptBridge.eval("window.__cfRenderBenchmarkComplete = false", true)
+	overlay.text = "CONCORD FLEET · DIAGNOSTIC BENCHMARK\nPreparing benchmark ship artwork…"
+	Art.bake_progress.connect(_on_bake_progress)
+	await Art.bake_all(ROSTER)
+	Art.bake_progress.disconnect(_on_bake_progress)
+	var missing_art: Array[String] = []
+	for ship_id_value in ROSTER:
+		var ship_id: String = str(ship_id_value)
+		for team in ["blue", "red"]:
+			if not Art.has("ship:%s:%s" % [ship_id, team]):
+				missing_art.append("ship:%s:%s" % [ship_id, team])
+	for team in ["blue", "red"]:
+		if not Art.has("st:citadel:%s" % team):
+			missing_art.append("st:citadel:%s" % team)
+	if not missing_art.is_empty():
+		push_error("Diagnostic benchmark atlas is missing required art: " + ", ".join(missing_art))
+		get_tree().quit(1)
+		return
 	_start_profile(0)
+
+func _on_bake_progress(stage: String, completed: int, total: int) -> void:
+	var percent: int = roundi(float(completed) / maxf(1.0, float(total)) * 100.0)
+	overlay.text = "CONCORD FLEET · DIAGNOSTIC BENCHMARK\n%s · %d%% (%d/%d)" % [stage, percent, completed, total]
 
 func _reset_browser_probe() -> void:
 	if OS.has_feature("web"):
@@ -218,6 +238,7 @@ func _process(delta: float) -> void:
 			print("RENDER PERFORMANCE BENCHMARK ", "FAIL" if benchmark_failed else "PASS")
 			if OS.has_feature("web"):
 				download_button.visible = true
+				JavaScriptBridge.eval("window.__cfRenderBenchmarkComplete = true", true)
 			else:
 				get_tree().quit(1 if benchmark_failed else 0)
 
