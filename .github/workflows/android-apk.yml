@@ -14,7 +14,7 @@ permissions:
 
 concurrency:
   group: concord-fleet-android-apk
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   android:
