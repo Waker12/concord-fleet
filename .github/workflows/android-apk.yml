@@ -1,0 +1,197 @@
+name: Build and launch-test Android APK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "godot/**"
+      - ".github/workflows/android-apk.yml"
+      - ".github/actions/setup-godot/**"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: concord-fleet-android-apk
+  cancel-in-progress: false
+
+jobs:
+  android:
+    name: Export, install and launch Android APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android export and emulator SDK packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager \
+            "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;35.0.1" \
+            "cmdline-tools;latest" \
+            "ndk;28.1.13356709" \
+            "cmake;3.10.2.4988404"
+          adb version
+          java -version
+          test -d "$ANDROID_HOME/platforms/android-35"
+
+      - name: Restore the persistent Android debug signing key
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: concord-fleet-android-debug-keystore-v1
+
+      - name: Create debug signing key when needed
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.android"
+          if [[ ! -s "$HOME/.android/debug.keystore" ]]; then
+            keytool -genkeypair -v \
+              -keystore "$HOME/.android/debug.keystore" \
+              -storetype JKS \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Concord Fleet,C=US"
+          fi
+          keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey
+
+      - name: Set Godot Android SDK, Java and debug-keystore paths
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.config/godot"
+          cat > "$HOME/.config/godot/editor_settings-4.tres" <<EOF
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/debug_keystore = "$HOME/.android/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          EOF
+          cat "$HOME/.config/godot/editor_settings-4.tres"
+
+      - name: Set up Godot 4.7.2 and export templates
+        uses: ./.github/actions/setup-godot
+
+      - name: Import project resources
+        env:
+          GODOT_SILENCE_ROOT_WARNING: "1"
+        run: godot --headless --editor --path godot --import --quit
+
+      - name: Enable x86_64 alongside arm64 for emulator launch verification
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+
+          preset = Path("godot/export_presets.cfg")
+          content = preset.read_text()
+          expected = 'architectures/x86_64=false'
+          if content.count(expected) != 1:
+              raise SystemExit("Expected exactly one Android x86_64 architecture setting")
+          content = content.replace(expected, 'architectures/x86_64=true', 1)
+          if 'architectures/arm64-v8a=true' not in content:
+              raise SystemExit("The production arm64-v8a ABI must remain enabled")
+          preset.write_text(content)
+          PY
+
+      - name: Export universal Android debug APK
+        env:
+          GODOT_SILENCE_ROOT_WARNING: "1"
+          GODOT_ANDROID_KEYSTORE_DEBUG_PATH: ${{ runner.temp }}/unused
+          GODOT_ANDROID_KEYSTORE_DEBUG_USER: androiddebugkey
+          GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
+        shell: bash
+        run: |
+          set -euo pipefail
+          export GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$HOME/.android/debug.keystore"
+          mkdir -p godot/build/android
+          godot --headless --path godot --export-debug "Android" build/android/ConcordFleet.apk
+          test -s godot/build/android/ConcordFleet.apk
+          "$ANDROID_HOME/build-tools/35.0.1/apksigner" verify --verbose godot/build/android/ConcordFleet.apk
+          "$ANDROID_HOME/build-tools/35.0.1/aapt" dump badging godot/build/android/ConcordFleet.apk | grep -E "package: name=|application-label:"
+          unzip -l godot/build/android/ConcordFleet.apk | grep -E "lib/(arm64-v8a|x86_64)/libgodot_android.so"
+          sha256sum godot/build/android/ConcordFleet.apk | tee godot/build/android/ConcordFleet.apk.sha256
+
+      - name: Install and launch APK on Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: |
+            set -euo pipefail
+            PACKAGE="com.example.concordfleet"
+            adb wait-for-device
+            adb shell getprop sys.boot_completed | grep -q 1
+            adb logcat -c
+            adb install -r godot/build/android/ConcordFleet.apk
+            adb shell am force-stop "$PACKAGE" || true
+            adb shell monkey -p "$PACKAGE" -c android.intent.category.LAUNCHER 1
+            sleep 15
+            PID="$(adb shell pidof "$PACKAGE" | tr -d '\r')"
+            test -n "$PID"
+            adb shell dumpsys activity activities | grep -F "$PACKAGE"
+            LOG="$(adb logcat -d -t 4000)"
+            printf '%s\n' "$LOG" > godot/build/android/android-launch-logcat.txt
+            if printf '%s\n' "$LOG" | grep -E "FATAL EXCEPTION|Fatal signal.*$PACKAGE|Process: $PACKAGE"; then
+              echo "Android app logged a fatal launch crash."
+              exit 1
+            fi
+            echo "ANDROID_LAUNCH_SMOKE_PASS package=$PACKAGE pid=$PID"
+
+      - name: Upload launch-tested APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ConcordFleet-Android-launch-tested
+          path: |
+            godot/build/android/ConcordFleet.apk
+            godot/build/android/ConcordFleet.apk.sha256
+            godot/build/android/android-launch-logcat.txt
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish stable latest Android download
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: android-latest
+          target_commitish: ${{ github.sha }}
+          name: Concord Fleet Android (latest)
+          body: |
+            Launch-tested debug-signed Android APK built from commit ${{ github.sha }}.
+
+            Includes arm64-v8a for phones and x86_64 for emulator compatibility.
+            Installed and launched on an Android API 35 x86_64 emulator before publication.
+            This is a sideload/testing APK, not a Play Store production-signed build.
+          prerelease: true
+          make_latest: false
+          overwrite_files: true
+          fail_on_unmatched_files: true
+          files: godot/build/android/ConcordFleet.apk
