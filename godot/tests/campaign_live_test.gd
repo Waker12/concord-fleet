@@ -47,7 +47,10 @@ func _ready() -> void:
 		var sim: Sim = CampaignBridge.make_sim(c, "normal")
 		var home_structs: int = c.nodes[c.home].structs.size()
 		var blue_st := sim.stations.filter(func(s): return s.team == "blue").size()
-		if blue_st != home_structs or not sim.flag.blue.alive or sim.flag.red.alive or sim.captain == null:
+		var captain_near_home_base: bool = sim.captain != null and sim.captain.pos.distance_to(sim.flag.blue.pos) < 420.0 \
+			and sim.captain.pos.x > sim.captain.rad and sim.captain.pos.x < DB.W - sim.captain.rad \
+			and sim.captain.pos.y > sim.captain.rad and sim.captain.pos.y < DB.H - sim.captain.rad
+		if blue_st != home_structs or not sim.flag.blue.alive or sim.flag.red.alive or sim.captain == null or not captain_near_home_base:
 			printerr("seed %d: home node built wrong (structs %d vs %d)" % [seed_i, blue_st, home_structs])
 			fails += 1
 		# recruit a wingman at home and wait for it
@@ -300,12 +303,13 @@ func _ready() -> void:
 	var enemy_drop: Array = deployment_sim.units.filter(func(u): return u.alive and u.fleet_tag == enemy_deployment.id)
 	var interior_drop: bool = ally_drop.size() == 2 and enemy_drop.size() == 2
 	for deployed in ally_drop + enemy_drop:
+		interior_drop = interior_drop and deployed.pos.distance_to(Vector2(520.0, 530.0)) > 300.0
 		interior_drop = interior_drop and deployed.pos.x > deployed.rad + 20.0 and deployed.pos.x < DB.W - deployed.rad - 20.0 \
 			and deployed.pos.y > deployed.rad + 20.0 and deployed.pos.y < DB.H - deployed.rad - 20.0
 	CampaignBridge.write_back(deployment_campaign, deployment_sim)
 	var ally_persisted: bool = deployment_campaign.fleets.any(func(f): return f.id == ally_deployment.id and f.ships.size() == 2)
 	var enemy_persisted: bool = deployment_campaign.fleets.any(func(f): return f.id == enemy_deployment.id and f.ships.size() == 2)
-	print("campaign fleet deployment: allied and hostile hulls placed inside map=%s; persistent hull records=%s" % [interior_drop, ally_persisted and enemy_persisted])
+	print("campaign fleet deployment: allied and hostile hulls placed inside map and clear of jump point=%s; persistent hull records=%s" % [interior_drop, ally_persisted and enemy_persisted])
 	if not (interior_drop and ally_persisted and enemy_persisted):
 		fails += 1
 	# distress: a nearby allied fleet is telegraphed on the map and only joins after a strategic turn
