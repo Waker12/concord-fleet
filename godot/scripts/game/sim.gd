@@ -2975,8 +2975,10 @@ func _formation_impl(team: String, dt: float) -> void:
 			u.slot = Vector2(u.pos.x + (DB.CX - u.pos.x) * 0.2, Fm.ay - fw * (260.0 + u.length))
 			u.has_slot = true
 	var mine = all.filter(func(u): return not u.fall)
-	var siege_u = mine.filter(func(u): return u.def.get("siege", 0))
-	mine = mine.filter(func(u): return not u.def.get("siege", 0))
+	# A dedicated spinal cannon makes a hull a siege ship even when its
+	# generic damage multiplier is absent/zero in a variant definition.
+	var siege_u = mine.filter(func(u): return float(u.def.get("siege", 0.0)) > 0.0 or u.def.has("siege_weapon"))
+	mine = mine.filter(func(u): return not (float(u.def.get("siege", 0.0)) > 0.0 or u.def.has("siege_weapon")) )
 	for i in siege_u.size():
 		_siege_slot(siege_u[i], i, siege_u.size(), Fm, fw)
 	var ships = mine.filter(func(u): return not u.def.get("fighter", 0))
