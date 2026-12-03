@@ -2024,7 +2024,7 @@ func _siege_slot(u: Ent.Unit, i: int, n: int, Fm: Dictionary, fw: float) -> void
 	var best = null
 	var bd := 1e9
 	for s in stations:
-		if s.team == foe and s.alive:
+		if hostile(u.team, s.team) and s.alive:
 			var d: float = u.pos.distance_to(s.pos)
 			if d < bd:
 				bd = d
