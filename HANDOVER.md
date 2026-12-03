@@ -828,3 +828,8 @@ Next: node variety (siege / defend / assist / intercept framing, missions like B
 ### Crossing-traffic regression (2026-12-03)
 - `godot/tests/sim_test.gd` now drives two allied Vanguard hulls toward swapped crossing slots for 10 seconds and checks the pre-resolver minimum gap, so predictive avoidance itself is tested rather than relying only on overlap recovery.
 - Re-run all workflows against the newest branch head; prior results do not validate this additional regression.
+
+
+### Predictive passing lanes and braking refinement (2026-12-03)
+- Replaced proximity-only separation with closest-approach prediction (1.8 s horizon), deterministic side-passing steering, and earlier braking. Cruise thrust is now suppressed when avoidance is active or stopping distance is near; station-keeping brakes inside the destination envelope.
+- Combat regression now gives the attack run 20 seconds to reach weapon range, then measures a separate 20-second hold. Crossing traffic is checked before collision correction. Latest head still requires full CI and browser validation.
