@@ -21,6 +21,7 @@ func _ready() -> void:
 	prologue.begin(battle, hud)
 	_check(prologue.stage == Prologue.Stage.REFIT, "Prologue did not begin at the refit step.")
 	_check(get_tree().paused, "The opening instruction did not pause the simulation.")
+	_check(not hud.comms_box.text_l.text.strip_edges().is_empty(), "The opening command text is blank while the instruction pauses gameplay.")
 
 	# Exercise the same callbacks wired to the tutorial's instruction buttons.
 	prologue._perform_refit()
