@@ -35,6 +35,7 @@ var pending_warps: Array = []      # ships still in the warp tunnel: {team, ship
 ## how long a warp-in takes by class: bigger ships take longer and arrive harder
 const WARP_T := {"light": 1.2, "medium": 1.8, "large": 3.0, "capital": 4.5}
 const DEFENSE_PLATFORM_DAMAGE := 150.0
+const DEFENSE_PLATFORM_RANGE := 360.0
 const DEFENSE_PLATFORM_COOLDOWN := 7.2
 const DEFENSE_PLATFORM_SPLASH := 18.0
 const NAMED_VESSELS := ["Spirit of Fire", "Light Eater", "The Eternity", "Oath of Dawn",
@@ -3644,7 +3645,7 @@ func update(dt: float) -> void:
 				pd_update(st, dt)
 			continue
 		var defense_platform: bool = st.sid == "defense"
-		var platform_range: float = 360.0 if defense_platform else 260.0
+		var platform_range: float = DEFENSE_PLATFORM_RANGE if defense_platform else 260.0
 		var tg = nearest(st, foes(st.team), platform_range)
 		if tg == null:
 			tg = nearest(st, softs(st.team), platform_range)
