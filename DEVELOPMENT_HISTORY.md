@@ -365,4 +365,4 @@ Update this document when a meaningful feature is merged, a major design decisio
 
 - PR #3 was closed as superseded after its selected strategic campaign systems were integrated through PR #41.
 - PR #42 reviews fixes for the duplicate tutorial station and dialogue hidden by paused tutorial cards.
-- A stacked follow-up review branch adds continuous turn momentum, moving-hull separation, visible warp effects, a softer siege charge-up, longer siege range, and a stronger scripted tutorial escort force. These changes remain pending CI and gameplay review.
+- PR #43 includes those tutorial fixes plus continuous turn momentum, moving-hull separation, visible warp effects, a softer siege charge-up, longer siege range and a stronger scripted tutorial escort force. These changes remain pending CI and gameplay review.
