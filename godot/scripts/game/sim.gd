@@ -572,9 +572,9 @@ func damage(tg, amt: float, type: String, from: Vector2, cal: String = "m", by =
 		tg.hp -= maxf(raw * 0.2, raw - ar)
 		heat += raw
 		if tg.kind == Ent.UNIT and tg.size == "l" and tg.hp > 0.0:
-			_damage_state(tg)
+			_damage_state(tg, from)
 		if show:
-			var p = edge(tg, from, 0.55) + Vector2(randf_range(-2, 2), randf_range(-2, 2))
+			var p: Vector2 = edge(tg, from, 0.78) + Vector2(randf_range(-1.2, 1.2), randf_range(-1.2, 1.2))
 			var deflect: bool = tg.ar >= 4 and raw < tg.ar * 1.5
 			fx.impact(p, "s" if deflect else cal, from, type)
 			if deflect:
@@ -1556,7 +1556,7 @@ func _say(u: Ent.Unit, txt: String) -> void:
 		fx.text(u.pos - Vector2(0, u.length * 0.5 + 8.0), txt, Color("#ffb060"))
 
 ## Capitals break down as they take damage: fires, then a turret or the engines, then the bridge.
-func _damage_state(u: Ent.Unit) -> void:
+func _damage_state(u: Ent.Unit, from: Vector2 = Vector2.INF) -> void:
 	var hf: float = u.hp / maxf(1.0, u.maxhp)
 	var want := 3 if hf < 0.2 else (2 if hf < 0.4 else (1 if hf < 0.6 else 0))
 	while u.dstate < want:
@@ -1580,8 +1580,6 @@ func _damage_state(u: Ent.Unit) -> void:
 				_say(u, "ENGINES HIT")
 		elif u.dstate == 3:
 			u.stun_t = maxf(u.stun_t, 2.5)
-			# Strike the bridge itself, not the ship origin: bright white-blue flash,
-			# layered shock rings and a spray of electrical/thermal fragments.
 			var bridge_local := Vector2.ZERO
 			match u.ship:
 				"heimdall": bridge_local = Vector2(0.0, -87.0)
@@ -1590,12 +1588,7 @@ func _damage_state(u: Ent.Unit) -> void:
 				"leviathan": bridge_local = Vector2(0.0, -58.2)
 				_: bridge_local = Vector2(0.0, u.d.bounds.top + 8.0)
 			var bridge_world: Vector2 = l2w(u, bridge_local.x, bridge_local.y)
-			fx.flash(bridge_world, 34.0, Color("#8feaff"), 0.42)
-			fx.flash(bridge_world, 13.0, Color("#f4fdff"), 0.16)
-			fx.ring(bridge_world, 3.0, 46.0, Color("#63dcff"), 0.58, 2.4)
-			fx.ring(bridge_world, 2.0, 25.0, Color("#e5fbff"), 0.34, 1.25)
-			fx.spark(bridge_world, 24, Color("#8deaff"), 230.0, 0.9)
-			fx.spark(bridge_world, 12, Color("#ffb36b"), 150.0, 0.65)
+			fx.bridge_hit(bridge_world, from)
 			fx.kick(3.2)
 			_say(u, "BRIDGE HIT")
 
