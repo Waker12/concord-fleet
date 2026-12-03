@@ -113,15 +113,16 @@ func _half_view() -> Vector2:
 
 func _clamp() -> void:
 	var h = _half_view()
-	var margin = 40.0
-	if h.x * 2.0 >= DB.W + margin * 2.0:
+	# Keep the complete visible camera rectangle inside the playable map.
+	# If the viewport exceeds an axis, centre it instead of allowing overscroll.
+	if h.x * 2.0 >= DB.W:
 		cam.position.x = DB.CX
 	else:
-		cam.position.x = clampf(cam.position.x, h.x - margin, DB.W - h.x + margin)
+		cam.position.x = clampf(cam.position.x, h.x, DB.W - h.x)
 	if h.y * 2.0 >= DB.H:
 		cam.position.y = DB.H / 2.0
 	else:
-		cam.position.y = clampf(cam.position.y, h.y - margin, DB.H - h.y + margin)
+		cam.position.y = clampf(cam.position.y, h.y, DB.H - h.y)
 
 func zoom_at(f: float, screen_p: Vector2) -> void:
 	var before = screen_to_world(screen_p)
