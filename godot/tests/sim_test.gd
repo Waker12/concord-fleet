@@ -340,7 +340,7 @@ func _ready() -> void:
 	var attack_start: Vector2 = attacker.pos
 	for tick in 120:
 		attack_probe.steer_ship(attacker, 1.0 / 30.0, attack_target)
-	var attack_hold_ok: bool = attacker.pos.distance_to(attack_start) < 1.0 		and attacker.pos.distance_to(attack_target.pos) <= attacker.def.rng + attack_target.rad
+	var attack_hold_ok: bool = attacker.pos.distance_to(attack_start) < 1.0 and attacker.pos.distance_to(attack_target.pos) <= attacker.def.rng + attack_target.rad
 	print("formation firing: holds assigned slot while engaging within range=%s" % attack_hold_ok)
 	if not attack_hold_ok:
 		fails += 1
@@ -351,7 +351,7 @@ func _ready() -> void:
 		"lane": DB.H0, "width": DB.W0, "disable_director": true, "eng": {}})
 	var advance_a: Ent.Unit = advance_probe.spawn("blue", "vanguard", Vector2(DB.CX - 60.0, DB.H * 0.60), 0.0)[0]
 	var advance_b: Ent.Unit = advance_probe.spawn("blue", "paladin", Vector2(DB.CX + 60.0, DB.H * 0.60), 0.0)[0]
-	var advance_enemy: Ent.Unit = advance_probe.spawn("red", "vanguard", Vector2(DB.CX, DB.H * 0.60 - 120.0), PI)[0]
+	var _advance_enemy: Ent.Unit = advance_probe.spawn("red", "vanguard", Vector2(DB.CX, DB.H * 0.60 - 120.0), PI)[0]
 	advance_probe.F.blue.ay = DB.H * 0.60
 	advance_probe.F.red.ay = DB.H * 0.35
 	advance_probe.formation("blue", 0.0)
@@ -364,7 +364,7 @@ func _ready() -> void:
 	var fleet_delta: float = advance_probe.F.blue.ay - advance_before
 	var slot_a_delta: float = advance_a.slot.y - slot_a_before.y
 	var slot_b_delta: float = advance_b.slot.y - slot_b_before.y
-	var fleet_advance_ok: bool = fleet_delta < -1.0 		and absf(slot_a_delta - fleet_delta) < 0.1 and absf(slot_b_delta - fleet_delta) < 0.1 		and absf((advance_a.slot.x - advance_b.slot.x) - (slot_a_before.x - slot_b_before.x)) < 0.1
+	var fleet_advance_ok: bool = fleet_delta < -1.0 and absf(slot_a_delta - fleet_delta) < 0.1 and absf(slot_b_delta - fleet_delta) < 0.1 and absf((advance_a.slot.x - advance_b.slot.x) - (slot_a_before.x - slot_b_before.x)) < 0.1
 	print("coordinated fleet advance: line %.1f px, slot deltas %.1f / %.1f, coherent=%s" % [
 		fleet_delta, slot_a_delta, slot_b_delta, fleet_advance_ok])
 	if not fleet_advance_ok:
