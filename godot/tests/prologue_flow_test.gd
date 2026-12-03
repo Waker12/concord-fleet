@@ -52,6 +52,7 @@ func _ready() -> void:
 	battle.captain.pos = prologue.home
 	prologue.update(0.1)
 	_check(prologue.stage == Prologue.Stage.PATROL, "Returning home did not trigger the patrol encounter.")
+	_check(battle.stance == "push", "Allied patrol did not switch to an engage-capable stance.")
 	_check(battle.units.filter(func(u): return u.alive and u.team == "red").is_empty(), "Patrol ships became visible before their warp-in completed.")
 	for tick in 25:
 		battle.update(0.1)
@@ -78,8 +79,9 @@ func _ready() -> void:
 	var kessa := first_wave.filter(func(u): return u.ship == "anvil" and u.ace == Prologue.NEMESIS)
 	_check(first_wave.size() == 7, "The first siege escort should contain seven ships; found %d." % first_wave.size())
 	_check(kessa.size() == 1, "Admiral Kessa Vorn was not assigned to the Anvil siege ship.")
-	_check(kessa[0].vessel_name == "The Eternity", "Named Anvil buffer variant did not receive its separate vessel name.")
-	_check(float(kessa[0].def.get("aura", 0.0)) >= 180.0, "The named siege vessel is missing its allied combat-buff aura.")
+	if not kessa.is_empty():
+		_check(kessa[0].vessel_name == "The Eternity", "Named Anvil buffer variant did not receive its separate vessel name.")
+		_check(float(kessa[0].def.get("aura", 0.0)) >= 180.0, "The named siege vessel is missing its allied combat-buff aura.")
 
 	# Verify the structural-failure threshold and the timed second wave.
 	battle.flag.blue.hp = battle.flag.blue.maxhp * 0.40
