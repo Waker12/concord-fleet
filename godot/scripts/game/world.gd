@@ -1190,11 +1190,14 @@ func _draw_chaos(g: CanvasItem) -> void:
 
 ## Draw a few contextual labels for named vessels only.  All geometry is screen-sized
 ## through inverse camera scaling, while the anchor follows the ship in world space.
-static func vessel_nameplate_mode(vessel_name: String, selected: bool, distance_to_player: float, zoom_level: float) -> int:
+static func vessel_nameplate_mode(vessel_name: String, selected: bool, distance_to_player: float, zoom_level: float, tutorial_force_visible := false) -> int:
 	if vessel_name.is_empty():
 		return 0
 	if selected:
 		return 2
+	# Scripted tutorial heroes must be identifiable even while the camera is staging the siege.
+	if tutorial_force_visible:
+		return 1
 	if zoom_level < 0.82 or distance_to_player > 460.0:
 		return 0
 	return 1
@@ -1213,7 +1216,8 @@ func _draw_vessel_nameplates(g: CanvasItem) -> void:
 			if (pass_index == 0 and not selected) or (pass_index == 1 and selected):
 				continue
 			var distance_to_player := sim.captain.pos.distance_to(u.pos) if sim.captain != null and sim.captain.alive else 99999.0
-			var mode := vessel_nameplate_mode(u.vessel_name, selected, distance_to_player, zoom_k)
+			var tutorial_force_visible: bool = bool(sim.cfg.get("tutorial_aggressive", false))
+			var mode := vessel_nameplate_mode(u.vessel_name, selected, distance_to_player, zoom_k, tutorial_force_visible)
 			if mode == 0 or not _vis(u.pos, u.length + 70.0):
 				continue
 			if drawn >= 4:
