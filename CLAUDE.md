@@ -4,7 +4,7 @@ Mobile-first (now also PC) 2D space tug-of-war RTS: StarCraft Nexus Wars structu
 Battlevoid: Harbinger-style ship-to-ship combat. A finished HTML5 canvas prototype lives in
 `art/`; a playable **Godot 4.7.2 port** lives in `godot/` (landscape on phone and PC).
 
-**Start with `HANDOVER.md`** (current state, Ziva MCP tooling, gotchas, roadmap).
+**Read `DEVELOPMENT_HISTORY.md` first** for the project's complete history, shipped milestones, architecture evolution and current design direction. Then read `HANDOVER.md` (current state, Ziva MCP tooling, gotchas, roadmap). Keep the history updated for meaningful milestones as required by `AGENTS.md`.
 Load the `space-tow-rts` skill for house rules, plus the godot-* / game-* skills in
 `.claude/skills/` for technique. **Always research first** (web) before designing new content.
 
