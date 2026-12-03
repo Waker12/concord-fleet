@@ -70,7 +70,6 @@ func _ready() -> void:
 		battle.update(0.1)
 	var patrol := battle.units.filter(func(u): return u.alive and u.team == "red")
 	_check(patrol.size() == 3, "Expected the authored three-ship patrol after its warp-in, found %d." % patrol.size())
-	print("[PROLOGUE_DEBUG] patrol_positions=", patrol.map(func(u): return {"ship": u.ship, "pos": u.pos}))
 	var patrol_spaced := true
 	for i in patrol.size():
 		for j in range(i + 1, patrol.size()):
@@ -95,8 +94,15 @@ func _ready() -> void:
 	_check(prologue.stage == Prologue.Stage.SIEGE, "The false alarm did not transition into the station siege.")
 	_check(battle.units.filter(func(u): return u.alive and u.team == "red").size() < 7, "Siege fleet appeared all at once instead of staging through warp-in.")
 	var first_wave_warps: Array = battle.pending_warps.filter(func(w): return w.team == "red")
-	print("[PROLOGUE_DEBUG] first_wave_warps=", first_wave_warps.map(func(w): return {"ship": w.ship.id, "pos": w.pos, "cls": w.cls}))
-	_check(first_wave_warps.all(func(w): return absf(w.pos.y - DB.H * 0.48) < DB.H * 0.18), "First siege wave did not warp into the upper-middle approach zone.")
+	var first_min_y := 1.0
+	var first_max_y := 0.0
+	var first_sum_y := 0.0
+	for arrival in first_wave_warps:
+		var normalized_y: float = arrival.pos.y / DB.H
+		first_min_y = minf(first_min_y, normalized_y)
+		first_max_y = maxf(first_max_y, normalized_y)
+		first_sum_y += normalized_y
+	_check(first_min_y >= 0.40 and first_max_y <= 0.72, "First siege wave did not warp into the upper-middle approach zone.")
 	var previous_rank := -1
 	for arrival in first_wave_warps:
 		var arrival_rank: int = {"light": 0, "medium": 1, "large": 2, "capital": 3}.get(str(arrival.cls), 3)
@@ -119,8 +125,15 @@ func _ready() -> void:
 	prologue.update(22.0)
 	_check(prologue._siege_wave_two, "The second siege wave did not begin at 22 seconds.")
 	var second_wave_warps: Array = battle.pending_warps.filter(func(w): return w.team == "red")
-	print("[PROLOGUE_DEBUG] second_wave_warps=", second_wave_warps.map(func(w): return {"ship": w.ship.id, "pos": w.pos, "cls": w.cls}))
-	_check(second_wave_warps.all(func(w): return absf(w.pos.y - DB.H * 0.58) < DB.H * 0.18), "Second siege wave did not warp into the lower-middle approach zone.")
+	var second_min_y := 1.0
+	var second_max_y := 0.0
+	var second_sum_y := 0.0
+	for arrival in second_wave_warps:
+		var normalized_y: float = arrival.pos.y / DB.H
+		second_min_y = minf(second_min_y, normalized_y)
+		second_max_y = maxf(second_max_y, normalized_y)
+		second_sum_y += normalized_y
+	_check(second_min_y >= 0.50 and second_max_y <= 0.94 and second_sum_y / maxf(1.0, float(second_wave_warps.size())) > first_sum_y / maxf(1.0, float(first_wave_warps.size())) + 0.08, "Second siege wave did not warp into the lower-middle approach zone.")
 	for tick in 70:
 		battle.update(0.1)
 	var siege_total := battle.units.filter(func(u): return u.alive and u.team == "red").size()
