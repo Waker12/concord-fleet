@@ -175,8 +175,10 @@ func _ready() -> void:
 		if structure.team == "blue" and structure.alive:
 			blue_structure_hp_after += structure.hp
 	var siege_shots: int = int(battle.shots_by.get("siege_cannon", 0))
-	print("[PROLOGUE_FLOW] autonomous siege: cannon_shots=%d structure_hp=%.1f->%.1f flagship_hp=%.1f->%.1f" % [siege_shots, blue_structure_hp_before, blue_structure_hp_after, blue_flag_hp_before, battle.flag.blue.hp])
-	_check(siege_shots > 0, "Siege ships stopped without firing their dedicated structural cannon.")
+	var siege_structure_shots: int = int(battle.shots_by.get("siege_cannon_structure", 0))
+	print("[PROLOGUE_FLOW] autonomous siege: cannon_shots=%d structural_shots=%d structure_hp=%.1f->%.1f flagship_hp=%.1f->%.1f over=%s" % [siege_shots, siege_structure_shots, blue_structure_hp_before, blue_structure_hp_after, blue_flag_hp_before, battle.flag.blue.hp, battle.over])
+	_check(siege_shots > 0, "Siege ships stopped without firing their dedicated cannon.")
+	_check(siege_structure_shots > 0, "Siege cannon never selected a base structure or flagship as its target.")
 	_check(blue_structure_hp_after < blue_structure_hp_before or battle.flag.blue.hp < blue_flag_hp_before,
 		"Siege cannon fired but failed to damage the hostile base.")
 
