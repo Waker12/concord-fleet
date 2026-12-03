@@ -271,6 +271,14 @@ func _campaign_cluster_centers() -> Dictionary:
 	var blue_present: bool = bool(cfg.get("blue_flag", false)) or not Array(cfg.get("blue", [])).is_empty()
 	var red_present: bool = bool(cfg.get("red_flag", false)) or not Array(cfg.get("red", [])).is_empty()
 	var sites: Array = []
+	# A deterministic lattice guarantees coverage of narrow clear pockets that pure random sampling can miss.
+	var grid_steps := 18
+	for gx in range(grid_steps):
+		for gy in range(grid_steps):
+			var site := Vector2(
+				lerpf(margin, DB.W - margin, float(gx) / float(grid_steps - 1)),
+				lerpf(margin, DB.H - margin, float(gy) / float(grid_steps - 1)))
+			sites.append({"pos": site, "clearance": _campaign_site_clearance(site)})
 	for attempt in 256:
 		var site := Vector2(rng.randf_range(margin, DB.W - margin), rng.randf_range(margin, DB.H - margin))
 		sites.append({"pos": site, "clearance": _campaign_site_clearance(site)})
