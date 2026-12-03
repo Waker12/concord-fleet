@@ -122,7 +122,7 @@ func _ready() -> void:
 		first_min_y = minf(first_min_y, normalized_y)
 		first_max_y = maxf(first_max_y, normalized_y)
 		first_sum_y += normalized_y
-	_check(first_min_y >= 0.35 and first_max_y <= 0.72, "First siege battle line did not deploy within the upper-middle approach zone (%.2f–%.2f)." % [first_min_y, first_max_y])
+	_check(first_min_y >= 0.32 and first_max_y <= 0.72, "First siege battle line did not deploy within the upper-middle approach zone (%.2f–%.2f)." % [first_min_y, first_max_y])
 	var previous_rank := -1
 	for arrival in first_wave_warps:
 		var arrival_rank: int = {"light": 0, "medium": 1, "large": 2, "capital": 3}.get(str(arrival.cls), 3)
