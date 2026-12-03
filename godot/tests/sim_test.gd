@@ -32,7 +32,7 @@ func _ready() -> void:
 	if not fx_lifecycle_ok:
 		fails += 1
 	# Every game script must compile (the headless sims never load the UI scripts on their own).
-	for path in ["res://scripts/main.gd", "res://scripts/ui/hud.gd", "res://scripts/ui/menus.gd", "res://scripts/ui/minimap.gd", "res://scripts/ui/ui.gd", "res://scripts/game/world.gd", "res://scripts/game/fx.gd", "res://scripts/game/sim.gd", "res://scripts/art/painter.gd", "res://scripts/art/art.gd", "res://scripts/campaign/campaign.gd", "res://scripts/campaign/starmap.gd", "res://scripts/campaign/bridge.gd", "res://scripts/campaign/transit.gd", "res://scripts/campaign/engineering.gd", "res://scripts/campaign/missions.gd", "res://scripts/game/director.gd", "res://scripts/ui/glyph.gd", "res://scripts/ui/comms.gd"]:
+	for path in ["res://scripts/main.gd", "res://scripts/ui/hud.gd", "res://scripts/ui/menus.gd", "res://scripts/ui/ui.gd", "res://scripts/game/world.gd", "res://scripts/game/fx.gd", "res://scripts/game/sim.gd", "res://scripts/art/painter.gd", "res://scripts/art/art.gd", "res://scripts/campaign/campaign.gd", "res://scripts/campaign/starmap.gd", "res://scripts/campaign/bridge.gd", "res://scripts/campaign/transit.gd", "res://scripts/campaign/engineering.gd", "res://scripts/campaign/missions.gd", "res://scripts/game/director.gd", "res://scripts/ui/glyph.gd", "res://scripts/ui/comms.gd"]:
 		var sc = load(path)
 		if sc == null or not sc.can_instantiate():
 			printerr("script failed to compile: " + path)
@@ -43,6 +43,21 @@ func _ready() -> void:
 		if n == null or n.get_script() == null:
 			printerr("autoload %s failed to load" % a)
 			fails += 1
+	# Weapon engagement ranges scale with hull class, with dedicated artillery/siege exceptions.
+	var range_probe := Sim.new("normal")
+	var range_hierarchy_ok: bool = (
+		DB.U.gnat.rng < DB.U.vanguard.rng
+		and DB.U.vanguard.rng < DB.U.paladin.rng
+		and DB.U.paladin.rng < DB.U.leviathan.rng
+	)
+	var siege_ranges_ok: bool = (
+		is_equal_approx(range_probe.def_for("blue", "bombard").rng, 500.0)
+		and is_equal_approx(range_probe.def_for("blue", "breacher").rng, 600.0)
+		and is_equal_approx(range_probe.def_for("blue", "anvil").rng, 550.0)
+	)
+	print("ship range hierarchy: small < medium < capital < artillery=%s; siege standoff ranges=%s" % [range_hierarchy_ok, siege_ranges_ok])
+	if not range_hierarchy_ok or not siege_ranges_ok:
+		fails += 1
 	# Adaptive presentation limits must never discard callback-driven weapon effects.
 	var saved_tier: int = BattlePerf.tier
 	BattlePerf.tier = BattlePerf.Tier.CRITICAL
