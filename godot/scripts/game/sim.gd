@@ -1037,25 +1037,29 @@ func queue_tutorial_warp_group(team: String, ships: Array, y: float, interval :=
 	)
 	var total: int = ordered.size()
 	var rot: float = 0.0 if team == "blue" else PI
-	var front_class := ""
-	var row_depth := 0.0
+	var class_totals := {"light": 0, "medium": 0, "large": 0, "capital": 0}
+	var class_seen := {"light": 0, "medium": 0, "large": 0, "capital": 0}
+	for ship in ordered:
+		var count_id: String = str(ship.get("id", ""))
+		if DB.U.has(count_id):
+			var count_class: String = DB.ship_class(count_id)
+			class_totals[count_class] = int(class_totals.get(count_class, 0)) + 1
 	for i in total:
 		var ship: Dictionary = ordered[i]
 		var sid: String = str(ship.get("id", ""))
 		if not DB.U.has(sid):
 			continue
 		var cls: String = DB.ship_class(sid)
-		if cls != front_class:
-			if front_class != "":
-				row_depth += 72.0
-			front_class = cls
+		var rank: int = int(size_rank.get(cls, 3))
+		var class_index: int = int(class_seen[cls])
+		class_seen[cls] = class_index + 1
 		var radius: float = DB.ships[sid].bounds.hw * float(DB.U[sid].sc) + 12.0
-		var x: float = DB.CX + (float(i) - float(total - 1) * 0.5) * 112.0
-		var lateral: float = 18.0 if i % 2 == 1 else 0.0
-		# Red advances down-map; blue advances up-map. Heavy rows sit behind the screen.
+		var x: float = DB.CX + (float(class_index) - float(int(class_totals[cls]) - 1) * 0.5) * 112.0
+		var lateral: float = 18.0 if class_index % 2 == 1 else 0.0
+		# Each hull class gets a centred row; heavier classes sit progressively farther behind.
 		var desired := Vector2(
 			clampf(x, radius + 18.0, DB.W - radius - 18.0),
-			clampf(y + fwd_of(team) * (row_depth + lateral), radius + 18.0, DB.H - radius - 18.0)
+			clampf(y + fwd_of(team) * (float(rank) * 72.0 + lateral), radius + 18.0, DB.H - radius - 18.0)
 		)
 		var safe := _safe_spawn_position(desired, radius, null, reserved, true)
 		if safe == Vector2.INF:
