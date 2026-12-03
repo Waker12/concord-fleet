@@ -181,7 +181,7 @@ func _ready() -> void:
 	var siege_units_after: Array = battle.units.filter(func(u): return u.team == "red" and u.def.has("siege_weapon"))
 	for siege_unit in siege_units_after:
 		var objective = battle._siege_objective_target(siege_unit)
-		print("[PROLOGUE_FLOW] siege hull=%s alive=%s pos=%s vel=%s objective=%s distance=%.1f range=%.1f cooldown=%.1f" % [siege_unit.ship, siege_unit.alive, siege_unit.pos, siege_unit.vel, str(objective.kind if objective != null else "none"), siege_unit.pos.distance_to(objective.pos) if objective != null else -1.0, siege_unit.def.rng, siege_unit.siege_cd])
+		print("[PROLOGUE_FLOW] siege hull=%s alive=%s pos=%s slot=%s vel=%s rot=%.2f out=%s objective=%s target_pos=%s distance=%.1f range=%.1f cooldown=%.1f" % [siege_unit.ship, siege_unit.alive, siege_unit.pos, siege_unit.slot, siege_unit.vel, siege_unit.rot, battle.F.red.out, str(objective.kind if objective != null else "none"), objective.pos if objective != null else Vector2.ZERO, siege_unit.pos.distance_to(objective.pos) if objective != null else -1.0, siege_unit.def.rng, siege_unit.siege_cd])
 	var siege_shots: int = int(battle.shots_by.get("siege_cannon", 0))
 	var siege_structure_shots: int = int(battle.shots_by.get("siege_cannon_structure", 0))
 	print("[PROLOGUE_FLOW] autonomous siege: cannon_shots=%d structural_shots=%d structure_hp=%.1f->%.1f flagship_hp=%.1f->%.1f over=%s" % [siege_shots, siege_structure_shots, blue_structure_hp_before, blue_structure_hp_after, blue_flag_hp_before, battle.flag.blue.hp, battle.over])
