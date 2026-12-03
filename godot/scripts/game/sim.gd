@@ -50,8 +50,8 @@ var convoy_lost := 0
 
 const SLOTS := [[66, 1500], [146, 1528], [66, 1585], [146, 1613], [100, 1690], [454, 1500], [374, 1528], [454, 1585], [374, 1613], [420, 1690], [260, 1562], [260, 1428]]
 # Campaign bases are local clusters centred at a seeded interior point, never fixed to the two map edges.
-const CAMP_CLUSTER_OFFSETS := [Vector2(-110, -115), Vector2(0, -125), Vector2(110, -115), Vector2(-125, 0), Vector2(125, 0),
-	Vector2(-110, 115), Vector2(0, 125), Vector2(110, 115), Vector2(-55, -230), Vector2(55, -230), Vector2(-55, 230), Vector2(55, 230)]
+const CAMP_CLUSTER_OFFSETS := [Vector2(-78, -75), Vector2(0, -85), Vector2(78, -75), Vector2(-85, 0), Vector2(85, 0),
+	Vector2(-78, 75), Vector2(0, 85), Vector2(78, 75), Vector2(-40, -155), Vector2(40, -155), Vector2(-40, 155), Vector2(40, 155)]
 const XPAD := 11
 const CTRL_FLAG := 360.0
 const CTRL_OUTPOST := 190.0
@@ -252,32 +252,55 @@ func other(t2: String) -> String:
 func fwd_of(t2: String) -> float:
 	return -1.0 if t2 == "blue" else 1.0
 
+## Prefer clear asteroid pockets while keeping both sides inside the map, away from fixed edges.
+func _campaign_site_clearance(p: Vector2) -> float:
+	var clearance: float = INF
+	for field in DB.FIELDS:
+		var field_pos := Vector2(float(field.x), float(field.y))
+		var field_radius: float = maxf(35.0, float(field.get("r", 10.0)) * 2.0)
+		clearance = minf(clearance, p.distance_to(field_pos) - field_radius)
+	return clearance
+
 ## Stable per-sector base locations. Opposing bases are separated, but neither team is assigned a map edge.
 func _campaign_cluster_centers() -> Dictionary:
 	var result: Dictionary = {}
 	var rng := RandomNumberGenerator.new()
 	rng.seed = (int(cfg.get("node", 0)) + 1) * 104729 + int(DB.W) * 31 + int(DB.H) * 17 + 9187
-	var margin: float = minf(DB.W, DB.H) * 0.30
+	var margin: float = maxf(minf(DB.W, DB.H) * 0.24, 260.0)
+	var separation: float = minf(DB.W, DB.H) * 0.50
 	var blue_present: bool = bool(cfg.get("blue_flag", false)) or not Array(cfg.get("blue", [])).is_empty()
 	var red_present: bool = bool(cfg.get("red_flag", false)) or not Array(cfg.get("red", [])).is_empty()
-	var blue_center := Vector2.ZERO
+	var blue_center := Vector2(DB.CX, DB.H * 0.5)
 	if blue_present:
-		blue_center = Vector2(rng.randf_range(margin, DB.W - margin), rng.randf_range(margin, DB.H - margin))
-		result["blue"] = blue_center
+		var blue_score: float = -INF
+		for attempt in 192:
+			var candidate := Vector2(rng.randf_range(margin, DB.W - margin), rng.randf_range(margin, DB.H - margin))
+			var score: float = _campaign_site_clearance(candidate) + rng.randf_range(0.0, 18.0)
+			if score > blue_score:
+				blue_center = candidate
+				blue_score = score
+			result["blue"] = blue_center
 	if red_present:
-		var red_center := Vector2(rng.randf_range(margin, DB.W - margin), rng.randf_range(margin, DB.H - margin))
-		if blue_present:
-			var best_center := red_center
-			var best_distance: float = red_center.distance_to(blue_center)
-			for attempt in 48:
+		var red_center := Vector2(DB.CX, DB.H * 0.5)
+		var red_score: float = -INF
+		for attempt in 256:
+			var candidate := Vector2(rng.randf_range(margin, DB.W - margin), rng.randf_range(margin, DB.H - margin))
+			var distance: float = candidate.distance_to(blue_center) if blue_present else separation
+			if blue_present and distance < separation:
+				continue
+			var score: float = _campaign_site_clearance(candidate) + rng.randf_range(0.0, 18.0)
+			if score > red_score:
+				red_center = candidate
+				red_score = score
+		# Extremely constrained layouts still keep the opposing base separated as far as possible.
+		if blue_present and red_score == -INF:
+			var best_distance: float = -INF
+			for attempt in 256:
 				var candidate := Vector2(rng.randf_range(margin, DB.W - margin), rng.randf_range(margin, DB.H - margin))
 				var distance: float = candidate.distance_to(blue_center)
 				if distance > best_distance:
-					best_center = candidate
+					red_center = candidate
 					best_distance = distance
-				if distance >= minf(DB.W, DB.H) * 0.50:
-					break
-			red_center = best_center
 		result["red"] = red_center
 	return result
 
