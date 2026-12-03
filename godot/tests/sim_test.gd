@@ -391,6 +391,16 @@ func _ready() -> void:
 	if not fleet_advance_ok:
 		fails += 1
 
+	# Vessel labels stay absent at distance/low zoom and are subdued unless selected.
+	var nameplate_modes_ok: bool = World.vessel_nameplate_mode("", false, 100.0, 1.0) == 0 \
+		and World.vessel_nameplate_mode("Resolute", false, 100.0, 1.0) == 1 \
+		and World.vessel_nameplate_mode("Resolute", false, 500.0, 1.0) == 0 \
+		and World.vessel_nameplate_mode("Resolute", false, 100.0, 0.7) == 0 \
+		and World.vessel_nameplate_mode("Resolute", true, 900.0, 0.5) == 2 \
+		and World.vessel_nameplate_mode("Resolute", false, 900.0, 0.5, true) == 1
+	print("transparent vessel nameplates: nearby-only subdued text and selected/tutorial priority=%s" % nameplate_modes_ok)
+	if not nameplate_modes_ok:
+		fails += 1
 	# Ship hulls can overlap and pass through one another; there is no traffic steering
 	# or post-movement overlap correction.
 	var pass_probe := Sim.new("normal", false, {"blue_flag": false, "red_flag": false,
