@@ -1,7 +1,7 @@
 class_name Hud
 extends Control
 ## The battle HUD, landscape on every platform: stance and actions along the bottom, sheets open
-## as a right-hand panel, the minimap runs horizontally like the rotated lane. Hotkey hints show
+## as a right-hand panel. Hotkey hints show
 ## on PC only.
 
 signal pause_pressed
@@ -18,13 +18,6 @@ var distress_b: Button
 var eng_b: Button
 var fleet_b: Button
 var comms_box: Comms
-var mm_w := 300.0   # minimap width (smaller on phones)
-var map_b: Button
-
-func toggle_minimap() -> void:
-	Settings.minimap_on = not Settings.minimap_on
-	Settings.save()
-	Audio.ui("tap")
 var support_ready_t := 0.0   # sim time when the next paid warp-in squad may jump
 var pick_class := "light"          # fleet panel: class tab of the ship selector
 var front_b: Button
@@ -50,7 +43,6 @@ var tier_l: Label
 var lab_l: Label
 var lab_bar: ProgressBar
 var intel_l: Label
-var minimap: Minimap
 var side: VBoxContainer
 var sound_b: Button
 var speed_b: Button
@@ -88,8 +80,6 @@ func _ready() -> void:
 func setup(s: Sim, w: World) -> void:
 	sim = s
 	world = w
-	minimap.sim = s
-	minimap.world = w
 	sim.toast.connect(show_toast)
 	close_sheet()
 	_set_stance_buttons()
@@ -261,9 +251,6 @@ func _build() -> void:
 	intel_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	intel_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(intel_l)
-	# minimap
-	minimap = Minimap.new()
-	add_child(minimap)
 	# side buttons
 	side = UI.vbox(4)
 	add_child(side)
@@ -283,11 +270,6 @@ func _build() -> void:
 	menu_b.add_theme_font_size_override("font_size", 10)
 	menu_b.tooltip_text = "Game menu: settings, save, quit (Esc)"
 	side.add_child(menu_b)
-	map_b = UI.button("MAP", toggle_minimap, 36)
-	map_b.custom_minimum_size.x = 44
-	map_b.add_theme_font_size_override("font_size", 11)
-	map_b.tooltip_text = "Minimap on / off (N)"
-	side.add_child(map_b)
 	sound_b = UI.button("♪", _toggle_sound, 36)
 	sound_b.custom_minimum_size.x = 44
 	sound_b.tooltip_text = "Sound on / off (M)"
@@ -389,11 +371,7 @@ func _layout() -> void:
 	top.size = Vector2(vs.x - m * 2, 0)
 	intel_l.position = Vector2(m, 62)
 	intel_l.size = Vector2(vs.x * 0.5, 18)
-	mm_w = clampf(vs.x * 0.24, 180.0, 300.0)
-	minimap.position = Vector2(vs.x - mm_w - m, 60)
-	minimap.size = Vector2(mm_w, 64)
-	minimap.landscape = true
-	side.position = Vector2(vs.x - 44 - m, 132)
+	side.position = Vector2(vs.x - 44 - m, 60)
 	bottom.position = Vector2(m, vs.y - 44 - m)
 	bottom.size = Vector2(vs.x - m * 2, 44)
 	build_b.position = Vector2(m, vs.y - 44 - m - 50)
@@ -2093,12 +2071,6 @@ func _process(dt: float) -> void:
 		toast_l.modulate.a = clampf(_toast_t * 3.0, 0, 1)
 		if _toast_t <= 0:
 			toast_l.visible = false
-	var mh: float = clampf(mm_w * DB.W / DB.H, 48.0, minf(200.0, size.y * 0.24))
-	minimap.visible = Settings.minimap_on
-	map_b.modulate = Color.WHITE if Settings.minimap_on else Color(1, 1, 1, 0.45)
-	if absf(minimap.size.y - mh) > 1.0:
-		minimap.size = Vector2(mm_w, mh)
-	side.position.y = (minimap.position.y + mh + 8.0) if Settings.minimap_on else minimap.position.y
 	if sheet.visible:
 		# wide content must never push the sheet off the right edge (or under the side buttons)
 		var max_x: float = size.x - 44.0 - 26.0 - sheet.size.x

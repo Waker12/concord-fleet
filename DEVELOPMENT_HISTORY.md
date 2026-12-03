@@ -7,6 +7,14 @@ Current default branch: `main`
 
 This document records the project's evolution from the original HTML prototype through the Godot port, the GitHub migration, the major feature and engineering milestones, and the current development direction. It combines the repository's commit/PR history with the project's maintained `HANDOVER.md` and recorded design decisions.
 
+## 3 December 2026 — Minimap removal, strict camera bounds and ship pass-through (PR #49 pending)
+
+The battle minimap was removed from the HUD, its toggle and hotkey were retired, and its settings key and drawing script were deleted. The camera now clamps the full visible viewport to the battlefield rectangle, centring on an axis when the viewport is larger than that map dimension. Ship-to-ship predictive avoidance and overlap correction were removed so crossing ships no longer reroute, brake or push each other apart; structure avoidance remains intact. The regression test now verifies that overlapping ship hulls are not forcibly separated.
+
+Combat-movement research reviewed NEBULOUS: Fleet Command's class-dependent acceleration, lateral thrust and turn inertia, plus Homeworld's deliberate capital-ship manoeuvres and formation positioning. The current pass preserves the existing movement model while removing artificial traffic avoidance; further attack-run and strafing tuning remains subject to visual playtesting.
+
+Weapon engagement ranges were also rebalanced by hull class in the source data and regenerated Godot data: light ships now sit around 160–190 px, ordinary medium ships mostly around 190–380 px, and large ships generally around 240–520 px. Close-range specialists (such as Torch and Auger) retain their short-range roles, while dedicated siege craft receive longer standoff distances: Bombard 400 px base (500 px after the existing siege modifier), Breacher 480 px (600 px effective), and Anvil 440 px (550 px effective). Leviathan's artillery range is 520 px. Regression tests cover the size hierarchy and effective siege ranges. This entry remains pending until PR #49 and its checks are reviewed.
+
 ## How to read this history
 
 ### 3 December 2026 — Tutorial cinematic and presentation polish (pending review)
