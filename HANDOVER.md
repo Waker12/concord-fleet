@@ -779,3 +779,13 @@ Next: node variety (siege / defend / assist / intercept framing, missions like B
 - The tutorial siege assertion now expects its reinforced seven-ship first wave.
 - The Web export currently measures 39,514,754 bytes for `index.wasm` and 20,470,364 bytes for `index.pck` before GitHub Pages gzip. The action artifact ZIP was 29,866,803 bytes. These are from the PR #42 export; the browser-compressed transfer size and actual player-observed startup time have not been measured.
 - Latest completed workflow before these refinements failed the campaign progression threshold and the outdated prologue count assertion. Current run: https://github.com/Waker12/concord-fleet/actions/runs/47023595965. Browser playtest, bundle-size comparison and startup timing remain required before claiming the optimization is complete.
+
+
+## WebGL startup follow-up — 3 December 2026
+
+- PR #43 is the active integration branch. Its last fully green head before atlas tuning was `6c822d349885d82a7f7d48a6f1309a38db13c4df`; all nine build/QA/preview jobs passed. PR #3 remains closed; no changes have been merged to `main`.
+- Browser observation on the PR #43 preview: after the Godot splash, “Assembling fleet” lasted about 40 seconds before the start menu appeared. This is one desktop browser run; do not generalize to phones.
+- Web/mobile atlas densities are now 1.8 hull / 5.0 turret / 1.2 rock (desktop unchanged), and the bake logs elapsed time. This change is pending CI and visual checks.
+- Prior export at the green head: WASM 39,514,754 bytes, PCK 20,367,124 bytes, compressed workflow artifact 29,790,429 bytes. These file sizes do not establish actual network transfer or the new export size.
+- GitHub Pages preview deploy can lag the workflow’s “Publish PR preview” job: the artifact was present on `gh-pages`, but the URL returned 404 until GitHub’s separate Pages deployment finished. Recheck the final PR preview after the deployment action.
+- Remaining verification: final PR CI; compare new `[CF_ART] ... bake_ms` with baseline; visually inspect hull/rock sharpness; play the tutorial and confirm comms text; test mobile startup and memory. Browser movement/warp/combat visuals are not fully validated by headless QA.
