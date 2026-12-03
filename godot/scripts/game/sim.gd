@@ -2138,7 +2138,11 @@ var _wmod := Vector2.ONE
 func damage_w(w: Dictionary, tg, amt: float, type: String, from: Vector2, cal: String = "m", by = null, siege_slot := false) -> void:
 	_wmod = Vector2(float(w.get("sk", 1.0)), float(w.get("hk", 1.0)))
 	var slot_mult: float = float(w.get("mult", by.def.get("siege", 1.0))) if siege_slot and by is Ent.Unit else 0.0
+	var structural_before: float = float(tg.hp) + float(tg.sh) if siege_slot and tg != null and (tg.kind == Ent.STATION or tg.kind == Ent.FLAG) else 0.0
 	damage(tg, amt, type, from, cal, by, siege_slot, slot_mult)
+	if structural_before > 0.0:
+		var applied: float = maxf(0.0, structural_before - float(tg.hp) - float(tg.sh))
+		shots_by["siege_cannon_structural_damage"] = float(shots_by.get("siege_cannon_structural_damage", 0.0)) + applied
 	_wmod = Vector2.ONE
 
 ## Weapons that fire on their own from weapon stations.
