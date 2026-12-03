@@ -15,6 +15,16 @@ Combat-movement research reviewed NEBULOUS: Fleet Command's class-dependent acce
 
 Weapon engagement ranges were also rebalanced by hull class in the source data and regenerated Godot data: light ships now sit around 160–190 px, ordinary medium ships mostly around 190–380 px, and large ships generally around 240–520 px. Close-range specialists (such as Torch and Auger) retain their short-range roles, while dedicated siege craft receive longer standoff distances: Bombard 400 px base (500 px after the existing siege modifier), Breacher 480 px (600 px effective), and Anvil 440 px (550 px effective). Leviathan's artillery range is 520 px. Regression tests cover the size hierarchy and effective siege ranges. This entry remains pending until PR #49 and its checks are reviewed.
 
+## 3 December 2026 — Tutorial siege base, allied escort engagement and named vessels (pending review)
+
+The prologue now starts with a defended Earth Station rather than an isolated flagship: a Heavy Dock, Mining Dock, Research Lab, Defense Platform, Torpedo Bastion and Lance Spire surround the station. Allied wingmen use a wider threat-acquisition envelope so they intercept hostiles threatening the player or base instead of remaining idle in close formation. The tutorial regression test checks the six supporting structures and escort engagement setting.
+
+Defense Platforms now engage at 360 px, hit for 110 damage with splash, and cycle faster (6.2 s rather than 8.4 s). The campaign auto-resolve firepower value was raised from 120 to 220. Citadel batteries retain their previous profile.
+
+Named commanders and named vessels are separate identities. Rare elite variants of Paladin, Leviathan and Bastion can appear as *Spirit of Fire*, *Light Eater* and *The Eternity*. Named vessels receive 30% more hull, 25% more shields and 15% stronger weapon damage, and their vessel name is displayed independently from the commander name. Regression coverage checks the separation and buff.
+
+This work is pending CI and review.
+
 ## How to read this history
 
 ### 3 December 2026 — Tutorial cinematic and presentation polish (pending review)
