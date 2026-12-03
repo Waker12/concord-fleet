@@ -16,6 +16,8 @@ func _ready() -> void:
 
 	var prologue := Prologue.new()
 	var battle: Sim = prologue.create_sim("normal")
+	_check(battle.stations.filter(func(st): return st.team == "blue" and st.alive).size() >= 5, "Tutorial did not create a fortified allied base with multiple buildings.")
+	_check(battle.stations.any(func(st): return st.team == "blue" and st.sid == "defense" and st.alive), "Tutorial base is missing its defense platform.")
 	world.start(battle)
 	hud.setup(battle, world)
 	prologue.begin(battle, hud)
@@ -75,6 +77,8 @@ func _ready() -> void:
 	var kessa := first_wave.filter(func(u): return u.ship == "anvil" and u.ace == Prologue.NEMESIS)
 	_check(first_wave.size() == 7, "The first siege escort should contain seven ships; found %d." % first_wave.size())
 	_check(kessa.size() == 1, "Admiral Kessa Vorn was not assigned to the Anvil siege ship.")
+	_check(kessa[0].vessel_name == "The Eternity", "Named Anvil buffer variant did not receive its separate vessel name.")
+	_check(float(kessa[0].def.get("aura", 0.0)) >= 180.0, "The named siege vessel is missing its allied combat-buff aura.")
 
 	# Verify the structural-failure threshold and the timed second wave.
 	battle.flag.blue.hp = battle.flag.blue.maxhp * 0.40
