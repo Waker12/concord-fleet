@@ -400,3 +400,9 @@ Update this document when a meaningful feature is merged, a major design decisio
 - Predictive velocity steering starts separation before contact. The final overlap resolver restores the full hull clearance only when needed and removes inward relative velocity without adding rebound energy; mass-weighted correction gives larger hulls greater positional inertia.
 - Added focused simulation regressions for target approach and safe range, plus full hull-clearance and non-rebounding contact resolution.
 - Verification status at this entry: source changes committed; full Godot QA, Web export, performance benchmark and visual attack-pass review are pending. Do not treat this movement pass as complete or merge before those checks pass.
+
+
+### Tactical-order safeguards for combat approach (2026-12-03)
+- Attack-lane steering now yields to explicit line holds, temporary formation holds, damage-driven fall-back, wingmen configured to stay with the flagship, captain control, and the player's retreat stance. This prevents target pursuit from overriding higher-priority tactical orders.
+- Simulation regression now checks that an attacker stays near its firing station for a further 20 seconds and that line/hold/fall/wing/captain/retreat states suppress opportunistic approach.
+- The first full CI pass passed all six Godot suites, Web export, performance benchmark and Android export. The browser playthrough was still running when this follow-up was added; the updated head requires a fresh full run before merge.
