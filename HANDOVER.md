@@ -771,3 +771,11 @@ Next: node variety (siege / defend / assist / intercept framing, missions like B
 - Colony civilian ships and stations persist their surviving state, positions and damage across warp-outs and re-entry.
 - Siege ships no longer select civilian stations as structure targets.
 - PR #43 includes these changes; automated checks and gameplay review remain pending.
+
+
+### WebGL startup optimization follow-up (2026-12-03)
+- PR #43 now lazily creates each sound's randomized stream on its first playback instead of loading every sound variant during the Audio autoload's `_ready()`. The unused capital-presence hum is no longer loaded.
+- The first broad-garrison implementation caused the seeded campaign run test to exceed its unresolved-run threshold. It is being narrowed so enemy garrisons retain a three-ship core while allied light and medium detachments keep the prior one-ship core.
+- The tutorial siege assertion now expects its reinforced seven-ship first wave.
+- The Web export currently measures 39,514,754 bytes for `index.wasm` and 20,470,364 bytes for `index.pck` before GitHub Pages gzip. The action artifact ZIP was 29,866,803 bytes. These are from the PR #42 export; the browser-compressed transfer size and actual player-observed startup time have not been measured.
+- Latest completed workflow before these refinements failed the campaign progression threshold and the outdated prologue count assertion. Current run: https://github.com/Waker12/concord-fleet/actions/runs/47023595965. Browser playtest, bundle-size comparison and startup timing remain required before claiming the optimization is complete.
