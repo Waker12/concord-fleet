@@ -823,3 +823,8 @@ Next: node variety (siege / defend / assist / intercept framing, missions like B
 - Added `_uses_combat_approach()` to ensure target pursuit does not override line/hold orders, fall-back, wing formation lock, flagship control or blue retreat stance.
 - Extended `sim_test.gd` with a 20-second firing-station drift check and explicit tactical-order precedence assertions. Full clearance/inelastic collision and target-approach tests remain in place.
 - A prior head passed six Godot suites, Web export, performance benchmark and Android export; browser playthrough was still running. These results do not certify the updated head. Re-run all workflows against the latest PR head before merging.
+
+
+### Crossing-traffic regression (2026-12-03)
+- `godot/tests/sim_test.gd` now drives two allied Vanguard hulls toward swapped crossing slots for 10 seconds and checks the pre-resolver minimum gap, so predictive avoidance itself is tested rather than relying only on overlap recovery.
+- Re-run all workflows against the newest branch head; prior results do not validate this additional regression.
