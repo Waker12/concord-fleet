@@ -146,6 +146,8 @@ static func write_back(camp: Campaign, sim: Sim) -> void:
 				break
 		var ff := camp._add_fleet(side, n.id, [])
 		var se := {"id": fe.id, "dmg": fe.dmg}
+		if str(fe.get("vessel_name", "")) != "":
+			se["vessel_name"] = fe.vessel_name
 		if fe.ace != "":
 			se["ace"] = fe.ace
 		ff.ships = [se]
@@ -165,6 +167,8 @@ static func write_back(camp: Campaign, sim: Sim) -> void:
 		if not u.alive or u.leave_t >= 0.0 or u.captain or u.convoy  or u.ship == "brood" or u.team == "civ":
 			continue
 		var e := {"id": u.ship, "dmg": _unit_dmg(u)}
+		if u.vessel_name != "":
+			e["vessel_name"] = u.vessel_name
 		if u.ace != "" and u.ace != "Derelict":
 			e["ace"] = u.ace
 		if u.wing:
