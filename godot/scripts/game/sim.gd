@@ -27,6 +27,8 @@ static func ally_name(rank := 0) -> String:
 
 const ACE_NAMES := ["Vex Marrow", "Ilsa Corvane", "The Gray Widow", "Halden Rook", "Sable Kiru", "Oren Vast",
 	"Dagny Thorne", "Mako Ves", "Juno Kade", "Riven Ash", "Teodor Vale", "Kesh Arno"]
+const NAMED_VESSELS := {"paladin": "Spirit of Fire", "leviathan": "Light Eater", "bastion": "The Eternity"}
+var named_vessels_used: Array[String] = []
 var director: Director = null      # campaign only: surprises, hazards, morale
 var heat := 0.0                    # recent damage dealt (how hot the fight is)
 var range_k := 1.0                 # weapon range factor (nebula, ion storm)
@@ -954,6 +956,11 @@ func spawn_group(team: String, ships: Array, y: float, wing := false, warp := fa
 				make_ace(u, an)
 			elif team == "red" and campaign and u.size != "s" and randf() < 0.06:
 				make_ace(u, ACE_NAMES[randi() % ACE_NAMES.size()])
+			var vessel_name: String = str(ships[i].get("ship_name", ""))
+			if vessel_name == "" and NAMED_VESSELS.has(sid) and not named_vessels_used.has(sid) and randf() < 0.025:
+				vessel_name = str(NAMED_VESSELS[sid])
+			if vessel_name != "":
+				make_named_ship(u, vessel_name)
 			if warp:
 				u.arrive = 1.0
 				u.warp_t = WARP_T[DB.ship_class(sid)]
@@ -1367,6 +1374,30 @@ func _update_warps(dt: float) -> void:
 					slowmo.emit()
 					announce.emit("%s CAPITAL SHIP %s HAS ARRIVED" % ["ALLIED" if w.team == "blue" else "ENEMY", DB.ships[u.ship].name.to_upper()],
 						Color("#1fd4c8") if w.team == "blue" else Color("#d8323c"))
+
+## A named vessel is a rare, stronger hull with its own identity, separate from its commander.
+func make_named_ship(u: Ent.Unit, vessel_name: String) -> void:
+	if vessel_name == "" or u.ship_name != "":
+		return
+	u.ship_name = vessel_name
+	named_vessels_used.append(u.ship)
+	var hp_ratio: float = u.hp / maxf(1.0, u.maxhp)
+	var sh_ratio: float = u.sh / maxf(1.0, u.maxsh) if u.maxsh > 0.0 else 1.0
+	u.def = u.def.duplicate(true)
+	u.def.hp = float(u.def.hp) * 1.3
+	u.def.sh = float(u.def.sh) * 1.25
+	for weapon in u.def.w:
+		if weapon.has("dmg"):
+			weapon.dmg = float(weapon.dmg) * 1.15
+		if weapon.has("dps"):
+			weapon.dps = float(weapon.dps) * 1.15
+	u.maxhp = float(u.def.hp)
+	u.hp = u.maxhp * hp_ratio
+	u.maxsh = float(u.def.sh)
+	u.sh = u.maxsh * sh_ratio
+	u.rank = maxi(u.rank, 2)
+	if vis(u.pos):
+		fx.text(u.pos - Vector2(0, u.length * 0.5 + 8.0), vessel_name, Color("#ffc861"))
 
 ## A named enemy ace: tougher, veteran rank, gold name tag; it drops a bounty when destroyed.
 func make_ace(u: Ent.Unit, nm: String) -> void:
