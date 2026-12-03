@@ -58,12 +58,20 @@ var convoy_in := 0                 # escort mission: freighters that made it acr
 var convoy_lost := 0
 
 const SLOTS := [[66, 1500], [146, 1528], [66, 1585], [146, 1613], [100, 1690], [454, 1500], [374, 1528], [454, 1585], [374, 1613], [420, 1690], [260, 1562], [260, 1428]]
+# Campaign bases are local clusters centred at a seeded interior point, never fixed to the two map edges.
+const CAMP_CLUSTER_OFFSETS := [Vector2(-140, 0), Vector2(-70, -121), Vector2(70, -121), Vector2(140, 0), Vector2(70, 121), Vector2(-70, 121),
+	Vector2(-200, -180), Vector2(0, -240), Vector2(200, -180), Vector2(200, 180), Vector2(0, 240), Vector2(-200, 180)]
 const XPAD := 11
 const CTRL_FLAG := 360.0
 const CTRL_OUTPOST := 190.0
 const LIMIT := {"gantry": 1, "capyard": 2, "artillery": 2, "silo": 1, "raytower": 1}
 const DIFF := {"easy": {"cap": 6, "warp": 1.5, "res": 1.5, "dmg": 0.85}, "normal": {"cap": 8, "warp": 1.0, "res": 1.0, "dmg": 1.0}, "hard": {"cap": 10, "warp": 0.75, "res": 0.75, "dmg": 1.15}}
 const SIZE_ORDER := {"l": 0, "m": 1, "s": 2}
+const SIEGE_SLOT_PROFILES := {
+	"bombard": {"mount_x": 0.0, "mount_y": -9.0, "length": 19.0, "width": 7.0, "charge": 1.9, "cooldown": 12.0, "min_range": 72.0, "splash": 38.0, "speed": 145.0},
+	"breacher": {"mount_x": 0.0, "mount_y": -26.0, "length": 31.0, "width": 7.5, "charge": 2.4, "cooldown": 14.0, "min_range": 82.0, "splash": 24.0, "speed": 205.0},
+	"anvil": {"mount_x": 0.0, "mount_y": -40.0, "length": 46.0, "width": 11.0, "charge": 3.4, "cooldown": 17.0, "min_range": 105.0, "splash": 48.0, "speed": 128.0}
+}
 
 var fx = FX.new()
 var diff: Dictionary
@@ -140,7 +148,9 @@ func _init(difficulty := "normal", with_captain := true, config := {}) -> void:
 		cap[xt] = 99
 		tier[xt] = 3
 		pending[xt] = false
-	DB.set_lane(float(config.get("lane", DB.H0)), float(config.get("width", DB.W0)))
+	DB.set_lane(float(config.get("lane", DB.H0)), float(config.get("width", DB.H0)))
+	if campaign and not bool(cfg.get("tutorial", false)):
+		cfg["_cluster_centers"] = _campaign_cluster_centers()
 	diff = DIFF.get(difficulty, DIFF.normal)
 	cap.red = diff.cap
 	for w in [[125.0, "wraith"]]:
@@ -158,6 +168,9 @@ func _init(difficulty := "normal", with_captain := true, config := {}) -> void:
 		fl.kind = Ent.FLAG
 		fl.team = team
 		fl.pos = Vector2(DB.CX, DB.by(1712.0) if team == "blue" else DB.H - DB.by(1712.0))
+		if campaign and not bool(cfg.get("tutorial", false)):
+			var cluster_centers: Dictionary = cfg.get("_cluster_centers", {})
+			fl.pos = cluster_centers.get(team, Vector2(DB.CX, DB.H * 0.5))
 		fl.rot = 0.0 if team == "blue" else PI
 		fl.d = DB.stations.citadel
 		fl.key = "st:citadel:" + team
@@ -218,7 +231,8 @@ func _init(difficulty := "normal", with_captain := true, config := {}) -> void:
 		for i in int(cfg.get("blackboxes", 0)):
 			loot.append({"pos": Vector2(randf_range(60.0, DB.W - 60.0), randf_range(DB.H * 0.25, DB.H * 0.6)), "vel": Vector2.ZERO, "kind": "blackbox", "amt": 0, "t": -999.0})
 	for sp in ([] if campaign else RELAY_SPOTS):
-		relays.append({"pos": Vector2(sp[0], sp[1]), "prog": 0.0, "owner": "", "contested": false})
+		var relay_x: float = DB.CX + (float(sp[0]) - DB.W0 * 0.5) * DB.W / DB.W0
+		relays.append({"pos": Vector2(relay_x, sp[1]), "prog": 0.0, "owner": "", "contested": false})
 	for team in ["blue", "red"]:
 		var dock: Ent.Station = null
 		for s in stations:
@@ -247,15 +261,114 @@ func other(t2: String) -> String:
 func fwd_of(t2: String) -> float:
 	return -1.0 if t2 == "blue" else 1.0
 
+## Prefer clear asteroid pockets while keeping both sides inside the map, away from fixed edges.
+func _campaign_site_clearance(p: Vector2) -> float:
+	var clearance: float = INF
+	for field in DB.FIELDS:
+		var field_pos := Vector2(float(field.x), float(field.y))
+		var field_radius: float = maxf(35.0, float(field.get("r", 10.0)) * 2.0)
+		clearance = minf(clearance, p.distance_to(field_pos) - field_radius)
+	return clearance
+
+## Clearance for the entire local base footprint, not just its centre.
+func _campaign_cluster_clearance(center: Vector2, team: String) -> float:
+	var clearance: float = INF
+	if bool(cfg.get(team + "_flag", false)):
+		clearance = _campaign_site_clearance(center) - 52.0  # campaign flagship collision radius
+	var structures: Array = cfg.get(team, [])
+	for i in mini(structures.size(), CAMP_CLUSTER_OFFSETS.size()):
+		var spec: Dictionary = structures[i]
+		var sid: String = str(spec.get("id", ""))
+		if not DB.stations.has(sid):
+			continue
+		var bounds: Dictionary = DB.stations[sid].bounds
+		var footprint_radius: float = maxf(float(bounds.hw), (float(bounds.bot) - float(bounds.top)) * 0.5) * float(DB.STS.get(sid, 1.0)) + 6.0
+		var station_pos: Vector2 = center + CAMP_CLUSTER_OFFSETS[i]
+		clearance = minf(clearance, _campaign_site_clearance(station_pos) - footprint_radius)
+	return clearance if clearance != INF else _campaign_site_clearance(center)
+
+## Stable per-sector base locations. Opposing bases are selected as a pair so both have clear asteroid approaches.
+func _campaign_cluster_centers() -> Dictionary:
+	var result: Dictionary = {}
+	var rng := RandomNumberGenerator.new()
+	rng.seed = (int(cfg.get("node", 0)) + 1) * 104729 + int(DB.W) * 31 + int(DB.H) * 17 + 9187
+	var margin: float = maxf(minf(DB.W, DB.H) * 0.24, 260.0)
+	var separation: float = minf(DB.W, DB.H) * 0.50
+	var blue_present: bool = bool(cfg.get("blue_flag", false)) or not Array(cfg.get("blue", [])).is_empty()
+	var red_present: bool = bool(cfg.get("red_flag", false)) or not Array(cfg.get("red", [])).is_empty()
+	var sites: Array = []
+	# A deterministic lattice guarantees coverage of narrow clear pockets that pure random sampling can miss.
+	var grid_steps := 18
+	for gx in range(grid_steps):
+		for gy in range(grid_steps):
+			var site := Vector2(
+				lerpf(margin, DB.W - margin, float(gx) / float(grid_steps - 1)),
+				lerpf(margin, DB.H - margin, float(gy) / float(grid_steps - 1)))
+			sites.append({"pos": site, "blue_clearance": _campaign_cluster_clearance(site, "blue"),
+			"red_clearance": _campaign_cluster_clearance(site, "red")})
+	for attempt in 256:
+		var site := Vector2(rng.randf_range(margin, DB.W - margin), rng.randf_range(margin, DB.H - margin))
+		sites.append({"pos": site, "blue_clearance": _campaign_cluster_clearance(site, "blue"),
+			"red_clearance": _campaign_cluster_clearance(site, "red")})
+	var blue_center := Vector2(DB.CX, DB.H * 0.5)
+	var red_center := Vector2(DB.CX, DB.H * 0.5)
+	if blue_present and red_present:
+		# Optimize the weaker site first: neither side should receive the only good pocket.
+		var best_pair_score: float = -INF
+		for blue_site in sites:
+			for red_site in sites:
+				var candidate_blue: Vector2 = blue_site.pos
+				var candidate_red: Vector2 = red_site.pos
+				var distance: float = candidate_blue.distance_to(candidate_red)
+				if distance < separation:
+					continue
+				var min_clearance: float = minf(float(blue_site.blue_clearance), float(red_site.red_clearance))
+				var mean_clearance: float = (float(blue_site.blue_clearance) + float(red_site.red_clearance)) * 0.5
+				var score: float = min_clearance + mean_clearance * 0.08 + rng.randf_range(0.0, 12.0)
+				if score > best_pair_score:
+					best_pair_score = score
+					blue_center = candidate_blue
+					red_center = candidate_red
+		# If a future arena is too constrained, retain the strongest separation available.
+		if best_pair_score == -INF:
+			var best_distance: float = -INF
+			for blue_site in sites:
+				for red_site in sites:
+					var candidate_blue: Vector2 = blue_site.pos
+					var candidate_red: Vector2 = red_site.pos
+					var distance: float = candidate_blue.distance_to(candidate_red)
+					if distance > best_distance:
+						best_distance = distance
+						blue_center = candidate_blue
+						red_center = candidate_red
+	elif blue_present or red_present:
+		var best_score: float = -INF
+		var selected := Vector2(DB.CX, DB.H * 0.5)
+		for site in sites:
+			var score: float = float(site.blue_clearance if blue_present else site.red_clearance) + rng.randf_range(0.0, 18.0)
+			if score > best_score:
+				best_score = score
+				selected = site.pos
+		if blue_present:
+			blue_center = selected
+		else:
+			red_center = selected
+	if blue_present:
+		result["blue"] = blue_center
+	if red_present:
+		result["red"] = red_center
+	return result
+
 func slot_pos(team: String, i: int) -> Vector2:
 	var s: Array = SLOTS[i]
-	var x: float = DB.CX + (float(s[0]) - DB.W0 / 2.0) * minf(DB.W / DB.W0, 1.6)
+	if campaign and not bool(cfg.get("tutorial", false)):
+		var centers: Dictionary = cfg.get("_cluster_centers", {})
+		var center: Vector2 = centers.get(team, Vector2(DB.CX, DB.H * 0.5))
+		var order: int = CAMP_SLOTS.find(i)
+		var offset: Vector2 = CAMP_CLUSTER_OFFSETS[clampi(order, 0, CAMP_CLUSTER_OFFSETS.size() - 1)]
+		return center + offset
+	var x: float = DB.CX + (float(s[0]) - DB.W0 / 2.0) * DB.W / DB.W0
 	var y: float = DB.by(s[1])
-	if campaign:
-		# each sector lays its bases out differently (seeded by the node, so it's the same every visit)
-		var seed_v: float = float(cfg.get("node", 0)) * 7.31 + i * 3.7 + (0.0 if team == "blue" else 11.0)
-		x += sin(seed_v) * 90.0 * (DB.W / DB.W0 - 1.0)
-		y += cos(seed_v * 1.3) * 60.0
 	return Vector2(clampf(x, 70.0, DB.W - 70.0), y if team == "blue" else DB.H - y)
 
 func add_station(team: String, slot_id: String, id: String, ship: String, built: float, p: Vector2) -> Ent.Station:
@@ -345,6 +458,9 @@ func detected(team: String, e) -> bool:
 	for o in units:
 		if o.alive and o.team == team:
 			var dd: float = o.pos.distance_to(e.pos)
+			# Tutorial escorts share local sensor contacts for ordinary uncloaked hulls.
+			if cfg.get("tutorial", false) and team == "blue" and not e.def.get("cloak", 0) and dd < 260.0:
+				return true
 			if o.def.get("aura", 0) and dd < 200:
 				return true
 			if dd < (170.0 if o.ship == "aegis" else 60.0):
@@ -439,8 +555,11 @@ func def_for(team: String, ship: String) -> Dictionary:
 	if _defc.has(key):
 		return _defc[key]
 	var d: Dictionary = DB.U[ship].duplicate(true)
-	# Siege ships open fire from farther out than frontline ships.
-	if float(d.get("siege", 0.0)) > 0.0:
+	# Siege ships open fire from farther out than frontline ships; the Anvil gets a
+	# dedicated spinal cannon with a 420 px engagement envelope.
+	if ship == "anvil":
+		d.rng = 420.0
+	elif float(d.get("siege", 0.0)) > 0.0:
 		d.rng = float(d.rng) * 1.25
 	for uid in ups[team].keys():
 		var up: Dictionary = DB.upg.get(uid, {})
@@ -467,6 +586,17 @@ func def_for(team: String, ship: String) -> Dictionary:
 						d[k] = d[k] * m[k]
 		for w in up.get("wadd", []):
 			d.w.append(w.duplicate(true))
+	# Move the primary ranged siege weapon into an independent hull hardpoint.
+	if SIEGE_SLOT_PROFILES.has(ship) and not d.w.is_empty():
+		var siege_weapon: Dictionary = d.w[0].duplicate(true)
+		d.w.remove_at(0)
+		siege_weapon["source_turret"] = int(siege_weapon.get("tur", -1))
+		siege_weapon.erase("tur")
+		siege_weapon["t"] = "siege_cannon"
+		siege_weapon["mult"] = float(d.get("siege", 1.0))
+		siege_weapon["ch"] = float(SIEGE_SLOT_PROFILES[ship].charge)
+		d["siege_weapon"] = siege_weapon
+		d["siege_slot"] = SIEGE_SLOT_PROFILES[ship].duplicate(true)
 	_defc[key] = d
 	return d
 
@@ -510,7 +640,7 @@ func spawn(team: String, ship: String, p: Vector2, rot: float) -> Array:
 	return out
 
 # ------------------------------------------------------------------ damage
-func damage(tg, amt: float, type: String, from: Vector2, cal: String = "m", by = null) -> void:
+func damage(tg, amt: float, type: String, from: Vector2, cal: String = "m", by = null, siege_slot := false, siege_multiplier := 0.0) -> void:
 	if by != null and by.team == "red":
 		amt *= diff.dmg
 	if tg == null or not tg.alive or over != "":
@@ -537,7 +667,11 @@ func damage(tg, amt: float, type: String, from: Vector2, cal: String = "m", by =
 	if tg.kind == Ent.STATION or tg.kind == Ent.FLAG:
 		amt *= overtime()
 	if by != null and by is Ent.Unit and by.def.has("siege"):
-		amt *= by.def.siege if (tg.kind == Ent.STATION or tg.kind == Ent.FLAG) else by.def.get("vsShip", 1.0)
+		if tg.kind == Ent.STATION or tg.kind == Ent.FLAG:
+			var slot_mult: float = siege_multiplier if siege_slot and siege_multiplier > 0.0 else float(by.def.siege)
+			amt *= slot_mult if (siege_slot or not by.def.has("siege_weapon")) else DB.FORT
+		else:
+			amt *= by.def.get("vsShip", 1.0)
 	elif by != null and by is Ent.Unit and (tg.kind == Ent.STATION or tg.kind == Ent.FLAG):
 		amt *= DB.FORT  # building armor: only siege ships hit bases at full strength
 	var m: Array = DB.MULT.get(type, [1, 1])
@@ -1924,9 +2058,10 @@ func fire_battery(e, i: int, tg, dmg: float, laser: String = "", splash := 0.0, 
 
 ## Weapon damage with that weapon's upgrade bonuses (hk: vs hull, sk: vs shields).
 var _wmod := Vector2.ONE
-func damage_w(w: Dictionary, tg, amt: float, type: String, from: Vector2, cal: String = "m", by = null) -> void:
+func damage_w(w: Dictionary, tg, amt: float, type: String, from: Vector2, cal: String = "m", by = null, siege_slot := false) -> void:
 	_wmod = Vector2(float(w.get("sk", 1.0)), float(w.get("hk", 1.0)))
-	damage(tg, amt, type, from, cal, by)
+	var slot_mult: float = float(w.get("mult", by.def.get("siege", 1.0))) if siege_slot and by is Ent.Unit else 0.0
+	damage(tg, amt, type, from, cal, by, siege_slot, slot_mult)
 	_wmod = Vector2.ONE
 
 ## Weapons that fire on their own from weapon stations.
@@ -2927,7 +3062,7 @@ func _uses_combat_approach(u: Ent.Unit, has_target) -> bool:
 	)
 
 func steer_ship(u: Ent.Unit, dt: float, has_target) -> void:
-	var aim_t = u.aim_tgt if u.aim_tgt != null else (has_target if u.def.get("aimHull", 0) and has_target != null else null)
+	var aim_t = u.aim_tgt if u.aim_tgt != null else (has_target if (u.def.get("aimHull", 0) or u.def.has("siege_weapon")) and has_target != null else null)
 	var def = u.def
 	var fw = fwd_of(u.team)
 	var fwd_h = 0.0 if u.team == "blue" else PI
@@ -3446,6 +3581,75 @@ func update(dt: float) -> void:
 		if u.team == "red" and u.def.get("cap", 0) and vis(u.pos, 0) and not u.seen:
 			u.seen = true
 			fx.snd("horn_foe", u.pos)
+
+func _siege_muzzle(u: Ent.Unit) -> Vector2:
+	var profile: Dictionary = SIEGE_SLOT_PROFILES.get(u.ship, {})
+	var mount := Vector2(float(profile.get("mount_x", 0.0)), float(profile.get("mount_y", -20.0)))
+	return u.pos + mount.rotated(u.rot) * u.s + Vector2(sin(u.rot), -cos(u.rot)) * float(profile.get("length", 20.0)) * u.s
+
+func _update_siege_slot(u: Ent.Unit, tg, dt: float) -> void:
+	var w: Dictionary = u.def.get("siege_weapon", {})
+	if w.is_empty():
+		return
+	var profile: Dictionary = SIEGE_SLOT_PROFILES.get(u.ship, {})
+	u.siege_recoil = maxf(0.0, u.siege_recoil - dt * 2.4)
+	if u.siege_busy:
+		if u.siege_target == null or not u.siege_target.alive:
+			u.siege_busy = false
+			u.siege_charge = 0.0
+			u.siege_target = null
+			return
+		u.siege_charge = minf(1.0, u.siege_charge + dt / maxf(0.2, float(profile.charge)))
+		if u.siege_charge >= 1.0:
+			var target = u.siege_target
+			var from: Vector2 = _siege_muzzle(u)
+			var to: Vector2 = hit_pt(target, from)
+			var slot_weapon: Dictionary = w
+			var radius: float = float(profile.splash)
+			fx.siege_slug(from, to, {"sp": float(profile.speed), "w": float(profile.width) * 0.72,
+				"len": float(profile.length) * 0.68, "on_hit": func(point: Vector2):
+					fx.boom(point, "l")
+					fx.ring(point, 10.0, radius, DB.WC.hammer, 0.65, 2.2)
+					if target.alive:
+						damage_w(slot_weapon, target, float(slot_weapon.dmg), "kinetic", from, "l", u, true)
+					for structure in stations:
+						if structure.alive and hostile(u.team, structure.team) and structure != target and structure.pos.distance_to(point) < radius + structure.rad:
+							damage_w(slot_weapon, structure, float(slot_weapon.dmg) * 0.45, "kinetic", from, "m", u, true)
+					var enemy_flag: Ent.Flag = flag[other(u.team)]
+					if enemy_flag.alive and enemy_flag != target and enemy_flag.pos.distance_to(point) < radius + enemy_flag.rad:
+						damage_w(slot_weapon, enemy_flag, float(slot_weapon.dmg) * 0.45, "kinetic", from, "m", u, true)
+					# The dedicated siege cannon's blast is structural when aimed at a
+					# base; it only damages ships with its reduced anti-ship multiplier
+					# when the cannon itself is engaging a ship target.
+					if target is Ent.Unit:
+						for enemy in enemies_of(u.team):
+							if enemy != target and enemy.pos.distance_to(point) < radius + enemy.rad:
+								damage_w(slot_weapon, enemy, float(slot_weapon.dmg) * 0.35, "kinetic", from, "m", u, true)})
+			fx.kick(3.5)
+			fx.snd("battery_fire_huge", from)
+			shots_by["siege_cannon"] = int(shots_by.get("siege_cannon", 0)) + 1
+			u.siege_busy = false
+			u.siege_charge = 0.0
+			u.siege_cd = float(profile.cooldown)
+			u.siege_recoil = 1.0
+			u.siege_target = null
+		return
+	u.siege_cd = maxf(0.0, u.siege_cd - dt * (1.25 if u.buff else 1.0) * (1.7 if u.od_t > 0.0 else 1.0))
+	if u.siege_cd > 0.0 or tg == null or not tg.alive:
+		return
+	var distance: float = u.pos.distance_to(tg.pos)
+	if distance > float(u.def.rng) + 24.0 or distance < float(profile.min_range):
+		return
+	u.aim_tgt = tg
+	if not aimed_at_hull(u, tg, 0.22):
+		return
+	u.siege_target = tg
+	u.siege_busy = true
+	u.siege_charge = 0.0
+	var muzzle: Vector2 = _siege_muzzle(u)
+	fx.ring(muzzle, 5.0, float(profile.width) * u.s * 2.8, DB.WC.hammer, 0.45, 1.8)
+	fx.flash(muzzle, float(profile.width) * u.s * 2.0, Color("#ffd18a"), 0.22)
+	fx.snd("battery_charge", muzzle, 1.2)
 
 func _update_unit(u: Ent.Unit, dt: float) -> void:
 	if u.leave_t >= 0.0:
