@@ -122,9 +122,10 @@ func _ready() -> void:
 	battle.flag.blue.hp = battle.flag.blue.maxhp * 0.40
 	prologue.update(0.1)
 	_check(prologue._siege_critical_said, "Critical station warning did not trigger below 45% integrity.")
+	var pending_before_second_wave: int = battle.pending_warps.size()
 	prologue.update(22.0)
 	_check(prologue._siege_wave_two, "The second siege wave did not begin at 22 seconds.")
-	var second_wave_warps: Array = battle.pending_warps.filter(func(w): return w.team == "red")
+	var second_wave_warps: Array = battle.pending_warps.slice(pending_before_second_wave).filter(func(w): return w.team == "red")
 	var second_min_y := 1.0
 	var second_max_y := 0.0
 	var second_sum_y := 0.0
