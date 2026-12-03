@@ -126,7 +126,11 @@ func _ready() -> void:
 	var st0: Ent.Station = ss.stations.filter(func(s): return s.team == "red" and s.sid == "lightdock")[0]
 	st0.sh = 0.0
 	var h0: float = st0.hp
-	ss.damage(st0, 100.0, "kinetic", st0.pos, "m", b, true)
+	var bombard_cannon: Dictionary = b.def.get("siege_weapon", {})
+	ss.damage_w(bombard_cannon, st0, 100.0, "kinetic", st0.pos, "m", b, true)
+	if not is_equal_approx(float(bombard_cannon.get("mult", 0.0)), 3.0):
+		printerr("siege check: Bombard's dedicated cannon does not carry its 3x structure multiplier")
+		fails += 1
 	var e: Ent.Unit = ss.spawn("red", "vanguard", Vector2(260, 700), PI)[0]
 	e.sh = 0.0
 	var h1: float = e.hp
