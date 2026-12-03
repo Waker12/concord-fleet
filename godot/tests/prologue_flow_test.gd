@@ -18,6 +18,7 @@ func _ready() -> void:
 	var battle: Sim = prologue.create_sim("normal")
 	_check(battle.stations.filter(func(st): return st.team == "blue" and st.alive).size() >= 5, "Tutorial did not create a fortified allied base with multiple buildings.")
 	_check(battle.stations.any(func(st): return st.team == "blue" and st.sid == "defense" and st.alive), "Tutorial base is missing its defense platform.")
+	_check(Sim.DEFENSE_PLATFORM_DAMAGE >= 140.0, "Defense platform damage is not at large-hull threat level.")
 	world.start(battle)
 	hud.setup(battle, world)
 	prologue.begin(battle, hud)
