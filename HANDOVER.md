@@ -756,3 +756,10 @@ Next: node variety (siege / defend / assist / intercept framing, missions like B
 - The prologue siege now fields a larger escort force intended to beat the local guard squadron while the player can still intervene.
 - Comms lines are assigned to the label immediately so pause state cannot leave an empty dialogue box.
 - Automated QA and rendered playtesting have not yet run on this branch.
+
+
+### 3 December — Fleet defense and audio follow-up
+
+- Campaign garrisons retain a three-ship core before detachments form roaming fleets, helping prevent enemy bases from being left thinly defended.
+- Disabled the continuous capital-ship presence hum. Combat, weapon, and event audio remain available.
+- These additions are on PR #43 and still need CI and gameplay review.
