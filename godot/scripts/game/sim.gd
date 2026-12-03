@@ -2843,7 +2843,9 @@ func steer_ship(u: Ent.Unit, dt: float, has_target) -> void:
 	var avoid: Vector2 = u.avoidance
 	var avoid_active: bool = avoid.length_squared() > 0.001
 	if avoid_active:
-		target += avoid.normalized() * maxf(96.0, u.avoidance_distance * 1.8)
+		# Give crossing ships enough lateral room to clear each other's full hull footprint.
+		# This offset is applied only during a predicted close encounter, not during normal station keeping.
+		target += avoid.normalized() * maxf(120.0, u.avoidance_distance * 2.2)
 	var dv = target - u.pos
 	var d = maxf(dv.length(), 0.001)
 	var max_v: float = def.sp * 1.15 * u.sp_k * (0.6 if u.slow_t > 0.0 else 1.0) * (1.25 if u.team == "blue" and stance == "retreat" else 1.0)
@@ -2877,7 +2879,8 @@ func steer_ship(u: Ent.Unit, dt: float, has_target) -> void:
 	var acc = dv / d * ds - u.vel
 	if avoid_active:
 		acc += avoid.normalized() * def.acc * 0.32
-	var lateral_limit: float = def.acc * (0.32 if avoid_active else 0.20)
+	# Collision-avoidance thrust may use a little more lateral authority; routine steering stays damped.
+	var lateral_limit: float = def.acc * (0.40 if avoid_active else 0.20)
 	var al := clampf(acc.dot(lv), -lateral_limit, lateral_limit)
 	var af := clampf(acc.dot(fv), -def.acc * (0.22 if avoid_active else 0.16), def.acc)
 	# Preserve a useful cruise speed on long approaches, but never force it while
