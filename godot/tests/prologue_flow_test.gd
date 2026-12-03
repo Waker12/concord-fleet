@@ -180,6 +180,13 @@ func _ready() -> void:
 	_check(blue_structure_hp_after < blue_structure_hp_before or battle.flag.blue.hp < blue_flag_hp_before,
 		"Siege cannon fired but failed to damage the hostile base.")
 
+	# Keep one allied escort alive so the evacuation order itself is observable,
+	# even if the autonomous siege has already destroyed the rest of the patrol.
+	var evac_candidates: Array = battle.units.filter(func(u): return u.team == "blue" and not u.captain)
+	if not evac_candidates.is_empty():
+		evac_candidates[0].alive = true
+		evac_candidates[0].hp = maxf(1.0, evac_candidates[0].maxhp)
+		evac_candidates[0].leave_t = -1.0
 	# Force the station's actual destruction path and verify evacuation/handoff state.
 	battle.flag_down(battle.flag.blue)
 	prologue.update(0.1)
