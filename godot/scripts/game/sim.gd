@@ -1216,7 +1216,7 @@ func queue_tutorial_warp_group(team: String, ships: Array, y: float, interval :=
 	return queued
 
 func warp_group_at(team: String, ships: Array, at: Vector2, tag := -1) -> Array:
-	var out: Array = spawn_group(team, ships, at.y, false, true)
+	var out: Array = spawn_group(team, ships, at.y, false, false)
 	var placed: Array = []
 	for i in out.size():
 		var u: Ent.Unit = out[i]
@@ -2834,6 +2834,61 @@ func aimed(e, i: int, tg) -> bool:
 	return absf(wrapa((tg.pos - tpos(e, i)).angle() - e.angs[i])) < 0.18
 
 # ------------------------------------------------------------------ formations & movement
+## Strategic campaign fleets keep their own seeded tactical drop formation and move as compact groups
+## toward the nearest hostile presence. They must not be pulled back into the legacy edge-to-edge lane.
+func _campaign_formation_group(team: String, group: Array, dt: float) -> void:
+	var active: Array = group.filter(func(u): return u.alive and u.leave_t < 0.0 and u.warp_t <= 0.0)
+	if active.is_empty():
+		return
+	var center := Vector2.ZERO
+	for u in active:
+		if not u.has_slot:
+			u.slot = u.pos
+			u.has_slot = true
+		center += u.slot
+	center /= float(active.size())
+	var target = null
+	var best_distance: float = INF
+	for enemy in enemies_of(team):
+		if not enemy.alive or enemy.cl > 0.5:
+			continue
+		var distance: float = center.distance_to(enemy.pos)
+		if distance < best_distance:
+			best_distance = distance
+			target = enemy
+	for station in stations:
+		if not station.alive or not hostile(team, station.team):
+			continue
+		var distance: float = center.distance_to(station.pos)
+		if distance < best_distance:
+			best_distance = distance
+			target = station
+	var enemy_flag: Ent.Flag = flag[other(team)]
+	if enemy_flag.alive:
+		var distance: float = center.distance_to(enemy_flag.pos)
+		if distance < best_distance:
+			best_distance = distance
+			target = enemy_flag
+	if target == null:
+		return
+	var shortest_range: float = INF
+	for u in active:
+		if not u.def.get("fighter", 0):
+			shortest_range = minf(shortest_range, float(u.def.get("rng", 240.0)))
+	if shortest_range == INF:
+		shortest_range = 240.0
+	var stand_off: float = float(target.rad) + clampf(shortest_range * 0.72, 150.0, 250.0)
+	if best_distance <= stand_off + 36.0:
+		return
+	var direction: Vector2 = (target.pos - center).normalized()
+	var advance: Vector2 = direction * minf(58.0 * dt, best_distance - stand_off)
+	for u in active:
+		if u.line >= 0 or u.fall:
+			continue
+		u.slot = Vector2(
+			clampf(u.slot.x + advance.x, u.rad + 24.0, DB.W - u.rad - 24.0),
+			clampf(u.slot.y + advance.y, u.rad + 24.0, DB.H - u.rad - 24.0))
+
 func formation(team: String, dt: float) -> void:
 	var Fm: Dictionary = F[team]
 	var fw = fwd_of(team)
@@ -2844,6 +2899,20 @@ func formation(team: String, dt: float) -> void:
 	var outgunned: bool = false if bool(cfg.get("tutorial_aggressive", false)) else should_hold_for_reinforcements(own_power, enemy_power, bool(Fm.out))
 	Fm.out = outgunned
 	var all = units.filter(func(u): return u.team == team and not u.captain and not u.wing and not u.convoy)
+	if campaign and not bool(cfg.get("tutorial", false)):
+		var fleet_groups: Dictionary = {}
+		var untagged: Array = []
+		for u in all:
+			if u.fleet_tag < 0:
+				untagged.append(u)
+				continue
+			if not fleet_groups.has(u.fleet_tag):
+				fleet_groups[u.fleet_tag] = []
+			fleet_groups[u.fleet_tag].append(u)
+		for fleet_group in fleet_groups.values():
+			_campaign_formation_group(team, fleet_group, dt)
+		# Scripted director arrivals without a fleet ID retain their authored battle lines.
+		all = untagged
 	for u in all:
 		if u.fall:
 			u.slot = Vector2(u.pos.x + (DB.CX - u.pos.x) * 0.2, Fm.ay - fw * (260.0 + u.length))
