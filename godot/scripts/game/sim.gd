@@ -2763,8 +2763,8 @@ func _prepare_avoidance() -> void:
 			a.avoidance_distance = maxf(a.avoidance_distance, clearance)
 			b.avoidance_distance = maxf(b.avoidance_distance, clearance)
 
-## Final hull-clearance safety net for contacts missed by predictive steering. The
-## correction is inelastic and mass-weighted, so it does not create rebound energy.
+## Final hull-clearance safety net for any contact missed by predictive steering.
+## The correction is inelastic and mass-weighted, so it does not create rebound energy.
 func _separate_overlapping_hulls() -> void:
 	for i in units.size():
 		var a: Ent.Unit = units[i]
