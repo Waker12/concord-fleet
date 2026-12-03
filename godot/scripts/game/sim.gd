@@ -938,6 +938,15 @@ func _siege_combat_target(u: Ent.Unit) -> Ent.Body:
 		return ship_target
 	return structure_target
 
+## Separate targeting for a hull with an independent spinal siege cannon.
+## Ordinary mounts prefer hostile ships; the dedicated cannon prefers structures, then ships.
+func _siege_weapon_targets(u: Ent.Unit) -> Dictionary:
+	var structure_target = _siege_target(u)
+	var ship_target: Ent.Body = pick_target(u)
+	var ordinary_target = ship_target if ship_target != null else structure_target
+	var cannon_target = structure_target if structure_target != null else ship_target
+	return {"weapons": ordinary_target, "cannon": cannon_target}
+
 ## ---- captain (player ship) ------------------------------------------------------------------
 func _captain_def() -> Dictionary:
 	var d: Dictionary = def_for("blue", "falchion").duplicate(true)
@@ -3819,10 +3828,16 @@ func _update_unit(u: Ent.Unit, dt: float) -> void:
 		u.fall = false
 	if u.fall and t - u.last_hit > 4:
 		u.hp = minf(u.maxhp, u.hp + u.maxhp * 0.025 * dt)
-	var siege_tg = _siege_target(u) if def.has("siege_weapon") else null
-	var tg = pick_target(u)
-	if def.get("siege", 0) and tg == null:
-		tg = _siege_combat_target(u)
+	var siege_tg = null
+	var tg = null
+	if def.has("siege_weapon"):
+		var targets: Dictionary = _siege_weapon_targets(u)
+		tg = targets.weapons
+		siege_tg = targets.cannon
+	else:
+		tg = _siege_target(u) if def.get("siege", 0) else null
+		if tg == null:
+			tg = pick_target(u)
 	if def.get("prefCap", 0):
 		for e in foes(u.team):
 			if e.def.get("cap", 0) and e.pos.distance_to(u.pos) < def.rng:
