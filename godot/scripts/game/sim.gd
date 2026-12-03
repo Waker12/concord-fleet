@@ -1033,7 +1033,10 @@ func spawn_group(team: String, ships: Array, y: float, wing := false, warp := fa
 	return out
 
 func warp_group_at(team: String, ships: Array, at: Vector2, tag := -1) -> Array:
-	var out: Array = spawn_group(team, ships, at.y, false, true)
+	# This path owns placement and warp effects itself; do not emit a second edge-position warp from spawn_group.
+	var out: Array = spawn_group(team, ships, at.y, false, false)
+	for u in out:
+		u.pos = Vector2(-9999.0, -9999.0)  # keep unplaced members out of the clearance query
 	var placed: Array = []
 	for i in out.size():
 		var u: Ent.Unit = out[i]
