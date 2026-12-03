@@ -108,6 +108,8 @@ var life := 0.0
 var queue: Array = []
 
 func _ready() -> void:
+	# Dialogue must keep typing while tutorial choice cards pause the simulation.
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	custom_minimum_size = Vector2.ZERO
 	clip_contents = true
@@ -181,6 +183,9 @@ func _process(dt: float) -> void:
 		return
 	shown += dt * 45.0
 	text_l.text = full.substr(0, int(shown))
+	# Keep the current line visible while an instruction card holds the game paused.
+	if get_tree().paused:
+		return
 	life -= dt
 	if life < 0.4:
 		modulate.a = clampf(life / 0.4, 0.0, 1.0)
