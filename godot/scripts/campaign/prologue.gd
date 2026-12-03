@@ -109,9 +109,11 @@ func update(dt: float) -> void:
 				# The siege fleet is visible on approach. No siege dialogue until it reaches
 				# the station and the station is actually destroyed.
 				# Kessa commands the heavy Anvil siege hull, not a disposable escort.
-				var first_wave_y: float = DB.H * 0.40
+				# Hostile siege forces enter from the far map edge, not beside Earth Station.
+				# The line's depth places every hull safely inside the upper deployment boundary.
+				var first_wave_y: float = 200.0
 				_spawn(["vanguard", "aegis", "vanguard", "hornet", "lancer", "bombard", "anvil"], first_wave_y, true)
-				hud.world.focus_brief(Vector2(DB.CX, first_wave_y), 8.0)
+				_focus_siege_arrival(first_wave_y)
 		Stage.SIEGE:
 			siege_t += dt
 			var siege_ships: Array = sim.units.filter(func(u): return u.alive and u.team == "red" and u.def.get("siege", 0))
@@ -130,13 +132,15 @@ func update(dt: float) -> void:
 			if not _siege_wave_two and siege_t >= 22.0:
 				_siege_wave_two = true
 				hud.comms_box.say("opening_wave_two", "command", "")
-				var second_wave_y: float = DB.H * 0.58
+				# Reinforcements use the same remote entry edge; never materialise near the base.
+				var second_wave_y: float = 200.0
 				_spawn(["anvil", "bombard", "breacher", "aegis", "vanguard", "lancer", "hornet"], second_wave_y)
-				hud.world.focus_brief(Vector2(DB.CX, second_wave_y), 8.0)
+				_focus_siege_arrival(second_wave_y)
 			elif sim.flag.blue.alive and siege_t >= _siege_reinforce_at and siege_ships.is_empty():
 				# Keep the scripted siege moving if the player destroys an entire wave.
 				_siege_reinforce_at = siege_t + 18.0
-				_spawn(["anvil", "bombard", "breacher"], DB.H * 0.10)
+				_spawn(["anvil", "bombard", "breacher"], 200.0)
+				_focus_siege_arrival(200.0)
 			if not sim.flag.blue.alive:
 				stage = Stage.EVACUATION
 				stage_t = 0.0
@@ -197,6 +201,23 @@ func _accept_mission() -> void:
 ## Instruction cards stay available while the battle simulation continues underneath.
 func _instruction(title: String, body: String, options: Array) -> void:
 	hud.show_event(title, body, options)
+
+
+## Stage the camera on the remote hostile entry edge so the player sees the fleet arrive.
+## A small zoom-in gives the camera room to pan while its map-edge clamp remains active.
+func _focus_siege_arrival(y: float) -> void:
+	if hud == null or hud.world == null:
+		return
+	hud.world.zoom_k = maxf(hud.world.zoom_k, 1.25)
+	hud.world._apply_zoom()
+	# Focus on the nearest legal camera centre at the map edge. Asking the camera
+	# to reach the off-map-centre spawn coordinate would fight the edge clamp.
+	var half_view: Vector2 = hud.world._half_view()
+	var focus_point := Vector2(
+		clampf(DB.CX, half_view.x, DB.W - half_view.x),
+		clampf(y - 32.0, half_view.y, DB.H - half_view.y)
+	)
+	hud.world.focus_brief(focus_point, 8.0)
 
 func _spawn(ids: Array, y: float, name_nemesis := false) -> void:
 	var ships: Array = []
