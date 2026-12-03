@@ -263,6 +263,39 @@ func _ready() -> void:
 		attack_start_distance, attack_end_distance, attack_advanced, attack_lane_safe])
 	if not attack_advanced or not attack_lane_safe:
 		fails += 1
+	var attack_hold_pos: Vector2 = attacker.pos
+	for tick in 600:
+		attack_probe.steer_ship(attacker, 1.0 / 30.0, attack_target)
+	var attack_hold_drift: float = attacker.pos.distance_to(attack_hold_pos)
+	var attack_stable: bool = attack_hold_drift < 24.0
+	print("attack station-keeping: drift %.1f px over 20 s, stable=%s" % [attack_hold_drift, attack_stable])
+	if not attack_stable:
+		fails += 1
+	var approach_guard_ok: bool = attack_probe._uses_combat_approach(attacker, attack_target)
+	attacker.line = 0
+	approach_guard_ok = approach_guard_ok and not attack_probe._uses_combat_approach(attacker, attack_target)
+	attacker.line = -1
+	attacker.hold_t = 1.0
+	approach_guard_ok = approach_guard_ok and not attack_probe._uses_combat_approach(attacker, attack_target)
+	attacker.hold_t = 0.0
+	attacker.fall = true
+	approach_guard_ok = approach_guard_ok and not attack_probe._uses_combat_approach(attacker, attack_target)
+	attacker.fall = false
+	attacker.wing = true
+	attack_probe.wing_free = false
+	approach_guard_ok = approach_guard_ok and not attack_probe._uses_combat_approach(attacker, attack_target)
+	attack_probe.wing_free = true
+	approach_guard_ok = approach_guard_ok and attack_probe._uses_combat_approach(attacker, attack_target)
+	attacker.wing = false
+	attacker.captain = true
+	approach_guard_ok = approach_guard_ok and not attack_probe._uses_combat_approach(attacker, attack_target)
+	attacker.captain = false
+	attack_probe.stance = "retreat"
+	approach_guard_ok = approach_guard_ok and not attack_probe._uses_combat_approach(attacker, attack_target)
+	attack_probe.stance = "push"
+	print("combat approach respects line/hold/fall/wing/captain/retreat orders=%s" % approach_guard_ok)
+	if not approach_guard_ok:
+		fails += 1
 	# Deep-overlap recovery must restore full hull clearance without rebound.
 	var collision_probe := Sim.new("normal", false, {"blue_flag": false, "red_flag": false,
 		"blue": [], "red": [], "lane": DB.H0, "width": DB.W0, "disable_director": true, "eng": {}})
