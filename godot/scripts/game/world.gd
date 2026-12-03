@@ -421,7 +421,7 @@ func _draw_turrets(g: CanvasItem) -> void:
 	if sim == null:
 		return
 	for u in _sorted_units():
-		if u.alive and _vis(u.pos, u.length):
+		if u.alive and u.warp_t <= 0.0 and _vis(u.pos, u.length):
 			_draw_turret_mounts(g, u, u.s, _cloak_alpha(u))
 	for station in sim.stations:
 		if station.alive and _vis(station.pos, station.length):
@@ -955,7 +955,7 @@ func _draw_engines(g: CanvasItem) -> void:
 	if sim == null:
 		return
 	for u in sim.units:
-		if _vis(u.pos, u.length):
+		if u.warp_t <= 0.0 and _vis(u.pos, u.length):
 			_flames(g, u, u.s, u.th, _cloak_alpha(u))
 	for m in sim.miners:
 		if m.alive and _vis(m.pos):
@@ -1263,7 +1263,7 @@ func _draw_top(g: CanvasItem) -> void:
 		g.draw_set_transform(Vector2.ZERO)
 	sim.fx.draw_top(g, _screen_rot())
 	for u in sim.units:
-		if not _vis(u.pos, u.length):
+		if u.warp_t > 0.0 or not _vis(u.pos, u.length):
 			continue
 		_hp_bar(g, u, _bar_offset(u, 6), maxf(12.0, u.rad * 2.0))
 	for st in sim.stations:
