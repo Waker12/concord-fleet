@@ -52,7 +52,7 @@ func _ready() -> void:
 	_check(prologue.stage == Prologue.Stage.SIEGE, "The false alarm did not transition into the station siege.")
 	var first_wave := battle.units.filter(func(u): return u.alive and u.team == "red")
 	var kessa := first_wave.filter(func(u): return u.ship == "anvil" and u.ace == Prologue.NEMESIS)
-	_check(first_wave.size() == 4, "The first siege wave should contain four ships; found %d." % first_wave.size())
+	_check(first_wave.size() == 7, "The first siege escort should contain seven ships; found %d." % first_wave.size())
 	_check(kessa.size() == 1, "Admiral Kessa Vorn was not assigned to the Anvil siege ship.")
 
 	# Verify the structural-failure threshold and the timed second wave.
