@@ -190,9 +190,17 @@ func _ready() -> void:
 	_fit.call_deferred()
 	menus.show_loading()
 	await get_tree().process_frame
+	var qa_campaign_start := false
+	if OS.has_feature("web"):
+		qa_campaign_start = str(JavaScriptBridge.eval("new URLSearchParams(window.location.search).get('qa') || ''", true)) == "campaign"
 	await Art.bake_all()
-	_attract()
-	menus.show_start()
+	if qa_campaign_start:
+		# Deterministic browser QA entrypoint: bypass the scripted prologue and
+		# enter a generated campaign without changing normal player startup.
+		_start_qa_campaign()
+	else:
+		_attract()
+		menus.show_start()
 
 ## UI units: 1280×720 (expanded to the screen's aspect), scaled by the UI-size setting.
 func _fit() -> void:
@@ -223,6 +231,14 @@ func _restart() -> void:
 		_on_start(Settings.difficulty)
 
 # ------------------------------------------------------------------ campaign
+func _start_qa_campaign() -> void:
+	# Newer campaign lifecycle has an explicit tutorial bypass. Older branches
+	# already start a generated campaign directly from _start_campaign().
+	if has_method("_begin_campaign"):
+		call("_begin_campaign", true)
+	else:
+		_start_campaign()
+
 func _start_campaign() -> void:
 	_start_prologue()
 
