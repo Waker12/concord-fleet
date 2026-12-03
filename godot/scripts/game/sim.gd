@@ -1612,7 +1612,7 @@ func _update_warps(dt: float) -> void:
 					Audio.play("warp_heavy")
 					if vis(u.pos):
 						fx.kick(6)
-					announce.emit("%s %s HAS ARRIVED" % ["ALLIED" if w.team == "blue" else "ENEMY", DB.ships[u.ship].name.to_upper()],
+					announce.emit("%s %s HAS ARRIVED" % ["ALLIED" if w.team == "blue" else "ENEMY", (u.vessel_name if u.vessel_name != "" else DB.ships[u.ship].name).to_upper()],
 						Color("#1fd4c8") if w.team == "blue" else Color("#d8323c"))
 				"capital":
 					fx.flash(u.pos, 40, Color.WHITE, 0.5)
@@ -1622,7 +1622,7 @@ func _update_warps(dt: float) -> void:
 					Audio.play("warp_heavy")
 					fx.kick(12)
 					slowmo.emit()
-					announce.emit("%s CAPITAL SHIP %s HAS ARRIVED" % ["ALLIED" if w.team == "blue" else "ENEMY", DB.ships[u.ship].name.to_upper()],
+					announce.emit("%s CAPITAL SHIP %s HAS ARRIVED" % ["ALLIED" if w.team == "blue" else "ENEMY", (u.vessel_name if u.vessel_name != "" else DB.ships[u.ship].name).to_upper()],
 						Color("#1fd4c8") if w.team == "blue" else Color("#d8323c"))
 
 ## A named enemy ace: tougher, veteran rank, gold name tag; it drops a bounty when destroyed.
