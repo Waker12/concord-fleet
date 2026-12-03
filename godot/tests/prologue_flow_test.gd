@@ -24,7 +24,7 @@ func _ready() -> void:
 	_check(hud.comms_box.text_l.text.is_empty(), "Opening dialogue should begin with a typewriter reveal.")
 	hud.comms_box._process(0.2)
 	_check(not hud.comms_box.text_l.text.is_empty() and hud.comms_box.text_l.text.length() < hud.comms_box.full.length(), "Opening dialogue did not reveal gradually.")
-	_check(hud.comms_box.position.y > get_viewport_rect().size.y * 0.6, "Comms dialogue is not positioned at the bottom of the screen.")
+	_check(hud.comms_box.position.y > get_viewport().get_visible_rect().size.y * 0.6, "Comms dialogue is not positioned at the bottom of the screen.")
 	_check(battle.captain.arrive > 0.0 and battle.fx.flashes.any(func(f): return f.k in ["rift", "tunnel"]), "The opening player ship did not begin with a warp-in effect.")
 	_check(hud.comms_box.text_l.custom_minimum_size.y >= 30.0, "Comms dialogue has no reserved visible text height.")
 	_check(hud.comms_box.size.y >= 94.0, "The comms panel is too short to show its dialogue line.")
