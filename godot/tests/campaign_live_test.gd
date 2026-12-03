@@ -47,7 +47,10 @@ func _ready() -> void:
 		var sim: Sim = CampaignBridge.make_sim(c, "normal")
 		var home_structs: int = c.nodes[c.home].structs.size()
 		var blue_st := sim.stations.filter(func(s): return s.team == "blue").size()
-		if blue_st != home_structs or not sim.flag.blue.alive or sim.flag.red.alive or sim.captain == null:
+		var captain_near_home_base: bool = sim.captain != null and sim.captain.pos.distance_to(sim.flag.blue.pos) < 420.0 \
+			and sim.captain.pos.x > sim.captain.rad and sim.captain.pos.x < DB.W - sim.captain.rad \
+			and sim.captain.pos.y > sim.captain.rad and sim.captain.pos.y < DB.H - sim.captain.rad
+		if blue_st != home_structs or not sim.flag.blue.alive or sim.flag.red.alive or sim.captain == null or not captain_near_home_base:
 			printerr("seed %d: home node built wrong (structs %d vs %d)" % [seed_i, blue_st, home_structs])
 			fails += 1
 		# recruit a wingman at home and wait for it
@@ -264,13 +267,92 @@ func _ready() -> void:
 		if n.structs.is_empty():
 			arena = n.id
 			break
-	var lanes_ok: bool = zc.lane(zc.home) == Campaign.LANE_SIEGE and arena >= 0 and zc.lane(arena) == Campaign.LANE_ARENA
+	var lanes_ok: bool = zc.lane(zc.home) == Campaign.LANE_SIEGE and arena >= 0 and zc.lane(arena) == Campaign.LANE_ARENA \
+		and is_equal_approx(zc.lane_w(zc.home), zc.lane(zc.home)) and is_equal_approx(zc.lane_w(arena), zc.lane(arena))
 	var patrols := 0
 	for n in zc.nodes:
 		if n.owner == "neutral" and zc.hostile_at(n.id) > 0:
 			patrols += 1
-	print("lane check: home %.0f, open sector %.0f, enemy patrols in open space %d" % [zc.lane(zc.home), zc.lane(arena), patrols])
+	print("lane check: square home %.0f x %.0f, square open sector %.0f x %.0f, enemy patrols in open space %d" % [zc.lane_w(zc.home), zc.lane(zc.home), zc.lane_w(arena), zc.lane(arena), patrols])
 	if not lanes_ok:
+		fails += 1
+	# Campaign bases are seeded, compact clusters located in the interior rather than pinned to opposite edges.
+	var layout_cfg := {"node": 77, "lane": 1050.0, "width": 1050.0, "blue_flag": true,
+		"blue": [{"id": "heavydock"}, {"id": "miningdock"}, {"id": "defense"}],
+		"red_flag": true, "red": [{"id": "heavydock"}, {"id": "artillery"}], "disable_director": true}
+	var layout_sim: Sim = Sim.new("normal", false, layout_cfg)
+	var blue_center: Vector2 = layout_sim.flag.blue.pos
+	var red_center: Vector2 = layout_sim.flag.red.pos
+	var interior_bases: bool = minf(minf(blue_center.x, DB.W - blue_center.x), minf(blue_center.y, DB.H - blue_center.y)) > 250.0 \
+		and minf(minf(red_center.x, DB.W - red_center.x), minf(red_center.y, DB.H - red_center.y)) > 250.0
+	var compact_bases: bool = layout_sim.stations.all(func(st):
+		var center: Vector2 = blue_center if st.team == "blue" else red_center
+		return st.pos.distance_to(center) < 250.0)
+	var separated_bases: bool = blue_center.distance_to(red_center) > 420.0
+	var blue_field_clearance: float = layout_sim._campaign_cluster_clearance(blue_center, "blue")
+	var red_field_clearance: float = layout_sim._campaign_cluster_clearance(red_center, "red")
+	var field_clearance: bool = blue_field_clearance > 0.0 and red_field_clearance > 0.0
+	var footprint_clearance := true
+	for i in layout_sim.stations.size():
+		var station_a: Ent.Station = layout_sim.stations[i]
+		var footprint_a: float = layout_sim.footprint(station_a.sid)
+		var home_flag: Ent.Flag = layout_sim.flag[station_a.team]
+		if home_flag.alive and station_a.pos.distance_to(home_flag.pos) < footprint_a + home_flag.rad + 1.0:
+			footprint_clearance = false
+		for j in range(i + 1, layout_sim.stations.size()):
+			var station_b: Ent.Station = layout_sim.stations[j]
+			if station_a.team != station_b.team:
+				continue
+			if station_a.pos.distance_to(station_b.pos) < footprint_a + layout_sim.footprint(station_b.sid) + 1.0:
+				footprint_clearance = false
+	var layout_repeat: Sim = Sim.new("normal", false, layout_cfg.duplicate(true))
+	var deterministic_bases: bool = layout_repeat.flag.blue.pos.distance_to(blue_center) < 0.01 and layout_repeat.flag.red.pos.distance_to(red_center) < 0.01
+	print("campaign placement: interior=%s compact=%s separated=%s field clearance %.0f/%.0f=%s flagship/building spacing=%s deterministic=%s" % [interior_bases, compact_bases, separated_bases, blue_field_clearance, red_field_clearance, field_clearance, footprint_clearance, deterministic_bases])
+	if not (interior_bases and compact_bases and separated_bases and field_clearance and footprint_clearance and deterministic_bases):
+		fails += 1
+	# Persistent campaign fleets deploy at seeded interior zones, then retain their individual hulls on write-back.
+	var deployment_campaign := Campaign.new(73)
+	var ally_deployment := deployment_campaign._add_fleet(Campaign.TEAM_ALLY, deployment_campaign.home, ["lancer", "aegis"], true)
+	var enemy_deployment := deployment_campaign._add_fleet(Campaign.TEAM_ENEMY, deployment_campaign.home, ["vanguard", "falchion"], true)
+	var deployment_sim: Sim = CampaignBridge.make_sim(deployment_campaign, "normal", Vector2(520.0, 530.0))
+	var ally_drop: Array = deployment_sim.units.filter(func(u): return u.alive and u.fleet_tag == ally_deployment.id)
+	var enemy_drop: Array = deployment_sim.units.filter(func(u): return u.alive and u.fleet_tag == enemy_deployment.id)
+	var interior_drop: bool = ally_drop.size() == 2 and enemy_drop.size() == 2
+	for deployed in ally_drop + enemy_drop:
+		interior_drop = interior_drop and deployed.pos.distance_to(Vector2(520.0, 530.0)) > 300.0
+		interior_drop = interior_drop and deployed.pos.x > deployed.rad + 20.0 and deployed.pos.x < DB.W - deployed.rad - 20.0 \
+			and deployed.pos.y > deployed.rad + 20.0 and deployed.pos.y < DB.H - deployed.rad - 20.0
+	# Campaign fleet formations must advance toward each other from their seeded interior drop zones,
+	# not be reassigned to the legacy fixed blue/red map edges.
+	var ally_slot_before := Vector2.ZERO
+	var enemy_slot_before := Vector2.ZERO
+	for deployed in ally_drop:
+		deployed.warp_t = 0.0
+		ally_slot_before += deployed.slot
+	for deployed in enemy_drop:
+		deployed.warp_t = 0.0
+		enemy_slot_before += deployed.slot
+	ally_slot_before /= maxf(1.0, float(ally_drop.size()))
+	enemy_slot_before /= maxf(1.0, float(enemy_drop.size()))
+	deployment_sim.formation("blue", 1.0)
+	deployment_sim.formation("red", 1.0)
+	var ally_slot_after := Vector2.ZERO
+	var enemy_slot_after := Vector2.ZERO
+	for deployed in ally_drop:
+		ally_slot_after += deployed.slot
+	for deployed in enemy_drop:
+		enemy_slot_after += deployed.slot
+	ally_slot_after /= maxf(1.0, float(ally_drop.size()))
+	enemy_slot_after /= maxf(1.0, float(enemy_drop.size()))
+	var dynamic_approach: bool = ally_slot_after.distance_to(enemy_slot_before) < ally_slot_before.distance_to(enemy_slot_before) \
+		and enemy_slot_after.distance_to(ally_slot_after) < enemy_slot_before.distance_to(ally_slot_before)
+	var kept_interior: bool = minf(minf(ally_slot_after.x, DB.W - ally_slot_after.x), minf(ally_slot_after.y, DB.H - ally_slot_after.y)) > 100.0 \
+		and minf(minf(enemy_slot_after.x, DB.W - enemy_slot_after.x), minf(enemy_slot_after.y, DB.H - enemy_slot_after.y)) > 100.0
+	CampaignBridge.write_back(deployment_campaign, deployment_sim)
+	var ally_persisted: bool = deployment_campaign.fleets.any(func(f): return f.id == ally_deployment.id and f.ships.size() == 2)
+	var enemy_persisted: bool = deployment_campaign.fleets.any(func(f): return f.id == enemy_deployment.id and f.ships.size() == 2)
+	print("campaign fleet deployment: interior/jump clearance=%s, dynamic approach=%s, stays interior=%s, persistent hull records=%s" % [interior_drop, dynamic_approach, kept_interior, ally_persisted and enemy_persisted])
+	if not (interior_drop and dynamic_approach and kept_interior and ally_persisted and enemy_persisted):
 		fails += 1
 	# distress: a nearby allied fleet is telegraphed on the map and only joins after a strategic turn
 	var dc := Campaign.new(4)
@@ -453,9 +535,13 @@ func _ready() -> void:
 	var hs: Sim = CampaignBridge.make_sim(hc, "normal")
 	hs.director.hazard = "flare"
 	hs.director.flare_t = 0.01
+	# Anchor the test flare sweep to the captain; campaign rally points are now sector-specific.
+	hs.director.flare_y = hs.captain.pos.y + 20.0
 	var hsh: float = hs.captain.sh
 	for i in 30 * 5:
 		hs.update(1.0 / 30.0)
+		if hs.director.flare_hit.has(hs.captain.id):
+			break
 	var flare_ok: bool = hs.director.flare_hit.has(hs.captain.id)
 	print("morale/hazard check: routed ace carried to a neighbour=%s, flare hit your ship=%s (shield was %.0f)" % [carried, flare_ok, hsh])
 	if not carried or not flare_ok:
