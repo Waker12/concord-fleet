@@ -42,6 +42,56 @@ func _ready() -> void:
 	print("campaign persistence: manual slots, autosave and rotating checkpoints=%s" % persistence_ok)
 	if not persistence_ok:
 		fails += 1
+	# Named vessel identity must survive both an ordinary campaign battle write-back and retreat regrouping.
+	var identity_campaign := Campaign.new(420)
+	var identity_sim: Sim = CampaignBridge.make_sim(identity_campaign, "normal")
+	var identity_unit: Ent.Unit = null
+	for candidate in identity_sim.units:
+		if candidate.team == "blue" and candidate.fleet_tag >= 0 and not candidate.captain and not candidate.wing:
+			identity_unit = candidate
+			break
+	var identity_ok := false
+	if identity_unit != null:
+		identity_unit.vessel_name = "The Meridian"
+		identity_unit.ace = "Commander Test"
+		CampaignBridge.write_back(identity_campaign, identity_sim)
+		var saved_identity: Dictionary = {}
+		for fleet in identity_campaign.fleets:
+			for ship in fleet.ships:
+				if ship.get("vessel_name", "") == "The Meridian":
+					saved_identity = ship
+		var identity_reentry: Sim = CampaignBridge.make_sim(identity_campaign, "normal")
+		var restored_identity: Array = identity_reentry.units.filter(func(u): return u.vessel_name == "The Meridian")
+		identity_ok = saved_identity.get("ace", "") == "Commander Test" and restored_identity.size() == 1 and restored_identity[0].ace == "Commander Test"
+	print("named vessel campaign round-trip: separate vessel/commander identity=%s; light hulls rejected=%s" % [identity_ok, not Sim.named_hull_allowed("gnat") and Sim.named_hull_allowed("vanguard")])
+	if not identity_ok or Sim.named_hull_allowed("gnat") or not Sim.named_hull_allowed("vanguard"):
+		fails += 1
+	var retreat_campaign := Campaign.new(421)
+	var retreat_sim: Sim = CampaignBridge.make_sim(retreat_campaign, "normal")
+	var retreat_unit: Ent.Unit = null
+	for candidate in retreat_sim.units:
+		if candidate.team == "blue" and candidate.fleet_tag >= 0 and not candidate.captain and not candidate.wing:
+			retreat_unit = candidate
+			break
+	var retreat_roundtrip_ok := false
+	if retreat_unit != null:
+		retreat_unit.vessel_name = "The Resolute"
+		retreat_unit.ace = "Commander Retreat Test"
+		retreat_sim.flee(retreat_unit)
+		CampaignBridge.write_back(retreat_campaign, retreat_sim)
+		var retreat_record: Dictionary = {}
+		for fleet in retreat_campaign.fleets:
+			for ship in fleet.ships:
+				if ship.get("vessel_name", "") == "The Resolute":
+					retreat_record = {"node": fleet.node, "ship": ship}
+		if not retreat_record.is_empty():
+			retreat_campaign.player.node = int(retreat_record.node)
+			var regrouped_sim: Sim = CampaignBridge.make_sim(retreat_campaign, "normal")
+			var regrouped: Array = regrouped_sim.units.filter(func(u): return u.vessel_name == "The Resolute")
+			retreat_roundtrip_ok = regrouped.size() == 1 and regrouped[0].ace == "Commander Retreat Test"
+	print("named vessel retreat/regroup: vessel and commander persist=%s" % retreat_roundtrip_ok)
+	if not retreat_roundtrip_ok:
+		fails += 1
 	for seed_i in [3, 7, 11]:
 		var c := Campaign.new(seed_i)
 		var sim: Sim = CampaignBridge.make_sim(c, "normal")
@@ -904,6 +954,41 @@ func _ready() -> void:
 		printerr("sector persistence test could not find a generated pirate hideout and colony")
 	print("sector persistence: pirate casualties and colony civilian losses/damage survive re-entry=%s" % sector_persistence_ok)
 	if not sector_persistence_ok:
+		fails += 1
+	# Named vessel identity and ace/commander identity stay distinct across battle write-back and retreat.
+	var named_campaign := Campaign.new(7319)
+	var named_node: int = int(named_campaign.player.node)
+	var named_fleet: Dictionary = named_campaign._add_fleet(Campaign.TEAM_ALLY, named_node, [
+		{"id": "paladin", "dmg": 0.0, "vessel_name": "Resolute Dawn", "ace": "Commander Vale"}
+	])
+	var named_sim: Sim = CampaignBridge.make_sim(named_campaign, "normal")
+	var named_unit: Ent.Unit = null
+	for candidate in named_sim.units:
+		if candidate.alive and candidate.fleet_tag == int(named_fleet.id):
+			named_unit = candidate
+			break
+	var named_spawn_ok: bool = named_unit != null and named_unit.vessel_name == "Resolute Dawn" and named_unit.ace == "Commander Vale"
+	if named_spawn_ok:
+		CampaignBridge.write_back(named_campaign, named_sim)
+	var named_saved: bool = false
+	for saved_fleet in named_campaign.fleets:
+		if int(saved_fleet.id) != int(named_fleet.id):
+			continue
+		for saved_ship in saved_fleet.ships:
+			if str(saved_ship.get("vessel_name", "")) == "Resolute Dawn" and str(saved_ship.get("ace", "")) == "Commander Vale":
+				named_saved = true
+	# A routed named hull is reconstructed as a retreat fleet with both identities intact.
+	var retreat_sim: Sim = CampaignBridge.make_sim(named_campaign, "normal")
+	retreat_sim.fled.append({"team": "blue", "id": "paladin", "dmg": 17.0, "vessel_name": "Resolute Dawn", "ace": "Commander Vale"})
+	CampaignBridge.write_back(named_campaign, retreat_sim)
+	var retreat_saved: bool = false
+	for saved_fleet in named_campaign.fleets:
+		for saved_ship in saved_fleet.ships:
+			if str(saved_ship.get("vessel_name", "")) == "Resolute Dawn" and str(saved_ship.get("ace", "")) == "Commander Vale" and is_equal_approx(float(saved_ship.get("dmg", 0.0)), 17.0):
+				retreat_saved = true
+	var named_identity_ok: bool = named_spawn_ok and named_saved and retreat_saved
+	print("named vessel round-trip: battle spawn, separate commander identity, write-back and retreat persistence=%s" % named_identity_ok)
+	if not named_identity_ok:
 		fails += 1
 	print("RESULT ", "FAIL" if fails else "PASS")
 	get_tree().quit(1 if fails else 0)
