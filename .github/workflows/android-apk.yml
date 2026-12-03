@@ -1,12 +1,8 @@
 name: Build and launch-test Android APK
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "godot/**"
-      - ".github/workflows/android-apk.yml"
-      - ".github/actions/setup-godot/**"
+  # APK builds are intentionally manual-only. Main pushes must never export or publish
+  # an APK before the repository-wide reconciliation and release gate is approved.
   workflow_dispatch:
 
 permissions:
