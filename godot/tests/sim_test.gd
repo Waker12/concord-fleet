@@ -244,5 +244,24 @@ func _ready() -> void:
 	print("turn check: kept %.0f%% speed through a half-turn=%s" % [turn_min_speed / maxf(1.0, turn_start_speed) * 100.0, turn_ok])
 	if not turn_ok:
 		fails += 1
+	# Target-aware combat steering must advance ships out of their formation slot
+	# toward a stable firing lane instead of merely turning turrets from formation.
+	var attack_probe := Sim.new("normal", false, {"blue_flag": false, "red_flag": false, "blue": [], "red": [],
+		"lane": DB.H0, "width": DB.W0, "disable_director": true, "eng": {}})
+	var attacker: Ent.Unit = attack_probe.spawn("blue", "vanguard", Vector2(DB.CX, DB.H * 0.68), 0.0)[0]
+	var attack_target: Ent.Unit = attack_probe.spawn("red", "paladin", Vector2(DB.CX, DB.H * 0.36), PI)[0]
+	attacker.slot = attacker.pos
+	attacker.has_slot = true
+	attacker.vel = Vector2.ZERO
+	var attack_start_distance: float = attacker.pos.distance_to(attack_target.pos)
+	for tick in 240:
+		attack_probe.steer_ship(attacker, 1.0 / 30.0, attack_target)
+	var attack_end_distance: float = attacker.pos.distance_to(attack_target.pos)
+	var attack_advanced: bool = attack_end_distance < attack_start_distance - 120.0
+	var attack_lane_safe: bool = attack_end_distance > attacker.rad + attack_target.rad + 20.0
+	print("combat approach: distance %.0f -> %.0f, advanced=%s, hull clearance=%s" % [
+		attack_start_distance, attack_end_distance, attack_advanced, attack_lane_safe])
+	if not attack_advanced or not attack_lane_safe:
+		fails += 1
 	print("RESULT ", "FAIL" if fails else "PASS")
 	get_tree().quit(1 if fails else 0)
