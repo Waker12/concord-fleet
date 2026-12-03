@@ -107,7 +107,7 @@ func update(dt: float) -> void:
 				# The siege fleet is visible on approach. No siege dialogue until it reaches
 				# the station and the station is actually destroyed.
 				# Kessa commands the heavy Anvil siege hull, not a disposable escort.
-				var first_wave_y: float = DB.H * 0.48
+				var first_wave_y: float = DB.H * 0.40
 				_spawn(["vanguard", "aegis", "vanguard", "hornet", "lancer", "bombard", "anvil"], first_wave_y, true)
 				hud.world.focus_brief(Vector2(DB.CX, first_wave_y), 8.0)
 		Stage.SIEGE:
