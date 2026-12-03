@@ -1241,12 +1241,12 @@ func _build_inspect() -> void:
 		close_sheet()
 		return
 	var side_name: String = {"blue": "Allied", "red": "Enemy", "pirate": "Rust Clan", "old": "Old One", "civ": "Civilian"}.get(e.team, e.team)
-	sheet_title.text = side_name
+	sheet_title.text = e.vessel_name if e is Ent.Unit and e.vessel_name != "" else side_name
 	sheet_note.text = ""
 	if e is Ent.Unit:
 		var tag: String = "Hull %d%% · Shields %d%%%s" % [roundi(100.0 * e.hp / maxf(1.0, e.maxhp)), roundi(100.0 * e.sh / maxf(1.0, e.maxsh)) if e.maxsh > 0 else 0,
-			("  ·  " + e.ace) if e.ace != "" else ""]
-		_ship_card(e.ship, "Close", close_sheet, true, tag)
+			("  ·  Commander " + e.ace) if e.ace != "" else ""]
+		_ship_card(e.ship, "Close", close_sheet, true, tag + ("  ·  NAMED VESSEL" if e.vessel_name != "" else ""))
 	else:
 		var d: Dictionary = DB.stations.get(e.sid, {})
 		_row("st:%s:%s" % [e.sid, "blue" if e.team == "blue" else ("red" if e.team == "red" else e.team)], str(Campaign.CAMP_NAMES.get(e.sid, d.get("name", e.sid))),
