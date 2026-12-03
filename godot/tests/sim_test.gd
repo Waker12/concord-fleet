@@ -226,5 +226,23 @@ func _ready() -> void:
 	print("captain check: %.0f px from its order after 12 s, overdrive=%s, death ends the run=%s" % [moved, od_ok, dead_ends])
 	if moved > 40.0 or not od_ok or not dead_ends:
 		fails += 1
+	# A hull changing course through a full half-turn must keep way-on instead of stopping.
+	var turn_probe := Sim.new("normal", false, {"blue_flag": false, "red_flag": false, "blue": [], "red": [],
+		"lane": DB.H0, "width": DB.W0, "disable_director": true, "eng": {}})
+	var turn_units: Array = turn_probe.spawn_group("blue", [{"id": "vanguard"}], DB.H * 0.45, false, false)
+	var turn_ship: Ent.Unit = turn_units[0]
+	turn_ship.pos = Vector2(DB.CX, DB.H * 0.45)
+	turn_ship.slot = turn_ship.pos + Vector2(0, 500)
+	turn_ship.has_slot = true
+	turn_ship.vel = Vector2(0, -turn_ship.def.sp)
+	var turn_start_speed: float = turn_ship.vel.length()
+	var turn_min_speed: float = turn_start_speed
+	for tick in 60:
+		turn_probe.steer_ship(turn_ship, 1.0 / 30.0, null)
+		turn_min_speed = minf(turn_min_speed, turn_ship.vel.length())
+	var turn_ok: bool = turn_min_speed > turn_start_speed * 0.62 and absf(wrapf(turn_ship.rot, -PI, PI)) > 0.8
+	print("turn check: kept %.0f%% speed through a half-turn=%s" % [turn_min_speed / maxf(1.0, turn_start_speed) * 100.0, turn_ok])
+	if not turn_ok:
+		fails += 1
 	print("RESULT ", "FAIL" if fails else "PASS")
 	get_tree().quit(1 if fails else 0)
