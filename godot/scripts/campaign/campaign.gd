@@ -21,6 +21,11 @@ const SUPPORT := [
 	{"name": "Strike group", "ships": ["vanguard", "falchion", "aegis"], "cost": 260},
 	{"name": "Heavy support", "ships": ["paladin", "aegis", "aegis"], "cost": 480},
 ]
+const RESERVE_SQUADRONS := [
+	{"name": "Light Reserve Squadron", "ships": ["wasp", "wasp", "lancer"], "cost": 120},
+	{"name": "Strike Reserve Squadron", "ships": ["vanguard", "falchion", "aegis"], "cost": 260},
+	{"name": "Heavy Reserve Squadron", "ships": ["paladin", "aegis", "aegis"], "cost": 480},
+]
 const TEAM_PIRATE := "pirate"
 const TEAM_OLD := "old"
 const NEMESIS_NAMES := ["Admiral Kessa Vorn", "Warlord Dren Hollis", "High Marshal Oriel Sax", "The Iron Widow"]
@@ -53,6 +58,7 @@ var turn := 1
 var credits := 300               # minerals: build structures, recruit and warp in ships
 var salvage := 0                 # salvage from wrecks: modules, ship upgrades, bribes
 var player := {"node": 0, "hp": CAPTAIN_HP, "wing": []}   # wing: [{id, dmg}]
+var reserve_squad: Dictionary = {}
 var log_lines: Array = []
 var over := ""                   # "" | "win" | "lose"
 var lost_by := ""
@@ -85,6 +91,65 @@ func _init(seed_value := 0) -> void:
 	rng.seed = seed_value if seed_value != 0 else Time.get_ticks_usec()
 	_generate()
 	_log("Turn 1. Your ship waits at %s. Recruit wingmen at allied shipyards and break the enemy capital." % nodes[home].name)
+
+func to_save_data() -> Dictionary:
+	return {
+		"wing_free": wing_free, "expand_ready": expand_ready, "req_turn": req_turn.duplicate(true),
+		"nodes": nodes.duplicate(true), "fleets": fleets.duplicate(true), "home": home, "capital": capital,
+		"turn": turn, "credits": credits, "salvage": salvage, "player": player.duplicate(true),
+		"reserve_squad": reserve_squad.duplicate(true), "log_lines": log_lines.duplicate(true), "over": over,
+		"lost_by": lost_by, "next_fleet": next_fleet, "ups": ups.duplicate(true), "tech": tech,
+		"visited": visited.duplicate(true), "eng": eng.duplicate(true), "distress_turn": distress_turn,
+		"missions": missions.duplicate(true), "offers": offers.duplicate(true), "offer_turn": offer_turn.duplicate(true),
+		"aces_killed": aces_killed.duplicate(true), "armada_skip": armada_skip, "news": news.duplicate(true),
+		"rp": rp, "last_phase": last_phase, "nemesis": nemesis, "nemesis_dead": nemesis_dead,
+		"rift_opened": rift_opened, "rift_plan": rift_plan, "old_spawn_turn": old_spawn_turn,
+		"enemy_ups": enemy_ups.duplicate(true), "enemy_tech_t": enemy_tech_t,
+		"known": known.duplicate(true), "rng_state": rng.state,
+	}
+
+static func from_save_data(data: Dictionary) -> Campaign:
+	var camp := Campaign.new(1)
+	camp.wing_free = bool(data.get("wing_free", true))
+	camp.expand_ready = bool(data.get("expand_ready", true))
+	camp.req_turn = data.get("req_turn", {}).duplicate(true)
+	camp.nodes = data.get("nodes", []).duplicate(true)
+	camp.fleets = data.get("fleets", []).duplicate(true)
+	camp.home = int(data.get("home", 0))
+	camp.capital = int(data.get("capital", 0))
+	camp.turn = int(data.get("turn", 1))
+	camp.credits = int(data.get("credits", 300))
+	camp.salvage = int(data.get("salvage", 0))
+	camp.player = data.get("player", {"node": camp.home, "hp": CAPTAIN_HP, "wing": []}).duplicate(true)
+	camp.reserve_squad = data.get("reserve_squad", {}).duplicate(true)
+	camp.log_lines = data.get("log_lines", []).duplicate(true)
+	camp.over = str(data.get("over", ""))
+	camp.lost_by = str(data.get("lost_by", ""))
+	camp.next_fleet = int(data.get("next_fleet", 1))
+	camp.live = false
+	camp.ups = data.get("ups", {"t3": true}).duplicate(true)
+	camp.tech = int(data.get("tech", 0))
+	camp.visited = data.get("visited", {}).duplicate(true)
+	camp.eng = data.get("eng", Engineering.fresh()).duplicate(true)
+	camp.distress_turn = int(data.get("distress_turn", -1))
+	camp.missions = data.get("missions", []).duplicate(true)
+	camp.offers = data.get("offers", {}).duplicate(true)
+	camp.offer_turn = data.get("offer_turn", {}).duplicate(true)
+	camp.aces_killed = data.get("aces_killed", []).duplicate(true)
+	camp.armada_skip = int(data.get("armada_skip", 0))
+	camp.news = data.get("news", []).duplicate(true)
+	camp.rp = int(data.get("rp", 0))
+	camp.last_phase = int(data.get("last_phase", 0))
+	camp.nemesis = str(data.get("nemesis", ""))
+	camp.nemesis_dead = bool(data.get("nemesis_dead", false))
+	camp.rift_opened = bool(data.get("rift_opened", false))
+	camp.rift_plan = int(data.get("rift_plan", -1))
+	camp.old_spawn_turn = int(data.get("old_spawn_turn", -99))
+	camp.enemy_ups = data.get("enemy_ups", {"t3": true}).duplicate(true)
+	camp.enemy_tech_t = int(data.get("enemy_tech_t", 6))
+	camp.known = data.get("known", {}).duplicate(true)
+	camp.rng.state = int(data.get("rng_state", camp.rng.state))
+	return camp
 
 func _generate() -> void:
 	var cols := [1, 3, 4, 4, 4, 3, 1]
@@ -250,6 +315,127 @@ func _add_fleet(team: String, node: int, ships: Array, garrison := false) -> Dic
 	fleets.append(f)
 	return f
 
+const FLEET_TIERS := {
+	"Light Patrol": Vector2i(1, 6),
+	"Patrol Squad": Vector2i(7, 14),
+	"Small Fleet": Vector2i(15, 29),
+	"Medium Fleet": Vector2i(30, 49),
+	"Large Fleet": Vector2i(50, 79),
+	"Extremely Large Fleet": Vector2i(80, 9999),
+}
+const LIGHT_HULLS := ["wasp", "lancer", "aegis", "warden", "wraith"]
+const MEDIUM_HULLS := ["hornet", "prism", "mender", "falchion", "vanguard", "herald", "auger", "bombard", "breacher", "tempest", "cinder", "pike", "harrier"]
+const LARGE_HULLS := ["paladin", "bastion", "leviathan", "hive", "condor", "anvil"]
+const CAPITAL_HULLS := ["minotaur", "dominion", "tyrant", "halo", "heimdall"]
+const MAJOR_CLASH_MIN_FP := 15
+
+func fleet_points(ships: Array) -> int:
+	var points := 0
+	for ship in ships:
+		var id: String = str(ship.get("id", "")) if ship is Dictionary else str(ship)
+		if not DB.U.has(id):
+			continue
+		match DB.ship_class(id):
+			"light": points += 1
+			"medium": points += 3
+			"large": points += 9
+			"capital": points += 15
+	return points
+
+func fleet_classification(ships: Array) -> String:
+	var points := fleet_points(ships)
+	for tier in FLEET_TIERS:
+		var bounds: Vector2i = FLEET_TIERS[tier]
+		if points >= bounds.x and points <= bounds.y:
+			return tier
+	return "Unclassified"
+
+func engagement_type(ally_ships: Array, enemy_ships: Array) -> String:
+	if ally_ships.is_empty() or enemy_ships.is_empty():
+		return "none"
+	return "clash" if fleet_points(ally_ships) >= MAJOR_CLASH_MIN_FP and fleet_points(enemy_ships) >= MAJOR_CLASH_MIN_FP else "skirmish"
+
+func _pick_hull(pool: Array) -> String:
+	return str(pool[rng.randi_range(0, pool.size() - 1)])
+
+func generate_doctrine_fleet(tier: String) -> Array:
+	var ships: Array = []
+	match tier:
+		"Light Patrol":
+			if rng.randf() < 0.35:
+				ships = [_pick_hull(MEDIUM_HULLS)]
+				for i in rng.randi_range(1, 3):
+					ships.append(_pick_hull(LIGHT_HULLS))
+			else:
+				for i in rng.randi_range(1, 4):
+					ships.append(_pick_hull(LIGHT_HULLS))
+		"Patrol Squad":
+			if rng.randf() < 0.5:
+				ships = [_pick_hull(LARGE_HULLS), _pick_hull(MEDIUM_HULLS)]
+				for i in rng.randi_range(1, 2):
+					ships.append(_pick_hull(LIGHT_HULLS))
+			else:
+				for i in 3:
+					ships.append(_pick_hull(MEDIUM_HULLS))
+				for i in 2:
+					ships.append(_pick_hull(LIGHT_HULLS))
+		"Small Fleet":
+			match rng.randi_range(0, 2):
+				0:
+					ships = [_pick_hull(CAPITAL_HULLS), _pick_hull(LARGE_HULLS), _pick_hull(MEDIUM_HULLS)]
+					for i in 2:
+						ships.append(_pick_hull(LIGHT_HULLS))
+				1:
+					ships = [_pick_hull(LARGE_HULLS), _pick_hull(MEDIUM_HULLS), _pick_hull(MEDIUM_HULLS)]
+					for i in rng.randi_range(0, 5):
+						ships.append(_pick_hull(LIGHT_HULLS))
+				_:
+					ships = [_pick_hull(LARGE_HULLS), _pick_hull(LARGE_HULLS), _pick_hull(MEDIUM_HULLS), _pick_hull(MEDIUM_HULLS)]
+		"Medium Fleet":
+			match rng.randi_range(0, 2):
+				0:
+					ships = [_pick_hull(CAPITAL_HULLS), _pick_hull(LARGE_HULLS), _pick_hull(MEDIUM_HULLS), _pick_hull(MEDIUM_HULLS)]
+					for i in 4:
+						ships.append(_pick_hull(LIGHT_HULLS))
+				1:
+					ships = [_pick_hull(LARGE_HULLS), _pick_hull(MEDIUM_HULLS), _pick_hull(LARGE_HULLS), _pick_hull(MEDIUM_HULLS), _pick_hull(MEDIUM_HULLS)]
+					for i in 3:
+						ships.append(_pick_hull(LIGHT_HULLS))
+				_:
+					ships = [_pick_hull(CAPITAL_HULLS), _pick_hull(LARGE_HULLS), _pick_hull(LARGE_HULLS), _pick_hull(MEDIUM_HULLS), _pick_hull(MEDIUM_HULLS)]
+					for i in 2:
+						ships.append(_pick_hull(LIGHT_HULLS))
+		"Large Fleet":
+			if rng.randf() < 0.5:
+				ships = [_pick_hull(CAPITAL_HULLS), _pick_hull(LARGE_HULLS), _pick_hull(MEDIUM_HULLS),
+					_pick_hull(LARGE_HULLS), _pick_hull(MEDIUM_HULLS), _pick_hull(LARGE_HULLS), _pick_hull(MEDIUM_HULLS)]
+				for i in 2:
+					ships.append(_pick_hull(LIGHT_HULLS))
+			else:
+				ships = [_pick_hull(CAPITAL_HULLS), _pick_hull(LARGE_HULLS), _pick_hull(MEDIUM_HULLS),
+					_pick_hull(CAPITAL_HULLS), _pick_hull(LARGE_HULLS), _pick_hull(MEDIUM_HULLS)]
+				for i in 4:
+					ships.append(_pick_hull(LIGHT_HULLS))
+		"Extremely Large Fleet":
+			for i in 3:
+				ships.append(_pick_hull(CAPITAL_HULLS))
+				ships.append(_pick_hull(LARGE_HULLS))
+				ships.append(_pick_hull(MEDIUM_HULLS))
+			for i in 6:
+				ships.append(_pick_hull(LIGHT_HULLS))
+		_:
+			ships = [_pick_hull(LIGHT_HULLS)]
+	return ships
+
+func garrison_core_size(ships: Array) -> int:
+	if ships.is_empty():
+		return 0
+	var lead_id: String = str(ships[0].get("id", "")) if ships[0] is Dictionary else str(ships[0])
+	match DB.ship_class(lead_id) if DB.U.has(lead_id) else "light":
+		"capital": return mini(3, ships.size())
+		"large": return mini(2, ships.size())
+		_: return 1
+
 ## Fleets announce their strategic intent before leaving a node.
 func _stage_fleet(f: Dictionary, target: int, doctrine: String, strategic_intel := false) -> void:
 	f.goal = target
@@ -318,55 +504,67 @@ func hostile_at(id: int) -> int:
 		c += f.ships.size()
 	return c
 
-## Distress call from your sector: only fleets already routing through a neighbouring node toward
-## this sector can answer (garrisons leave one ship behind). Their remaining route is preserved.
-## Returns the ships and the new live fleet IDs, or {} if already used this turn.
+## Distress call from your sector: nearby fleets already routing here are ordered to arrive
+## on the next strategic turn. No ship is teleported into the current tactical battle.
 func distress() -> Dictionary:
 	if distress_turn == turn:
 		return {}
 	distress_turn = turn
 	var here: int = player.node
-	var out := {"ally": [], "enemy": [], "ally_ids": [], "enemy_ids": []}
+	var ordered := 0
+	var enemy_ordered := 0
 	for l in nodes[here].links:
 		for f in fleets.duplicate():
 			if f.node != l or f.ships.is_empty() or f.path.is_empty() or f.path[0] != here:
 				continue
-			var come: Array = []
+			var ships: Array = []
 			if f.team == TEAM_ALLY:
 				if f.garrison and nodes[l].owner == TEAM_ALLY and not side_structs(nodes[l], TEAM_ALLY).is_empty():
-					if f.ships.size() < 2:
+					var ally_defenders: Array = f.ships.duplicate(true)
+					ally_defenders.sort_custom(func(a, b): return ship_fire(str(a.id)) > ship_fire(str(b.id)))
+					var ally_held: int = garrison_core_size(ally_defenders)
+					if ally_defenders.size() <= ally_held:
 						continue
-					come = f.ships.slice(1)
-					f.ships = f.ships.slice(0, 1)
+					ships = ally_defenders.slice(ally_held)
+					f.ships = ally_defenders.slice(0, ally_held)
 				else:
-					come = f.ships
+					ships = f.ships
 					f.ships = []
-			elif rng.randf() < (0.35 if f.garrison else 0.6):
-				come = f.ships
-				f.ships = []
-			if come.is_empty():
+			else:
+				if rng.randf() >= (0.35 if f.garrison else 0.6):
+					continue
+				if f.garrison and nodes[l].owner == TEAM_ENEMY and not side_structs(nodes[l], TEAM_ENEMY).is_empty():
+					var enemy_defenders: Array = f.ships.duplicate(true)
+					enemy_defenders.sort_custom(func(a, b): return ship_fire(str(a.id)) > ship_fire(str(b.id)))
+					var enemy_held: int = garrison_core_size(enemy_defenders)
+					if enemy_defenders.size() <= enemy_held:
+						continue
+					ships = enemy_defenders.slice(enemy_held)
+					f.ships = enemy_defenders.slice(0, enemy_held)
+				else:
+					ships = f.ships
+					f.ships = []
+			if ships.is_empty():
 				continue
-			var g := _add_fleet(f.team, here, [])
-			g.ships = come
-			g.path = f.path.duplicate()
-			if not g.path.is_empty() and g.path[0] == here:
-				g.path.pop_front()
+			var g := _add_fleet(f.team, l, [])
+			g.ships = ships
+			g.path = [here]
 			g.garrison = false
 			g.doctrine = f.get("doctrine", "reinforcement")
-			g.status = "engaged"
+			g.status = "travelling"
 			g.origin = f.get("origin", f.node)
-			g.goal = f.get("goal", -1)
-			g.objective_node = f.get("objective_node", g.goal)
+			g.goal = here
+			g.objective_node = here
 			g.strategic_intel = f.get("strategic_intel", false)
-			var side_key: String = "ally" if f.team == TEAM_ALLY else "enemy"
-			out[side_key].append(come)
-			out[side_key + "_ids"].append(g.id)
+			if f.team == TEAM_ALLY:
+				ordered += 1
+			else:
+				enemy_ordered += 1
 	fleets = fleets.filter(func(f): return not f.ships.is_empty())
-	var na: int = out.ally.size()
-	var ne: int = out.enemy.size()
-	_log("Distress call from %s: %d allied fleet%s answer%s." % [nodes[here].name, na, "" if na == 1 else "s", "s" if na == 1 else ""]
-		+ (" %d enemy fleet%s picked it up!" % [ne, "" if ne == 1 else "s"] if ne > 0 else ""))
-	return out
+	_log("Distress call from %s: %d allied fleet%s ordered to respond%s." % [
+		nodes[here].name, ordered, "" if ordered == 1 else "s",
+		"; hostile fleets intercepted the signal" if enemy_ordered > 0 else ""])
+	return {"ally": [], "enemy": [], "ally_ids": [], "enemy_ids": [], "ordered": ordered, "ordered_enemy": enemy_ordered}
 
 ## A fleet can answer a live-sector call only when its plotted route already enters this node.
 func pull_neighbor(team: String) -> Array:
@@ -422,6 +620,38 @@ func _hazard_for(n: Dictionary) -> String:
 func shop_here() -> bool:
 	return not side_structs(nodes[player.node], TEAM_ALLY).is_empty()
 
+func has_shipyard(node_id: int, team := TEAM_ALLY) -> bool:
+	if node_id < 0 or node_id >= nodes.size():
+		return false
+	return side_structs(nodes[node_id], team).any(func(st): return DOCKS.has(st.id))
+
+func buy_reserve_squad(index: int) -> String:
+	if index < 0 or index >= RESERVE_SQUADRONS.size():
+		return "Unknown reserve squadron"
+	if not has_shipyard(player.node):
+		return "An allied shipyard is required"
+	if not reserve_squad.is_empty():
+		return "A reserve squadron is already staged"
+	var spec: Dictionary = RESERVE_SQUADRONS[index]
+	if credits < int(spec.cost):
+		return "Not enough credits"
+	credits -= int(spec.cost)
+	reserve_squad = {"name": spec.name, "ships": spec.ships.duplicate(true), "bought_at": player.node}
+	_log("%s purchased at %s. Assign its arrival point on the starmap before your next jump." % [spec.name, nodes[player.node].name])
+	return ""
+
+func deploy_reserve_squad(node_id: int, at: Vector2) -> void:
+	if reserve_squad.is_empty() or node_id < 0 or node_id >= nodes.size():
+		return
+	var width: float = lane_w(node_id)
+	var length: float = lane(node_id)
+	var point := Vector2(clampf(at.x, 60.0, width - 60.0), clampf(at.y, 100.0, length - 100.0))
+	var fleet := _add_fleet(TEAM_ALLY, node_id, reserve_squad.ships)
+	fleet["reserve_deploy"] = true
+	fleet["reserve_drop_at"] = point
+	_log("%s deployed with your arrival at %s." % [str(reserve_squad.get("name", "Reserve squadron")), nodes[node_id].name])
+	reserve_squad = {}
+
 func node_name(id: int) -> String:
 	return nodes[id].name
 
@@ -473,7 +703,35 @@ func _reveal() -> void:
 
 ## Fog of war: you see sectors you have visited, their neighbours, and anything your allies hold.
 func is_known(id: int) -> bool:
-	return known.has(id) or nodes[id].owner == TEAM_ALLY
+	return id >= 0 and id < nodes.size() and (known.has(id) or nodes[id].owner == TEAM_ALLY)
+
+## Live sensors cover one hop from the player, allied stations, and allied fleets.
+## This intentionally ignores historical discovery and enemy routes.
+func is_visible(id: int) -> bool:
+	if id < 0 or id >= nodes.size():
+		return false
+	if id == int(player.node):
+		return true
+	if int(player.node) >= 0 and int(player.node) < nodes.size() and nodes[int(player.node)].links.has(id):
+		return true
+	for n in nodes:
+		if n.owner == TEAM_ALLY or not side_structs(n, TEAM_ALLY).is_empty():
+			if int(n.id) == id or n.links.has(id):
+				return true
+	for f in fleets:
+		if f.team == TEAM_ALLY and not f.ships.is_empty():
+			if int(f.node) == id or nodes[int(f.node)].links.has(id):
+				return true
+	return false
+
+func sensor_contacts(id: int) -> Dictionary:
+	var contacts := {"ally": 0, "enemy": 0}
+	if id < 0 or id >= nodes.size():
+		return contacts
+	for team in [TEAM_ALLY, TEAM_ENEMY]:
+		for f in ships_at(team, id):
+			contacts[team] += f.ships.size()
+	return contacts
 
 ## You can jump one sector (1 turn) or two sectors away (2 turns).
 func can_jump(to: int) -> bool:
@@ -567,21 +825,12 @@ func _detach_garrison(f: Dictionary, min_mobile := 2) -> Array:
 	var mobile: Array = f.ships.duplicate(true)
 	if mobile.size() <= min_mobile:
 		return []
-	var reserved: Array = []
-	var capital_index := -1
-	for i in mobile.size():
-		if DB.ship_class(mobile[i].id) == "capital":
-			capital_index = i
-			break
-	if capital_index >= 0:
-		reserved.append(mobile[capital_index])
-		mobile.remove_at(capital_index)
-		mobile.sort_custom(func(a, b): return ship_fire(a.id) > ship_fire(b.id))
-		for i in mini(2, mobile.size()):
-			reserved.append(mobile.pop_front())
-	else:
-		mobile.sort_custom(func(a, b): return ship_fire(a.id) > ship_fire(b.id))
-		reserved.append(mobile.pop_front())
+	mobile.sort_custom(func(a, b): return ship_fire(str(a.id)) > ship_fire(str(b.id)))
+	var keep_count: int = garrison_core_size(mobile)
+	if mobile.size() <= keep_count + min_mobile:
+		return []
+	var reserved: Array = mobile.slice(0, keep_count)
+	mobile = mobile.slice(keep_count)
 	if mobile.size() < min_mobile:
 		return []
 	f.ships = reserved
@@ -630,13 +879,12 @@ func _ai_orders() -> void:
 				break
 		var target_ally: int = capital if turn >= FINAL_PUSH else _nearest(home, TEAM_ENEMY)
 		if not has_active_offensive and target_ally >= 0:
-			var apool := ["vanguard", "falchion", "lancer", "aegis", "hornet", "bombard", "prism"]
-			var ships: Array = []
-			for i in 2 + int(turn / float(ARMADA_EVERY)):
-				ships.append(apool[rng.randi() % apool.size()])
+			var allied_tier := "Patrol Squad" if turn < 8 else ("Small Fleet" if turn < 14 else ("Medium Fleet" if turn < 22 else "Large Fleet"))
+			var ships: Array = generate_doctrine_fleet(allied_tier)
 			var offensive := _add_fleet(TEAM_ALLY, home, ships)
 			_stage_fleet(offensive, target_ally, "offensive")
-			_log("An allied task force assembles at %s for an advance on %s." % [nodes[home].name, nodes[target_ally].name])
+			_log("An allied %s (%d ships / %d FP) assembles at %s for an advance on %s." % [
+				allied_tier.to_lower(), ships.size(), fleet_points(ships), nodes[home].name, nodes[target_ally].name])
 	# Strong garrisons detach escorts to form independent formations.
 	for f in fleets.duplicate():
 		if turn < 3 or not f.garrison or f.ships.size() < 4:
@@ -1209,7 +1457,16 @@ func _fight(n: Dictionary, ally_f: Array, enemy_f: Array, you: bool) -> void:
 	if not a_st.is_empty() or not e_st.is_empty():
 		_log("Siege at %s%s: %d structure%s standing." % [n.name, tag, n.structs.size(), "" if n.structs.size() == 1 else "s"])
 	else:
-		_log("Battle at %s%s." % [n.name, tag])
+		var ally_ships: Array = []
+		var enemy_ships: Array = []
+		for fleet in ally_f:
+			ally_ships.append_array(fleet.ships)
+		for fleet in enemy_f:
+			enemy_ships.append_array(fleet.ships)
+		if engagement_type(ally_ships, enemy_ships) == "clash":
+			_log("Major fleet clash at %s%s · %d vs %d FP." % [n.name, tag, fleet_points(ally_ships), fleet_points(enemy_ships)])
+		else:
+			_log("Patrol skirmish at %s%s · %d vs %d FP." % [n.name, tag, fleet_points(ally_ships), fleet_points(enemy_ships)])
 	if you and killed_value > 0.0:
 		var got := int(killed_value * 0.25)
 		salvage += got

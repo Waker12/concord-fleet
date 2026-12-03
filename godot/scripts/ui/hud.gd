@@ -613,7 +613,7 @@ func open_sheet(kind: String) -> void:
 						close_sheet()
 						world.focus(p)
 				var nm: String = DB.ships[o.id].name + (" ×%d" % o.n if o.n > 1 else "")
-				var t := _tile(Art.icon("ship:%s:blue" % o.id), "%d" % o.cost, "%s: %s (%d, cooldown %ds)" % [nm, _warp_text(o), o.cost, o.cd], do_warp, Color("#8fb8ff"))
+				var t := _tile(null, "%d" % o.cost, "%s: %s (%d, cooldown %ds)" % [nm, _warp_text(o), o.cost, o.cd], do_warp, Color("#8fb8ff"), false, "", "", str(o.id))
 				var b: Button = t.get_child(0)
 				b.set_meta("warp", o.id)
 				t.get_child(1).name = "wstate_" + o.id
@@ -641,7 +641,7 @@ func open_sheet(kind: String) -> void:
 						Audio.ui("build")
 						open_sheet("recruit")
 				var tip2: String = "%s · %s: %s (%d scrap, %d turn%s)" % [DB.ships[sid].name, DB.class_name_of(sid), DB.ships[sid].get("role", ""), cost, turns, "" if turns == 1 else "s"]
-				var t := _tile(Art.icon("ship:%s:blue" % sid), "%d·%dt" % [cost, turns], tip2, do_rec, Color("#ffc861"), not q.is_empty() or sim.credits < cost)
+				var t := _tile(null, "%d·%dt" % [cost, turns], tip2, do_rec, Color("#ffc861"), not q.is_empty() or sim.credits < cost, "", "", sid)
 				cf2.add_child(t)
 		"eng":
 			_build_eng()
@@ -888,11 +888,8 @@ func _build_fleet() -> void:
 		var cost: int = warp_cost(sid)
 		var ship_id: String = sid
 		var row := UI.hbox(8)
-		var picture := TextureRect.new()
-		picture.texture = Art.icon("ship:%s:blue" % sid)
-		picture.custom_minimum_size = Vector2(54, 54)
-		picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		var picture := ShipIcon.new()
+		picture.setup(sid, 54.0)
 		row.add_child(picture)
 		var info := UI.vbox(1)
 		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -979,6 +976,36 @@ func _bribe_card(u: Ent.Unit) -> void:
 	var hit := func(): sim.order_attack(u)
 	show_event("Rust Clan", "Scavengers hail you. Pay %d salvage and they turn on the enemy for the rest of this battle." % price,
 		[["Pay %d" % price, pay], ["Attack them", hit], ["Ignore", func(): pass]])
+
+func _derelict_card(wreck: Dictionary) -> void:
+	if wreck.get("investigated", false):
+		return
+	var recover := func(salvage_gain: int, tech_gain: int, message: String):
+		if wreck.get("investigated", false):
+			return
+		wreck["investigated"] = true
+		wreck["t"] = 0.1
+		sim.salvage += salvage_gain
+		sim.tech += tech_gain
+		if camp != null:
+			camp.salvage = sim.salvage
+			camp.tech = sim.tech
+			camp.nodes[camp.player.node]["derelict_cleared"] = true
+			camp._log(message)
+		banner("DERELICT STRIPPED · +%d SALVAGE · +%d TECH" % [salvage_gain, tech_gain], Color("#d2a66b"))
+	var blackbox := func(): recover.call(35, 3, "Recovered the derelict's encrypted black box and reactor telemetry.")
+	var strip := func(): recover.call(110, 0, "Stripped intact weapons, armor and power couplings from a derelict capital.")
+	var reboot := func():
+		if wreck.get("investigated", false):
+			return
+		if sim.director == null or not sim.director.activate_derelict(wreck):
+			show_toast("The derelict reactor could not be restarted")
+			return
+		if camp != null:
+			camp.nodes[camp.player.node]["derelict_cleared"] = true
+			camp._log("The player authorized a derelict reactor reboot. A damaged hostile capital came online.")
+	show_event("Dormant battleship", "A dead capital hull is drifting with its reactor cold. Recover its black box, strip valuable systems, or risk a manual reboot. Nothing happens until you choose.",
+		[["Recover black box · +3 tech", blackbox], ["Strip weapons · +110 salvage", strip], ["Reboot reactor", reboot], ["Leave it", func(): pass]])
 
 func _mission_row(m: Dictionary, btns: Array, active: bool) -> void:
 	var row := UI.hbox(10)
@@ -1264,12 +1291,38 @@ static func _tur_icon(type: String, sc: float) -> Control:
 	t.set_anchors_preset(Control.PRESET_FULL_RECT)
 	return t
 
+class ShipIcon extends Control:
+	var ship_id := ""
+	var icon_size := 58.0
+	func setup(id: String, size_px := 58.0) -> void:
+		ship_id = id
+		icon_size = size_px
+		custom_minimum_size = Vector2(icon_size, icon_size)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+	func _draw() -> void:
+		if not DB.ships.has(ship_id) or not Art.is_ready:
+			return
+		var d: Dictionary = DB.ships[ship_id]
+		var b: Dictionary = d.get("bounds", {"hw": 16.0, "top": -20.0, "bot": 20.0})
+		var hull_h: float = float(b.bot) - float(b.top)
+		var scale_factor: float = minf(0.62, 38.0 / maxf(float(b.hw) * 2.0, hull_h))
+		var center := size * 0.5
+		draw_set_transform(center)
+		Art.draw(self, "ship:%s:blue" % ship_id, scale_factor)
+		for turret in d.get("turrets", []):
+			var p := Vector2(float(turret.get("x", 0.0)), float(turret.get("y", 0.0))) * scale_factor
+			var turret_scale: float = scale_factor * float(turret.get("r", 2.8))
+			draw_set_transform(center + p, -PI / 2.0)
+			Art.draw(self, "tur:%s:barrels:blue" % str(turret.type), turret_scale)
+			Art.draw(self, "tur:%s:top:blue" % str(turret.type), turret_scale)
+		draw_set_transform(Vector2.ZERO)
+
 static func _mod_tur(id: String) -> String:
 	var m: Dictionary = Engineering.MODULES[id]
 	return m.tur if m.tur != "" else str(m.get("icon", "tur:pod")).split(":")[1]
 
 ## A square icon button with a tiny caption under it. With no texture, `glyph` is shown on the button.
-func _tile(tex: Texture2D, caption: String, tip: String, cb: Callable, col := UI.FG, dim := false, glyph := "", tur := "") -> Control:
+func _tile(tex: Texture2D, caption: String, tip: String, cb: Callable, col := UI.FG, dim := false, glyph := "", tur := "", ship_id := "") -> Control:
 	var v := UI.vbox(2)
 	var b := Button.new()
 	b.custom_minimum_size = Vector2(58, 58)
@@ -1283,7 +1336,11 @@ func _tile(tex: Texture2D, caption: String, tip: String, cb: Callable, col := UI
 	b.add_theme_stylebox_override("hover", UI.box(Color(0.1, 0.14, 0.2, 0.95), Color(col, 0.9), 8))
 	b.modulate = Color(1, 1, 1, 0.45 if dim else 1.0)
 	b.pressed.connect(cb)
-	if tur != "":
+	if ship_id != "":
+		var icon := ShipIcon.new()
+		icon.setup(ship_id)
+		b.add_child(icon)
+	elif tur != "":
 		b.add_child(_tur_icon(tur, 9.0))
 	v.add_child(b)
 	if caption != "":
@@ -1542,7 +1599,7 @@ func _build_weapon_upgrades(e: Dictionary) -> void:
 var hub_tab := "missions"
 func _build_station() -> void:
 	var tabs := UI.hbox(6)
-	for t in [["missions", "Missions"], ["fleets", "Fleets"], ["shop", "Shop"], ["research", "Research"], ["defense", "Defenses"]]:
+	for t in [["missions", "Missions"], ["fleets", "Fleets"], ["shop", "Shop"], ["reserves", "Reserves"], ["research", "Research"], ["defense", "Defenses"]]:
 		var tk: String = t[0]
 		var b := UI.button(t[1], func():
 			hub_tab = tk
@@ -1554,6 +1611,7 @@ func _build_station() -> void:
 	match hub_tab:
 		"missions": _build_missions()
 		"shop": _build_shop()
+		"reserves": _build_reserves()
 		"defense": _build_defenses()
 		"fleets": _build_requests()
 		_: _build_tech()
@@ -1598,6 +1656,48 @@ func _build_requests() -> void:
 			var b := UI.button("%s %s · %d jump%s" % ["Besiege" if kind == "siege" else "Attack", tn.name, camp._path(here, tid).size(), "" if camp._path(here, tid).size() == 1 else "s"], go, 40)
 			b.disabled = cd > 0 or sim.salvage < int(rq.cost)
 			sheet_rows.add_child(b)
+
+func _build_reserves() -> void:
+	CampaignBridge.write_back(camp, sim)
+	sheet_note.text = "Buy one reserve squadron with credits. It arrives independently at the marker you choose on the starmap."
+	if not camp.has_shipyard(camp.player.node):
+			sheet_rows.add_child(UI.label("Reserve squadrons are available only at an allied shipyard in this sector.", 12, UI.MUTED))
+			return
+	if not camp.reserve_squad.is_empty():
+			_head("RESERVE READY · " + str(camp.reserve_squad.name).to_upper())
+			var staged: Array = []
+			for ship in camp.reserve_squad.ships:
+				staged.append(DB.ships[str(ship)].name)
+			sheet_rows.add_child(UI.label("%s · %d credits remaining" % [", ".join(staged), camp.credits], 12, UI.FG))
+			sheet_rows.add_child(UI.label("Open the starmap and set the green reserve arrival marker before jumping.", 11, UI.MUTED))
+			return
+	sheet_note.text += " Current credits: %d." % int(sim.credits)
+	for i in Campaign.RESERVE_SQUADRONS.size():
+			var spec: Dictionary = Campaign.RESERVE_SQUADRONS[i]
+			_head("%s · %d CREDITS" % [str(spec.name).to_upper(), int(spec.cost)])
+			var row := UI.hbox(6)
+			for ship in spec.ships:
+				var icon := TextureRect.new()
+				icon.texture = Art.icon("ship:%s:blue" % str(ship))
+				icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+				icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+				icon.custom_minimum_size = Vector2(38, 38)
+				icon.tooltip_text = DB.ships[str(ship)].name
+				row.add_child(icon)
+			sheet_rows.add_child(row)
+			var index := i
+			var buy := UI.button("Purchase reserve squadron", func():
+				CampaignBridge.write_back(camp, sim)
+				var message: String = camp.buy_reserve_squad(index)
+				if message != "":
+					show_toast(message)
+					Audio.ui("error")
+					return
+				sim.credits = float(camp.credits)
+				Audio.ui("build")
+				open_sheet("station"), 42)
+			buy.disabled = sim.credits < int(spec.cost)
+			sheet_rows.add_child(buy)
 
 ## Warp-in support for the sector you're in: a free distress call, or paid squads that drop in right now.
 func _build_warpin() -> void:
@@ -1908,6 +2008,8 @@ func on_tap(p: Vector2) -> void:
 			sim.order_attack(it.ent)
 		elif it.act == "bribe":
 			_bribe_card(it.ent)
+		elif it.act == "derelict":
+			_derelict_card(it.ent)
 		elif it.act == "colony":
 			_colony_card()
 		elif it.act == "talk":
@@ -1971,6 +2073,10 @@ func interact_at(p: Vector2) -> Dictionary:
 		for u in sim.units:
 			if u.alive and u.team == "pirate" and u.pos.distance_to(p) < maxf(16.0, u.rad + 6.0):
 				return {"act": "bribe", "ent": u, "pos": u.pos, "r": u.rad + 10.0, "txt": "Bribe", "col": DB.TEAMS.pirate.t}
+	if camp != null:
+		for wreck in sim.wrecks:
+			if wreck.get("derelict", false) and not wreck.get("investigated", false) and wreck.pos.distance_to(p) < 48.0:
+				return {"act": "derelict", "ent": wreck, "pos": wreck.pos, "r": 52.0, "txt": "Investigate", "col": Color("#d2a66b")}
 	var e = sim.enemy_at(p)
 	if e != null and cp != null and cp.alive:
 		var er: float = (e.rad + 8.0) if e is Ent.Unit else (60.0 if e is Ent.Flag else sim.footprint(e.sid) + 6.0)

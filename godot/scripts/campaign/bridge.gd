@@ -32,11 +32,15 @@ static func make_cfg(camp: Campaign, peaceful_opening := false) -> Dictionary:
 
 static func make_sim(camp: Campaign, diff: String, arrive := Vector2.INF, peaceful_opening := false) -> Sim:
 	camp.live = true
+	var n: Dictionary = camp.nodes[camp.player.node]
 	var cfg := make_cfg(camp, peaceful_opening)
 	if arrive != Vector2.INF:
 		cfg["arrive"] = arrive
 	cfg["convoy"] = Missions.convoy_for(camp, camp.player.node)
 	var sim := Sim.new(diff, true, cfg)
+	if n.kind == "derelict" and not n.get("derelict_cleared", false):
+		sim.wrecks.append({"pos": Vector2(DB.CX, DB.H * 0.5), "key": "ship:paladin:blue",
+			"s": 1.05, "rot": PI, "t": 9999.0, "size": "l", "derelict": true, "investigated": false})
 	# Keep the director alive for normal campaign systems, but postpone its first
 	# surprise during the tutorial handoff so Earth has a genuinely quiet opening.
 	if sim.director != null:
@@ -58,7 +62,12 @@ static func make_sim(camp: Campaign, diff: String, arrive := Vector2.INF, peacef
 	for f in camp.ships_at(Campaign.TEAM_ALLY, camp.player.node):
 		if f.get("status", "") == "assembling":
 			continue
-		var us: Array = sim.spawn_group("blue", f.ships, DB.LINES.blue.start)
+		var us: Array
+		if f.get("reserve_deploy", false):
+			var drop: Vector2 = f.get("reserve_drop_at", Vector2(DB.CX, DB.H * 0.45))
+			us = sim.warp_group_at("blue", f.ships, drop, int(f.id))
+		else:
+			us = sim.spawn_group("blue", f.ships, DB.LINES.blue.start)
 		for u in us:
 			u.fleet_tag = f.id
 			if (f.get("mcv", false) or f.get("support", false) or f.has("req")) and Art.has("ship:%s:green" % u.ship):
@@ -90,6 +99,19 @@ static func make_sim(camp: Campaign, diff: String, arrive := Vector2.INF, peacef
 		if u.team == "red" and u.ace != "" and u.ace == camp.nemesis:
 			sim.comms.emit("nemesis", "red", u.ship, {"ace": u.ace})
 			Audio.play("klaxon")
+	var blue_force: Array = camp.player.wing.duplicate(true)
+	if sim.captain != null:
+		blue_force.append({"id": sim.captain.ship})
+	elif sim.use_captain:
+		blue_force.append({"id": "falchion"})
+	for f in camp.ships_at(Campaign.TEAM_ALLY, camp.player.node):
+		blue_force.append_array(f.ships)
+	var red_force: Array = []
+	for f in camp.ships_at(Campaign.TEAM_ENEMY, camp.player.node):
+		red_force.append_array(f.ships)
+	sim.campaign_blue_points = camp.fleet_points(blue_force)
+	sim.campaign_red_points = camp.fleet_points(red_force)
+	sim.campaign_engagement = camp.engagement_type(blue_force, red_force)
 	sim.stance = "push"
 	return sim
 

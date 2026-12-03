@@ -898,7 +898,13 @@ func _draw_under(g: CanvasItem) -> void:
 			continue
 		var fa: float = clampf(w.t / 6.0, 0.0, 1.0)
 		g.draw_set_transform(w.pos, w.rot)
-		Art.draw(g, w.key, w.s * 0.92, Color(0.32, 0.28, 0.26, 0.85 * fa))
+		if w.get("derelict", false):
+			var pulse: float = 0.55 + 0.25 * sin(time * 2.2)
+			g.draw_circle(Vector2.ZERO, 44.0, Color(0.82, 0.57, 0.28, 0.07 * pulse))
+			g.draw_arc(Vector2.ZERO, 34.0, 0.0, TAU, 48, Color(0.9, 0.68, 0.38, 0.7 * pulse), 1.6)
+			Art.draw(g, w.key, w.s * 0.92, Color(0.42, 0.34, 0.25, 0.92))
+		else:
+			Art.draw(g, w.key, w.s * 0.92, Color(0.32, 0.28, 0.26, 0.85 * fa))
 		g.draw_set_transform(Vector2.ZERO)
 	# assembly holograms of ships in dock bays
 	for st in sim.stations:

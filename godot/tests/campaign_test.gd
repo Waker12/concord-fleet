@@ -21,6 +21,129 @@ func _ready() -> void:
 	print("campaign map generation: identical seed produces identical map=%s" % seeded_map_replayable)
 	if not seeded_map_replayable:
 		fails += 1
+	# Save data must retain the exact random stream and core campaign progress.
+	var save_probe := Campaign.new(9912)
+	save_probe.rng.randi()
+	save_probe.turn = 9
+	save_probe.credits = 1234
+	save_probe.player.hp = 1777.0
+	save_probe.player.wing.append({"id": "vanguard", "dmg": 42.0, "slot": 2})
+	var restored_probe := Campaign.from_save_data(save_probe.to_save_data())
+	var expected_rng := RandomNumberGenerator.new()
+	expected_rng.state = save_probe.rng.state
+	if restored_probe.nodes != save_probe.nodes or restored_probe.fleets != save_probe.fleets \
+			or restored_probe.player != save_probe.player or restored_probe.turn != save_probe.turn \
+			or restored_probe.credits != save_probe.credits or restored_probe.rng.randi() != expected_rng.randi():
+		printerr("campaign save round-trip lost state or exact RNG continuation")
+		fails += 1
+	# Fleet point classes and the shared major-clash threshold.
+	var doctrine := Campaign.new(9020)
+	if doctrine.fleet_points(["wasp", "vanguard", "paladin", "dominion"]) != 28:
+		printerr("ship point weights should be 1 / 3 / 9 / 15")
+		fails += 1
+	var patrol_force: Array = []
+	for i in 14:
+		patrol_force.append("wasp")
+	if doctrine.engagement_type(["dominion"], ["dominion"]) != "clash" \
+			or doctrine.engagement_type(patrol_force, ["dominion"]) != "skirmish" \
+			or doctrine.engagement_type([], ["dominion"]) != "none":
+		printerr("campaign encounter classification must use the 15-FP threshold on both sides")
+		fails += 1
+	for boundary in [[1, "Light Patrol"], [6, "Light Patrol"], [7, "Patrol Squad"], [14, "Patrol Squad"],
+		[15, "Small Fleet"], [29, "Small Fleet"], [30, "Medium Fleet"], [49, "Medium Fleet"],
+		[50, "Large Fleet"], [79, "Large Fleet"], [80, "Extremely Large Fleet"]]:
+		var lights: Array = []
+		for i in int(boundary[0]):
+			lights.append("wasp")
+		if doctrine.fleet_classification(lights) != boundary[1]:
+			printerr("fleet-point boundary %d classified incorrectly" % int(boundary[0]))
+			fails += 1
+	for tier in Campaign.FLEET_TIERS.keys():
+		doctrine.rng.seed = 9020 + str(tier).length()
+		var ships: Array = doctrine.generate_doctrine_fleet(str(tier))
+		if doctrine.fleet_classification(ships) != tier:
+			printerr("doctrine fleet did not fit its named point classification: " + str(tier))
+			fails += 1
+		var capitals := 0
+		var larges := 0
+		var escorts := 0
+		for ship in ships:
+			match DB.ship_class(str(ship)):
+				"capital": capitals += 1
+				"large": larges += 1
+				_: escorts += 1
+		if escorts < capitals * 2 + larges:
+			printerr("doctrine template under-escorted a heavy hull: " + str(tier))
+			fails += 1
+	if doctrine.garrison_core_size(["dominion", "paladin", "vanguard", "wasp"]) != 3 \
+			or doctrine.garrison_core_size(["paladin", "vanguard", "wasp"]) != 2:
+		printerr("heavy garrison minimum capital/large escort cores were not retained")
+		fails += 1
+	var garrison_probe := Campaign.new(9021)
+	var garrison_node: int = garrison_probe.nodes[garrison_probe.home].links[0]
+	garrison_probe.nodes[garrison_node].owner = Campaign.TEAM_ALLY
+	garrison_probe.nodes[garrison_node].structs = [{"id": "citadel", "hp": 1500.0, "team": Campaign.TEAM_ALLY}]
+	var guarded := garrison_probe._add_fleet(Campaign.TEAM_ALLY, garrison_node, ["wasp", "dominion", "paladin", "vanguard"], true)
+	guarded.path = [garrison_probe.home]
+	guarded.goal = garrison_probe.home
+	garrison_probe.distress()
+	var defenders: Array = garrison_probe.ships_at(Campaign.TEAM_ALLY, garrison_node).filter(func(f): return f.garrison)
+	var responding: Array = garrison_probe.ships_at(Campaign.TEAM_ALLY, garrison_node).filter(func(f): return not f.garrison)
+	var protected_core: bool = not defenders.is_empty() and defenders[0].ships.size() == 3 \
+		and defenders[0].ships.any(func(ship): return ship.id == "dominion") \
+		and defenders[0].ships.any(func(ship): return ship.id == "paladin")
+	var response_kept_core: bool = not responding.is_empty() and responding[0].ships.all(func(ship):
+		return not ["capital", "large"].has(DB.ship_class(ship.id)))
+	if not protected_core or not response_kept_core:
+		printerr("distress response split did not retain the capital/large garrison core")
+		fails += 1
+	# Live sensors show one hop without restoring visibility from historical knowledge.
+	var sensor_probe := Campaign.new(9913)
+	sensor_probe.fleets.clear()
+	for node in sensor_probe.nodes:
+		node.owner = Campaign.TEAM_ENEMY
+		node.structs.clear()
+	var one_hop: int = sensor_probe.nodes[sensor_probe.home].links[0]
+	var far_node := -1
+	for node in sensor_probe.nodes:
+		if sensor_probe._path(sensor_probe.home, node.id).size() >= 3:
+			far_node = node.id
+			break
+	if far_node < 0:
+		printerr("sensor test could not find a sector outside one-hop coverage")
+		fails += 1
+	elif not sensor_probe.is_visible(one_hop):
+		printerr("the player should sensor-cover every directly connected sector")
+		fails += 1
+	else:
+		sensor_probe.known[far_node] = true
+		if sensor_probe.is_visible(far_node):
+			printerr("historical knowledge should not grant live sensor coverage")
+			fails += 1
+		sensor_probe._add_fleet(Campaign.TEAM_ALLY, far_node, ["lancer"], true)
+		if not sensor_probe.is_visible(far_node):
+			printerr("an allied fleet should reveal its own sector to live sensors")
+			fails += 1
+	# Reserve purchases require an allied yard, charge credits, and preserve the separate drop point.
+	var reserve_probe := Campaign.new(9914)
+	reserve_probe.credits = 1000
+	reserve_probe.nodes[reserve_probe.home].owner = Campaign.TEAM_ENEMY
+	if reserve_probe.buy_reserve_squad(0) == "":
+		printerr("reserve squadron purchase should require an allied shipyard")
+		fails += 1
+	reserve_probe.nodes[reserve_probe.home].owner = Campaign.TEAM_ALLY
+	reserve_probe.nodes[reserve_probe.home].structs.append({"id": "lightdock", "hp": 450.0, "team": Campaign.TEAM_ALLY})
+	var credits_before: int = reserve_probe.credits
+	if reserve_probe.buy_reserve_squad(0) != "" or reserve_probe.credits != credits_before - int(Campaign.RESERVE_SQUADRONS[0].cost):
+		printerr("reserve squadron purchase did not enforce price and credit deduction")
+		fails += 1
+	var reserve_target: int = reserve_probe.nodes[reserve_probe.home].links[0]
+	var reserve_drop := Vector2(360.0, 420.0)
+	reserve_probe.deploy_reserve_squad(reserve_target, reserve_drop)
+	var deployed: Array = reserve_probe.ships_at(Campaign.TEAM_ALLY, reserve_target).filter(func(f): return f.get("reserve_deploy", false))
+	if not reserve_probe.reserve_squad.is_empty() or deployed.is_empty() or deployed[0].get("reserve_drop_at", Vector2.INF) != reserve_drop:
+		printerr("reserve squadron did not persist as a fleet at its independent arrival marker")
+		fails += 1
 	var wins := 0
 	var losses := 0
 	var unfinished := 0

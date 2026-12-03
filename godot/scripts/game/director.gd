@@ -60,6 +60,40 @@ func quiet_for() -> float:
 func _mark() -> void:
 	last_event = sim.t
 
+func announce_campaign_engagement(kind: String, blue_points: int, red_points: int) -> void:
+	if not sim.cfg.get("strategic_campaign", false) or kind == "none":
+		return
+	if kind == "clash":
+		big_t = sim.t
+		sim.cinematic.emit(Vector2(DB.CX, DB.H * 0.5))
+		sim.announce.emit("MAJOR FLEET CLASH · %d VS %d FP" % [blue_points, red_points], Color("#ffc861"))
+	else:
+		sim.announce.emit("PATROL SKIRMISH · %d VS %d FP" % [blue_points, red_points], Color("#8fc9df"))
+
+func activate_derelict(wreck: Dictionary) -> bool:
+	if wreck.get("investigated", false):
+		return false
+	var ship_id: String = ["paladin", "bastion"][randi() % 2]
+	var spawned: Array = sim.spawn("red", ship_id, wreck.pos, PI)
+	if spawned.is_empty():
+		push_error("Could not activate dormant derelict at %s." % str(wreck.pos))
+		return false
+	wreck["investigated"] = true
+	wreck["t"] = 0.1
+	var unit: Ent.Unit = spawned[0]
+	unit.ace = "Derelict Warden"
+	unit.hp = unit.maxhp * 0.48
+	unit.sh = 0.0
+	unit.tgt = sim.captain
+	unit.slot = sim.captain.pos if sim.captain != null else wreck.pos + Vector2(-180.0, 0.0)
+	unit.has_slot = true
+	sim.cinematic.emit(wreck.pos)
+	sim.announce.emit("DERELICT REACTOR IGNITION · HOSTILE CAPITAL ONLINE", Color("#d8323c"))
+	sim.comms.emit("derelict_activated", "red", ship_id, {"ace": unit.ace})
+	Audio.play("klaxon")
+	Audio.play("warp_heavy")
+	return true
+
 func update(dt: float) -> void:
 	_war_chatter(dt)
 	_assist(dt)

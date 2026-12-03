@@ -2,6 +2,46 @@ extends Node
 ## Live campaign test: node battles are real Sims; warp and wait move state between campaign and battle.
 func _ready() -> void:
 	var fails := 0
+	var save_slots := ["slot_3", "autosave", "checkpoint_0", "checkpoint_1", "checkpoint_2"]
+	var saved_files: Dictionary = {}
+	for slot in save_slots:
+		var path: String = SaveManager._path(slot)
+		if FileAccess.file_exists(path):
+			saved_files[slot] = FileAccess.get_file_as_bytes(path)
+	var persistence_probe := Campaign.new(9915)
+	persistence_probe.turn = 8
+	persistence_probe.rng.randi()
+	var expected_save_rng := RandomNumberGenerator.new()
+	expected_save_rng.state = persistence_probe.rng.state
+	var manual_saved: bool = SaveManager.save_campaign(persistence_probe, "slot_3", "Integration test")
+	var manual_loaded: Campaign = SaveManager.load_campaign("slot_3") if manual_saved else null
+	persistence_probe.turn = 9
+	var checkpoint_a: bool = SaveManager.save_checkpoint(persistence_probe, "Checkpoint A")
+	persistence_probe.turn = 10
+	var checkpoint_b: bool = SaveManager.save_checkpoint(persistence_probe, "Checkpoint B")
+	var newest: Campaign = SaveManager.load_checkpoint(0)
+	var previous: Campaign = SaveManager.load_checkpoint(1)
+	var auto_loaded: Campaign = SaveManager.load_campaign("autosave")
+	var persistence_ok: bool = manual_loaded != null and manual_loaded.turn == 8 \
+		and manual_loaded.rng.randi() == expected_save_rng.randi() \
+		and checkpoint_a and checkpoint_b and newest != null and newest.turn == 10 \
+		and previous != null and previous.turn == 9 and auto_loaded != null and auto_loaded.turn == 10
+	for slot in save_slots:
+		var path: String = SaveManager._path(slot)
+		if saved_files.has(slot):
+			var restore_file := FileAccess.open(path, FileAccess.WRITE)
+			if restore_file == null:
+				persistence_ok = false
+				printerr("could not restore pre-test campaign file: " + path)
+			else:
+				restore_file.store_buffer(saved_files[slot])
+				restore_file.flush()
+				restore_file.close()
+		else:
+			SaveManager.delete_slot(slot)
+	print("campaign persistence: manual slots, autosave and rotating checkpoints=%s" % persistence_ok)
+	if not persistence_ok:
+		fails += 1
 	for seed_i in [3, 7, 11]:
 		var c := Campaign.new(seed_i)
 		var sim: Sim = CampaignBridge.make_sim(c, "normal")
@@ -232,28 +272,82 @@ func _ready() -> void:
 	print("lane check: home %.0f, open sector %.0f, enemy patrols in open space %d" % [zc.lane(zc.home), zc.lane(arena), patrols])
 	if not lanes_ok:
 		fails += 1
-	# distress: an allied fleet next door warps straight into formation; one call per turn
+	# distress: a nearby allied fleet is telegraphed on the map and only joins after a strategic turn
 	var dc := Campaign.new(4)
-	var nb: int = dc.nodes[dc.home].links[0]
+	var nb := -1
+	for link in dc.nodes[dc.home].links:
+		if dc.nodes[link].owner != Campaign.TEAM_ENEMY or dc.side_structs(dc.nodes[link], Campaign.TEAM_ENEMY).is_empty():
+			nb = link
+			break
+	if nb < 0:
+		nb = dc.nodes[dc.home].links[0]
 	var distress_fleet := dc._add_fleet(Campaign.TEAM_ALLY, nb, ["vanguard", "lancer", "aegis"])
 	dc._send(distress_fleet, dc.home, "reinforcement")
 	var ds: Sim = CampaignBridge.make_sim(dc, "normal")
 	var old: Array = ds.units.filter(func(u): return u.team == "blue" and not u.captain and not u.wing)
 	var before: int = old.size()
 	var res: Dictionary = dc.distress()
-	for i in res.ally.size():
-		var arrivals: Array = ds.spawn_group("blue", res.ally[i], DB.LINES.blue.start, false, true)
-		for u in arrivals:
-			u.fleet_tag = res.ally_ids[i]
-	var fresh: Array = ds.units.filter(func(u): return u.team == "blue" and not u.captain and not u.wing)
-	var off := 0.0
-	for u in fresh:
-		if old.has(u):
-			continue
-		off = maxf(off, u.pos.distance_to(u.slot))
+	var response_fleet: Dictionary = {}
+	for fleet in dc.fleets:
+		if fleet.team == Campaign.TEAM_ALLY and fleet.node == nb and fleet.goal == dc.home and fleet.status == "travelling":
+			response_fleet = fleet
+			break
+	var no_instant_warp: bool = ds.units.filter(func(u): return u.team == "blue" and not u.captain and not u.wing).size() == before
+	var response_ordered: bool = int(res.get("ordered", 0)) == 1 and response_fleet.size() > 0 and response_fleet.path == [dc.home]
 	var again: bool = dc.distress().is_empty()
-	print("distress check: allied ships %d -> %d, worst offset from formation slot %.0f px, second call blocked=%s" % [before, fresh.size(), off, again])
-	if fresh.size() < before + 3 or off > 1.0 or not again:
+	dc.wait()
+	CampaignBridge.sync(dc, ds)
+	var fleet_id: int = int(response_fleet.get("id", -1))
+	var response_warps: Array = ds.pending_warps.filter(func(w): return int(w.get("tag", -1)) == fleet_id)
+	var arrived: bool = dc.ships_at(Campaign.TEAM_ALLY, dc.home).any(func(f): return f.id == fleet_id) and response_warps.size() == 3
+	print("distress check: ordered=%s, no immediate warp=%s, arrived after next strategic turn=%s, second call blocked=%s" % [
+		response_ordered, no_instant_warp, arrived, again])
+	if not (response_ordered and no_instant_warp and arrived and again):
+		fails += 1
+	# Reserve squadrons enter through their own chosen marker and keep a stable fleet ID.
+	var reserve_campaign := Campaign.new(47)
+	reserve_campaign.credits = 1000
+	var reserve_node: int = reserve_campaign.nodes[reserve_campaign.home].links[0]
+	var reserve_purchase: String = reserve_campaign.buy_reserve_squad(0)
+	reserve_campaign.deploy_reserve_squad(reserve_node, Vector2(370.0, 460.0))
+	reserve_campaign.player.node = reserve_node
+	var reserve_sim: Sim = CampaignBridge.make_sim(reserve_campaign, "normal")
+	var reserve_fleets: Array = reserve_campaign.ships_at(Campaign.TEAM_ALLY, reserve_node).filter(func(f): return f.get("reserve_deploy", false))
+	var reserve_units: Array = reserve_sim.units.filter(func(u): return not u.captain and not u.wing and reserve_fleets.size() > 0 and u.fleet_tag == reserve_fleets[0].id)
+	var reserve_spawned: bool = reserve_purchase == "" and reserve_fleets.size() == 1 and reserve_units.size() == 3 \
+		and reserve_units.all(func(u): return u.pos.distance_to(Vector2(370.0, 460.0)) < 240.0)
+	print("reserve live deployment: separate marker spawns and tags squadron=%s" % reserve_spawned)
+	if not reserve_spawned:
+		fails += 1
+	# The captain still contributes to classification while visibly completing a warp-in.
+	var encounter_campaign := Campaign.new(49)
+	encounter_campaign.fleets.clear()
+	encounter_campaign.player.wing.clear()
+	encounter_campaign._add_fleet(Campaign.TEAM_ALLY, encounter_campaign.home, [
+		"wasp", "wasp", "wasp", "wasp", "wasp", "wasp", "wasp", "wasp", "wasp", "wasp", "wasp", "wasp"])
+	encounter_campaign._add_fleet(Campaign.TEAM_ENEMY, encounter_campaign.home, ["dominion"])
+	var encounter_sim: Sim = CampaignBridge.make_sim(encounter_campaign, "normal", Vector2(360.0, 620.0))
+	var arrival_classification: bool = encounter_sim.captain == null and encounter_sim.campaign_blue_points == 15 \
+		and encounter_sim.campaign_red_points == 15 and encounter_sim.campaign_engagement == "clash"
+	print("arrival encounter classification: absent-but-warping captain counted in 15-FP threshold=%s" % arrival_classification)
+	if not arrival_classification:
+		fails += 1
+	# Derelicts remain inert until chosen; activation produces a damaged, named hostile capital and comms.
+	var derelict_campaign := Campaign.new(48)
+	var derelict_node: int = derelict_campaign.nodes[derelict_campaign.home].links[0]
+	derelict_campaign.nodes[derelict_node].kind = "derelict"
+	derelict_campaign.nodes[derelict_node].structs.clear()
+	derelict_campaign.player.node = derelict_node
+	var derelict_sim: Sim = CampaignBridge.make_sim(derelict_campaign, "normal")
+	var dormant: Dictionary = derelict_sim.wrecks.filter(func(w): return w.get("derelict", false))[0]
+	var comms_events: Array = []
+	derelict_sim.comms.connect(func(kind, _side, _ship, _data): comms_events.append(kind))
+	derelict_sim.director.activate_derelict(dormant)
+	var wardens: Array = derelict_sim.units.filter(func(u): return u.alive and u.team == "red" and u.ace == "Derelict Warden")
+	var derelict_activated: bool = dormant.get("investigated", false) and wardens.size() == 1 \
+		and wardens[0].hp < wardens[0].maxhp and comms_events.has("derelict_activated")
+	print("derelict interaction: passive wreck activates only on choice with warning comms=%s" % derelict_activated)
+	if not derelict_activated:
 		fails += 1
 	# engineering: fitting modules adds turrets and weapons; a hull tier raises hull; salvage reaches the hold
 	var ec := Campaign.new(6)

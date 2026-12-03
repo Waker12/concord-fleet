@@ -56,9 +56,12 @@ flak, pd, prism, heal, dish. Engines `[x,y,w]`. `salvo` = missile/drone launch p
 ## Godot port (`godot/`) — status
 Playable port exists: see `godot/README.md` for layout, controls and tests. The HTML prototype stays the
 data source (`node godot/tools/export_data.js`, `python3 godot/tools/gen_sfx.py`). Before changing Godot
-code, run `godot --headless --path godot godot/tests/sim_test.tscn` and keep it passing.
-Known gaps: matches against an idle player can stall past 10 min (same as the prototype); hull lighting is
-vertex-gradient (no per-pixel normal maps); no music yet; no save/replay.
+code, run `godot --headless --path godot res://tests/sim_test.tscn` and keep it passing.
+Campaign state now supports manual save slots, autosave and rotating checkpoints; tactical state is written
+back before saves and campaign RNG state is restored exactly. Refit and shipyard previews include hull
+hardpoints. Known gaps: matches against an idle player can stall past 10 min (same as the prototype); hull
+lighting is vertex-gradient (no per-pixel normal maps); no music or replay yet. Touch, audio, browser and
+device-performance behavior still require manual validation.
 
 ## Godot port goals
 - Godot 4.7.2, typed GDScript, data as custom `Resource`s (.tres) generated from `ships.js`.
