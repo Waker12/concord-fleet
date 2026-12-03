@@ -420,21 +420,22 @@ func bubble(e: Callable, dur: float) -> void:
 func warp_in(p: Vector2, rot: float, length: float, col: Color, dur := 2.0) -> void:
 	var back = Vector2(-sin(rot), cos(rot))
 	var side = Vector2(-back.y, back.x)
-	var n = int(round(10 + length / 6.0))
+	var n = clampi(int(round(14 + length / 4.0)), 16, 48)
+	var flare: float = clampf(length / 70.0, 0.85, 2.0)
 	for i in n:
-		var o = rnd(-length * 0.35, length * 0.35)
+		var o = rnd(-length * 0.48, length * 0.48)
 		var d0 = rnd(260, 560)
 		var st = rnd(0, dur * 0.45)
-		at(st, func(): flashes.append({"k": "streak", "s": p + back * d0 + side * o, "e": p + side * o * 0.3, "life": dur - st, "max": dur - st, "col": col}))
-	flashes.append({"k": "rift", "p": p, "rot": rot, "len": length, "life": dur + 0.25, "max": dur + 0.25, "col": col})
-	flashes.append({"k": "tunnel", "p": p, "rot": rot, "len": length, "life": dur, "max": dur, "col": col})
+		at(st, func(): flashes.append({"k": "streak", "s": p + back * d0 + side * o, "e": p + side * o * 0.3, "life": dur - st, "max": dur - st, "col": col, "w": 1.4 + flare}))
+	flashes.append({"k": "rift", "p": p, "rot": rot, "len": length, "flare": flare, "life": dur + 0.25, "max": dur + 0.25, "col": col})
+	flashes.append({"k": "tunnel", "p": p, "rot": rot, "len": length, "flare": flare, "life": dur, "max": dur, "col": col})
 	snd("warp_in", p)
 	at(dur, func():
 		flash(p, length * 0.35 + 8.0, Color.WHITE, 0.18)
 		flash(p, length * 0.6 + 12.0, col, 0.4)
-		ring(p, length * 0.2, length * 1.3 + 30.0, col, 0.7, 2)
-		ring(p, length * 0.1, length * 0.8, Color.WHITE, 0.4, 1)
-		kick(minf(6.0, length / 22.0))
+		ring(p, length * 0.25, length * 1.65 + 36.0, col, 0.85, 2.4)
+		ring(p, length * 0.12, length * 0.95, Color.WHITE, 0.45, 1.2)
+		kick(minf(6.0, length / 20.0))
 		snd("warp_boom", p))
 
 ## Helical wave (Tempest / Helix specials).
@@ -897,12 +898,12 @@ func draw_over(g: CanvasItem) -> void:
 				var qq = 1.0 - k
 				var hp: Vector2 = f.s.lerp(f.e, minf(1.0, qq * qq * 1.6))
 				var dir: Vector2 = (f.e - f.s).normalized()
-				_glow_line(g, hp - dir * (60.0 * k + 10.0), hp, f.col, 1.2, minf(1.0, k * 2.0))
+				_glow_line(g, hp - dir * (60.0 * k + 10.0), hp, f.col, float(f.get("w", 1.2)), minf(1.0, k * 2.0))
 			"tunnel":
 				var qq = 1.0 - k
 				var a = sin(minf(1.0, qq / 0.75) * PI)
 				var L: float = f.len * (0.6 + qq * 0.8)
-				var Wd: float = f.len * 0.18 * a + 2.0
+				var Wd: float = f.len * (0.20 + float(f.get("flare", 1.0)) * 0.025) * a + 2.0
 				g.draw_set_transform(f.p, f.rot, Vector2(Wd / L, 1.0))
 				_dot(g, Vector2.ZERO, L, Color(0.75, 0.85, 1, a * 0.5))
 				g.draw_set_transform(Vector2.ZERO)
@@ -922,9 +923,10 @@ func draw_over(g: CanvasItem) -> void:
 				var open = minf(1.0, qq * 1.6)
 				var a = minf(1.0, k * 5.0) * open
 				var L: float = f.len * (0.4 + open * 0.9)
+				var flare: float = float(f.get("flare", 1.0))
 				g.draw_set_transform(f.p, f.rot)
-				g.draw_rect(Rect2(-0.6 - open * 1.2, -L / 2.0, 1.2 + open * 2.4, L), Color(f.col, a * 0.85))
-				g.draw_rect(Rect2(-0.4, -L / 2.0 * 0.9, 0.8, L * 0.9), Color(1, 1, 1, a))
+				g.draw_rect(Rect2(-0.6 - open * 1.5 * flare, -L / 2.0, 1.2 + open * 3.0 * flare, L), Color(f.col, a * 0.85))
+				g.draw_rect(Rect2(-0.4 - open * 0.35, -L / 2.0 * 0.9, 0.8 + open * 0.7, L * 0.9), Color(1, 1, 1, a))
 				for n in 5:
 					g.draw_rect(Rect2(-open * rnd(3, 10), (randf() - 0.5) * L, open * rnd(6, 20), 0.6), Color(1, 1, 1, a * 0.6))
 				g.draw_set_transform(Vector2.ZERO)
