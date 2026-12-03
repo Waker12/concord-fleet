@@ -963,10 +963,27 @@ func _siege_combat_target(u: Ent.Unit) -> Ent.Body:
 		return ship_target
 	return structure_target
 
+## Return the nearest hostile structure regardless of current range. The cannon must keep
+## advancing toward the base instead of falling back to firing at ships on the approach.
+func _siege_objective_target(u: Ent.Unit):
+	var best = null
+	var best_distance: float = INF
+	for structure in stations:
+		if structure.team == u.team or structure.team == "civ" or not structure.alive:
+			continue
+		var distance: float = u.pos.distance_to(structure.pos)
+		if distance < best_distance:
+			best_distance = distance
+			best = structure
+	if best != null:
+		return best
+	var enemy_flag: Ent.Flag = flag[other(u.team)]
+	return enemy_flag if enemy_flag.alive else null
+
 ## Dedicated spinal weapons and conventional batteries acquire targets independently.
-## Ordinary mounts screen hostile ships first; the siege cannon prioritizes structures/flagships.
+## Ordinary mounts screen hostile ships; the cannon remains assigned to the base until it is gone.
 func _siege_weapon_targets(u: Ent.Unit) -> Dictionary:
-	var structure_target = _siege_target(u)
+	var structure_target = _siege_objective_target(u)
 	var ship_target: Ent.Body = pick_target(u)
 	var ordinary_target = ship_target if ship_target != null else structure_target
 	var cannon_target = structure_target if structure_target != null else ship_target
