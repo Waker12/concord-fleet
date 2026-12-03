@@ -833,3 +833,9 @@ Next: node variety (siege / defend / assist / intercept framing, missions like B
 ### Predictive passing lanes and braking refinement (2026-12-03)
 - Replaced proximity-only separation with closest-approach prediction (1.8 s horizon), deterministic side-passing steering, and earlier braking. Cruise thrust is now suppressed when avoidance is active or stopping distance is near; station-keeping brakes inside the destination envelope.
 - Combat regression now gives the attack run 20 seconds to reach weapon range, then measures a separate 20-second hold. Crossing traffic is checked before collision correction. Latest head still requires full CI and browser validation.
+
+
+### Per-tick avoidance optimization (2026-12-03)
+- Consolidated predictive collision avoidance from one O(n²) scan per ship into one pairwise pass per simulation tick, stored on `Ent.Unit`. The traffic regression now calls `_prepare_avoidance()` once per tick and verifies pre-resolver clearance.
+- Skip a ship's active target pair while a safe combat approach is assigned, avoiding unnecessary detours around the intended firing target. A distance/reach broad phase reduces work on distant pairs.
+- Prior browser QA passed with no JS/network errors, but its SwiftShader 48-ship sample reported 27.94 ms average Sim.update. Validate the optimized head with fresh full CI and browser render evidence before merge.
