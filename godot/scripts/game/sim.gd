@@ -1403,9 +1403,9 @@ func make_named_vessel(u: Ent.Unit, nm: String) -> void:
 	u.maxsh *= 1.25
 	u.sh *= 1.25
 	for weapon in u.def.get("w", []):
-		for field in ["dmg", "dps"]:
-			if weapon.has(field):
-				weapon[field] = float(weapon[field]) * 1.2
+		for stat_key in ["dmg", "dps"]:
+			if weapon.has(stat_key):
+				weapon[stat_key] = float(weapon[stat_key]) * 1.2
 	u.rank = maxi(u.rank, 3)
 
 ## An enemy ship switches sides and joins your private fleet.
