@@ -1,5 +1,10 @@
 # Handover: Concord Fleet (for the local Claude Code session)
 
+## 3 December 2026 — Defense / named-vessel / tutorial siege pass (pending CI)
+
+Branch `agent/defense-platforms-named-ships-tutorial-siege` builds on merged PR #49. Implemented: defense platform heavy battery changed from 60 damage / 8.4 s to 150 damage / 6.0 s with 20 px splash; tutorial base now includes light dock, mining dock, lab, defense platform and capital yard; allied tutorial patrol switches to Push at contact and remains aggressive through the siege; the named Anvil variant **The Eternity** is distinct from commander **Admiral Kessa Vorn**; rare campaign buffer variants also include **Light Eater** (Breacher), **Spirit of Fire** (Bastion), **Worldbreaker** (Leviathan), **Oathkeeper** (Bombard) and **The Long Watch** (Condor), each with its own separately assigned commander; named vessels have a 180 px allied fire-rate aura plus 30% hull / 20% shield bonuses, and the inspect card displays both identities separately. Prologue flow tests were extended. Status: implementation committed to branch; no test result or build should be considered verified until CI completes.
+
+
 Read this, then `CLAUDE.md` (design decisions you must not regress) and `godot/README.md` (layout, controls,
 tests). Load the `space-tow-rts` skill for house rules and the `godot-*` / `game-*` skills for technique.
 Always research (web) before designing new content: the user asked for this explicitly.
