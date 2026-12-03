@@ -729,5 +729,58 @@ func _ready() -> void:
 	print("campaign content: seeded mission boards=%s, Maw classified as Rust Clan pirate=%s, mission briefs=%s" % [seeded_missions, maw_faction_ok, mission_briefs])
 	if not (seeded_missions and maw_faction_ok and mission_briefs):
 		fails += 1
+	# Pirate hideout casualties and colony civilian state survive tactical sector re-entry.
+	var persistence_campaign := Campaign.new(6142)
+	var hideout_id := -1
+	var colony_id := -1
+	for node in persistence_campaign.nodes:
+		if hideout_id < 0 and node.get("hideout", false):
+			hideout_id = int(node.id)
+		if colony_id < 0 and node.get("colony", false):
+			colony_id = int(node.id)
+	var sector_persistence_ok := hideout_id >= 0 and colony_id >= 0
+	if sector_persistence_ok:
+		persistence_campaign.player.node = hideout_id
+		var hideout_sim: Sim = CampaignBridge.make_sim(persistence_campaign, "normal", Vector2.INF, true)
+		var hideout_guards: Array = hideout_sim.units.filter(func(u): return u.alive and u.team == "pirate")
+		sector_persistence_ok = hideout_guards.size() >= 2
+		if sector_persistence_ok:
+			hideout_guards[0].alive = false
+			CampaignBridge.write_back(persistence_campaign, hideout_sim)
+			var hideout_saved: bool = bool(persistence_campaign.nodes[hideout_id].get("hideout_initialized", false))
+			var hideout_reentry: Sim = CampaignBridge.make_sim(persistence_campaign, "normal", Vector2.INF, true)
+			var pirates_after: Array = hideout_reentry.units.filter(func(u): return u.alive and u.team == "pirate")
+			sector_persistence_ok = hideout_saved and pirates_after.size() == hideout_guards.size() - 1
+		persistence_campaign.player.node = colony_id
+		var colony_sim: Sim = CampaignBridge.make_sim(persistence_campaign, "normal", Vector2.INF, true)
+		var civilian_ships: Array = colony_sim.units.filter(func(u): return u.alive and u.team == "civ")
+		var civilian_stations: Array = colony_sim.stations.filter(func(s): return s.alive and s.team == "civ")
+		sector_persistence_ok = sector_persistence_ok and not civilian_ships.is_empty() and not civilian_stations.is_empty()
+		if sector_persistence_ok:
+			var lost_ship_pos: Vector2 = civilian_ships[0].pos
+			civilian_ships[0].alive = false
+			var damaged_station: Ent.Station = civilian_stations[0]
+			damaged_station.hp *= 0.5
+			var damaged_sid: String = damaged_station.sid
+			CampaignBridge.write_back(persistence_campaign, colony_sim)
+			var colony_state: Dictionary = persistence_campaign.nodes[colony_id].get("colony_state", {})
+			var surviving_civilians: Array = colony_state.get("units", [])
+			var saved_station: Dictionary = {}
+			for saved in colony_state.get("stations", []):
+				if str(saved.get("sid", "")) == damaged_sid:
+					saved_station = saved
+					break
+			var colony_reentry: Sim = CampaignBridge.make_sim(persistence_campaign, "normal", Vector2.INF, true)
+			var civilians_after: Array = colony_reentry.units.filter(func(u): return u.alive and u.team == "civ")
+			var stations_after: Array = colony_reentry.stations.filter(func(s): return s.alive and s.team == "civ")
+			var no_respawn: bool = civilians_after.size() == civilian_ships.size() - 1 and not civilians_after.any(func(u): return u.pos == lost_ship_pos)
+			var damage_kept: bool = saved_station.size() > 0 and float(saved_station.get("hp", 1.0)) < 0.75 \
+				and stations_after.any(func(s): return s.sid == damaged_sid and s.hp / maxf(1.0, s.maxhp) < 0.75)
+			sector_persistence_ok = no_respawn and damage_kept
+	else:
+		printerr("sector persistence test could not find a generated pirate hideout and colony")
+	print("sector persistence: pirate casualties and colony civilian losses/damage survive re-entry=%s" % sector_persistence_ok)
+	if not sector_persistence_ok:
+		fails += 1
 	print("RESULT ", "FAIL" if fails else "PASS")
 	get_tree().quit(1 if fails else 0)
