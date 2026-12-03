@@ -1242,7 +1242,7 @@ func _build_inspect() -> void:
 		return
 	var side_name: String = {"blue": "Allied", "red": "Enemy", "pirate": "Rust Clan", "old": "Old One", "civ": "Civilian"}.get(e.team, e.team)
 	sheet_title.text = e.vessel_name if e is Ent.Unit and e.vessel_name != "" else side_name
-	sheet_note.text = ""
+	sheet_note.text = (side_name + " · " + DB.ships[e.ship].name) if e is Ent.Unit and e.vessel_name != "" else ""
 	if e is Ent.Unit:
 		var tag: String = "Hull %d%% · Shields %d%%%s" % [roundi(100.0 * e.hp / maxf(1.0, e.maxhp)), roundi(100.0 * e.sh / maxf(1.0, e.maxsh)) if e.maxsh > 0 else 0,
 			("  ·  Commander " + e.ace) if e.ace != "" else ""]
