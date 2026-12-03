@@ -55,6 +55,19 @@ func _ready() -> void:
 	Art.bake_progress.connect(_on_bake_progress)
 	await Art.bake_all(ROSTER)
 	Art.bake_progress.disconnect(_on_bake_progress)
+	var missing_art: Array[String] = []
+	for ship_id_value in ROSTER:
+		var ship_id: String = str(ship_id_value)
+		for team in ["blue", "red"]:
+			if not Art.has("ship:%s:%s" % [ship_id, team]):
+				missing_art.append("ship:%s:%s" % [ship_id, team])
+	for team in ["blue", "red"]:
+		if not Art.has("st:citadel:%s" % team):
+			missing_art.append("st:citadel:%s" % team)
+	if not missing_art.is_empty():
+		push_error("Benchmark-only atlas bake is missing required art: " + ", ".join(missing_art))
+		get_tree().quit(1)
+		return
 	_start_profile(0)
 
 func _on_bake_progress(stage: String, completed: int, total: int) -> void:

@@ -471,5 +471,28 @@ func _ready() -> void:
 	print("hit feedback: directional=%s, bridge trace=%s sparks=%d debris=%d one-shot=%s" % [directional_impact, bridge_trace_found, bridge_sparks, bridge_debris, bridge_once])
 	if not directional_impact or not bridge_ok:
 		fails += 1
+	# Exercise the benchmark-only atlas path in headless CI; normal game startup still calls bake_all() with no roster.
+	var benchmark_roster: Array = ["heimdall", "paladin", "falchion", "condor", "warden", "bombard", "vanguard", "wasp", "anvil", "breacher", "auger"]
+	await Art.bake_all(benchmark_roster)
+	var benchmark_art_ok := true
+	for ship_id_value in benchmark_roster:
+		var ship_id: String = str(ship_id_value)
+		for team in ["blue", "red"]:
+			if not Art.has("ship:%s:%s" % [ship_id, team]):
+				benchmark_art_ok = false
+	for team in ["blue", "red"]:
+		if not Art.has("st:citadel:%s" % team):
+			benchmark_art_ok = false
+	for turret_type in DB.TL.keys():
+		for team in ["blue", "red"]:
+			if not Art.has("tur:%s:barrels:%s" % [turret_type, team]) or not Art.has("tur:%s:top:%s" % [turret_type, team]):
+				benchmark_art_ok = false
+	for field in DB.FIELDS:
+		for rock in field.rocks:
+			if not Art.has("rock:%d" % int(rock.seed)):
+				benchmark_art_ok = false
+	print("benchmark selective atlas bake: complete roster, flagship, turrets and field rocks=%s" % benchmark_art_ok)
+	if not benchmark_art_ok:
+		fails += 1
 	print("RESULT ", "FAIL" if fails else "PASS")
 	get_tree().quit(1 if fails else 0)

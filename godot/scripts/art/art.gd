@@ -60,8 +60,8 @@ func bake_all(benchmark_ship_ids: Array = []) -> void:
 				var ship_id: String = str(ship_id_value)
 				if DB.ships.has(ship_id):
 					jobs.append(_hull_job("ship:" + ship_id + ":" + team, DB.ships[ship_id], team))
-			# The benchmark's default simulation still draws the flagship and turret mounts.
-			jobs.append(_hull_job("st:flagship:" + team, DB.stations.flagship, team))
+			# The benchmark's default simulation draws the Citadel and turret mounts.
+			jobs.append(_hull_job("st:citadel:" + team, DB.stations.citadel, team))
 			for turret_type in DB.TL.keys():
 				for layer in ["barrels", "top"]:
 					jobs.append({"key": "tur:%s:%s:%s" % [turret_type, layer, team], "kind": layer, "type": turret_type, "team": team, "k": k_tur,
