@@ -19,7 +19,7 @@ func _ready() -> void:
 	var tutorial_base_ids: Array = battle.stations.filter(func(st): return st.team == "blue" and st.alive).map(func(st): return st.sid)
 	_check(["heavydock", "miningdock", "lab", "defense", "torpedo", "raytower"].all(func(id): return tutorial_base_ids.has(id)),
 		"Tutorial base must include production, economy, research and defensive structures.")
-	_check(battle.wing_free, "Tutorial escorts should be free to engage nearby hostiles.")
+	_check(not battle.wing_free, "Tutorial escorts should hold their slots around the player ship.")
 	_check(Sim.DEFENSE_BATTERY_DAMAGE == 150.0 and Sim.DEFENSE_BATTERY_COOLDOWN == 7.2 and Sim.DEFENSE_BATTERY_SPLASH == 18.0,
 		"Defense platform battery profile is incorrect.")
 	_check(Sim.NAMED_VESSELS.size() >= 10, "Named-vessel roster is incomplete.")
@@ -33,8 +33,15 @@ func _ready() -> void:
 	_check(is_equal_approx(DB.W, DB.H), "Tutorial tactical arena dimensions should be square.")
 	var viewport_size: Vector2 = get_viewport().get_visible_rect().size
 	var square_arena_edge_px: float = world.base_zoom * DB.W
-	_check(is_equal_approx(square_arena_edge_px, minf(viewport_size.x, viewport_size.y)),
-		"Square tactical arena must fit the shorter screen axis.")
+	_check(is_equal_approx(square_arena_edge_px, maxf(viewport_size.x, viewport_size.y)),
+		"Camera fit should fill the longer screen axis without revealing space beyond the battlefield.")
+	world.zoom_k = DB.ZMIN
+	world.zoom_step(0.5)
+	var camera_half_view: Vector2 = world._half_view()
+	_check(is_equal_approx(world.zoom_k, DB.ZMIN),
+		"Zoom-out input must stop at the map-filling minimum.")
+	_check(camera_half_view.x <= DB.W * 0.5 + 0.1 and camera_half_view.y <= DB.H * 0.5 + 0.1,
+		"Minimum camera zoom must keep the complete viewport inside the map.")
 	_check(battle.flag.blue.pos.distance_to(Vector2(DB.CX, DB.by(1712.0))) < 0.1,
 		"Tutorial home flagship placement changed unexpectedly.")
 	hud.setup(battle, world)
@@ -86,14 +93,17 @@ func _ready() -> void:
 			if patrol[i].pos.distance_to(patrol[j].pos) < 82.0:
 				patrol_spaced = false
 	_check(patrol_spaced, "Patrol warp-in left ships overlapping instead of in formation.")
-	var patrol_has_no_line_lock: bool = patrol.all(func(u): return u.line < 0)
-	var patrol_gap_before: float = absf(battle.F.blue.ay - battle.F.red.ay)
+	var patrol_line_id: int = int(patrol[0].line)
+	var patrol_has_line_lock: bool = patrol.all(func(u): return u.line == patrol_line_id and u.line >= 0)
+	var patrol_line_y_before: float = float(battle.lines.get(patrol_line_id, {}).get("y", patrol[0].pos.y))
+	var patrol_gap_before: float = absf(battle.F.blue.ay - patrol_line_y_before)
 	for tick in 100:
 		battle.update(0.1)
-	var patrol_gap_after: float = absf(battle.F.blue.ay - battle.F.red.ay)
-	_check(patrol_has_no_line_lock, "Tutorial patrol ships still carry a fixed line order.")
+	var patrol_line_y_after: float = float(battle.lines.get(patrol_line_id, {}).get("y", patrol_line_y_before))
+	var patrol_gap_after: float = absf(battle.F.blue.ay - patrol_line_y_after)
+	_check(patrol_has_line_lock, "Tutorial patrol ships should remain in one battle line while engaging.")
 	_check(patrol_gap_after < patrol_gap_before - 40.0,
-		"Opposing tutorial fleets did not advance toward each other after contact.")
+		"Tutorial patrol battle line did not advance toward the allied force in formation.")
 
 	# Clear the patrol, allow the false alarm beat, then inspect the named siege fleet.
 	for enemy in patrol:
