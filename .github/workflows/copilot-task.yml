@@ -7,13 +7,13 @@ on:
         description: "Approved task issue"
         required: true
         type: choice
-        options: ["3", "17", "18", "19", "46"]
+        options: ["3", "17", "18", "19"]
       base_ref:
         description: "Integration branch"
         required: true
         type: choice
         default: main
-        options: ["main", "feature/strategic-war-flow", "agent/fleet/weighty-combat-movement"]
+        options: ["main", "feature/strategic-war-flow"]
   issue_comment:
     types: [created]
 
@@ -31,7 +31,7 @@ jobs:
       (github.event_name == 'issue_comment' &&
        github.event.comment.body == '/copilot run' &&
        github.event.comment.user.login == github.repository_owner &&
-       contains(fromJSON('[3,17,18,19,46]'), github.event.issue.number))
+       contains(fromJSON('[3,17,18,19]'), github.event.issue.number))
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
@@ -59,15 +59,10 @@ jobs:
             17) title="Optimize mobile battle performance";;
             18) title="Polish fleet refit UI";;
             19) title="Improve combat hit and bridge-damage visuals";;
-            46) title="Audit and harden weighty combat movement, attack approaches and collision avoidance";;
             *) echo "Task is not on the approved allowlist."; exit 1;;
           esac
           if [[ "$EVENT_NAME" == "issue_comment" ]]; then
-            if [[ "$task_id" == "46" ]]; then
-              base_ref="agent/fleet/weighty-combat-movement"
-            else
-              base_ref="main"
-            fi
+            base_ref="main"
           else
             base_ref="${INPUT_BASE:-main}"
           fi
@@ -172,23 +167,6 @@ jobs:
           Run ./godot/dev.sh check, the narrowest relevant UI/bestiary or other existing test, ./godot/dev.sh qa when feasible, and Web export if relevant. If a command cannot run, state exactly why; do not fake results.
 
           Keep the diff scoped to issue #18. Do not push, create branches, create commits, or open a PR; the workflow will publish your patch separately. Finish with a concise summary, changed files, exact test outcomes, and remaining phone/desktop visual checks.
-          EOF
-              ;;
-            46)
-              read -r -d '' PROMPT <<'EOF' || true
-          Audit and harden the existing combat-movement implementation on the integration branch. This branch already contains the full PR #45 formation/momentum work and PR #46 target-aware attack lanes, predictive avoidance, and collision recovery. Do not redesign the game or replace the simulation.
-
-          First read README.md, DEVELOPMENT_HISTORY.md, HANDOVER.md, AGENTS.md, CLAUDE.md, .github/copilot-instructions.md, .github/AGENT_WORKFLOW.md and .github/AGENT_TASK_TEMPLATE.md. Follow repository rules and use Godot 4.7.2.
-
-          Review the full diff from main, then inspect Sim.steer_ship(), _separate_overlapping_hulls(), the formation/target-selection callers, Ent.Unit movement fields, and all relevant simulation tests. Look specifically for attack destinations that move/orbit as ships or targets move; ships stopping at formation slots instead of committing to attack; hull overlap, jitter, rebound or pushing; heavy hulls responding like light fighters; unstable/expensive steering; and tests that fail to prove safe, stable movement.
-
-          Make only evidence-based corrections. Preserve campaign, fleet composition, weapons, ship stats, balance, save data, rendering and performance architecture. No hidden global speed multipliers, random movement, perpetual orbital motion, cosmetic wobble, or broad rewrites. Attackers should make deliberate approaches; firing lanes must remain stable. Collision handling must prevent hull penetration without elastic bounce or repeated visible shuffling.
-
-          Add focused regression tests for movement toward a target firing envelope without entering its hull; stable destination/no unbounded orbit at engagement range; full hull clearance with no inward closing velocity or rebound; deterministic behavior; and no regressions to existing turning/formation tests.
-
-          Run Godot import, script parse smoke, all six QA scenes via ./godot/dev.sh qa (or equivalent), simulation benchmark, Web export, and browser/preview validation where supported. Capture exact outcomes and logs. Do not weaken tests or thresholds. Fix failures. Update DEVELOPMENT_HISTORY.md and HANDOVER.md with actual changes and exact verification results. Do not push or merge directly; the workflow will package the patch for review against the integration branch.
-
-          Finish with defects found, corrections made, changed files, exact tests and benchmark outcomes, and any manual/real-device checks still required.
           EOF
               ;;
             19)
