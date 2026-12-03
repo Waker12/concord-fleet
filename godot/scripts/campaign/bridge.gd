@@ -31,7 +31,7 @@ static func make_cfg(camp: Campaign, peaceful_opening := false) -> Dictionary:
 		"director_delay": 105.0 if peaceful_opening else 30.0, "strategic_campaign": true}
 
 ## Stable tactical drop zones for persistent campaign fleets; seed by sector and fleet ID so reloads preserve placement.
-static func _fleet_drop_point(sim: Sim, node_id: int, fleet: Dictionary, team: String) -> Vector2:
+static func _fleet_drop_point(sim: Sim, node_id: int, fleet: Dictionary, team: String, reserved_arrival := Vector2.INF) -> Vector2:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = (node_id + 1) * 65537 + int(fleet.get("id", 0)) * 8191 + (173 if team == "blue" else 379)
 	var best := Vector2(DB.CX, DB.H * 0.5)
@@ -49,6 +49,8 @@ static func _fleet_drop_point(sim: Sim, node_id: int, fleet: Dictionary, team: S
 		for u in sim.units:
 			if u.alive:
 				score = minf(score, p.distance_to(u.pos) - 260.0)
+		if reserved_arrival != Vector2.INF:
+			score = minf(score, p.distance_to(reserved_arrival) - 360.0)
 		if score > best_score:
 			best = p
 			best_score = score
@@ -93,7 +95,7 @@ static func make_sim(camp: Campaign, diff: String, arrive := Vector2.INF, peacef
 			var drop: Vector2 = f.get("reserve_drop_at", Vector2(DB.CX, DB.H * 0.45))
 			us = sim.warp_group_at("blue", f.ships, drop, int(f.id))
 		else:
-			var blue_drop := _fleet_drop_point(sim, n.id, f, "blue")
+			var blue_drop := _fleet_drop_point(sim, n.id, f, "blue", arrive)
 			us = sim.warp_group_at("blue", f.ships, blue_drop, int(f.id))
 		for u in us:
 			u.fleet_tag = f.id
@@ -106,7 +108,7 @@ static func make_sim(camp: Campaign, diff: String, arrive := Vector2.INF, peacef
 		for f in camp.ships_at(Campaign.TEAM_ENEMY, camp.player.node):
 			if f.get("status", "") == "assembling":
 				continue
-			var red_drop := _fleet_drop_point(sim, n.id, f, "red")
+			var red_drop := _fleet_drop_point(sim, n.id, f, "red", arrive)
 			var us: Array = sim.warp_group_at("red", f.ships, red_drop, int(f.id))
 			for u in us:
 				u.fleet_tag = f.id
