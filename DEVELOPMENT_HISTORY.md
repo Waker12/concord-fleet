@@ -315,7 +315,7 @@ Status checked against GitHub on 3 December 2026:
 |---:|---|---|
 | #1 | Mobile WebGL memory usage and diagnostics | Merged |
 | #2 | Rendered browser playthrough harness | Open |
-| #3 | Strategic, telegraphed campaign warfare | Open; selective features ported by #41 |
+| #3 | Strategic, telegraphed campaign warfare | Closed; selected features ported by #41 |
 | #4 | Ship bestiary, renderer and campaign updates | Merged |
 | #5 | Generated Godot bestiary artwork | Merged |
 | #6 | Capital bridge-hit lighting | Merged |
@@ -365,4 +365,4 @@ Update this document when a meaningful feature is merged, a major design decisio
 
 - PR #3 was closed as superseded after its selected strategic campaign systems were integrated through PR #41.
 - PR #42 reviews fixes for the duplicate tutorial station and dialogue hidden by paused tutorial cards.
-- PR #43 includes those tutorial fixes plus continuous turn momentum, moving-hull separation, visible warp effects, a softer siege charge-up, longer siege range, a stronger scripted tutorial escort force, stronger base garrisons and removal of capital-ship presence ambience, persistent pirate-nest and colony battle state, and excluding civilian colonies from siege targeting. These changes remain pending CI and gameplay review.
+- PR #43 includes those tutorial fixes plus continuous turn momentum, moving-hull separation, visible warp effects, a softer siege charge-up, longer siege range, a stronger scripted tutorial escort force, stronger enemy base garrisons, removal of capital-ship presence ambience, persistent pirate-nest and colony battle state, and excluding civilian colonies from siege targeting. It also defers sound-variant loading until a sound is first played, reducing startup decoding work. The branch remains pending full CI and browser gameplay review; no measured startup-time or download-size improvement is claimed yet.
