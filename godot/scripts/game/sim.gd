@@ -957,7 +957,7 @@ func spawn_group(team: String, ships: Array, y: float, wing := false, warp := fa
 				u.woff = Vector2(float(ships[i].off[0]), float(ships[i].off[1]))
 			var vessel_nm: String = str(ships[i].get("vessel_name", ""))
 			if vessel_nm == "" and DB.ship_class(sid) in ["large", "capital"] and randf() < 0.035:
-				vessel_nm = NAMED_VESSELS[randi() % NAMED_VESSELS.size()]
+				vessel_nm = _roll_named_vessel_name()
 			if vessel_nm != "":
 				make_named_vessel(u, vessel_nm)
 			var an: String = str(ships[i].get("ace", ""))
@@ -1392,6 +1392,13 @@ func make_ace(u: Ent.Unit, nm: String) -> void:
 	u.maxsh *= 1.4
 	u.sh = u.maxsh
 	u.rank = 3
+
+func _roll_named_vessel_name() -> String:
+	var unused: Array = NAMED_VESSELS.filter(func(nm: String):
+		return not units.any(func(existing: Ent.Unit): return existing.alive and existing.vessel_name == nm)
+	)
+	var pool: Array = unused if not unused.is_empty() else NAMED_VESSELS
+	return str(pool[randi() % pool.size()])
 
 ## Named vessels are rare, individually identified veterans of an existing hull class.
 ## Their bonus is local to this unit; it never changes the shared ship database or every hull of that type.
