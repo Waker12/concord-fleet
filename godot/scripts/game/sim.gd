@@ -2038,10 +2038,13 @@ func _siege_slot(u: Ent.Unit, i: int, n: int, Fm: Dictionary, fw: float) -> void
 		var melee: bool = u.def.get("melee", 0)
 		var stand: float = (best.rad + u.rad + 4.0) if melee else u.def.rng * 0.8
 		var want_y: float = best.pos.y - fw * stand
-		var limit: float = front_y + fw * (230.0 if melee else 0.0)
-		# ahead of the limit (toward the enemy) is not allowed
-		if (want_y - limit) * fw > 0.0:
-			want_y = limit
+		# Ranged siege hulls must be allowed to leave the battle line and reach
+		# their structural firing envelope. Only contact-range breachers retain
+		# the front-line safety limit.
+		if melee:
+			var limit: float = front_y + fw * 230.0
+			if (want_y - limit) * fw > 0.0:
+				want_y = limit
 		spot = Vector2(clampf(best.pos.x + spread * 0.5, 20.0, DB.W - 20.0), want_y)
 	u.slot = spot
 	u.has_slot = true
