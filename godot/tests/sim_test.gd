@@ -234,14 +234,15 @@ func _ready() -> void:
 			fails += 1
 	# Ranged siege hulls acquire ships when no hostile structure or flagship remains.
 	var siege_duel := Sim.new("normal", false, {"blue_flag": true, "blue": [], "red_flag": false, "red": [],
-		"lane": DB.H0, "width": DB.H0, "disable_director": true, "eng": {}})
+		"tutorial": true, "lane": DB.H0, "width": DB.H0, "disable_director": true, "eng": {}})
 	var duel_anvil: Ent.Unit = siege_duel.spawn("blue", "anvil", Vector2(DB.CX, 900), 0.0)[0]
-	var duel_enemy: Ent.Unit = siege_duel.spawn("red", "vanguard", Vector2(DB.CX, 620), PI)[0]
+	var duel_enemy: Ent.Unit = siege_duel.spawn("red", "vanguard", Vector2(DB.CX, 660), PI)[0]
+	var tutorial_sensor_ok: bool = siege_duel.detected("blue", duel_enemy)
 	var duel_target = siege_duel._siege_target(duel_anvil)
 	if duel_target == null:
 		duel_target = siege_duel.pick_target(duel_anvil)
-	var siege_fallback_ok: bool = duel_target == duel_enemy
-	print("siege fallback check: Anvil acquires ships without a hostile structure=%s" % siege_fallback_ok)
+	var siege_fallback_ok: bool = tutorial_sensor_ok and is_equal_approx(duel_anvil.def.rng, 420.0) and duel_target == duel_enemy
+	print("siege fallback check: tutorial sensor=%s Anvil range=%.0f ship target acquired=%s" % [tutorial_sensor_ok, duel_anvil.def.rng, siege_fallback_ok])
 	if not siege_fallback_ok:
 		fails += 1
 	# captain: follows a move order, Overdrive works, respawns after being destroyed
