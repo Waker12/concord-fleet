@@ -706,12 +706,12 @@ func _ready() -> void:
 	for unit in cs2.units:
 		units_before_clash[unit.id] = true
 	cs2.director._ev_clash()
-	# Compare only the ships deployed by this clash; the campaign's starting player fleet
-	# is not part of either battle line and must not inflate the allied count.
-	var blue_clash_deployed: int = cs2.units.filter(func(u): return u.team == "blue" and not units_before_clash.has(u.id)).size()
-	var red_clash_deployed: int = cs2.units.filter(func(u): return u.team == "red" and not units_before_clash.has(u.id)).size()
 	for i in 30 * 9:
 		cs2.update(1.0 / 30.0)
+	# Warp arrivals are scheduled; measure event-spawned ships after the formation has deployed.
+	# The campaign's pre-existing player fleet is not part of either battle line.
+	var blue_clash_deployed: int = cs2.units.filter(func(u): return u.team == "blue" and not units_before_clash.has(u.id)).size()
+	var red_clash_deployed: int = cs2.units.filter(func(u): return u.team == "red" and not units_before_clash.has(u.id)).size()
 	var holders: Array = cs2.units.filter(func(u): return u.alive and u.line >= 0)
 	for u in holders:
 		u.hold_p = u.pos
