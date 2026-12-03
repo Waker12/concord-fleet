@@ -264,13 +264,49 @@ func _ready() -> void:
 		if n.structs.is_empty():
 			arena = n.id
 			break
-	var lanes_ok: bool = zc.lane(zc.home) == Campaign.LANE_SIEGE and arena >= 0 and zc.lane(arena) == Campaign.LANE_ARENA
+	var lanes_ok: bool = zc.lane(zc.home) == Campaign.LANE_SIEGE and arena >= 0 and zc.lane(arena) == Campaign.LANE_ARENA \
+		and is_equal_approx(zc.lane_w(zc.home), zc.lane(zc.home)) and is_equal_approx(zc.lane_w(arena), zc.lane(arena))
 	var patrols := 0
 	for n in zc.nodes:
 		if n.owner == "neutral" and zc.hostile_at(n.id) > 0:
 			patrols += 1
-	print("lane check: home %.0f, open sector %.0f, enemy patrols in open space %d" % [zc.lane(zc.home), zc.lane(arena), patrols])
+	print("lane check: square home %.0f x %.0f, square open sector %.0f x %.0f, enemy patrols in open space %d" % [zc.lane_w(zc.home), zc.lane(zc.home), zc.lane_w(arena), zc.lane(arena), patrols])
 	if not lanes_ok:
+		fails += 1
+	# Campaign bases are seeded, compact clusters located in the interior rather than pinned to opposite edges.
+	var layout_cfg := {"node": 77, "lane": 1050.0, "width": 1050.0, "blue_flag": true,
+		"blue": [{"id": "heavydock"}, {"id": "miningdock"}, {"id": "defense"}],
+		"red_flag": true, "red": [{"id": "heavydock"}, {"id": "artillery"}], "disable_director": true}
+	var layout_sim: Sim = Sim.new("normal", false, layout_cfg)
+	var blue_center: Vector2 = layout_sim.flag.blue.pos
+	var red_center: Vector2 = layout_sim.flag.red.pos
+	var interior_bases: bool = minf(minf(blue_center.x, DB.W - blue_center.x), minf(blue_center.y, DB.H - blue_center.y)) > 250.0 \
+		and minf(minf(red_center.x, DB.W - red_center.x), minf(red_center.y, DB.H - red_center.y)) > 250.0
+	var compact_bases: bool = layout_sim.stations.all(func(st):
+		var center: Vector2 = blue_center if st.team == "blue" else red_center
+		return st.pos.distance_to(center) < 250.0)
+	var separated_bases: bool = blue_center.distance_to(red_center) > 420.0
+	var layout_repeat: Sim = Sim.new("normal", false, layout_cfg.duplicate(true))
+	var deterministic_bases: bool = layout_repeat.flag.blue.pos.distance_to(blue_center) < 0.01 and layout_repeat.flag.red.pos.distance_to(red_center) < 0.01
+	print("campaign placement: interior=%s compact clusters=%s separated=%s deterministic=%s" % [interior_bases, compact_bases, separated_bases, deterministic_bases])
+	if not (interior_bases and compact_bases and separated_bases and deterministic_bases):
+		fails += 1
+	# Persistent campaign fleets deploy at seeded interior zones, then retain their individual hulls on write-back.
+	var deployment_campaign := Campaign.new(73)
+	var ally_deployment := deployment_campaign._add_fleet(Campaign.TEAM_ALLY, deployment_campaign.home, ["lancer", "aegis"], true)
+	var enemy_deployment := deployment_campaign._add_fleet(Campaign.TEAM_ENEMY, deployment_campaign.home, ["vanguard", "falchion"], true)
+	var deployment_sim: Sim = CampaignBridge.make_sim(deployment_campaign, "normal", Vector2(520.0, 530.0))
+	var ally_drop: Array = deployment_sim.units.filter(func(u): return u.alive and u.fleet_tag == ally_deployment.id)
+	var enemy_drop: Array = deployment_sim.units.filter(func(u): return u.alive and u.fleet_tag == enemy_deployment.id)
+	var interior_drop: bool = ally_drop.size() == 2 and enemy_drop.size() == 2
+	for deployed in ally_drop + enemy_drop:
+		interior_drop = interior_drop and deployed.pos.x > deployed.rad + 20.0 and deployed.pos.x < DB.W - deployed.rad - 20.0 \
+			and deployed.pos.y > deployed.rad + 20.0 and deployed.pos.y < DB.H - deployed.rad - 20.0
+	CampaignBridge.write_back(deployment_campaign, deployment_sim)
+	var ally_persisted: bool = deployment_campaign.fleets.any(func(f): return f.id == ally_deployment.id and f.ships.size() == 2)
+	var enemy_persisted: bool = deployment_campaign.fleets.any(func(f): return f.id == enemy_deployment.id and f.ships.size() == 2)
+	print("campaign fleet deployment: allied and hostile hulls placed inside map=%s; persistent hull records=%s" % [interior_drop, ally_persisted and enemy_persisted])
+	if not (interior_drop and ally_persisted and enemy_persisted):
 		fails += 1
 	# distress: a nearby allied fleet is telegraphed on the map and only joins after a strategic turn
 	var dc := Campaign.new(4)

@@ -26,6 +26,7 @@ func _ready() -> void:
 	_check(opening_warps.size() == 2, "Opening tutorial escorts should be hidden until their warp-in finishes.")
 	_check(prologue.stage == Prologue.Stage.REFIT, "Prologue did not begin at the refit step.")
 	_check(is_equal_approx(DB.W, DB.H), "Tutorial battlefield dimensions should be square.")
+	_check(battle.flag.blue.pos.distance_to(Vector2(DB.CX, DB.by(1712.0))) < 0.1, "Tutorial Earth Station should remain on its authored far-right side.")
 	_check(not get_tree().paused, "The opening instruction paused the simulation.")
 	_check(hud.comms_box.text_l.text.is_empty(), "Opening dialogue should begin with a typewriter reveal.")
 	hud.comms_box._process(0.2)
