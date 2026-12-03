@@ -263,5 +263,26 @@ func _ready() -> void:
 		attack_start_distance, attack_end_distance, attack_advanced, attack_lane_safe])
 	if not attack_advanced or not attack_lane_safe:
 		fails += 1
+	# Deep-overlap recovery must restore full hull clearance without rebound.
+	var collision_probe := Sim.new("normal", false, {"blue_flag": false, "red_flag": false,
+		"blue": [], "red": [], "lane": DB.H0, "width": DB.W0, "disable_director": true, "eng": {}})
+	var hull_a: Ent.Unit = collision_probe.spawn("blue", "vanguard", Vector2(DB.CX, DB.H * 0.5), 0.0)[0]
+	var hull_b: Ent.Unit = collision_probe.spawn("blue", "paladin", Vector2(DB.CX + 8.0, DB.H * 0.5), 0.0)[0]
+	hull_a.pos = Vector2(DB.CX, DB.H * 0.5)
+	hull_b.pos = Vector2(DB.CX + 8.0, DB.H * 0.5)
+	hull_a.vel = Vector2(24.0, 0.0)
+	hull_b.vel = Vector2(-24.0, 0.0)
+	var hull_a_heavy: bool = DB.ship_class(hull_a.ship) in ["large", "capital"]
+	var hull_b_heavy: bool = DB.ship_class(hull_b.ship) in ["large", "capital"]
+	var hull_pad: float = 38.0 if hull_a_heavy and hull_b_heavy else (30.0 if hull_a_heavy or hull_b_heavy else 20.0)
+	var required_gap: float = maxf(hull_a.rad, hull_a.length * 0.25) + maxf(hull_b.rad, hull_b.length * 0.25) + hull_pad
+	collision_probe._separate_overlapping_hulls()
+	var resolved_gap: float = hull_a.pos.distance_to(hull_b.pos)
+	var closing_after: float = (hull_a.vel - hull_b.vel).dot((hull_a.pos - hull_b.pos).normalized())
+	var collision_ok: bool = resolved_gap >= required_gap - 0.1 and closing_after >= -0.01
+	print("hull separation: required %.1f, actual %.1f, inward velocity %.3f, safe=%s" % [
+		required_gap, resolved_gap, closing_after, collision_ok])
+	if not collision_ok:
+		fails += 1
 	print("RESULT ", "FAIL" if fails else "PASS")
 	get_tree().quit(1 if fails else 0)
