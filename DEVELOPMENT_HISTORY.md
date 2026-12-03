@@ -392,3 +392,11 @@ Update this document when a meaningful feature is merged, a major design decisio
 - Tutorial arrivals now keep hulls, engines, turrets and health bars hidden through warp-in; the arrival handler no longer starts a second warp effect. Tutorial patrol and siege units are grouped into escort and heavy wedges. Desktop comms are larger, and map-only veterancy pips and commander name labels are removed. Crisp turret rendering remains on the dedicated nearest-filter layer from PR #44.
 - Regression coverage added for turn speed, opening escort warp timing and patrol spacing. Godot 4.7.2 CI on code head `dc780c6cacfc40c44924deb74fa080d26dd44bc2` passed all six QA suites, Web export and the performance benchmark. The PR preview upload contains the expected WebGL files; the Pages URL returned 404 during the first browser check, so visual confirmation remains pending.
 - Status: implemented and automated checks passed; preview/browser verification pending. PR #45 is open and has not been merged.
+
+
+### Combat approach and non-rebounding hull separation (2026-12-03)
+- PR #46 stacks the combat movement follow-up on the PR #45 formation/momentum pass and targets `main` as one reviewable integration set.
+- Targeted non-captain ships now derive a deterministic firing lane from their assigned formation slot, so the approach point does not rotate around the target as the ship moves. Ships steer toward weapon-range positions while retaining the existing forward-thrust/turning model.
+- Predictive velocity steering starts separation before contact. The final overlap resolver restores the full hull clearance only when needed and removes inward relative velocity without adding rebound energy; mass-weighted correction gives larger hulls greater positional inertia.
+- Added focused simulation regressions for target approach and safe range, plus full hull-clearance and non-rebounding contact resolution.
+- Verification status at this entry: source changes committed; full Godot QA, Web export, performance benchmark and visual attack-pass review are pending. Do not treat this movement pass as complete or merge before those checks pass.
