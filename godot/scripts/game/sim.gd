@@ -68,6 +68,9 @@ var cap_focus = null               # enemy ship or structure the player clicked:
 var cap_respawn := 0.0
 var use_captain := true
 var campaign := false              # node battle inside a campaign run (no waves, no base AI, no relays)
+var campaign_engagement := "none" # none | skirmish | clash; calculated from strategic forces
+var campaign_blue_points := 0
+var campaign_red_points := 0
 var cfg := {}
 const CAMP_SLOTS := [10, 0, 5, 1, 6, 2, 7, 3, 8, 4, 9, 11]            # false for the menu's background battle
 var lost_by := ""
@@ -957,6 +960,29 @@ func spawn_group(team: String, ships: Array, y: float, wing := false, warp := fa
 	if not wing and not out.is_empty():
 		_place_in_formation(team, out)
 	return out
+
+func warp_group_at(team: String, ships: Array, at: Vector2, tag := -1) -> Array:
+	var out: Array = spawn_group(team, ships, at.y, false, true)
+	var placed: Array = []
+	for i in out.size():
+		var u: Ent.Unit = out[i]
+		var desired := at + Vector2((float(i) - float(out.size() - 1) * 0.5) * 56.0, float(i % 2) * 38.0)
+		var safe := _safe_spawn_position(desired, u.rad, u, placed, true)
+		if safe == Vector2.INF:
+			safe = _safe_spawn_position(Vector2(DB.CX, DB.H * 0.5), u.rad, u, placed, true)
+		if safe == Vector2.INF:
+			u.alive = false
+			continue
+		u.pos = safe
+		u.slot = safe
+		u.has_slot = true
+		u.vel = Vector2(0.0, -65.0 if team == "blue" else 65.0)
+		u.warp_t = 1.2
+		u.fleet_tag = tag
+		placed.append([safe, u.rad])
+		var length: float = (u.d.bounds.bot - u.d.bounds.top) * u.s
+		fx.warp_in(safe, 0.0 if team == "blue" else PI, length, DB.TEAMS[team].e, 1.2)
+	return out.filter(func(u): return u.alive)
 
 ## New arrivals take their formation slot directly (no time lost re-forming after a warp-in).
 func _place_in_formation(team: String, fresh: Array) -> void:

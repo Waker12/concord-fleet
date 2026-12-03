@@ -8,7 +8,9 @@ var starmap: StarmapView
 var transit: TransitView
 var jump_to := -1                  # sector the jump drive is charging for (-1 = none)
 var jump_at := Vector2.INF         # where in that sector to drop out of hyperspace
+var jump_reserve_at := Vector2.INF
 var jump_t := 0.0
+var autosave_t := 60.0
 var live_t := 1.0
 var reinf_t := 40.0               # live battle: every so often a fleet next door may jump in
 const JUMP_CHARGE := 8.0           # seconds of charge, fighting on, before the jump
@@ -54,6 +56,15 @@ func toggle_tac_pause() -> void:
 		hud.banner_p.visible = false
 		hud.close_sheet()
 
+func _fleet_signature(ships: Array) -> String:
+	var roster: Array = []
+	for ship in ships:
+		var id: String = str(ship.ship) if ship is Ent.Unit else str(ship.get("id", ""))
+		roster.append({"id": id})
+	var points: int = camp.fleet_points(roster) if camp != null else 0
+	var classification: String = camp.fleet_classification(roster) if camp != null else "Fleet"
+	return "%s · %d FP" % [classification.to_upper(), points]
+
 ## Tactical morale calls cannot bypass the strategic map. A fleet must reach this node
 ## through Campaign's turn-based movement before it can reinforce the live battle.
 func _assist(team: String) -> void:
@@ -66,9 +77,13 @@ func _assist(team: String) -> void:
 		if team == "blue":
 			hud.comms_box.say("assist_none", "command", "")
 		return
-	hud.comms_box.say("reinforce_out", "command", inbound[0].ships[0].id,
+	var fleet: Dictionary = inbound[0]
+	var signature: String = _fleet_signature(fleet.ships)
+	hud.comms_box.say("reinforce_out", "command", fleet.ships[0].id,
 		{"node": camp.nodes[camp.player.node].name})
-	hud.banner("STRATEGIC REINFORCEMENTS ARE APPROACHING", Color("#1fd4c8") if team == "blue" else Color("#d8323c"))
+	hud.banner("%s SENSOR CONTACT · %s FLEET APPROACHING" % [
+		"FRIENDLY" if team == "blue" else "HOSTILE", signature],
+		Color("#1fd4c8") if team == "blue" else Color("#d8323c"))
 
 ## When it's quiet here and an allied station nearby is under siege, the local allied squadron jumps out to help.
 func _relief(dt: float) -> void:
@@ -150,6 +165,15 @@ func _ready() -> void:
 	menus.resume.connect(func(): set_paused(false))
 	menus.restart.connect(_restart)
 	menus.to_menu.connect(_to_menu)
+	menus.continue_campaign.connect(_continue_campaign)
+	menus.save_slot.connect(_save_campaign_slot)
+	menus.load_slot.connect(_load_campaign_slot)
+	menus.save_checkpoint.connect(func():
+		if _checkpoint("Manual checkpoint"):
+			menus.show_pause("Campaign checkpoint saved", false, true)
+		else:
+			menus.show_pause("Checkpoint failed · see the error log", false, true))
+	menus.load_checkpoint.connect(_load_checkpoint)
 	world.tapped.connect(func(p):
 		if playing and not paused:
 			if tac_pause:
@@ -266,12 +290,63 @@ func _begin_campaign(skip_tutorial: bool) -> void:
 	tutorial_active = false # enabled by the guided prologue controller when it is installed
 	_enter_node(Vector2.INF, true)
 	show_starmap(false)
+	_checkpoint("Campaign start")
+
+func _continue_campaign() -> void:
+	_load_campaign("autosave")
+
+func _save_campaign_slot(slot: String) -> void:
+	if camp == null:
+		hud.show_toast("There is no active campaign to save")
+		return
+	CampaignBridge.write_back(camp, sim)
+	if SaveManager.save_campaign(camp, slot, "Manual save"):
+		menus.show_pause("Saved campaign to %s" % slot, false, true)
+	else:
+		menus.show_pause("Save failed · see the error log", false, true)
+
+func _checkpoint(reason: String, write_tactical := true) -> bool:
+	if camp == null:
+		return false
+	if write_tactical and sim != null:
+		CampaignBridge.write_back(camp, sim)
+	if not SaveManager.save_checkpoint(camp, reason):
+		push_error("Campaign checkpoint failed: " + reason)
+		return false
+	return true
+
+func _load_campaign_slot(slot: String) -> void:
+	_load_campaign(slot)
+
+func _load_checkpoint(index: int) -> void:
+	var restored: Campaign = SaveManager.load_checkpoint(index)
+	if restored == null:
+		hud.show_toast("Checkpoint could not be loaded")
+		return
+	_start_loaded_campaign(restored)
+
+func _load_campaign(slot: String) -> void:
+	var restored: Campaign = SaveManager.load_campaign(slot)
+	if restored == null:
+		hud.show_toast("Campaign save could not be loaded")
+		return
+	_start_loaded_campaign(restored)
+
+func _start_loaded_campaign(restored: Campaign) -> void:
+	_clear_prologue()
+	camp = restored
+	tutorial_skipped = true
+	jump_to = -1
+	jump_reserve_at = Vector2.INF
+	_enter_node()
+	show_starmap(false)
 
 ## Build and play the battle of the node the player is in.
 func _enter_node(arrive := Vector2.INF, peaceful_opening := false) -> void:
 	Audio.stop_all()
 	Audio.enabled = true
 	reinf_t = 40.0
+	autosave_t = 60.0
 	sim = CampaignBridge.make_sim(camp, Settings.difficulty, arrive, peaceful_opening)
 	sim.game_over.connect(_on_over)
 	sim.announce.connect(func(t, c): hud.banner(t, c))
@@ -295,14 +370,19 @@ func _enter_node(arrive := Vector2.INF, peaceful_opening := false) -> void:
 	had_hostiles = sim.units.any(func(u): return u.alive and sim.hostile("blue", u.team)) or sim.structures_left("red") > 0 or sim.flag.red.alive
 	cleared_shown = false
 	if reds > 0:
-		hud.banner("HOSTILE FLEET PRESENT!", Color("#d8323c"))
 		var red_u: Array = sim.units.filter(func(u): return u.team == "red")
+		hud.banner("HOSTILE SENSOR CONTACT · %s PRESENT" % _fleet_signature(red_u), Color("#d8323c"))
 		if randf() < 0.6:
 			hud.comms_box.say("enemy_taunt", "red", red_u[0].ship)
 	elif had_hostiles:
 		hud.banner("ENEMY STRUCTURES IN SECTOR", Color("#d8323c"))
 	else:
 		hud.banner("ARRIVED: %s" % n.name.to_upper(), Color("#1fd4c8"))
+	if sim.campaign_engagement != "none" and sim.director != null:
+		sim.director.announce_campaign_engagement(sim.campaign_engagement, sim.campaign_blue_points, sim.campaign_red_points)
+	if n.kind == "derelict" and not n.get("derelict_cleared", false):
+		hud.banner("DORMANT CAPITAL HULK DETECTED · TAP TO INVESTIGATE", Color("#d2a66b"))
+		hud.comms_box.say("derelict_contact", "home", "")
 	_ally_calls()
 	# Contested sectors and battles are generated by actual fleets on the strategic map.
 	# Arriving at an empty node does not roll a random warzone or ambush.
@@ -317,11 +397,12 @@ func show_starmap(on: bool) -> void:
 	get_tree().paused = on
 
 ## Warp chosen on the starmap: the jump drive charges while the battle goes on, then you jump.
-func _warp_to(to: int, at := Vector2.INF) -> void:
+func _warp_to(to: int, at := Vector2.INF, reserve_at := Vector2.INF) -> void:
 	if not camp.can_jump(to):
 		return
 	jump_to = to
 	jump_at = at if at != Vector2.INF else Vector2(camp.lane_w(to) * 0.5, camp.lane(to) * 0.81)
+	jump_reserve_at = reserve_at
 	show_starmap(false)
 	if in_combat():
 		jump_t = 4.5 if Engineering.has(camp.eng, "jump") else JUMP_CHARGE
@@ -338,25 +419,19 @@ func _distress() -> void:
 	if res.is_empty():
 		hud.banner("DISTRESS ALREADY SENT THIS TURN", Color("#8a94a3"))
 		return
-	for i in res.ally.size():
-		var tag: int = int(res.ally_ids[i]) if i < res.ally_ids.size() else -1
-		sim.warp_group("blue", res.ally[i], "", tag)
-	if not res.ally.is_empty():
-		hud.comms_box.say("ally_warp", "blue", res.ally[0][0].id)
-	for i in res.enemy.size():
-		var tag: int = int(res.enemy_ids[i]) if i < res.enemy_ids.size() else -1
-		sim.warp_group("red", res.enemy[i], "", tag)
-	if not res.enemy.is_empty():
-		had_hostiles = true
-		cleared_shown = false
+	var ordered: int = int(res.get("ordered", 0))
+	var enemy_ordered: int = int(res.get("ordered_enemy", 0))
 	Audio.ui("tap")
-	var na: int = res.ally.size()
-	var ne: int = res.enemy.size()
-	if na == 0 and ne == 0:
+	if ordered > 0:
+		hud.comms_box.say("reinforce_out", "command", "", {"node": camp.nodes[camp.player.node].name})
+		hud.banner("DISTRESS ACKNOWLEDGED · %d ALLIED FLEET%s EN ROUTE" % [ordered, "" if ordered == 1 else "S"], Color("#1fd4c8"))
+	elif enemy_ordered == 0:
 		hud.banner("DISTRESS SENT: NO FLEETS IN RANGE", Color("#8a94a3"))
-	else:
-		hud.banner("DISTRESS: %d ALLIED FLEET%s INBOUND%s" % [na, "" if na == 1 else "S", " · %d ENEMY!" % ne if ne > 0 else ""],
-			Color("#d8323c") if ne > 0 else Color("#1fd4c8"))
+	if enemy_ordered > 0:
+		Audio.play("klaxon")
+		hud.comms_box.say("enemy_reinforce", "red", "", {"pilot": true})
+		hud.banner("HOSTILE DISTRESS RESPONSE · %d ENEMY FLEET%s EN ROUTE" % [
+			enemy_ordered, "" if enemy_ordered == 1 else "S"], Color("#d8323c"))
 
 const DROP_TXT := {"midst": "INTO THE FIGHT", "flank": "ON THE FLANK", "behind": "BEHIND THE LINES", "line": ""}
 
@@ -461,6 +536,13 @@ func _do_jump() -> void:
 	camp.jump(to)
 	if _campaign_over():
 		return
+	if not camp.reserve_squad.is_empty():
+		var reserve_at := jump_reserve_at
+		if reserve_at == Vector2.INF:
+			reserve_at = Vector2(camp.lane_w(to) * 0.5, camp.lane(to) * 0.62)
+		camp.deploy_reserve_squad(to, reserve_at)
+	jump_reserve_at = Vector2.INF
+	_checkpoint("Sector arrival", false)
 	# hyperspace transit, then drop into the new sector
 	transit.start(camp.nodes[to].name, fleet_ids, hops)
 	Audio.play("warp_in")
@@ -474,6 +556,7 @@ func _wait_turn() -> void:
 	CampaignBridge.write_back(camp, sim)
 	camp.wait()
 	CampaignBridge.sync(camp, sim)
+	_checkpoint("Strategic turn")
 	starmap.refresh()
 	_ally_calls()
 	_campaign_over()
@@ -508,6 +591,8 @@ func _on_start(diff: String) -> void:
 	set_paused(false)
 
 func _to_menu() -> void:
+	if camp != null:
+		_checkpoint("Return to main menu")
 	_clear_prologue()
 	battle_speed = 1.0
 	Engine.time_scale = 1.0
@@ -542,7 +627,7 @@ func set_paused(on: bool) -> void:
 	get_tree().paused = on
 	if on:
 		Audio.stop_all()
-		menus.show_pause("%s · round %d · %d:%02d" % [Settings.difficulty.capitalize(), sim.wave + 1, int(sim.t / 60), int(fmod(sim.t, 60))], tutorial_active)
+		menus.show_pause("%s · round %d · %d:%02d" % [Settings.difficulty.capitalize(), sim.wave + 1, int(sim.t / 60), int(fmod(sim.t, 60))], tutorial_active, camp != null)
 	else:
 		menus.visible = false
 
@@ -580,6 +665,12 @@ func _physics_process(dt: float) -> void:
 		else:
 			hud.set_jump(-1.0, "")
 		_live_reinforcements(battle_dt)
+		autosave_t -= battle_dt
+		if autosave_t <= 0.0:
+			autosave_t = 60.0
+			CampaignBridge.write_back(camp, sim)
+			if not SaveManager.save_campaign(camp, "autosave", "Battle autosave"):
+				push_error("Campaign autosave failed.")
 		live_t -= battle_dt
 		if live_t <= 0.0:
 			live_t = 1.0

@@ -11,6 +11,8 @@ const LINES := {
 	"ambush": ["Drop out now! Box them in!", "Surprise, captain. Nowhere left to run.", "Hit their rear. Leave nothing."],
 	"enemy_capital": ["Capital ship on station. Burn them down.", "All batteries, fire at will.", "Bring the big guns forward."],
 	"enemy_reinforce": ["More ships inbound. Keep the pressure on.", "Reinforcements on your position, commander."],
+	"derelict_contact": ["We're reading a dormant capital hulk. Reactor is cold; awaiting your decision, captain.", "Unpowered battleship in the debris field. No active weapons detected."],
+	"derelict_activated": ["Reactor lit! Hostile capital is online—break off or destroy it!", "The hulk's drive just came alive. Weapons are tracking us!"],
 	"ally_warp": ["Concord squadron dropping in! Where do you want us?", "Hold on, captain, we're right behind you!",
 		"Friendlies on your flank. Let's push them back."],
 	"ally_capital": ["This is the {ship}. Clearing a path for you.", "{ship} on station. Get behind our guns.",

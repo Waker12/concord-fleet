@@ -28,6 +28,7 @@ Settings="*res://scripts/core/settings.gd"
 Audio="*res://scripts/core/audio.gd"
 BattlePerf="*res://scripts/core/battle_performance.gd"
 Art="*res://scripts/art/art.gd"
+SaveManager="*res://scripts/core/save_manager.gd"
 
 [display]
 
