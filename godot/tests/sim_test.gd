@@ -243,9 +243,11 @@ func _ready() -> void:
 	split_ship.cl = 0.0
 	var split_targets: Dictionary = split_probe._siege_weapon_targets(split_bombard)
 	var split_ok: bool = split_targets.weapons == split_ship and split_targets.cannon == split_station
-	split_station.alive = false
-	# A live enemy flagship is still a valid structural siege objective; only
-	# fall back to ship-targeting after the entire hostile base is gone.
+	# A live hostile structure or flagship remains a valid structural objective;
+	# only fall back to ship-targeting after the entire hostile base is gone.
+	for structure in split_probe.stations:
+		if structure.team == "red":
+			structure.alive = false
 	split_probe.flag.red.alive = false
 	var ship_fallback: Dictionary = split_probe._siege_weapon_targets(split_bombard)
 	var fallback_ok: bool = ship_fallback.weapons == split_ship and ship_fallback.cannon == split_ship
