@@ -1162,7 +1162,18 @@ func new_line(team: String, hold: float, depth: float, at_y := INF) -> int:
 
 ## Warp `ships` into line `id` as new rows behind the ones already there.
 ## Squad wedge: leader first, then wingmates beside and behind (x across, y rows back), scaled by the leader's size.
-const SQUAD_OFF := [Vector2(0, 0), Vector2(-28, 18), Vector2(28, 18), Vector2(0, 36), Vector2(-54, 34), Vector2(54, 34)]
+const SQUAD_OFF := [Vector2(0, 0), Vector2(-42, 28), Vector2(42, 28), Vector2(0, 62), Vector2(-82, 58), Vector2(82, 58)]
+
+func _squad_slot_width(squad: Array) -> float:
+	var lead_class: String = DB.ship_class(squad[0].id)
+	var scale: float = 1.5 if lead_class == "large" or lead_class == "capital" else 1.0
+	var half_width: float = 32.0
+	for j in squad.size():
+		var off: Vector2 = SQUAD_OFF[mini(j, SQUAD_OFF.size() - 1)] * scale
+		var sid: String = str(squad[j].id)
+		if DB.U.has(sid):
+			half_width = maxf(half_width, absf(off.x) + DB.ships[sid].bounds.hw * float(DB.U[sid].sc))
+	return half_width * 2.0 + 56.0
 
 ## Warp `items` into line `id` as new rows behind the ones already there. An item is a ship dict, or
 ## {"squad": [ship dicts]} for a group that flies as a wedge in one place in the line (leader first).
@@ -1187,7 +1198,7 @@ func warp_line(id: int, items: Array, instant := false) -> void:
 		var used := 0.0
 		var deepest := 0.0
 		for sq in group[0]:
-			var w: float = 62.0 + 34.0 * float(mini(sq.size() - 1, 2))
+			var w: float = _squad_slot_width(sq)
 			if not row.is_empty() and used + w > DB.W - 40.0:
 				rows.append([row, float(group[1]) + deepest])
 				row = []
@@ -1207,9 +1218,17 @@ func warp_line(id: int, items: Array, instant := false) -> void:
 		var row: Array = r[0]
 		var dy: float = float(L.rows) + 32.0
 		var n: int = row.size()
+		var widths: Array = []
+		var row_width := 100.0 * maxf(0.0, float(n - 1))
+		for sq in row:
+			var squad_width: float = _squad_slot_width(sq)
+			widths.append(squad_width)
+			row_width += squad_width
+		var cursor: float = DB.CX - row_width * 0.5
 		for i in n:
 			var sq: Array = row[i]
-			var x: float = DB.W * (float(i) + 0.5) / float(n)
+			var x: float = cursor + float(widths[i]) * 0.5
+			cursor += float(widths[i]) + 100.0
 			var lead_cl: String = DB.ship_class(sq[0].id)
 			var sk: float = 1.5 if lead_cl == "large" or lead_cl == "capital" else 1.0
 			for j in sq.size():
@@ -1304,7 +1323,7 @@ func _update_warps(dt: float) -> void:
 	for w in ready:
 		if w.has("line") and lines.has(int(w.line)):
 			lines[int(w.line)].pending -= 1
-		var us: Array = spawn_group(w.team, [w.ship], w.pos.y, false, true)
+		var us: Array = spawn_group(w.team, [w.ship], w.pos.y, false, false)
 		var col: Color = DB.TEAMS[w.team].e
 		for u in us:
 			u.pos = w.pos
@@ -1693,7 +1712,7 @@ func _siege_slot(u: Ent.Unit, i: int, n: int, Fm: Dictionary, fw: float) -> void
 	if best == null and flag[foe].alive:
 		best = flag[foe]
 	var front_y: float = Fm.ay - fw * 30.0
-	var spread: float = (i - (n - 1) / 2.0) * 34.0
+	var spread: float = (i - (n - 1) / 2.0) * 58.0
 	var spot := Vector2(DB.CX + spread, Fm.ay - fw * 50.0)
 	if best != null:
 		var melee: bool = u.def.get("melee", 0)
@@ -2603,9 +2622,9 @@ func formation(team: String, dt: float) -> void:
 			var tot = 0.0
 			for u in row:
 				depth = maxf(depth, u.length)
-				ws.append(u.rad * 2.0 + 76.0)
-				tot += u.rad * 2.0 + 76.0
-			off = off + prev_depth / 2.0 + depth / 2.0 + 76.0 if prev_depth > 0 else 0.0
+				ws.append(u.rad * 2.0 + 108.0)
+				tot += u.rad * 2.0 + 108.0
+			off = off + prev_depth / 2.0 + depth / 2.0 + 108.0 if prev_depth > 0 else 0.0
 			prev_depth = depth
 			half_max = maxf(half_max, tot / 2.0)
 			var x: float = DB.CX - tot / 2.0
@@ -2621,7 +2640,7 @@ func formation(team: String, dt: float) -> void:
 		var u: Ent.Unit = fighters[j]
 		var side = 1.0 if j % 2 else -1.0
 		var idx = j >> 1
-		u.slot = Vector2(clampf(DB.CX + side * (half_max + 46.0 + idx * 22.0), 16, DB.W - 16), Fm.ay - fw * (14.0 + idx * 24.0))
+		u.slot = Vector2(clampf(DB.CX + side * (half_max + 68.0 + idx * 40.0), 16, DB.W - 16), Fm.ay - fw * (24.0 + idx * 38.0))
 		u.has_slot = true
 	# Formation slots are also kept clear of station footprints and flagships.
 	for u in all:
@@ -2668,6 +2687,11 @@ func formation(team: String, dt: float) -> void:
 	for u in ships:
 		err += u.slot.distance_to(u.pos)
 	err /= maxf(1.0, ships.size())
+	# Fleets at a quiet objective patrol around their assigned sector while keeping
+	# the same formation slots, rather than parking motionless on a single coordinate.
+	if not engaged and stn != "retreat" and (stn == "hold" or stn == "guard" or absf(goal - Fm.ay) < 64.0):
+		var phase: float = 0.0 if team == "blue" else PI
+		goal += sin(t * 0.32 + phase) * 58.0
 	var slow = 30.0
 	if ships.size() > 0:
 		slow = 1e9
@@ -2703,7 +2727,10 @@ func _separate_overlapping_hulls() -> void:
 			if not b.alive:
 				continue
 			var delta: Vector2 = a.pos - b.pos
-			var min_gap: float = maxf(a.rad, a.length * 0.25) + maxf(b.rad, b.length * 0.25) + 8.0
+			var a_heavy: bool = DB.ship_class(a.ship) in ["large", "capital"]
+			var b_heavy: bool = DB.ship_class(b.ship) in ["large", "capital"]
+			var hull_clearance: float = 38.0 if a_heavy and b_heavy else (30.0 if a_heavy or b_heavy else 20.0)
+			var min_gap: float = maxf(a.rad, a.length * 0.25) + maxf(b.rad, b.length * 0.25) + hull_clearance
 			var d2: float = delta.length_squared()
 			if d2 >= min_gap * min_gap:
 				continue
@@ -2752,7 +2779,7 @@ func steer_ship(u: Ent.Unit, dt: float, has_target) -> void:
 	var sp0 = u.vel.length()
 	var turn_cap: float = {"s": 1.5, "m": 0.75, "l": 0.3}.get(u.size, 0.75) * (1.4 if u.captain else 1.0)
 	var turn_max: float = minf(def.turn, turn_cap)
-	var turn_eff: float = turn_max * (0.05 + 0.95 * minf(1.0, sp0 / maxf(1.0, max_v)))
+	var turn_eff: float = turn_max * (0.35 + 0.65 * minf(1.0, sp0 / maxf(1.0, max_v)))
 	var t_av = clampf(wrapa(want - u.rot) * 1.5, -turn_eff, turn_eff)
 	u.av += (t_av - u.av) * minf(1.0, dt * 1.8)
 	u.rot += u.av * dt
@@ -2763,14 +2790,18 @@ func steer_ship(u: Ent.Unit, dt: float, has_target) -> void:
 	var align = maxf(0.0, cos(wrapa(atan2(dv.x, -dv.y) - u.rot)))
 	var ds: float = max_v * minf(1.0, d / 80.0) * ((0.25 + 0.75 * align) if far else 1.0)
 	var acc = dv / d * ds - u.vel
-	var turning_away: bool = far and align < 0.35
-	var af := 0.0
-	if not turning_away:
-		var al := clampf(acc.dot(lv), -def.acc * 0.12, def.acc * 0.12)
-		af = clampf(acc.dot(fv), -def.acc * 0.08, def.acc)
-		u.vel += (fv * af + lv * al) * dt
-		# Preserve backwards momentum briefly as the bow swings around; bleed only lateral drift.
-		u.vel = fv * u.vel.dot(fv) + lv * u.vel.dot(lv) * pow(0.2, dt)
+	var al := clampf(acc.dot(lv), -def.acc * 0.12, def.acc * 0.12)
+	var af := clampf(acc.dot(fv), -def.acc * 0.08, def.acc)
+	# Keep thrust on through a turn. When the bow points away from the slot, sustain
+	# forward cruise and let the hull carve a wide arc instead of braking to a stop.
+	if far:
+		var cruise_speed: float = max_v * 0.72
+		var forward_speed: float = u.vel.dot(fv)
+		if forward_speed < cruise_speed:
+			af = maxf(af, clampf((cruise_speed - forward_speed) * 0.9, 0.0, def.acc * 0.72))
+	u.vel += (fv * af + lv * al) * dt
+	# Retain inertial motion while trimming just enough sideways drift to keep a heading.
+	u.vel = fv * u.vel.dot(fv) + lv * u.vel.dot(lv) * pow(0.78, dt)
 	var sp = u.vel.length()
 	if sp > max_v * 1.15 and not (u.warp_t > 0):
 		u.vel *= max_v * 1.15 / sp
