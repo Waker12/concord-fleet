@@ -2686,7 +2686,7 @@ func formation(team: String, dt: float) -> void:
 		stn = "hold"
 	var goal: float
 	if stn == "push":
-		goal = (maxf(Lp.hold * -fw, Fm.ay * -fw) * -fw) if outgunned else Lp.siege
+		goal = Lp.siege
 	elif stn == "hold":
 		goal = Lp.hold
 	else:
@@ -2695,7 +2695,7 @@ func formation(team: String, dt: float) -> void:
 	if campaign and stn == "push" and (structures_left(team) > 0 or flag[team].alive) and structures_left(other(team)) == 0 and not flag[other(team)].alive:
 		goal = _guard_y(team)
 		stn = "guard"
-	if stn == "push" and not outgunned:
+	if stn == "push":
 		var near_y := _closest_struct_y(team)
 		if near_y != INF:
 			var stand: float = near_y - fw * 170.0
