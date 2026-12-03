@@ -1187,6 +1187,54 @@ func _draw_chaos(g: CanvasItem) -> void:
 		var al: float = clampf(c.t, 0.0, 1.0) * (0.7 + 0.3 * sin(time * 8.0))
 		g.draw_colored_polygon(PackedVector2Array([q + dir * sz, q - dir * sz * 0.6 + nrm * sz * 0.8, q - dir * sz * 0.6 - nrm * sz * 0.8]), Color(c.col, al))
 
+
+## Draw a few contextual labels for named vessels only.  All geometry is screen-sized
+## through inverse camera scaling, while the anchor follows the ship in world space.
+static func vessel_nameplate_mode(vessel_name: String, selected: bool, distance_to_player: float, zoom_level: float) -> int:
+	if vessel_name.is_empty():
+		return 0
+	if selected:
+		return 2
+	if zoom_level < 0.82 or distance_to_player > 460.0:
+		return 0
+	return 1
+
+func _draw_vessel_nameplates(g: CanvasItem) -> void:
+	if sim == null:
+		return
+	var drawn := 0
+	var scale := 1.0 / maxf(0.01, cam.zoom.x)
+	# Selected named ships take priority over contextual nearby labels.
+	for pass_index in 2:
+		for u in sim.units:
+			if not u.alive or u.warp_t > 0.0 or u.vessel_name.is_empty():
+				continue
+			var selected: bool = u == sim.captain or u == sim.cap_focus
+			if (pass_index == 0 and not selected) or (pass_index == 1 and selected):
+				continue
+			var distance_to_player := sim.captain.pos.distance_to(u.pos) if sim.captain != null and sim.captain.alive else 99999.0
+			var mode := vessel_nameplate_mode(u.vessel_name, selected, distance_to_player, zoom_k)
+			if mode == 0 or not _vis(u.pos, u.length + 70.0):
+				continue
+			if drawn >= 4:
+				return
+			var label_pos: Vector2 = u.pos + Vector2(0.0, -u.length * 0.5 - 25.0 * scale)
+			var box_h := 38.0 if mode == 2 else 23.0
+			var box_top := -box_h * 0.5
+			var box := Rect2(-91.0, box_top, 182.0, box_h)
+			var gold := Color("#ffc861")
+			var line_end := label_pos + Vector2(0.0, box_h * 0.5 * scale)
+			g.draw_line(u.pos + Vector2(0.0, -u.length * 0.5), line_end, Color(gold, 0.58 if mode == 2 else 0.32), 1.0 * scale, true)
+			g.draw_set_transform(label_pos, _screen_rot(), Vector2.ONE * scale)
+			g.draw_rect(box, Color("#08111c", 0.90))
+			g.draw_rect(box, Color(gold, 0.9 if mode == 2 else 0.58), false, 1.0)
+			g.draw_circle(Vector2(-79.0, 0.0), 2.2, gold)
+			g.draw_string(UI.display_bold, Vector2(-70.0, 4.0 if mode == 1 else -5.0), u.vessel_name.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, 150.0, 11, gold)
+			if mode == 2 and not u.ace.is_empty():
+				g.draw_string(UI.mono, Vector2(-70.0, 13.0), "CMD " + u.ace.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, 150.0, 8, Color("#c7d2df", 0.92))
+			g.draw_set_transform(Vector2.ZERO)
+		drawn += 1
+
 func _draw_top(g: CanvasItem) -> void:
 	if sim == null:
 		return
@@ -1280,6 +1328,7 @@ func _draw_top(g: CanvasItem) -> void:
 	for b in sim.builders:
 		if _vis(b.pos):
 			_hp_bar(g, b, _bar_offset(b, 4), 16)
+	_draw_vessel_nameplates(g)
 	# placement ghost
 	if not sim.place.is_empty():
 		var P: Dictionary = sim.place
