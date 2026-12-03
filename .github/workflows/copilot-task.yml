@@ -7,7 +7,7 @@ on:
         description: "Approved task issue"
         required: true
         type: choice
-        options: ["17", "18", "19"]
+        options: ["3", "17", "18", "19"]
       base_ref:
         description: "Integration branch"
         required: true
@@ -31,7 +31,7 @@ jobs:
       (github.event_name == 'issue_comment' &&
        github.event.comment.body == '/copilot run' &&
        github.event.comment.user.login == github.repository_owner &&
-       contains(fromJSON('[17,18,19]'), github.event.issue.number))
+       contains(fromJSON('[3,17,18,19]'), github.event.issue.number))
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
@@ -55,6 +55,7 @@ jobs:
           set -euo pipefail
           task_id="${INPUT_TASK:-$ISSUE_NUMBER}"
           case "$task_id" in
+            3) title="Integrate strategic campaign PR #3 onto current main";;
             17) title="Optimize mobile battle performance";;
             18) title="Polish fleet refit UI";;
             19) title="Improve combat hit and bridge-damage visuals";;
@@ -106,6 +107,38 @@ jobs:
         run: |
           set -euo pipefail
           case "$TASK_ID" in
+            3)
+              read -r -d '' PROMPT <<'EOF' || true
+          Integrate the important, still-missing features from the existing strategic campaign PR #3 into the latest main branch. This workflow runs from main and will publish a NEW review PR; do not modify main directly and do not merge anything.
+
+          First read README.md, HANDOVER.md, CLAUDE.md, AGENTS.md, .github/copilot-instructions.md, .github/AGENT_WORKFLOW.md, .github/AGENT_TASK_TEMPLATE.md, and godot/README.md. Follow the repository rules and use Godot 4.7.2.
+
+          Fetch and inspect the source PR branch without checking it out as the working branch:
+            git fetch origin pull/3/head:refs/remotes/origin/pr-3-source
+          Compare origin/main with origin/pr-3-source and inspect the full PR #3 diff. Main has advanced substantially since PR #3 was opened and already contains some strategic campaign foundation; do NOT replace current files with the old branch versions or blindly merge the stale branch.
+
+          Port only the missing PR #3 functionality, semantically, while preserving all newer main changes. The important feature areas to audit against main are:
+          - doctrine-based fleet generation, fleet-point totals/classification and minimum capital/large escort rules;
+          - the 15-FP-per-side threshold for major clashes and shared engagement classification;
+          - live one-hop sensor coverage and fleet-only contacts without leaking unexplored sector details;
+          - reserve squadron catalogue/purchases, shipyard restrictions, credits, separate arrival marker and deployment/persistence;
+          - campaign SaveManager persistence: manual slots, autosave, rolling checkpoints, exact RNG state and tactical write-back before saves;
+          - campaign derelict interactions, comms, warp-in warnings, refit/ship preview improvements and related regressions;
+          - any strategic fleet movement, telegraphed armada, distress-response or campaign-vs-skirmish separation behaviour that is genuinely still missing from main.
+
+          Do not duplicate or regress functionality already present in main. Preserve current rendering/performance, audio, adaptive governor, UI, refit, Android export, project settings and test infrastructure. In particular:
+          - Keep the current .github/workflows/godot-web.yml intact; it already has a six-suite QA matrix including campaign progression and live strategic-war tests. Only modify it if a specific missing test gate is proven and the change is additive.
+          - Do not add or replace qa/browser-playthrough.mjs in this task. PR #2 owns the separate browser harness; avoid duplicating that integration.
+          - Preserve main's ETC2/ASTC Android rendering setting and recent performance fixes.
+          - Do not change game balance, ship stats, weapon damage, or roster unless the existing PR #3 change is an explicit accepted user decision and is required for the feature.
+
+          Add or extend focused campaign regression tests for every ported feature. Keep all existing tests. Update HANDOVER.md and CLAUDE.md to describe the actual integrated state and any remaining manual/device checks. Keep changes focused on campaign integration.
+
+          Run Godot import/check, campaign_test.tscn, campaign_live_test.tscn, sim_test.tscn, the full ./godot/dev.sh qa suite, and Web export. Run browser QA only if the existing current-main harness supports it; do not invent a passing result. Capture exact test output and changed-file list. Do not relax tests or thresholds. If any test fails, diagnose and fix it or clearly report the blocker.
+
+          Do not push, create branches, create commits, or open a PR; the workflow will publish your patch in a new isolated PR. Finish with a precise summary of what was already in main, what was ported, tests run with exact outcomes, and remaining manual/device checks.
+          EOF
+              ;;
             17)
               read -r -d '' PROMPT <<'EOF' || true
           Implement GitHub issue #17: improve mobile battle performance under large fleet engagements.
