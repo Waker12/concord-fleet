@@ -62,6 +62,10 @@ func _ready() -> void:
 	var vessel_base_damage: float = float(vessel_probe.def.w[0].dmg)
 	range_probe.make_named_vessel(vessel_probe, "Spirit of Fire")
 	range_probe.make_ace(vessel_probe, "Admiral Mira Solenne")
+	var defense_platform_damage_ok: bool = is_equal_approx(Sim.DEFENSE_BATTERY_DAMAGE, 150.0) and is_equal_approx(Sim.DEFENSE_BATTERY_COOLDOWN, 7.2)
+	print("defense platform heavy battery tuning=%s" % defense_platform_damage_ok)
+	if not defense_platform_damage_ok:
+		fails += 1
 	var named_vessel_ok: bool = (
 		vessel_probe.vessel_name == "Spirit of Fire"
 		and vessel_probe.ace == "Admiral Mira Solenne"
