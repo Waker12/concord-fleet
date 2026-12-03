@@ -842,17 +842,23 @@ func _captain_def() -> Dictionary:
 	return d
 
 func _spawn_captain(at := Vector2.INF) -> void:
-	var home: Vector2 = flag.blue.pos if flag.blue.alive else (Vector2(DB.CX, DB.by(1600.0)) if campaign else Vector2.INF)
+	var home: Vector2 = Vector2.INF
+	if flag.blue.alive:
+		home = flag.blue.pos
+	else:
+		var allied_stations: Array = stations.filter(func(s): return s.alive and s.team == "blue")
+		if not allied_stations.is_empty():
+			# Use the most central allied station as the local rally point in forward-base sectors.
+			allied_stations.sort_custom(func(a, b): return a.pos.distance_squared_to(Vector2(DB.CX, DB.H * 0.5)) < b.pos.distance_squared_to(Vector2(DB.CX, DB.H * 0.5)))
+			home = allied_stations[0].pos
 	if home == Vector2.INF:
-		for s in stations:
-			if s.team == "blue" and s.alive:
-				home = s.pos
-				break
-	if home == Vector2.INF:
-		return
+		if not campaign:
+			return
+		# An open/neutral sector has no friendly installation: start at a safe central rally point.
+		home = Vector2(DB.CX, DB.H * 0.5)
 	var p: Vector2 = home + Vector2(0, -150)
 	if campaign:
-		p = _clear_spot(Vector2(DB.CX, minf(DB.H - 120.0, DB.LINES.blue.start + 110.0))) if at == Vector2.INF else at
+		p = _clear_spot(home + Vector2(0, -180)) if at == Vector2.INF else at
 	var u: Ent.Unit = spawn("blue", "falchion", p, 0.0)[0]
 	u.captain = true
 	_apply_captain(u)
