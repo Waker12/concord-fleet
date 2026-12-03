@@ -293,6 +293,7 @@ func _ready() -> void:
 	attacker.vel = Vector2.ZERO
 	var attack_start_distance: float = attacker.pos.distance_to(attack_target.pos)
 	for tick in 600:
+		attack_probe.t += 1.0 / 30.0
 		attack_probe.steer_ship(attacker, 1.0 / 30.0, attack_target)
 	var attack_end_distance: float = attacker.pos.distance_to(attack_target.pos)
 	var attack_advanced: bool = attack_end_distance < attack_start_distance - 120.0
@@ -310,6 +311,7 @@ func _ready() -> void:
 	var attack_strafe_start: Vector2 = attacker.pos
 	var attack_range_start: float = attacker.pos.distance_to(attack_target.pos)
 	for tick in 600:
+		attack_probe.t += 1.0 / 30.0
 		attack_probe.steer_ship(attacker, 1.0 / 30.0, attack_target)
 	var attack_strafe_distance: float = attacker.pos.distance_to(attack_strafe_start)
 	var attack_range_end: float = attacker.pos.distance_to(attack_target.pos)
