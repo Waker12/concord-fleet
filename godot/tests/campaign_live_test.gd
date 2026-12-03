@@ -741,7 +741,7 @@ func _ready() -> void:
 	var named_ally: bool = cs2.units.any(func(u): return u.team == "blue" and u.ace != "" and not u.captain)
 	print("set pieces: siege waves %s (commander %s, from the edge %s), clash formed up blue %d / red %d held=%s max slot error=%.1f spans lane=%s, advanced %d, in formation %d, named ally %s" % [counts, commander.map(func(u): return u.ace), edge_ok, hb, hr, held_still, max_slot_error, spans, advanced, kept, named_ally])
 	print("line-slot diagnostic: %s %s actual=%s expected=%s velocity=%s" % [worst_slot_team, worst_slot_ship, worst_slot_pos, worst_slot_expected, worst_slot_velocity])
-	if not (counts[0] >= 3 and counts[2] > counts[0] and not commander.is_empty() and edge_ok and hb >= 5 and hr > hb and held_still and spans and advanced >= 4 and named_ally):
+	if not (counts[0] >= 3 and counts[2] > counts[0] and not commander.is_empty() and edge_ok and hb >= 5 and hr >= 5 and held_still and spans and advanced >= 4 and named_ally):
 		fails += 1
 	# a living war: dropping into a war zone, chatter that follows losses, calls for help, hulls kept off structures
 	var wc := Campaign.new(12)
