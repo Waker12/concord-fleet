@@ -36,6 +36,8 @@ var pending_warps: Array = []      # ships still in the warp tunnel: {team, ship
 const WARP_T := {"light": 1.2, "medium": 1.8, "large": 3.0, "capital": 4.5}
 const DEFENSE_PLATFORM_DAMAGE := 150.0
 const DEFENSE_PLATFORM_COOLDOWN := 6.0
+## Named elite buffer variants reuse normal hulls and receive a support aura.
+const VESSEL_VARIANTS := {"anvil": "The Eternity", "breacher": "Light Eater", "bastion": "Spirit of Fire", "leviathan": "Worldbreaker", "bombard": "Oathkeeper", "condor": "The Long Watch"}
 var fled: Array = []               # ships that warped out this battle: {team, id, dmg, ace}
 var wrecks: Array = []             # hulks of destroyed ships (pirates salvage them): {pos, key, s, rot, t, size}
 var pirates_hired := false         # bribed: the clan fights on your side for this battle
@@ -953,6 +955,8 @@ func spawn_group(team: String, ships: Array, y: float, wing := false, warp := fa
 				u.woff = Vector2(float(ships[i].off[0]), float(ships[i].off[1]))
 			var an: String = str(ships[i].get("ace", ""))
 			u.vessel_name = str(ships[i].get("vessel_name", ""))
+			if u.vessel_name == "" and campaign and VESSEL_VARIANTS.has(sid) and randf() < 0.08:
+				u.vessel_name = str(VESSEL_VARIANTS[sid])
 			if u.vessel_name != "":
 				# Named vessels are elite variants of an existing hull, not new ship classes.
 				u.def = u.def.duplicate(true)
@@ -963,6 +967,8 @@ func spawn_group(team: String, ships: Array, y: float, wing := false, warp := fa
 				u.sh *= 1.2
 			if an != "":
 				make_ace(u, an)
+			elif u.vessel_name != "":
+				make_ace(u, ACE_NAMES[randi() % ACE_NAMES.size()])
 			elif team == "red" and campaign and u.size != "s" and randf() < 0.06:
 				make_ace(u, ACE_NAMES[randi() % ACE_NAMES.size()])
 			if warp:
