@@ -35,7 +35,10 @@ var pending_warps: Array = []      # ships still in the warp tunnel: {team, ship
 ## how long a warp-in takes by class: bigger ships take longer and arrive harder
 const WARP_T := {"light": 1.2, "medium": 1.8, "large": 3.0, "capital": 4.5}
 const DEFENSE_PLATFORM_DAMAGE := 150.0
-const DEFENSE_PLATFORM_COOLDOWN := 6.0
+const DEFENSE_PLATFORM_COOLDOWN := 7.2
+const DEFENSE_PLATFORM_SPLASH := 18.0
+const NAMED_VESSELS := ["Spirit of Fire", "Light Eater", "The Eternity", "Oath of Dawn",
+	"Last Argument", "Starbreaker", "Quiet Resolve", "Pale Sovereign", "Unbroken", "Crown of Ash"]
 const OUTGUNNED_HOLD_RATIO := 0.70       # hold if our available force is below 70% of hostile force
 const OUTGUNNED_RESUME_RATIO := 0.80     # require an 80% ratio to resume, preventing stance flicker
 ## Named elite buffer variants reuse normal hulls and receive a support aura.
@@ -1122,24 +1125,16 @@ func spawn_group(team: String, ships: Array, y: float, wing := false, warp := fa
 				u.woff = Vector2(float(ships[i].off[0]), float(ships[i].off[1]))
 			var an: String = str(ships[i].get("ace", ""))
 			u.vessel_name = str(ships[i].get("vessel_name", ""))
-			# Named commanders and named vessels are both reserved for medium-to-capital hulls.
+			# Vessel and commander identity are independent; neither is assigned to a light hull.
 			if not named_hull_allowed(sid):
 				an = ""
 				u.vessel_name = ""
-			if u.vessel_name == "" and campaign and named_hull_allowed(sid) and VESSEL_VARIANTS.has(sid) and randf() < 0.08:
-				u.vessel_name = str(VESSEL_VARIANTS[sid])
+			if u.vessel_name == "" and DB.ship_class(sid) in ["large", "capital"] and randf() < 0.035:
+				u.vessel_name = _roll_named_vessel_name()
 			if u.vessel_name != "":
-				# Named vessels are elite variants of an existing hull, not new ship classes.
-				u.def = u.def.duplicate(true)
-				u.def.aura = maxf(float(u.def.get("aura", 0.0)), 180.0)
-				u.maxhp *= 1.3
-				u.hp *= 1.3
-				u.maxsh *= 1.2
-				u.sh *= 1.2
+				make_named_vessel(u, u.vessel_name)
 			if an != "":
 				make_ace(u, an)
-			elif u.vessel_name != "":
-				make_ace(u, ACE_NAMES[randi() % ACE_NAMES.size()])
 			elif team == "red" and campaign and named_hull_allowed(sid) and u.size != "s" and randf() < 0.06:
 				make_ace(u, ACE_NAMES[randi() % ACE_NAMES.size()])
 			if warp:
@@ -1583,7 +1578,7 @@ func _update_warps(dt: float) -> void:
 				u.vel = Vector2(0, -60) if w.team == "blue" else Vector2(0, 60)
 			if (w.cls == "large" or w.cls == "capital") and w.team != "civ" and w.team != "old" and randf() < 0.75:
 				comms.emit("big_arrive_ally" if w.team == "blue" else "big_arrive_enemy", "blue" if w.team == "blue" else w.team, u.ship,
-					{"ship": DB.ships[u.ship].name, "name": u.ace if u.ace != "" else DB.ships[u.ship].name, "pos": u.pos})
+					{"ship": DB.ships[u.ship].name, "name": u.vessel_name if u.vessel_name != "" else (u.ace if u.ace != "" else DB.ships[u.ship].name), "pos": u.pos})
 			if w.has("line") and lines.has(int(w.line)):
 				u.line = int(w.line)
 				u.line_off = w.lo
@@ -1635,6 +1630,29 @@ func make_ace(u: Ent.Unit, nm: String) -> void:
 	u.sh = u.maxsh
 	u.rank = 3
 
+func _roll_named_vessel_name() -> String:
+	var unused: Array = NAMED_VESSELS.filter(func(nm: String):
+		return not units.any(func(existing: Ent.Unit): return existing.alive and existing.vessel_name == nm)
+	)
+	var pool: Array = unused if not unused.is_empty() else NAMED_VESSELS
+	return str(pool[randi() % pool.size()])
+
+## Named vessels are rare, individually identified veterans of an existing hull class.
+func make_named_vessel(u: Ent.Unit, nm: String) -> void:
+	if nm == "" or u.vessel_name != "" or not named_hull_allowed(u.ship):
+		return
+	u.vessel_name = nm
+	u.def = u.def.duplicate(true)
+	u.maxhp *= 1.35
+	u.hp *= 1.35
+	u.maxsh *= 1.25
+	u.sh *= 1.25
+	for weapon in u.def.get("w", []):
+		for stat_key in ["dmg", "dps"]:
+			if weapon.has(stat_key):
+				weapon[stat_key] = float(weapon[stat_key]) * 1.2
+	u.rank = maxi(u.rank, 3)
+
 ## An enemy ship switches sides and joins your private fleet.
 func defect(u: Ent.Unit) -> void:
 	u.team = "blue"
@@ -1650,7 +1668,7 @@ func defect(u: Ent.Unit) -> void:
 
 ## A broken ship warps out (it survives and regroups next door).
 func flee(u: Ent.Unit) -> void:
-	fled.append({"team": u.team, "id": u.ship, "dmg": Campaign.ship_hp(u.ship) * (1.0 - u.hp / maxf(1.0, u.maxhp)), "ace": u.ace, "fleet_tag": u.fleet_tag})
+	fled.append({"team": u.team, "id": u.ship, "dmg": Campaign.ship_hp(u.ship) * (1.0 - u.hp / maxf(1.0, u.maxhp)), "ace": u.ace, "vessel_name": u.vessel_name, "fleet_tag": u.fleet_tag})
 	warp_out(u)
 
 ## Any ship leaving the sector jumps out visibly: a flash, a ring and a streak along its heading.
