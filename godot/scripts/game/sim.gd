@@ -3731,9 +3731,10 @@ func _update_unit(u: Ent.Unit, dt: float) -> void:
 		u.fall = false
 	if u.fall and t - u.last_hit > 4:
 		u.hp = minf(u.maxhp, u.hp + u.maxhp * 0.025 * dt)
-	var tg = _siege_target(u) if def.get("siege", 0) else null
-	if tg == null:
-		tg = pick_target(u)
+	var siege_tg = _siege_target(u) if def.has("siege_weapon") else null
+	var tg = pick_target(u)
+	if def.get("siege", 0) and tg == null:
+		tg = _siege_combat_target(u)
 	if def.get("prefCap", 0):
 		for e in foes(u.team):
 			if e.def.get("cap", 0) and e.pos.distance_to(u.pos) < def.rng:
@@ -3759,7 +3760,11 @@ func _update_unit(u: Ent.Unit, dt: float) -> void:
 		var ef: Ent.Flag = flag[other(u.team)]
 		if tg == null and ef.alive and u.pos.distance_to(ef.pos) < def.rng + 50:
 			tg = ef
-	if def.get("siege", 0):
+	if def.has("siege_weapon"):
+		# The spinal cannon owns the structural target; ordinary mounts keep tracking ships.
+		if siege_tg == null:
+			siege_tg = _siege_combat_target(u)
+	elif def.get("siege", 0):
 		var siege_target = _siege_combat_target(u)
 		if siege_target != null:
 			tg = siege_target
@@ -3767,25 +3772,32 @@ func _update_unit(u: Ent.Unit, dt: float) -> void:
 		tg = cap_focus   # the player's focus-fire order
 	if u.line >= 0 and lines.has(u.line):
 		var ln: Dictionary = lines[u.line]
-		u.slot = Vector2(u.line_off.x, float(ln.y) - fwd_of(u.team) * u.line_off.y)   # hold your place in the line
-		u.has_slot = true
-		u.fall = false
-	elif u.hold_t > 0.0:
+		# Keep the authored arrival wedge until hostile contact is close enough to engage.
+		if tg != null and tg.alive and u.warp_t <= 0.0 and u.pos.distance_to(tg.pos) < def.rng + 180.0:
+			u.line = -1
+			u.hold_t = 0.0
+		else:
+			u.slot = Vector2(u.line_off.x, float(ln.y) - fwd_of(u.team) * u.line_off.y)
+			u.has_slot = true
+			u.fall = false
+	if u.line < 0 and u.hold_t > 0.0:
 		u.hold_t -= dt
-		u.slot = u.hold_p   # forming up: hold the line until the order to advance
+		u.slot = u.hold_p
 		u.has_slot = true
 	u.avoid_target = tg if _uses_combat_approach(u, tg) and tg is Ent.Unit else null
 	steer_ship(u, dt, tg)
 	if def.get("pd", 0) and not (u.stun_t > 0):
 		pd_update(u, dt)
 	var heal_t = null
-	if def.w[0].t == "heal":
+	if not def.w.is_empty() and def.w[0].t == "heal":
 		var best_f = 2.0
 		for a in units:
 			if a.alive and a.team == u.team and a != u and a.pos.distance_to(u.pos) < def.rng and a.hp < a.maxhp and a.hp / a.maxhp < best_f:
 				best_f = a.hp / a.maxhp
 				heal_t = a
 	aim_turrets(u, heal_t if heal_t != null else tg, dt)
+	if def.has("siege_weapon"):
+		_update_siege_slot(u, siege_tg if siege_tg != null else tg, dt)
 	u.buff = false
 	for h in units:
 		if h != u and h.alive and h.team == u.team and h.def.get("aura", 0) and h.pos.distance_to(u.pos) < h.def.aura:
