@@ -357,6 +357,12 @@ PR numbers not listed above were not included in this selected milestone registe
 - [PR #41 — strategic campaign integration](https://github.com/Waker12/concord-fleet/pull/41)
 - [PR #41 CI run](https://github.com/Waker12/concord-fleet/actions/runs/47003744584)
 
+### 3 December 2026 — Fleet refit selection-state follow-up (issue #18)
+
+**Status: implemented in the current task patch; not committed or opened as a PR, per task instructions.** Existing refit UI improvements remain in place. Selecting cargo now makes wrong-kind hardpoints visibly unavailable and provides a tooltip naming the required mount; compatible-target highlighting and all equipment rules remain unchanged. The refit smoke test mirrors the production `CanvasLayer`, asserts the incompatible visual state, and exercises the stacked layout in an 852×393 `SubViewport`.
+
+**Verification:** Godot 4.7.2 `bash ./godot/dev.sh qa` passed shell syntax, resource import, GDScript parse checks and all six QA suites. `bash ./godot/dev.sh build web` passed. An Xvfb 1280×720 refit capture was inspected. Physical phone touch, scrolling, safe areas and desktop mouse interaction remain manual. The generic `device_shot.tscn` attempt did not reach the refit capture because the menu-start path left `main.camp` null; its failure was not treated as validation. The local script is not executable (mode 0644), so commands were invoked through Bash.
+
 ## 8. Maintenance rule
 
 Update this document when a meaningful feature is merged, a major design decision changes, a platform issue is resolved, or a milestone is verified. Keep implementation status separate from planned work, and record the relevant PR/commit and the exact verification performed.

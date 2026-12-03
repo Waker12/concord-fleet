@@ -13,8 +13,10 @@ func _ready() -> void:
 	var world := World.new()
 	add_child(world)
 	world.start(sim)
+	var ui_layer := CanvasLayer.new()
+	add_child(ui_layer)
 	var hud := Hud.new()
-	add_child(hud)
+	ui_layer.add_child(hud)
 	hud.camp = campaign
 	hud.setup(sim, world)
 	hud.open_sheet("eng")
@@ -63,6 +65,10 @@ func _ready() -> void:
 	mounts = _hardpoint_buttons(hud.sheet_rows)
 	if not mounts[0].get_meta("compatible") or mounts[2].get_meta("compatible"):
 		_fail("Selected weapon did not highlight only compatible hardpoints.")
+		return
+	var incompatible_style := mounts[2].get_theme_stylebox("normal") as StyleBoxFlat
+	if not mounts[2].tooltip_text.contains("requires a weapon hardpoint") or incompatible_style == null or not incompatible_style.border_color.is_equal_approx(Color(UI.MUTED, 0.55)):
+		_fail("Wrong-kind hardpoints did not show a distinct incompatible state and explain the required mount.")
 		return
 	mounts[0].emit_signal("pressed")
 	await get_tree().process_frame
@@ -119,10 +125,27 @@ func _ready() -> void:
 		_fail("Shop purchase did not confirm the item moved to cargo.")
 		return
 
+	var compact_viewport := SubViewport.new()
+	compact_viewport.size = Vector2i(852, 393)
+	compact_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	get_tree().root.add_child(compact_viewport)
+	var compact_hud := Hud.new()
+	compact_viewport.add_child(compact_hud)
+	compact_hud.camp = campaign
+	compact_hud.setup(sim, world)
+	compact_hud.open_sheet("eng")
+	await get_tree().process_frame
+	if compact_hud._eng_wide_layout or compact_hud.sheet.size.x > float(compact_viewport.size.x):
+		_fail("Compact viewport did not keep the refit sheet within bounds and stack its work panels.")
+		return
+	compact_hud.free()
+	compact_viewport.free()
+
 	hud.free()
+	ui_layer.free()
 	world.free()
 	await get_tree().process_frame
-	print("[REFIT_UI] PASS: resulting stats, installed/available labels, 56px hardpoints, compatibility, fit feedback and shop purchase.")
+	print("[REFIT_UI] PASS: resulting stats, installed/available labels, 56px hardpoints, compatible/incompatible states, fit feedback and shop purchase.")
 	get_tree().quit(0)
 
 func _hardpoint_buttons(node: Node) -> Array[Button]:

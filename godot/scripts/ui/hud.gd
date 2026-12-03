@@ -1106,13 +1106,20 @@ class HardpointView extends Control:
 				var col: Color = Color("#ffc861") if kind == "w" else UI.SHIELD
 				var lit: bool = pick == kind and selected_tier <= int(e.tier)
 				var tier_locked: bool = pick == kind and selected_tier > int(e.tier)
-				var border: Color = Color(UI.RED, 0.9) if tier_locked else Color(col, 1.0 if lit else 0.55)
-				b.add_theme_stylebox_override("normal", UI.box(Color(0.03, 0.05, 0.08, 0.96), border, 21, 2 if lit or tier_locked else 1))
-				b.add_theme_stylebox_override("hover", UI.box(Color(0.1, 0.14, 0.2, 0.98), col, 21, 2))
+				var kind_locked: bool = pick != "" and pick != kind
+				var border: Color = Color(UI.RED, 0.9) if tier_locked else Color(UI.MUTED, 0.55) if kind_locked else Color(col, 1.0 if lit else 0.55)
+				var background := Color(0.03, 0.05, 0.08, 0.96)
+				if kind_locked:
+					background.a = 0.72
+					b.modulate.a = 0.55
+				b.add_theme_stylebox_override("normal", UI.box(background, border, 21, 2 if lit or tier_locked else 1))
+				b.add_theme_stylebox_override("hover", UI.box(Color(0.1, 0.14, 0.2, 0.98), Color(UI.MUTED, 0.8) if kind_locked else col, 21, 2))
 				b.add_theme_stylebox_override("pressed", UI.box(col, col, 21, 2))
 				b.set_meta("compatible", lit)
 				b.tooltip_text = ("%s hardpoint: empty" % ("Weapon" if kind == "w" else "Utility")) if id == "" else "%s: %s\n%s\nTap to unload to cargo" % ["Weapon" if kind == "w" else "Utility", Engineering.MODULES[id].name, Engineering.MODULES[id].desc]
-				if tier_locked:
+				if kind_locked:
+					b.tooltip_text = "%s\nSelected module requires a %s hardpoint" % [b.tooltip_text, "weapon" if pick == "w" else "utility"]
+				elif tier_locked:
 					b.tooltip_text = "%s\nNeeds Mk %d hull" % [b.tooltip_text, selected_tier]
 				if id == "":
 					b.text = "+"
