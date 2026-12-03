@@ -78,6 +78,8 @@ class Unit extends Body:
 	var tgt: Body = null
 	var aim_tgt: Body = null
 	var avoid_target: Body = null
+	var avoidance := Vector2.ZERO
+	var avoidance_distance := 0.0
 	var dec_t := 0.0
 	var was_dec := false
 	var warp_t := 0.0
