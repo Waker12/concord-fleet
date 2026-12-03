@@ -67,7 +67,7 @@ func _ready() -> void:
 		and not Sim.should_hold_for_reinforcements(80.0, 100.0, true)
 		and not Sim.should_hold_for_reinforcements(0.0, 0.0, true)
 	)
-	print("outgunned hold doctrine: 70% trigger / 80% resume / no-enemy release=%s" % ratio_rules_ok)
+	print("outgunned hold doctrine: 70 percent trigger / 80 percent resume / no-enemy release=%s" % ratio_rules_ok)
 	if not ratio_rules_ok:
 		fails += 1
 	# Campaign attackers must use the same doctrine; no home base is not a reason to charge
