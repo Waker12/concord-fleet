@@ -92,12 +92,6 @@ func _ready() -> void:
 	prologue.update(9.1)
 	_check(prologue.stage == Prologue.Stage.SIEGE, "The false alarm did not transition into the station siege.")
 	_check(battle.units.filter(func(u): return u.alive and u.team == "red").size() < 7, "Siege fleet appeared all at once instead of staging through warp-in.")
-	for tick in 70:
-		battle.update(0.1)
-	var first_wave := battle.units.filter(func(u): return u.alive and u.team == "red")
-	var kessa := first_wave.filter(func(u): return u.ship == "anvil" and u.ace == Prologue.NEMESIS)
-	_check(first_wave.size() == 7, "The first siege escort should contain seven ships; found %d." % first_wave.size())
-	_check(kessa.size() == 1, "Admiral Kessa Vorn was not assigned to the Anvil siege ship.")
 	var first_wave_warps: Array = battle.pending_warps.filter(func(w): return w.team == "red")
 	_check(first_wave_warps.all(func(w): return absf(w.pos.y - DB.H * 0.48) < DB.H * 0.12), "First siege wave did not warp into the upper-middle approach zone.")
 	var previous_rank := -1
@@ -105,6 +99,12 @@ func _ready() -> void:
 		var arrival_rank: int = {"light": 0, "medium": 1, "large": 2, "capital": 3}.get(str(arrival.cls), 3)
 		_check(arrival_rank >= previous_rank, "Siege formation did not put smaller hull classes ahead of heavier hulls.")
 		previous_rank = arrival_rank
+	for tick in 70:
+		battle.update(0.1)
+	var first_wave := battle.units.filter(func(u): return u.alive and u.team == "red")
+	var kessa := first_wave.filter(func(u): return u.ship == "anvil" and u.ace == Prologue.NEMESIS)
+	_check(first_wave.size() == 7, "The first siege escort should contain seven ships; found %d." % first_wave.size())
+	_check(kessa.size() == 1, "Admiral Kessa Vorn was not assigned to the Anvil siege ship.")
 	if not kessa.is_empty():
 		_check(kessa[0].vessel_name == "The Eternity", "Named Anvil buffer variant did not receive its separate vessel name.")
 		_check(float(kessa[0].def.get("aura", 0.0)) >= 180.0, "The named siege vessel is missing its allied combat-buff aura.")
