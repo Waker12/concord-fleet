@@ -56,6 +56,21 @@ func _ready() -> void:
 		and is_equal_approx(range_probe.def_for("blue", "anvil").rng, 550.0)
 	)
 	print("ship range hierarchy: small < medium < capital < artillery=%s; siege standoff ranges=%s" % [range_hierarchy_ok, siege_ranges_ok])
+	# A named vessel is a buffed instance of an existing hull; its identity is not the commander's.
+	var vessel_probe: Ent.Unit = range_probe.spawn("blue", "paladin", Vector2(DB.CX, DB.H * 0.5), 0.0)[0]
+	var vessel_base_hp: float = vessel_probe.maxhp
+	var vessel_base_damage: float = float(vessel_probe.def.w[0].dmg)
+	range_probe.make_named_vessel(vessel_probe, "Spirit of Fire")
+	range_probe.make_ace(vessel_probe, "Admiral Mira Solenne")
+	var named_vessel_ok: bool = (
+		vessel_probe.vessel_name == "Spirit of Fire"
+		and vessel_probe.ace == "Admiral Mira Solenne"
+		and vessel_probe.maxhp > vessel_base_hp
+		and is_equal_approx(float(vessel_probe.def.w[0].dmg), vessel_base_damage * 1.2)
+	)
+	print("named vessel identity/buff separate from commander=%s" % named_vessel_ok)
+	if not named_vessel_ok:
+		fails += 1
 	if not range_hierarchy_ok or not siege_ranges_ok:
 		fails += 1
 	# Adaptive presentation limits must never discard callback-driven weapon effects.
