@@ -114,6 +114,21 @@ func _ready() -> void:
 	if not gameplay_fx_ok:
 		fails += 1
 	BattlePerf.tier = saved_tier
+	# Named vessel hull identity and commander identity are independent, with explicit stat bonuses.
+	var named_probe := Sim.new("normal", false, {"blue_flag": false, "red_flag": false,
+		"blue": [], "red": [], "lane": DB.H0, "width": DB.W0, "disable_director": true, "eng": {}})
+	var named_hull: Ent.Unit = named_probe.spawn("blue", "paladin", Vector2(DB.CX, DB.H * 0.5), 0.0)[0]
+	var named_hp: float = named_hull.maxhp
+	var named_sh: float = named_hull.maxsh
+	var named_weapon_dmg: float = float(named_hull.def.w[0].get("dmg", 0.0))
+	named_probe.make_named_vessel(named_hull, "Spirit of Fire")
+	named_probe.make_ace(named_hull, "Commander Vale")
+	var named_identity_ok: bool = named_hull.vessel_name == "Spirit of Fire" and named_hull.ace == "Commander Vale"
+	var named_stats_ok: bool = named_hull.maxhp >= named_hp * 1.34 and named_hull.maxsh >= named_sh * 1.24
+	var named_weapon_ok: bool = is_equal_approx(float(named_hull.def.w[0].dmg), named_weapon_dmg * 1.2)
+	print("named vessel check: separate identities=%s, hull/shield bonuses=%s, weapon bonus=%s" % [named_identity_ok, named_stats_ok, named_weapon_ok])
+	if not named_identity_ok or not named_stats_ok or not named_weapon_ok:
+		fails += 1
 	for diff in ["normal"]:
 		var sim := Sim.new(diff)
 		var square_default := is_equal_approx(DB.W, DB.H)
