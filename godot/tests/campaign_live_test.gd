@@ -43,18 +43,15 @@ func _ready() -> void:
 	print("campaign persistence: manual slots, autosave and rotating checkpoints=%s" % persistence_ok)
 	if not persistence_ok:
 		fails += 1
-	# Named vessel identity must survive both an ordinary campaign battle write-back and retreat regrouping.
+	# Named vessel identity must survive an ordinary campaign battle write-back and re-entry.
 	var identity_campaign := Campaign.new(420)
+	var identity_fleet: Dictionary = identity_campaign._add_fleet(Campaign.TEAM_ALLY, identity_campaign.player.node, [
+		{"id": "paladin", "dmg": 0.0, "vessel_name": "The Meridian", "ace": "Commander Test"}
+	])
 	var identity_sim: Sim = CampaignBridge.make_sim(identity_campaign, "normal")
-	var identity_unit: Ent.Unit = null
-	for candidate in identity_sim.units:
-		if candidate.team == "blue" and candidate.fleet_tag >= 0 and not candidate.captain and not candidate.wing:
-			identity_unit = candidate
-			break
-	var identity_ok := false
-	if identity_unit != null:
-		identity_unit.vessel_name = "The Meridian"
-		identity_unit.ace = "Commander Test"
+	var identity_units: Array = identity_sim.units.filter(func(u): return u.alive and u.fleet_tag == int(identity_fleet.id) and not u.captain and not u.wing)
+	var identity_ok: bool = identity_units.size() == 1 and identity_units[0].vessel_name == "The Meridian" and identity_units[0].ace == "Commander Test"
+	if identity_ok:
 		CampaignBridge.write_back(identity_campaign, identity_sim)
 		var saved_identity: Dictionary = {}
 		for fleet in identity_campaign.fleets:
@@ -68,24 +65,27 @@ func _ready() -> void:
 	if not identity_ok or Sim.named_hull_allowed("gnat") or not Sim.named_hull_allowed("vanguard"):
 		fails += 1
 	var retreat_campaign := Campaign.new(421)
+	var retreat_fleet: Dictionary = retreat_campaign._add_fleet(Campaign.TEAM_ALLY, retreat_campaign.player.node, [
+		{"id": "paladin", "dmg": 0.0, "vessel_name": "The Resolute", "ace": "Commander Retreat Test"}
+	])
 	var retreat_sim: Sim = CampaignBridge.make_sim(retreat_campaign, "normal")
-	var retreat_unit: Ent.Unit = null
-	for candidate in retreat_sim.units:
-		if candidate.team == "blue" and candidate.fleet_tag >= 0 and not candidate.captain and not candidate.wing:
-			retreat_unit = candidate
-			break
-	var retreat_roundtrip_ok := false
-	if retreat_unit != null:
-		retreat_unit.vessel_name = "The Resolute"
-		retreat_unit.ace = "Commander Retreat Test"
-		retreat_sim.flee(retreat_unit)
+	var retreat_units: Array = retreat_sim.units.filter(func(u): return u.alive and u.fleet_tag == int(retreat_fleet.id) and not u.captain and not u.wing)
+	var retreat_roundtrip_ok: bool = retreat_units.size() == 1 and retreat_units[0].vessel_name == "The Resolute" and retreat_units[0].ace == "Commander Retreat Test"
+	if retreat_roundtrip_ok:
+		retreat_sim.flee(retreat_units[0])
 		CampaignBridge.write_back(retreat_campaign, retreat_sim)
 		var retreat_record: Dictionary = {}
 		for fleet in retreat_campaign.fleets:
 			for ship in fleet.ships:
 				if ship.get("vessel_name", "") == "The Resolute":
-					retreat_record = {"node": fleet.node, "ship": ship}
+					retreat_record = {"node": int(fleet.get("goal", fleet.node)), "ship": ship, "fleet": fleet}
 		if not retreat_record.is_empty():
+			var regroup_fleet: Dictionary = retreat_record.fleet
+			regroup_fleet.node = int(retreat_record.node)
+			regroup_fleet.status = "holding"
+			regroup_fleet.goal = -1
+			regroup_fleet.objective_node = -1
+			regroup_fleet.path = []
 			retreat_campaign.player.node = int(retreat_record.node)
 			var regrouped_sim: Sim = CampaignBridge.make_sim(retreat_campaign, "normal")
 			var regrouped: Array = regrouped_sim.units.filter(func(u): return u.vessel_name == "The Resolute")
