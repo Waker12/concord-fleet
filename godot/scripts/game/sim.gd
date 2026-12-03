@@ -201,7 +201,7 @@ func _init(difficulty := "normal", with_captain := true, config := {}) -> void:
 		if cfg.get("rift", false):
 			director.setup_rift()
 		if cfg.get("colony", false):
-			director.setup_colony()
+			director.setup_colony(cfg.get("colony_state", {}))
 		if cfg.get("hideout", false):
 			director.setup_hideout()
 		if cfg.get("convoy", false):
@@ -749,7 +749,7 @@ func _siege_target(u: Ent.Unit):
 	var best = null
 	var bs := 1e9
 	for s in stations:
-		if s.team == u.team or not s.alive:
+		if s.team == u.team or s.team == "civ" or not s.alive:
 			continue
 		var d: float = u.pos.distance_to(s.pos)
 		if d < rng and d >= minr:
