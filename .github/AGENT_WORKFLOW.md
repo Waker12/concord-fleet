@@ -2,6 +2,12 @@
 
 This repository is developed by one integration owner coordinating focused coding and QA agents. Parallel work is encouraged only when file ownership and interfaces are clear.
 
+## Required project context
+
+Before planning or editing, every agent must read `DEVELOPMENT_HISTORY.md`, `HANDOVER.md`, `CLAUDE.md` and `README.md` (in that order), plus this workflow and the task template. The development history is the shared record of how the project reached its current architecture and why major decisions were made. Use it to avoid reintroducing superseded designs or duplicating existing systems.
+
+When a task changes a player-visible system, architecture, platform support, important bug status or agreed design direction, update `DEVELOPMENT_HISTORY.md` in the same PR. Include a dated entry, the implementation status (shipped, partial, pending, or deferred), relevant PR/commit, and actual tests/device checks. Keep proposed work clearly separate from completed work. Also update `HANDOVER.md` with the current operational state. Small refactors or routine test-only changes need not create history entries unless they change a lasting project fact.
+
 ## Branch and worktree rules
 
 1. Treat the current integration branch as the base. While PR #13 is open, that is `feature/strategic-war-flow`; after it merges, use `main`.
