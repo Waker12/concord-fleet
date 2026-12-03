@@ -1059,7 +1059,7 @@ func queue_tutorial_warp_group(team: String, ships: Array, y: float, interval :=
 		# Each hull class gets a centred row; heavier classes sit progressively farther behind.
 		var desired := Vector2(
 			clampf(x, radius + 18.0, DB.W - radius - 18.0),
-			clampf(y + fwd_of(team) * (float(rank) * 72.0 + lateral), radius + 18.0, DB.H - radius - 18.0)
+			clampf(y + fwd_of(team) * (float(rank) * 112.0 + lateral), radius + 18.0, DB.H - radius - 18.0)
 		)
 		var safe := _safe_spawn_position(desired, radius, null, reserved, true)
 		if safe == Vector2.INF:
