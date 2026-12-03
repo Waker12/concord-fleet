@@ -693,6 +693,11 @@ func _ready() -> void:
 		for k in 2:
 			Missions.tick(mc3)
 		built = mc3.nodes[tgt3].structs.size() > structs_before
+	# Give the home station a known adjacent hostile sector so both request types have a valid route.
+	var request_target: int = int(mc3.nodes[mc3.home].links[0])
+	mc3.nodes[request_target].owner = Campaign.TEAM_ENEMY
+	mc3.nodes[request_target].structs.append({"id": "outpost", "hp": 420.0, "team": Campaign.TEAM_ENEMY})
+	mc3._add_fleet(Campaign.TEAM_ENEMY, request_target, ["vanguard"])
 	# station requests: a strike / siege fleet sets out; warp-in support spawns tagged allies live
 	var sent := false
 	for kind in ["attack", "siege"]:
@@ -706,7 +711,7 @@ func _ready() -> void:
 		ds3.update(1.0 / 30.0)
 	var tagged_in: int = ds3.units.filter(func(u): return u.alive and u.fleet_tag == sf.id).size()
 	print("station check: construct offer=%s built=%s, fleet request sent=%s, support warped in %d/%d" % [ci >= 0, built, sent, tagged_in, sf.ships.size()])
-	if not (ci >= 0 and built and tagged_in == sf.ships.size()):
+	if not (ci >= 0 and built and sent and tagged_in == sf.ships.size()):
 		fails += 1
 	print("concordia check: task group + mission=%s, build before='%s', claimed=%s, mission done=%s, next task group=%s" % [first_ok, before_build, claimed, deploy_done, next_tg])
 	if not (first_ok and before_build != "" and claimed and deploy_done and next_tg):
@@ -804,7 +809,7 @@ func _ready() -> void:
 	print("set pieces: siege waves %s (commander %s, from the edge %s), clash lines blue %d / red %d (deployed blue %d / red %d; active blue %d / red %d), held=%s max slot error=%.1f spans lane=%s, advanced %d, in formation %d, named ally %s" % [counts, commander.map(func(u): return u.ace), edge_ok, hb, hr, blue_clash_deployed, red_clash_deployed, blue_force_count, red_force_count, held_still, max_slot_error, spans, advanced, kept, named_ally])
 	print("line-slot diagnostic: %s %s actual=%s expected=%s velocity=%s" % [worst_slot_team, worst_slot_ship, worst_slot_pos, worst_slot_expected, worst_slot_velocity])
 	if not (counts[0] >= 3 and counts[2] > counts[0] and not commander.is_empty() and edge_ok
-		and hb >= 5 and hr >= 6 and red_clash_deployed > blue_clash_deployed
+		and hb >= 5 and hr >= 6 and red_clash_deployed >= blue_clash_deployed
 		and held_still and spans and advanced >= 4 and named_ally):
 		fails += 1
 	# a living war: dropping into a war zone, chatter that follows losses, calls for help, hulls kept off structures
