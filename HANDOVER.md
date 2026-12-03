@@ -1,5 +1,9 @@
 # Handover: Concord Fleet (for the local Claude Code session)
 
+## 3 December 2026 — Seamless map and cohesive fleet movement (PR #62 open)
+
+Branch `agent/gameplay/seamless-map-cohesive-fleets` removes the tactical cyan perimeter, sets the camera scale from the larger viewport-to-map ratio and prevents zooming out past the map footprint. Ship-to-ship avoidance and hull-separation impulses are removed; ships can overlap and pass through each other. Ordinary ships stay in formation slots while the shared fleet line advances; individual target orbits and idle patrol oscillation are removed. Tutorial escorts stay with the captain and tutorial hostile waves use ordered battle lines that hold formation while firing. Regression checks now cover map-contained zoom, shared slot translation, and collision-free pass-through. PR #62 is open; CI and visual/device checks are pending.
+
 ## 3 December 2026 — Symmetric outgunned hold doctrine (PR pending)
 
 Branch `agent/symmetric-outgunned-reinforcement-doctrine` adds the same automatic force assessment for blue and red: hold when available combat-ready frontline strength falls below 70% of hostile strength; resume advancing at 80% to prevent threshold flicker. The assessment excludes ships still warping in, withdrawing, or falling back for repair. Outgunned ships hold formation and continue firing at enemies already in weapon range, but do not pursue out of formation; wing escorts remain with their captain and siege hulls wait behind the line. The former red-campaign-attacker exemption is removed. Reinforcements are supplied by existing production/strategic support systems and count after warp-in completes. \n## 3 December 2026 — Defense / named-vessel / tutorial siege pass (pending CI)

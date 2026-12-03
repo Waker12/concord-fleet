@@ -26,7 +26,7 @@ func create_sim(difficulty: String) -> Sim:
 		"lane": DB.H0, "width": DB.H0, "disable_director": true, "tutorial_aggressive": true, "eng": {}}
 	var battle := Sim.new(difficulty, true, cfg)
 	battle.stance = "hold"
-	battle.wing_free = true
+	battle.wing_free = false
 	battle.F.blue.ay = DB.H * 0.68
 	var opening_allies := battle.spawn_group("blue", [{"id": "vanguard"}, {"id": "aegis"}], DB.H * 0.68, false, true)
 	_set_tutorial_roles(battle, opening_allies)
@@ -208,14 +208,21 @@ func _spawn(ids: Array, y: float, name_nemesis := false) -> void:
 		ships[ships.size() - 1]["vessel_name"] = "The Eternity"
 	if ships.is_empty():
 		return
-	# Queue ships as independent arrivals: no fixed script line, but a staged warp-in.
-	# Once each hull arrives it joins the live fleet formation and can immediately engage.
+	# Tutorial waves arrive in one ordered battle line. This prevents each warp-in
+	# from reshuffling ships that already arrived into a different slot.
+	var size_rank := {"light": 0, "medium": 1, "large": 2, "capital": 3}
+	ships.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var a_rank: int = int(size_rank.get(DB.ship_class(str(a.get("id", ""))), 3))
+		var b_rank: int = int(size_rank.get(DB.ship_class(str(b.get("id", ""))), 3))
+		return a_rank < b_rank
+	)
 	var red_active: bool = sim.units.any(func(u): return u.alive and u.team == "red")
 	var red_warping: bool = sim.pending_warps.any(func(w): return w.team == "red")
 	var spawn_y: float = y
 	if not red_active and not red_warping:
 		sim.F.red.ay = spawn_y
-	sim.queue_tutorial_warp_group("red", ships, spawn_y)
+	var line_id: int = sim.new_line("red", 0.0, float(ships.size()) * 72.0, spawn_y)
+	sim.warp_line(line_id, ships)
 
 func dispose() -> void:
 	_disposed = true
