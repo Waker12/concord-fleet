@@ -416,3 +416,9 @@ Update this document when a meaningful feature is merged, a major design decisio
 ### Predictive collision avoidance and braking refinement (2026-12-03)
 - The expanded movement regression exposed insufficient lead time for collision avoidance and overshoot at firing stations. Steering now predicts closest approach over a bounded horizon, selects deterministic opposite-side passing lanes, and permits braking while avoiding traffic. Long-range cruise thrust is limited by calculated stopping distance; ships actively brake near assigned stations.
 - The attack test now allows a full 20-second approach window before checking the weapon envelope, then separately checks 20 seconds of station-keeping. The crossing-traffic test checks clearance before the emergency resolver. Full QA must pass on the latest head before this is marked complete.
+
+
+### Per-tick avoidance optimization (2026-12-03)
+- Browser Playwright QA passed on the prior head with no console/page errors or failed requests. Its 48-ship SwiftShader render sample showed 27.94 ms average simulation update, revealing that per-ship repeated all-unit avoidance scans were too costly in the Web runtime.
+- Consolidated closest-approach prediction into one pairwise pass per simulation tick. Each unit now consumes an accumulated avoidance vector; direct target pairs are excluded when a safe firing approach is active. Added a broad-phase reach check and replaced repeated ship-class lookups with cached unit size/role fields.
+- Re-run all six Godot suites, browser playthrough, Web export, Android export and performance benchmark on the optimized head before merge. The prior browser result does not validate this optimization.
