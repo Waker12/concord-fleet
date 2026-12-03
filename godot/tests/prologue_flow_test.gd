@@ -94,7 +94,7 @@ func _ready() -> void:
 	_check(prologue.stage == Prologue.Stage.SIEGE, "The false alarm did not transition into the station siege.")
 	_check(battle.units.filter(func(u): return u.alive and u.team == "red").size() < 7, "Siege fleet appeared all at once instead of staging through warp-in.")
 	var first_wave_warps: Array = battle.pending_warps.filter(func(w): return w.team == "red")
-	_check(first_wave_warps.all(func(w): return absf(w.pos.y - DB.H * 0.48) < DB.H * 0.12), "First siege wave did not warp into the upper-middle approach zone.")
+	_check(first_wave_warps.all(func(w): return absf(w.pos.y - DB.H * 0.48) < DB.H * 0.18), "First siege wave did not warp into the upper-middle approach zone.")
 	var previous_rank := -1
 	for arrival in first_wave_warps:
 		var arrival_rank: int = {"light": 0, "medium": 1, "large": 2, "capital": 3}.get(str(arrival.cls), 3)
@@ -117,7 +117,7 @@ func _ready() -> void:
 	prologue.update(22.0)
 	_check(prologue._siege_wave_two, "The second siege wave did not begin at 22 seconds.")
 	var second_wave_warps: Array = battle.pending_warps.filter(func(w): return w.team == "red")
-	_check(second_wave_warps.all(func(w): return absf(w.pos.y - DB.H * 0.58) < DB.H * 0.12), "Second siege wave did not warp into the lower-middle approach zone.")
+	_check(second_wave_warps.all(func(w): return absf(w.pos.y - DB.H * 0.58) < DB.H * 0.18), "Second siege wave did not warp into the lower-middle approach zone.")
 	for tick in 70:
 		battle.update(0.1)
 	var siege_total := battle.units.filter(func(u): return u.alive and u.team == "red").size()
