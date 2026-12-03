@@ -50,12 +50,14 @@ func _ready() -> void:
 	cam.make_current()
 	var add = CanvasItemMaterial.new()
 	add.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
-	for spec in [["bg", null], ["ground", null], ["under", null], ["engines", add], ["ships", null], ["glow", add], ["over", add], ["top", null]]:
+	for spec in [["bg", null], ["ground", null], ["under", null], ["engines", add], ["ships", null], ["turrets", null], ["glow", add], ["over", add], ["top", null]]:
 		var l = Layer.new()
 		l.name = spec[0]
 		l.fn = Callable(self, "_draw_" + spec[0])
 		if spec[1] != null:
 			l.material = spec[1]
+		if spec[0] == "turrets":
+			l.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		add_child(l)
 		layers.append(l)
 	font = load("res://assets/fonts/IBMPlexMono-Medium.ttf")
@@ -398,17 +400,35 @@ func _draw_body(g: CanvasItem, e, s: float, alpha := 1.0) -> void:
 	elif e.kind == Ent.FLAG:
 		_station_life(g, "citadel", e.team, s, alpha, e.d)
 		g.draw_set_transform(e.pos, e.rot, Vector2(bank_scale, 1.0))
-	var tl: Array = e.d.get("turrets", [])
-	for i in tl.size():
-		var tt: Dictionary = tl[i]
+	g.draw_set_transform(Vector2.ZERO)
+
+## Turret atlas art is rendered separately at native pixel scale so it stays crisp beside hulls.
+func _draw_turret_mounts(g: CanvasItem, e, s: float, alpha := 1.0) -> void:
+	var bank_scale := 1.0 - absf(e.bank) * 0.12 if e.kind == Ent.UNIT else 1.0
+	var mounts: Array = e.d.get("turrets", [])
+	for i in mounts.size():
+		var tt: Dictionary = mounts[i]
 		var p: Vector2 = e.pos + Vector2(tt.x * bank_scale, tt.y).rotated(e.rot) * s
-		var a: float = e.angs[i] if i < e.angs.size() else e.rot - PI / 2
+		var a: float = e.angs[i] if i < e.angs.size() else e.rot - PI / 2.0
 		var st = e.ts[i] if i < e.ts.size() else null
 		var rec: float = (st.r if st != null else 0.0) * tt.r * s * 0.4
-		var team: String = e.team
 		g.draw_set_transform(p, a, Vector2(bank_scale, 1.0))
-		Art.draw_offset(g, "tur:%s:barrels:%s" % [tt.type, team], tt.r * s, Vector2(-rec, 0), Color(1, 1, 1, alpha))
-		Art.draw(g, "tur:%s:top:%s" % [tt.type, team], tt.r * s, Color(1, 1, 1, alpha))
+		Art.draw_offset(g, "tur:%s:barrels:%s" % [tt.type, e.team], tt.r * s, Vector2(-rec, 0), Color(1, 1, 1, alpha))
+		Art.draw(g, "tur:%s:top:%s" % [tt.type, e.team], tt.r * s, Color(1, 1, 1, alpha))
+	g.draw_set_transform(Vector2.ZERO)
+
+func _draw_turrets(g: CanvasItem) -> void:
+	if sim == null:
+		return
+	for u in _sorted_units():
+		if u.alive and _vis(u.pos, u.length):
+			_draw_turret_mounts(g, u, u.s, _cloak_alpha(u))
+	for station in sim.stations:
+		if station.alive and _vis(station.pos, station.length):
+			_draw_turret_mounts(g, station, station.s)
+	for side in sim.flag.values():
+		if side.alive and _vis(side.pos, side.length):
+			_draw_turret_mounts(g, side, side.s)
 	g.draw_set_transform(Vector2.ZERO)
 
 func _draw_hull_damage(g: CanvasItem, e: Ent.Unit, s: float, alpha: float) -> void:
@@ -1233,7 +1253,7 @@ func _draw_top(g: CanvasItem) -> void:
 			var direction := (screen_target - viewport_size * 0.5).normalized()
 			var edge_t := minf((viewport_size.x * 0.5 - margin) / maxf(0.001, absf(direction.x)), (viewport_size.y * 0.5 - margin) / maxf(0.001, absf(direction.y)))
 			var edge_world := screen_to_world(viewport_size * 0.5 + direction * edge_t)
-			g.draw_set_transform(edge_world, direction.angle() + cam.rotation)
+			g.draw_set_transform(edge_world, direction.angle() + cam.rotation + PI / 2.0)
 			g.draw_colored_polygon(PackedVector2Array([Vector2(0, -13), Vector2(-9, 9), Vector2(0, 5), Vector2(9, 9)]), Color(beacon_col, 0.95))
 			g.draw_set_transform(Vector2.ZERO)
 		if relay_mark and Art.has("st:relay:blue"):
@@ -1245,8 +1265,6 @@ func _draw_top(g: CanvasItem) -> void:
 			g.draw_circle(wp, 22.0, Color(beacon_col, 0.16))
 		g.draw_arc(wp, 54.0 + 8.0 * pulse, 0.0, TAU, 64, Color(beacon_col, 0.65 * pulse), 2.0, true)
 		g.draw_arc(wp, 70.0 + 12.0 * pulse, time * 0.7, time * 0.7 + PI * 1.55, 48, Color(beacon_col, 0.7), 1.8, true)
-		g.draw_line(wp + Vector2(0, -82), wp + Vector2(0, -132 - 8 * pulse), Color(beacon_col, 0.85), 2.0, true)
-		g.draw_colored_polygon(PackedVector2Array([wp + Vector2(0, -142 - 8 * pulse), wp + Vector2(-7, -126 - 8 * pulse), wp + Vector2(7, -126 - 8 * pulse)]), Color(beacon_col, 0.9))
 		g.draw_set_transform(wp + Vector2(0, -158).rotated(cam.rotation), _screen_rot())
 		g.draw_string(UI.display_bold, Vector2.ZERO, str(tutorial_waypoint.label), HORIZONTAL_ALIGNMENT_CENTER, 300, 15, Color(beacon_col, 0.98))
 		g.draw_set_transform(Vector2.ZERO)
