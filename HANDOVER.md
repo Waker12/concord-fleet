@@ -802,3 +802,10 @@ Next: node variety (siege / defend / assist / intercept framing, missions like B
 - PR #3 is closed without merge; PR #43 remains open against main. No production deploy or merge has been performed.
 
 - Godot's Web export documentation lists GitHub Pages as providing gzip compression for WebAssembly and pack files. The repo's separate gzip-and-fetch shim is intended for hosts without server compression, so it is not applied to this Pages deployment. The browser's exact transferred byte counts are not available from the current in-app inspection surface.
+
+
+## Current fleet-movement pass (2026-12-03)
+- Main remains `b80375277372a016bdb76c2afcf35cecda9f5a63` (PR #44 merged). PR #3 is closed without merge; the earlier PR #43 is superseded/closed.
+- PR #45, branch `agent/fleet/formation-movement-polish`, contains ship-turning thrust, low-speed patrol drift, wider class-aware fleet and siege spacing, compact centered warp squads, hidden hull layers until warp completion, larger desktop comms, and removal of map veterancy/name labels. Turrets remain on the crisp nearest-filter rendering layer.
+- Automated verification passed on gameplay code head `dc780c6cacfc40c44924deb74fa080d26dd44bc2`: six QA suites, Web export and performance benchmark. The prologue regression also confirms that patrol warp-ins are delayed until completion and that the three ships remain at least 82 px apart.
+- The preview files were published under `previews/pr-45` on `gh-pages`, but the first browser request still showed GitHub Pages 404. Retry the preview URL and visually inspect the tutorial opening, patrol/siege formation, desktop comms and turret sharpness before marking the visual pass done. Production main is not updated by PR #45 yet.
