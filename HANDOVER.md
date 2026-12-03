@@ -852,3 +852,22 @@ Next: node variety (siege / defend / assist / intercept framing, missions like B
 - Consolidated predictive collision avoidance from one O(n²) scan per ship into one pairwise pass per simulation tick, stored on `Ent.Unit`. The traffic regression now calls `_prepare_avoidance()` once per tick and verifies pre-resolver clearance.
 - Skip a ship's active target pair while a safe combat approach is assigned, avoiding unnecessary detours around the intended firing target. A distance/reach broad phase reduces work on distant pairs.
 - Prior browser QA passed with no JS/network errors, but its SwiftShader 48-ship sample reported 27.94 ms average Sim.update. Validate the optimized head with fresh full CI and browser render evidence before merge.
+
+
+### Pending: tutorial combat flow and siege hardpoints (2026-12-03)
+- Branch: `agent/combat/tutorial-siege-engagement`. Review its PR and CI before integrating.
+- Scope: remove visible stance controls, preserve automatic doctrine logic, stabilize tutorial contact/line release and passing traffic, square the tutorial arena, and add dedicated Bombard/Breacher/Anvil spinal siege slots with visible charge, unique heavy slug and slot-bound structural multiplier. Anvil range is 420 px; ranged siege hulls acquire hostile ships when no structure objective exists.
+- Required verification: `./godot/dev.sh check`, combat and prologue targeted suites, full `./godot/dev.sh qa`, Web export, and browser visual review. Confirm enemy initial warp-in formation remains intact, friendly ships engage without orbital avoidance, Anvils reach their firing envelope, and siege charge is readable at normal gameplay zoom. Headless tests alone do not establish visual/device correctness.
+
+
+### Tactical map layout follow-up (2026-12-03)
+- PR #48 follow-up changes the shared tactical layout, not only the tutorial: skirmish/tutorial 1800×1800, campaign siege 1440×1440, open-space campaign arena 1050×1050. `DB.W0=520` remains the authored reference width used to scale existing formations/fields; live default `DB.W` is 1800.
+- The landscape quarter-turned camera is retained to preserve the agreed left-to-right battle orientation. A world-space arena perimeter/corner frame makes the true square boundary visible; minimap sizing now preserves the battlefield aspect, and the tactical arrival preview is square. The galaxy sector-network map is intentionally unchanged.
+- Status: implementation submitted on the PR #48 branch; CI plus rendered browser review are pending for this layout revision. No manual device verification is claimed.
+
+- Campaign battlefield positioning is now seeded per sector: each side's flagship/structures form a compact interior cluster, campaign captains rally near their local allied installation (or a central safe rally point in unclaimed space), and persistent allied/enemy fleets warp into deterministic interior drop zones. Player-selected arrival points are kept clear of those fleet drop zones. Tutorial remains authored and keeps Earth Station at its far-right location.
+- Strategic fleet markers show individual persistent hull miniatures and ship counts; route arrows and side/status badges make movement, assembly, engagement and holding intent easier to distinguish. Hostile composition and full intent remain masked without sensor visibility or strategic intelligence.
+
+- Base-site sampling also scores the scaled asteroid fields. The compact building offsets were tightened and the deterministic placement sampler chooses clear pockets first, then separates opposing clusters. Campaign placement regression checks asteroid clearance.
+
+- Campaign formation follow-up: tagged strategic fleets preserve their own seeded interior formation slots and advance as compact groups toward the nearest hostile ship/structure, stopping at a weapon-range stand-off. They no longer get pulled back into the old global edge-to-edge `DB.LINES` lanes. Untagged authored director arrivals still use their staged battle lines. Base-site selection scores the actual flagship and each structure footprint against asteroid fields; QA checks station/station, station/flag and asteroid clearance.
