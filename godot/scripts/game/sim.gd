@@ -3006,11 +3006,6 @@ func formation(team: String, dt: float) -> void:
 	for u in ships:
 		err += u.slot.distance_to(u.pos)
 	err /= maxf(1.0, ships.size())
-	# Fleets at a quiet objective patrol around their assigned sector while keeping
-	# the same formation slots, rather than parking motionless on a single coordinate.
-	if not contact_near and stn != "retreat" and (stn == "hold" or stn == "guard" or absf(goal - Fm.ay) < 64.0):
-		var phase: float = 0.0 if team == "blue" else PI
-		goal += sin(t * 0.32 + phase) * 58.0
 	var slow = 30.0
 	if ships.size() > 0:
 		slow = 1e9
@@ -3037,141 +3032,19 @@ func formation(team: String, dt: float) -> void:
 		Fm.ay += signf(d) * minf(absf(d), slow * 0.8 * coh * push * dt)
 
 
-## Compute predictive ship traffic once per tick. Large hulls have right of way;
-## smaller hulls yield early and pass to a deterministic side instead of drifting.
-func _prepare_avoidance() -> void:
-	for u in units:
-		u.avoidance = Vector2.ZERO
-		u.avoidance_distance = 0.0
-	for i in units.size():
-		var a: Ent.Unit = units[i]
-		if not a.alive or a.warp_t > 0.0:
-			continue
-		var a_heavy: bool = a.size == "l" or a.def.get("cap", 0)
-		for j in range(i + 1, units.size()):
-			var b: Ent.Unit = units[j]
-			if not b.alive or b.warp_t > 0.0 or a.avoid_target == b or b.avoid_target == a:
-				continue
-			var away: Vector2 = a.pos - b.pos
-			var dist_sq: float = away.length_squared()
-			if dist_sq < 0.0001:
-				continue
-			var b_heavy: bool = b.size == "l" or b.def.get("cap", 0)
-			var gap: float = maxf(a.rad, a.length * 0.25) + maxf(b.rad, b.length * 0.25)
-			var pad: float = 46.0 if a_heavy and b_heavy else (38.0 if a_heavy or b_heavy else 42.0)
-			var clearance: float = gap + pad
-			var relative_velocity: Vector2 = a.vel - b.vel
-			var relative_speed_sq: float = relative_velocity.length_squared()
-			var limit: float = clearance * 1.45
-			var max_reach: float = sqrt(relative_speed_sq) * 2.4 + limit
-			if dist_sq > max_reach * max_reach:
-				continue
-			var closest_time: float = 0.0
-			if relative_speed_sq > 1.0:
-				closest_time = clampf(-away.dot(relative_velocity) / relative_speed_sq, 0.0, 2.4)
-			var closest_delta: Vector2 = away + relative_velocity * closest_time
-			var closest_sq: float = closest_delta.length_squared()
-			if closest_sq >= limit * limit:
-				continue
-			var urgency: float = clampf((limit - sqrt(closest_sq)) / limit, 0.0, 1.0)
-			var a_priority: float = (100.0 if a.def.get("cap", 0) else (36.0 if a_heavy else (16.0 if a.size == "m" else 7.0))) + minf(a.vel.length(), 80.0) * 0.02
-			var b_priority: float = (100.0 if b.def.get("cap", 0) else (36.0 if b_heavy else (16.0 if b.size == "m" else 7.0))) + minf(b.vel.length(), 80.0) * 0.02
-			var a_yields: bool = a_priority < b_priority or (is_equal_approx(a_priority, b_priority) and a.id > b.id)
-			var yielding: Ent.Unit = a if a_yields else b
-			var passing: Ent.Unit = b if a_yields else a
-			var normal: Vector2 = (yielding.pos - passing.pos).normalized()
-			var heading: Vector2 = Vector2(sin(yielding.rot), -cos(yielding.rot))
-			var tangent: Vector2 = Vector2(-heading.y, heading.x)
-			var side: float = 1.0 if (yielding.id + passing.id) % 2 == 0 else -1.0
-			yielding.avoidance += (normal * 0.28 + tangent * side * 0.92) * urgency
-			yielding.avoidance_distance = maxf(yielding.avoidance_distance, clearance)
-
-## Last-resort inelastic hull separation. It removes penetration and inward velocity
-## without adding rebound energy; heavier ships displace lighter ships more.
-func _separate_overlapping_hulls() -> void:
-	for i in units.size():
-		var a: Ent.Unit = units[i]
-		if not a.alive:
-			continue
-		for j in range(i + 1, units.size()):
-			var b: Ent.Unit = units[j]
-			if not b.alive:
-				continue
-			var delta: Vector2 = a.pos - b.pos
-			var a_heavy: bool = a.size == "l" or a.def.get("cap", 0)
-			var b_heavy: bool = b.size == "l" or b.def.get("cap", 0)
-			var pad: float = 38.0 if a_heavy and b_heavy else (30.0 if a_heavy or b_heavy else 20.0)
-			var min_gap: float = maxf(a.rad, a.length * 0.25) + maxf(b.rad, b.length * 0.25) + pad
-			var distance: float = delta.length()
-			if distance >= min_gap:
-				continue
-			var normal: Vector2 = delta / distance if distance > 0.001 else Vector2.RIGHT.rotated(float((a.id * 31 + b.id * 17) % 628) / 100.0)
-			var penetration: float = min_gap - distance
-			var mass_a: float = 8.0 if a.def.get("cap", 0) else (4.0 if a_heavy else (2.0 if a.size == "m" else 1.0))
-			var mass_b: float = 8.0 if b.def.get("cap", 0) else (4.0 if b_heavy else (2.0 if b.size == "m" else 1.0))
-			var total_mass: float = mass_a + mass_b
-			a.pos += normal * penetration * (mass_b / total_mass)
-			b.pos -= normal * penetration * (mass_a / total_mass)
-			var closing: float = (a.vel - b.vel).dot(normal)
-			if closing < 0.0:
-				a.vel -= normal * closing * (mass_b / total_mass)
-				b.vel += normal * closing * (mass_a / total_mass)
-
-
-func _uses_combat_approach(u: Ent.Unit, has_target) -> bool:
-	# Explicit formation/retreat orders outrank opportunistic target pursuit.
-	return (
-		has_target != null and has_target.alive and not u.captain
-		and u.line < 0 and u.hold_t <= 0.0 and not u.fall
-		and (not u.wing or wing_free)
-		and not (u.team == "blue" and stance == "retreat")
-		and (bool(cfg.get("tutorial_aggressive", false)) or not F[u.team].out)
-	)
-
 func steer_ship(u: Ent.Unit, dt: float, has_target) -> void:
 	var aim_t = u.aim_tgt if u.aim_tgt != null else (has_target if (u.def.get("aimHull", 0) or u.def.has("siege_weapon")) and has_target != null else null)
 	var def = u.def
-	var fw = fwd_of(u.team)
 	var fwd_h = 0.0 if u.team == "blue" else PI
 	var slot: Vector2 = u.slot if u.has_slot else u.pos
-	# Attackers receive a real firing-lane destination instead of remaining glued
-	# to their formation slot. The lane is selected deterministically per hull.
-	if _uses_combat_approach(u, has_target):
-		# Anchor the approach vector to the assigned formation slot. Using the
-		# ship's changing position here makes the firing lane orbit with the hull.
-		var radial: Vector2 = slot - has_target.pos
-		if radial.length_squared() < 1.0:
-			radial = Vector2(0.0, -fw)
-		radial = radial.normalized()
-		var tangent: Vector2 = Vector2(-radial.y, radial.x)
-		# Once on the firing lane, maintain range with a slow, controlled strafe
-		# around the target. Larger hulls turn less sharply and therefore orbit more slowly.
-		var orbit_rate: float = {"s": 0.055, "m": 0.040, "l": 0.025}.get(u.size, 0.018)
-		var lane_side: float = -1.0 if u.id % 2 == 0 else 1.0
-		radial = radial.rotated(t * orbit_rate * lane_side)
-		tangent = Vector2(-radial.y, radial.x)
-		var min_range: float = has_target.rad + u.rad + 28.0
-		var firing_range: float = clampf(def.rng * (0.84 if def.get("siege", 0) else 0.72), min_range, maxf(min_range, def.rng - 12.0))
-		var lane_offset: float = minf(36.0, def.rng * 0.10) * lane_side
-		slot = has_target.pos + radial * firing_range + tangent * lane_offset
 	for s in stations:
 		if s.alive:
 			var fr: float = footprint(s.sid) + u.rad * 0.7
 			var off: Vector2 = slot - s.pos
 			if off.length() < fr:
 				slot = s.pos + (off.normalized() if off.length() > 0.5 else Vector2(0, -fwd_of(u.team))) * fr
-	var near = false
-	if has_target == null:
-		for e in enemies_of(u.team):
-			if e.pos.distance_to(u.pos) < def.rng + 130:
-				near = true
-				break
-	u.adv = 0.0 if u.captain or u.wing else clampf(u.adv + (10.0 if near else -18.0) * dt, 0, 14)
-	var target = Vector2(slot.x, slot.y + fw * u.adv)
-	var avoid: Vector2 = u.avoidance
-	var avoid_active: bool = avoid.length_squared() > 0.0001
-	if avoid_active:
-		target += avoid.normalized() * maxf(145.0, u.avoidance_distance * 1.8)
+	# Fleet movement translates assigned slots together; ships hold formation while turrets engage.
+	var target: Vector2 = slot
 	var dv = target - u.pos
 	var d = maxf(dv.length(), 0.001)
 	var max_v: float = def.sp * 1.15 * u.sp_k * (0.6 if u.slow_t > 0.0 else 1.0) * (1.25 if u.team == "blue" and stance == "retreat" else 1.0)
@@ -3208,14 +3081,10 @@ func steer_ship(u: Ent.Unit, dt: float, has_target) -> void:
 	var braking_speed: float = sqrt(maxf(0.0, 2.0 * def.acc * maxf(0.0, d - 10.0)))
 	var ds: float = minf(max_v, braking_speed) * ((0.25 + 0.75 * align) if far else 1.0)
 	var acc = dv / d * ds - u.vel
-	if avoid_active:
-		acc += avoid.normalized() * def.acc * 0.22
-	# Routine steering remains restrained; collision avoidance gets modest extra lateral authority.
-	var lateral_limit: float = def.acc * (0.42 if avoid_active else 0.20)
+	var lateral_limit: float = def.acc * 0.20
 	var al := clampf(acc.dot(lv), -lateral_limit, lateral_limit)
-	var af := clampf(acc.dot(fv), -def.acc * (0.22 if avoid_active else 0.16), def.acc)
-	# Preserve a useful cruise speed on long approaches, but never force it while
-	# avoiding traffic or inside the ship's calculated braking distance.
+	var af := clampf(acc.dot(fv), -def.acc * 0.16, def.acc)
+	# Preserve a useful cruise speed on long approaches while respecting the braking envelope.
 	if far and d > stopping_distance + 100.0:
 		var cruise_speed: float = max_v * 0.72
 		var forward_speed: float = u.vel.dot(fv)
@@ -3564,11 +3433,9 @@ func update(dt: float) -> void:
 				launch_from(st)
 	formation("blue", dt)
 	formation("red", dt)
-	_prepare_avoidance()
 	for u in units:
 		if u.alive:
 			_update_unit(u, dt)
-	_separate_overlapping_hulls()
 	units = units.filter(func(u): return u.alive)
 	_update_drones(dt)
 	for team in ["blue", "red"]:
@@ -3788,13 +3655,11 @@ func _update_unit(u: Ent.Unit, dt: float) -> void:
 		else:
 			u.slot = u.pos
 		u.has_slot = true
-		u.adv = 0.0
 		u.fall = false
 	elif u.captain:
 		u.od_t = maxf(0.0, u.od_t - dt)
 		u.slot = cap_goal if cap_goal != Vector2.INF else u.pos
 		u.has_slot = true
-		u.adv = 0.0
 		u.fall = false
 	elif not u.fall and hf < th and t - u.last_hit < 6:
 		u.fall = true
@@ -3837,19 +3702,16 @@ func _update_unit(u: Ent.Unit, dt: float) -> void:
 	if u.captain and cap_focus != null and cap_focus.alive and u.pos.distance_to(cap_focus.pos) < def.rng + 30.0:
 		tg = cap_focus   # the player's focus-fire order
 	if u.line >= 0 and lines.has(u.line):
+		# Battle-line ships keep their assigned slot while firing; they do not peel
+		# out to chase targets and break the shared advance/hold order.
 		var ln: Dictionary = lines[u.line]
-		if tg != null and tg.alive and u.warp_t <= 0.0 and u.pos.distance_to(tg.pos) < def.rng + 180.0:
-			u.line = -1
-			u.hold_t = 0.0
-		else:
-			u.slot = Vector2(u.line_off.x, float(ln.y) - fwd_of(u.team) * u.line_off.y)
-			u.has_slot = true
-			u.fall = false
+		u.slot = Vector2(u.line_off.x, float(ln.y) - fwd_of(u.team) * u.line_off.y)
+		u.has_slot = true
+		u.fall = false
 	if u.line < 0 and u.hold_t > 0.0:
 		u.hold_t -= dt
 		u.slot = u.hold_p
 		u.has_slot = true
-	u.avoid_target = tg if _uses_combat_approach(u, tg) and tg is Ent.Unit else null
 	steer_ship(u, dt, tg)
 	if def.get("pd", 0) and not (u.stun_t > 0):
 		pd_update(u, dt)
