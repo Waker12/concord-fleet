@@ -2858,7 +2858,7 @@ func _prepare_avoidance() -> void:
 				continue
 			var b_heavy: bool = b.size == "l" or b.def.get("cap", 0)
 			var gap: float = maxf(a.rad, a.length * 0.25) + maxf(b.rad, b.length * 0.25)
-			var pad: float = 38.0 if a_heavy and b_heavy else (30.0 if a_heavy or b_heavy else 34.0)
+			var pad: float = 46.0 if a_heavy and b_heavy else (38.0 if a_heavy or b_heavy else 42.0)
 			var clearance: float = gap + pad
 			var relative_velocity: Vector2 = a.vel - b.vel
 			var relative_speed_sq: float = relative_velocity.length_squared()
