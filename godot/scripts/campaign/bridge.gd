@@ -30,6 +30,34 @@ static func make_cfg(camp: Campaign, peaceful_opening := false) -> Dictionary:
 		# Keep the director active after the tutorial, but delay its first event.
 		"director_delay": 105.0 if peaceful_opening else 30.0, "strategic_campaign": true}
 
+## Stable tactical drop zones for persistent campaign fleets; seed by sector and fleet ID so reloads preserve placement.
+static func _fleet_drop_point(sim: Sim, node_id: int, fleet: Dictionary, team: String, reserved_arrival := Vector2.INF) -> Vector2:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = (node_id + 1) * 65537 + int(fleet.get("id", 0)) * 8191 + (173 if team == "blue" else 379)
+	var best := Vector2(DB.CX, DB.H * 0.5)
+	var best_score := -INF
+	for attempt in 36:
+		var p := Vector2(rng.randf_range(DB.W * 0.16, DB.W * 0.84), rng.randf_range(DB.H * 0.16, DB.H * 0.84))
+		var score := INF
+		for st in sim.stations:
+			if st.alive:
+				score = minf(score, p.distance_to(st.pos) - sim.footprint(st.sid) - 180.0)
+		for side in ["blue", "red"]:
+			var flag: Ent.Flag = sim.flag[side]
+			if flag.alive:
+				score = minf(score, p.distance_to(flag.pos) - flag.rad - 180.0)
+		for u in sim.units:
+			if u.alive:
+				score = minf(score, p.distance_to(u.pos) - 260.0)
+		if reserved_arrival != Vector2.INF:
+			score = minf(score, p.distance_to(reserved_arrival) - 360.0)
+		if score > best_score:
+			best = p
+			best_score = score
+		if score >= 0.0:
+			return p
+	return best
+
 static func make_sim(camp: Campaign, diff: String, arrive := Vector2.INF, peaceful_opening := false) -> Sim:
 	camp.live = true
 	var n: Dictionary = camp.nodes[camp.player.node]
@@ -67,7 +95,8 @@ static func make_sim(camp: Campaign, diff: String, arrive := Vector2.INF, peacef
 			var drop: Vector2 = f.get("reserve_drop_at", Vector2(DB.CX, DB.H * 0.45))
 			us = sim.warp_group_at("blue", f.ships, drop, int(f.id))
 		else:
-			us = sim.spawn_group("blue", f.ships, DB.LINES.blue.start)
+			var blue_drop := _fleet_drop_point(sim, n.id, f, "blue", arrive)
+			us = sim.warp_group_at("blue", f.ships, blue_drop, int(f.id))
 		for u in us:
 			u.fleet_tag = f.id
 			if (f.get("mcv", false) or f.get("support", false) or f.has("req")) and Art.has("ship:%s:green" % u.ship):
@@ -79,7 +108,8 @@ static func make_sim(camp: Campaign, diff: String, arrive := Vector2.INF, peacef
 		for f in camp.ships_at(Campaign.TEAM_ENEMY, camp.player.node):
 			if f.get("status", "") == "assembling":
 				continue
-			var us: Array = sim.spawn_group("red", f.ships, DB.LINES.red.start)
+			var red_drop := _fleet_drop_point(sim, n.id, f, "red", arrive)
+			var us: Array = sim.warp_group_at("red", f.ships, red_drop, int(f.id))
 			for u in us:
 				u.fleet_tag = f.id
 	if sim.director != null:
@@ -146,6 +176,8 @@ static func write_back(camp: Campaign, sim: Sim) -> void:
 				break
 		var ff := camp._add_fleet(side, n.id, [])
 		var se := {"id": fe.id, "dmg": fe.dmg}
+		if str(fe.get("vessel_name", "")) != "":
+			se["vessel_name"] = fe.vessel_name
 		if fe.ace != "":
 			se["ace"] = fe.ace
 		ff.ships = [se]
@@ -165,6 +197,8 @@ static func write_back(camp: Campaign, sim: Sim) -> void:
 		if not u.alive or u.leave_t >= 0.0 or u.captain or u.convoy  or u.ship == "brood" or u.team == "civ":
 			continue
 		var e := {"id": u.ship, "dmg": _unit_dmg(u)}
+		if u.vessel_name != "":
+			e["vessel_name"] = u.vessel_name
 		if u.ace != "" and u.ace != "Derelict":
 			e["ace"] = u.ace
 		if u.wing:

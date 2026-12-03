@@ -89,6 +89,8 @@ func shield_hit(e: Callable, a: float, cal := "m") -> void:
 ## Directional hull impacts: spark showers follow the incoming shot, making hits
 ## readable in crowded battles without adding expensive screen-wide effects.
 func impact(p: Vector2, cal := "m", from := Vector2.INF, weapon_type := "kinetic") -> void:
+	if not visible(p):
+		return
 	var incoming := (p - from).normalized() if from != Vector2.INF and p.distance_squared_to(from) > 0.01 else Vector2.RIGHT
 	var side := Vector2(-incoming.y, incoming.x)
 	var col := Color("#ffc078")
@@ -107,6 +109,7 @@ func impact(p: Vector2, cal := "m", from := Vector2.INF, weapon_type := "kinetic
 			parts.append({"k": "spark", "p": p, "v": Vector2(cos(a), sin(a)) * v, "life": rnd(0.12, 0.24), "max": 0.24, "col": Color("#eaf2fa")})
 		return
 	if cal == "m":
+		_impact_trace(p, incoming, col, 11.0, 1.2)
 		flash(p, 7.0, col, 0.11)
 		flash(p, 2.6, Color.WHITE, 0.045)
 		ring(p, 1.5, 9.0, col, 0.18, 0.9)
@@ -116,6 +119,7 @@ func impact(p: Vector2, cal := "m", from := Vector2.INF, weapon_type := "kinetic
 			parts.append({"k": "spark", "p": p, "v": Vector2(cos(a), sin(a)) * v + side * rnd(-24, 24), "life": rnd(0.16, 0.34), "max": 0.34, "col": col})
 		snd("hit_m", p)
 		return
+	_impact_trace(p, incoming, col, 16.0, 1.6)
 	flash(p, 14.0, col, 0.18)
 	flash(p, 4.5, Color.WHITE, 0.065)
 	ring(p, 2.0, 20.0, col, 0.29, 1.45)
@@ -131,6 +135,42 @@ func impact(p: Vector2, cal := "m", from := Vector2.INF, weapon_type := "kinetic
 		var a := incoming.angle() + rnd(-1.5, 1.5)
 		var v := rnd(35, 95)
 		chunks.append({"k": "bit", "p": p, "v": Vector2(cos(a), sin(a)) * v, "r": rnd(0, 6), "vr": rnd(-8, 8), "sz": rnd(1.2, 2.8), "life": rnd(0.5, 0.9), "max": 0.9})
+
+func _impact_trace(p: Vector2, incoming: Vector2, col: Color, length: float, width: float) -> void:
+	beams.append({
+		"k": "rail",
+		"f": p - incoming * length,
+		"t": p,
+		"life": 0.085,
+		"max": 0.085,
+		"col": col,
+		"w": width,
+		"core": Color("#fff5e8")
+	})
+
+func bridge_hit(p: Vector2, from: Vector2) -> void:
+	if not visible(p):
+		return
+	var incoming: Vector2 = (p - from).normalized() if from != Vector2.INF and p.distance_squared_to(from) > 0.01 else Vector2.RIGHT
+	var side := Vector2(-incoming.y, incoming.x)
+	var cyan := Color("#8feaff")
+	_impact_trace(p, incoming, cyan, 20.0, 2.0)
+	flash(p, 22.0, cyan, 0.18)
+	flash(p, 7.0, Color("#f4fdff"), 0.065)
+	ring(p, 2.0, 30.0, Color("#63dcff"), 0.34, 1.8)
+	ring(p, 1.0, 15.0, Color("#e5fbff"), 0.21, 1.0)
+	for i in 8:
+		var a: float = incoming.angle() + rnd(-0.9, 0.9)
+		var v: float = rnd(125.0, 210.0)
+		parts.append({"k": "spark", "p": p, "v": Vector2(cos(a), sin(a)) * v + side * rnd(-12.0, 12.0), "life": rnd(0.18, 0.34), "max": 0.34, "col": cyan if i % 3 != 0 else Color("#eafcff")})
+	for i in 3:
+		var a: float = incoming.angle() + rnd(-0.75, 0.75)
+		var v: float = rnd(85.0, 145.0)
+		parts.append({"k": "spark", "p": p, "v": Vector2(cos(a), sin(a)) * v, "life": rnd(0.16, 0.28), "max": 0.28, "col": Color("#ffb36b")})
+	for i in 2:
+		var a: float = incoming.angle() + rnd(-0.8, 0.8)
+		var v: float = rnd(28.0, 62.0)
+		chunks.append({"k": "bit", "p": p, "v": Vector2(cos(a), sin(a)) * v, "r": rnd(0.0, 6.0), "vr": rnd(-6.0, 6.0), "sz": rnd(1.4, 2.2), "life": rnd(0.3, 0.45), "max": 0.45})
 
 func text(p: Vector2, s: String, col: Color) -> void:
 	parts.append({"k": "text", "p": p, "v": Vector2(0, -16), "life": 1.3, "max": 1.3, "str": s, "col": col})
@@ -155,6 +195,15 @@ func slug(f: Vector2, to: Vector2, o := {}) -> void:
 	bolts.append(b)
 	flash(f, o.get("mr", 4.5) * 0.7, col, 0.07)
 	spark(f, 2, col, 50, 0.2)
+
+func siege_slug(f: Vector2, to: Vector2, o := {}) -> void:
+	var b = _mk(f, to, o.get("sp", 145.0))
+	var col: Color = o.get("col", DB.WC.hammer)
+	b.merge({"kind": "siege_slug", "col": col, "len": o.get("len", 28.0), "w": o.get("w", 6.0), "on_hit": o.get("on_hit")})
+	bolts.append(b)
+	flash(f, o.get("mr", 12.0), Color("#ffe1ab"), 0.16)
+	ring(f, 5.0, 30.0, col, 0.42, 2.0)
+	spark(f, 9, Color("#ffd18a"), 150.0, 0.34)
 
 func plasma(f: Vector2, to: Vector2, o := {}) -> void:
 	var b = _mk(f, to, o.get("sp", 230.0))
@@ -489,11 +538,11 @@ func update(dt: float) -> void:
 			b.hist.push_front(b.p)
 			if b.hist.size() > 7:
 				b.hist.pop_back()
-		elif b.kind == "hammer" and visible(b.p):
+		elif (b.kind == "hammer" or b.kind == "siege_slug") and visible(b.p):
 			var dir: Vector2 = b.v.normalized()
-			for e in 2:
-				parts.append({"k": "spark", "p": b.p - dir * rnd(4, 14) + Vector2(rnd(-3, 3), rnd(-3, 3)), "v": -b.v * 0.25 + Vector2(rnd(-40, 40), rnd(-40, 40)),
-					"life": rnd(0.2, 0.45), "max": 0.45, "col": Color("#ffb04a") if randf() < 0.5 else Color("#ffe2b0")})
+			for e in (5 if b.kind == "siege_slug" else 2):
+				parts.append({"k": "spark", "p": b.p - dir * rnd(4, 20) + Vector2(rnd(-5, 5), rnd(-5, 5)), "v": -b.v * 0.18 + Vector2(rnd(-55, 55), rnd(-55, 55)),
+					"life": rnd(0.2, 0.48), "max": 0.48, "col": b.col if b.kind == "siege_slug" else (Color("#ffb04a") if randf() < 0.5 else Color("#ffe2b0"))})
 		if b.life <= 0:
 			bolts.remove_at(i)
 			if b.on_hit != null:
@@ -834,6 +883,12 @@ func draw_over(g: CanvasItem) -> void:
 				var sz = 2.2 + sin(qq * PI) * 1.6
 				_dot(g, b.p - Vector2(0, lift), sz * 2.4, Color(1, 0.67, 0.35, 0.9))
 				g.draw_circle(b.p - Vector2(0, lift), sz * 0.5, Color(1, 0.94, 0.82))
+			"siege_slug":
+				var pr = 1.0 + sin(t * 24.0) * 0.08
+				_glow_line(g, b.p - dir * b.len, b.p, b.col, b.w * 1.15, 1.0, Color("#fff2d8"))
+				_dot(g, b.p, b.w * 1.4 * pr, Color(b.col, 0.72))
+				_dot(g, b.p, b.w * 0.58, Color.WHITE)
+				_ellipse_arc(g, b.p - dir * b.len * 0.72, b.w * 1.15, b.w * 1.15, 0, TAU, Color(b.col, 0.55), 1.6, 16)
 			"hammer":
 				var pr = 1.0 + sin(t * 38.0) * 0.12
 				_glow_line(g, b.p - dir * b.len, b.p, b.col, b.w * 0.8, 0.8, Color("#ffe6c0"))

@@ -88,6 +88,7 @@ func start(s: Sim) -> void:
 	sim = s
 	sim.fx.font = font
 	zoom_k = 1.0
+	_on_resize()
 	tutorial_waypoint.clear()
 	cam.position = Vector2(DB.CX, DB.H - _half_view().y)
 	cam_goal = Vector2.INF
@@ -97,8 +98,8 @@ func start(s: Sim) -> void:
 func _on_resize() -> void:
 	var vs = get_viewport_rect().size
 	cam.rotation = -PI / 2
-	# fit the lane (520 wide) across the screen height
-	base_zoom = vs.y / 600.0
+	# The camera is quarter-turned: world X maps to screen height, world Y to width.
+	base_zoom = minf(vs.y / maxf(600.0, DB.W), vs.x / maxf(600.0, DB.H))
 	_apply_zoom()
 
 func _apply_zoom() -> void:
@@ -408,6 +409,9 @@ func _draw_turret_mounts(g: CanvasItem, e, s: float, alpha := 1.0) -> void:
 	var bank_scale := 1.0 - absf(e.bank) * 0.12 if e.kind == Ent.UNIT else 1.0
 	var mounts: Array = e.d.get("turrets", [])
 	for i in mounts.size():
+		# The original primary turret is replaced by the independent siege hardpoint.
+		if e.kind == Ent.UNIT and e.def.has("siege_weapon") and i == int(e.def.siege_weapon.get("source_turret", -1)):
+			continue
 		var tt: Dictionary = mounts[i]
 		var p: Vector2 = e.pos + Vector2(tt.x * bank_scale, tt.y).rotated(e.rot) * s
 		var a: float = e.angs[i] if i < e.angs.size() else e.rot - PI / 2.0
@@ -418,12 +422,41 @@ func _draw_turret_mounts(g: CanvasItem, e, s: float, alpha := 1.0) -> void:
 		Art.draw(g, "tur:%s:top:%s" % [tt.type, e.team], tt.r * s, Color(1, 1, 1, alpha))
 	g.draw_set_transform(Vector2.ZERO)
 
+func _draw_siege_mount(g: CanvasItem, u: Ent.Unit, s: float, alpha := 1.0) -> void:
+	var profile: Dictionary = Sim.SIEGE_SLOT_PROFILES.get(u.ship, {})
+	if profile.is_empty():
+		return
+	var charge: float = clampf(u.siege_charge, 0.0, 1.0)
+	var pulse: float = 0.7 + 0.3 * sin(time * 15.0 + u.id)
+	var width: float = float(profile.width) * s
+	var length: float = float(profile.length) * s
+	var mount := Vector2(float(profile.mount_x), float(profile.mount_y))
+	var p: Vector2 = u.pos + mount.rotated(u.rot) * s
+	var recoil: float = u.siege_recoil * 2.2 * s
+	g.draw_set_transform(p, u.rot)
+	g.draw_colored_polygon(PackedVector2Array([
+		Vector2(-width * 0.72, 4.0 * s), Vector2(width * 0.72, 4.0 * s),
+		Vector2(width * 0.60, -length * 0.55), Vector2(width * 0.36, -length),
+		Vector2(-width * 0.36, -length), Vector2(-width * 0.60, -length * 0.55)
+	]), Color("#182432", alpha))
+	g.draw_rect(Rect2(-width * 0.52, -length + recoil, width * 1.04, length * 0.78), Color("#354452", alpha))
+	g.draw_rect(Rect2(-width * 0.30, -length + recoil, width * 0.60, length * 0.76), Color("#101a25", alpha))
+	g.draw_line(Vector2(-width * 0.42, -length * 0.88 + recoil), Vector2(-width * 0.42, -length * 0.12 + recoil), Color("#718091", alpha * 0.9), maxf(1.1, width * 0.14), true)
+	g.draw_line(Vector2(width * 0.42, -length * 0.88 + recoil), Vector2(width * 0.42, -length * 0.12 + recoil), Color("#718091", alpha * 0.9), maxf(1.1, width * 0.14), true)
+	g.draw_line(Vector2(0, -length * 0.08 + recoil), Vector2(0, -length * (0.12 + charge * 0.78) + recoil), Color(1.0, 0.53, 0.18, alpha * (0.3 + charge * 0.7)), maxf(1.4, width * (0.18 + charge * 0.24)), true)
+	g.draw_circle(Vector2(0, -length + recoil), width * (0.24 + charge * 0.26), Color("#ffac58", alpha * (0.5 + charge * 0.5) * pulse))
+	if charge > 0.01:
+		g.draw_circle(Vector2(0, -length + recoil), width * (0.55 + charge * 0.52), Color(1.0, 0.55, 0.18, alpha * (0.22 + charge * 0.28) * pulse))
+		g.draw_arc(Vector2(0, -length * 0.48), length * 0.50, -PI * 0.5, -PI * 0.5 + TAU * charge, 32, Color("#ffd28c", alpha * (0.55 + charge * 0.4)), maxf(1.2, width * 0.13), true)
+	g.draw_set_transform(Vector2.ZERO)
+
 func _draw_turrets(g: CanvasItem) -> void:
 	if sim == null:
 		return
 	for u in _sorted_units():
 		if u.alive and u.warp_t <= 0.0 and _vis(u.pos, u.length):
 			_draw_turret_mounts(g, u, u.s, _cloak_alpha(u))
+			_draw_siege_mount(g, u, u.s, _cloak_alpha(u))
 	for station in sim.stations:
 		if station.alive and _vis(station.pos, station.length):
 			_draw_turret_mounts(g, station, station.s)
@@ -519,8 +552,8 @@ func _draw_hull_damage(g: CanvasItem, e: Ent.Unit, s: float, alpha: float) -> vo
 			"minotaur": bridge_local = Vector2(0.0, -59.0)
 			"leviathan": bridge_local = Vector2(0.0, -58.2)
 		var bridge := bridge_local * s
-		var pulse := 0.68 + 0.32 * sin(time * 13.0 + float(e.id) * 0.7)
-		var strobe := 0.5 + 0.5 * sin(time * 31.0 + float(e.id) * 2.3)
+		var pulse := 0.72 + 0.28 * sin(time * 3.2 + float(e.id) * 0.7)
+		var strobe := 0.76 + 0.24 * sin(time * 4.2 + float(e.id) * 2.3)
 		# Broad cyan spill, hot centre and a crisp emergency halo.
 		g.draw_circle(bridge, 13.0 * s, Color(0.08, 0.62, 0.95, 0.10 * pulse * alpha))
 		g.draw_circle(bridge, 7.0 * s, Color(0.18, 0.82, 1.0, 0.18 * pulse * alpha))
@@ -531,9 +564,9 @@ func _draw_hull_damage(g: CanvasItem, e: Ent.Unit, s: float, alpha: float) -> vo
 		# Short electrical filaments flicker from the bridge housing onto nearby plating.
 		for j in 4:
 			var a: float = time * (4.0 + float(j) * 0.3) + float(j) * TAU / 4.0 + float(e.id)
-			var reach := (5.0 + 2.0 * sin(time * 27.0 + float(j) * 3.1)) * s
+			var reach := (5.0 + 2.0 * sin(time * 9.0 + float(j) * 3.1)) * s
 			var tip := bridge + Vector2(cos(a), sin(a)) * reach
-			var mid := bridge.lerp(tip, 0.55) + Vector2(sin(a * 3.0 + time * 17.0), cos(a * 2.0 - time * 19.0)) * 1.4 * s
+			var mid := bridge.lerp(tip, 0.55) + Vector2(sin(a * 3.0 + time * 7.0), cos(a * 2.0 - time * 8.0)) * 1.4 * s
 			g.draw_line(bridge, mid, Color(0.35, 0.86, 1.0, 0.72 * strobe * alpha), 0.9 * s, true)
 			g.draw_line(mid, tip, Color(0.88, 0.98, 1.0, 0.92 * strobe * alpha), 0.55 * s, true)
 		# Red-orange warning lamps contrast with the cold electrical arc.
@@ -775,7 +808,8 @@ func _draw_bg(g: CanvasItem) -> void:
 	var sun_k: float = backdrop.sun
 	g.draw_texture_rect(Art.dot, Rect2(sp - Vector2(900, 900), Vector2(1800, 1800)), false, Color(1.0, 0.86, 0.6, 0.18 * sun_k))
 	g.draw_texture_rect(Art.dot, Rect2(sp - Vector2(260, 260), Vector2(520, 520)), false, Color(1.0, 0.95, 0.8, 0.5 * sun_k))
-	var pc := Vector2(DB.W + 210.0, 820.0) + (cam.position - Vector2(DB.CX, 900.0)) * 0.55
+	var arena_mid_y: float = DB.H * 0.5
+	var pc := Vector2(DB.W + 210.0, arena_mid_y) + (cam.position - Vector2(DB.CX, arena_mid_y)) * 0.55
 	# draw the planet upright on screen (the camera is rotated a quarter turn)
 	var rot := _screen_rot()
 	g.draw_set_transform(pc, rot)
@@ -787,6 +821,20 @@ func _draw_bg(g: CanvasItem) -> void:
 		var p = Vector2(fposmod(i * 137.7 - off.x, DB.W + 200) - 100, fposmod(i * 263.3 - off.y, DB.H + 200) - 100)
 		if _vis(p, 4):
 			g.draw_rect(Rect2(p, Vector2(1, 1)), Color(0.82, 0.88, 1, 0.45))
+	# A readable arena perimeter makes the square tactical playfield distinct from the deep-space backdrop.
+	var frame := Rect2(Vector2.ZERO, Vector2(DB.W, DB.H))
+	g.draw_rect(frame, Color(0.20, 0.58, 0.75, 0.42), false, 2.0)
+	g.draw_rect(Rect2(Vector2(14, 14), Vector2(DB.W - 28, DB.H - 28)), Color(0.20, 0.58, 0.75, 0.10), false, 1.0)
+	var edge_col := Color(0.28, 0.72, 0.9, 0.78)
+	var mark := 58.0
+	g.draw_line(Vector2(0, 0), Vector2(mark, 0), edge_col, 2.2)
+	g.draw_line(Vector2(0, 0), Vector2(0, mark), edge_col, 2.2)
+	g.draw_line(Vector2(DB.W, 0), Vector2(DB.W - mark, 0), edge_col, 2.2)
+	g.draw_line(Vector2(DB.W, 0), Vector2(DB.W, mark), edge_col, 2.2)
+	g.draw_line(Vector2(0, DB.H), Vector2(mark, DB.H), edge_col, 2.2)
+	g.draw_line(Vector2(0, DB.H), Vector2(0, DB.H - mark), edge_col, 2.2)
+	g.draw_line(Vector2(DB.W, DB.H), Vector2(DB.W - mark, DB.H), edge_col, 2.2)
+	g.draw_line(Vector2(DB.W, DB.H), Vector2(DB.W, DB.H - mark), edge_col, 2.2)
 
 func _draw_ground(g: CanvasItem) -> void:
 	if sim == null:
