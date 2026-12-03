@@ -20,15 +20,19 @@ func _ready() -> void:
 	hud.setup(battle, world)
 	prologue.begin(battle, hud)
 	_check(prologue.stage == Prologue.Stage.REFIT, "Prologue did not begin at the refit step.")
-	_check(get_tree().paused, "The opening instruction did not pause the simulation.")
-	_check(not hud.comms_box.text_l.text.strip_edges().is_empty(), "The opening command text is blank while the instruction pauses gameplay.")
+	_check(not get_tree().paused, "The opening instruction paused the simulation.")
+	_check(hud.comms_box.text_l.text.is_empty(), "Opening dialogue should begin with a typewriter reveal.")
+	hud.comms_box._process(0.2)
+	_check(not hud.comms_box.text_l.text.is_empty() and hud.comms_box.text_l.text.length() < hud.comms_box.full.length(), "Opening dialogue did not reveal gradually.")
+	_check(hud.comms_box.position.y > get_viewport_rect().size.y * 0.6, "Comms dialogue is not positioned at the bottom of the screen.")
+	_check(battle.captain.arrive > 0.0 and battle.fx.flashes.any(func(f): return f.k in ["rift", "tunnel"]), "The opening player ship did not begin with a warp-in effect.")
 	_check(hud.comms_box.text_l.custom_minimum_size.y >= 30.0, "Comms dialogue has no reserved visible text height.")
 	_check(hud.comms_box.size.y >= 94.0, "The comms panel is too short to show its dialogue line.")
 
 	# Exercise the same callbacks wired to the tutorial's instruction buttons.
 	prologue._perform_refit()
 	_check(prologue.stage == Prologue.Stage.ACCEPT_MISSION, "Refit did not advance to mission acceptance.")
-	_check(get_tree().paused, "Mission acceptance instruction did not pause the simulation.")
+	_check(not get_tree().paused, "Mission acceptance instruction paused the simulation.")
 	prologue._accept_mission()
 	_check(prologue.stage == Prologue.Stage.OUTBOUND, "Accepting the mission did not start outbound travel.")
 	prologue._resume_flight()
@@ -43,8 +47,17 @@ func _ready() -> void:
 	battle.captain.pos = prologue.home
 	prologue.update(0.1)
 	_check(prologue.stage == Prologue.Stage.PATROL, "Returning home did not trigger the patrol encounter.")
+	_check(battle.units.filter(func(u): return u.alive and u.team == "red").is_empty(), "Patrol ships became visible before their warp-in completed.")
+	for tick in 25:
+		battle.update(0.1)
 	var patrol := battle.units.filter(func(u): return u.alive and u.team == "red")
-	_check(patrol.size() == 3, "Expected the authored three-ship patrol, found %d." % patrol.size())
+	_check(patrol.size() == 3, "Expected the authored three-ship patrol after its warp-in, found %d." % patrol.size())
+	var patrol_spaced := true
+	for i in patrol.size():
+		for j in range(i + 1, patrol.size()):
+			if patrol[i].pos.distance_to(patrol[j].pos) < 48.0:
+				patrol_spaced = false
+	_check(patrol_spaced, "Patrol warp-in left ships overlapping instead of in formation.")
 
 	# Clear the patrol, allow the false alarm beat, then inspect the named siege fleet.
 	for enemy in patrol:
@@ -53,6 +66,9 @@ func _ready() -> void:
 	_check(prologue.stage == Prologue.Stage.FALSE_ALARM, "Clearing the patrol did not trigger the false alarm.")
 	prologue.update(9.1)
 	_check(prologue.stage == Prologue.Stage.SIEGE, "The false alarm did not transition into the station siege.")
+	_check(battle.units.filter(func(u): return u.alive and u.team == "red").size() < 7, "Siege fleet appeared all at once instead of staging through warp-in.")
+	for tick in 70:
+		battle.update(0.1)
 	var first_wave := battle.units.filter(func(u): return u.alive and u.team == "red")
 	var kessa := first_wave.filter(func(u): return u.ship == "anvil" and u.ace == Prologue.NEMESIS)
 	_check(first_wave.size() == 7, "The first siege escort should contain seven ships; found %d." % first_wave.size())
@@ -63,8 +79,11 @@ func _ready() -> void:
 	prologue.update(0.1)
 	_check(prologue._siege_critical_said, "Critical station warning did not trigger below 45% integrity.")
 	prologue.update(22.0)
+	_check(prologue._siege_wave_two, "The second siege wave did not begin at 22 seconds.")
+	for tick in 70:
+		battle.update(0.1)
 	var siege_total := battle.units.filter(func(u): return u.alive and u.team == "red").size()
-	_check(prologue._siege_wave_two and siege_total >= 8, "The second siege wave did not arrive at 22 seconds.")
+	_check(siege_total >= 8, "The second siege wave did not complete its warp-in.")
 
 	# Force the station's actual destruction path and verify evacuation/handoff state.
 	battle.flag_down(battle.flag.blue)
