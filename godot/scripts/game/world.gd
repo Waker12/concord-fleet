@@ -693,7 +693,18 @@ func _flames(g: CanvasItem, e, s: float, thrust: float, alpha := 1.0) -> void:
 		var hp_pct: float = e.hp / maxf(1.0, e.maxhp)
 		var misfire := 0.12 if hp_pct < 0.20 and sin(time * 43.0 + i * 3.1) > 0.15 else 1.0
 		var lf: float = ew * 7.5 * flick * thrust * misfire
-		# wide halo around the nozzle
+		var screen_scale: float = cam.zoom.x if cam != null else zoom_k
+		var screen_width: float = ew * screen_scale
+		if screen_width < 0.85:
+			# Distant nozzles collapse to one team-colored streak: no per-engine polygon arrays.
+			g.draw_line(Vector2(ex, ey), Vector2(ex, ey + lf * 1.7), Color(te, (0.62 + 0.18 * thrust) * alpha * misfire), clampf(1.0 / maxf(0.15, screen_scale), 1.0, 5.0), true)
+			continue
+		if screen_width < 1.75:
+			# Mid-distance LOD keeps a readable halo and plume but skips the extra trail/core geometry.
+			g.draw_texture_rect(Art.dot, Rect2(Vector2(ex, ey + ew) - Vector2(ew, ew) * 2.8, Vector2(ew, ew) * 5.6), false, Color(te, (0.4 + 0.35 * thrust) * alpha))
+			g.draw_line(Vector2(ex, ey), Vector2(ex, ey + lf), Color(te, 0.88 * alpha * misfire), clampf(1.2 / maxf(0.15, screen_scale), 1.0, 6.0), true)
+			continue
+		# Full close-up plume: halo, long trail, team-colored body and white-hot core.
 		g.draw_texture_rect(Art.dot, Rect2(Vector2(ex, ey + ew * 1.2) - Vector2(ew, ew) * 4.6, Vector2(ew, ew) * 9.2), false, Color(te, (0.4 + 0.35 * thrust) * alpha))
 		# faint long trail
 		g.draw_polygon(PackedVector2Array([Vector2(ex - ew * 0.9, ey), Vector2(ex + ew * 0.9, ey), Vector2(ex + ew * 0.15, ey + lf * 2.2), Vector2(ex - ew * 0.15, ey + lf * 2.2)]),
