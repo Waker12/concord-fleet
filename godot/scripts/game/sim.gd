@@ -30,6 +30,9 @@ const ACE_NAMES := ["Vex Marrow", "Ilsa Corvane", "The Gray Widow", "Halden Rook
 ## Rare veteran vessels: the hull keeps its class identity while the vessel receives its own proper name.
 const NAMED_VESSELS := ["Spirit of Fire", "Light Eater", "The Eternity", "Oath of Dawn",
 	"Last Argument", "Starbreaker", "Quiet Resolve", "Pale Sovereign", "Unbroken", "Crown of Ash"]
+const DEFENSE_BATTERY_DAMAGE := 150.0
+const DEFENSE_BATTERY_COOLDOWN := 7.2
+const DEFENSE_BATTERY_SPLASH := 18.0
 var director: Director = null      # campaign only: surprises, hazards, morale
 var heat := 0.0                    # recent damage dealt (how hot the fight is)
 var range_k := 1.0                 # weapon range factor (nebula, ion storm)
@@ -1363,7 +1366,7 @@ func _update_warps(dt: float) -> void:
 					Audio.play("warp_heavy")
 					if vis(u.pos):
 						fx.kick(6)
-					announce.emit("%s %s HAS ARRIVED" % ["ALLIED" if w.team == "blue" else "ENEMY", DB.ships[u.ship].name.to_upper()],
+					announce.emit("%s %s HAS ARRIVED" % ["ALLIED" if w.team == "blue" else "ENEMY", (u.vessel_name if u.vessel_name != "" else DB.ships[u.ship].name).to_upper()],
 						Color("#1fd4c8") if w.team == "blue" else Color("#d8323c"))
 				"capital":
 					fx.flash(u.pos, 40, Color.WHITE, 0.5)
@@ -1373,7 +1376,7 @@ func _update_warps(dt: float) -> void:
 					Audio.play("warp_heavy")
 					fx.kick(12)
 					slowmo.emit()
-					announce.emit("%s CAPITAL SHIP %s HAS ARRIVED" % ["ALLIED" if w.team == "blue" else "ENEMY", DB.ships[u.ship].name.to_upper()],
+					announce.emit("%s CAPITAL SHIP %s HAS ARRIVED" % ["ALLIED" if w.team == "blue" else "ENEMY", (u.vessel_name if u.vessel_name != "" else DB.ships[u.ship].name).to_upper()],
 						Color("#1fd4c8") if w.team == "blue" else Color("#d8323c"))
 
 ## A named enemy ace: tougher, veteran rank, gold name tag; it drops a bounty when destroyed.
@@ -3231,8 +3234,8 @@ func update(dt: float) -> void:
 			if st.sid == "defense":
 				# A completed defense platform should threaten heavy hulls like a large warship,
 				# not merely chip them. Keep the Citadel's legacy battery unchanged.
-				st.cd = 7.2
-				fire_battery(st, 0, tg, 150, "", 18)
+				st.cd = DEFENSE_BATTERY_COOLDOWN
+				fire_battery(st, 0, tg, DEFENSE_BATTERY_DAMAGE, "", DEFENSE_BATTERY_SPLASH)
 			else:
 				st.cd = 8.4
 				fire_battery(st, 0, tg, 60, "", 14)
