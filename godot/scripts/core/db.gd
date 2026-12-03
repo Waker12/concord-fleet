@@ -2,16 +2,16 @@ extends Node
 ## Game data: hulls, stations, upgrades and rules, exported from the HTML prototype by
 ## tools/export_data.js. Also holds the shared palettes and turret constants.
 
-const W0 := 520.0         # skirmish lane width
-var W := 520.0            # this battle's map width (campaign sectors are near-square)
-const H0 := 1800.0        # full lane length (skirmish)
-var H := 1800.0           # this battle's lane length (campaign: siege sectors 1440, fleet-only arenas 1050)
+const W0 := 520.0         # reference width used by authored positions and field data
+var W := 1800.0           # standard tactical arena width; battles are square
+const H0 := 1800.0        # standard tactical arena length
+var H := 1800.0           # this battle's square arena length (campaign: 1440 or 1050)
 const WAVE := 20.0        # seconds per round: every dock launches together at the start of a round
 const OT_ROUND := 8        # overtime: from this round on, structures and flagships take more damage
 const OT_STEP := 0.2       # +20% per round past OT_ROUND
 const PLAN := 5.0         # seconds before each launch that the planning card is shown (time keeps running)
 const FORT := 0.5         # building armor: non-siege damage to structures and flagships
-var CX := 260.0
+var CX := 900.0
 const CAP_BUILD := 54.0
 const ZMIN := 0.5
 const ZMAX := 2.4
@@ -85,7 +85,7 @@ func ship_class(id: String) -> String:
 func class_name_of(id: String) -> String:
 	return CLASS_NAME[ship_class(id)]
 
-func set_lane(h: float, w := W0) -> void:
+func set_lane(h: float, w := H0) -> void:
 	H = h
 	W = w
 	CX = w / 2.0

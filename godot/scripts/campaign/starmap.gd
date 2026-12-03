@@ -75,8 +75,8 @@ class SectorPick extends Control:
 		for i in 9:
 			var x := size.x * i / 8.0
 			draw_line(Vector2(x, 0), Vector2(x, size.y), Color(0.12, 0.83, 0.78, 0.08), 1.0)
-		for i in 4:
-			var y := size.y * i / 3.0
+		for i in 9:
+			var y := size.y * i / 8.0
 			draw_line(Vector2(0, y), Vector2(size.x, y), Color(0.12, 0.83, 0.78, 0.08), 1.0)
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.12, 0.83, 0.78, 0.6), false, 1.0)
 		var font: Font = UI.mono
@@ -161,7 +161,8 @@ func _ready() -> void:
 	v.add_child(UI.label("ARRIVAL", 10, TEAL, UI.mono))
 	picker = SectorPick.new()
 	picker.view = self
-	picker.custom_minimum_size = Vector2(296, 104)
+	picker.custom_minimum_size = Vector2(168, 168)
+	picker.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	picker.mouse_filter = Control.MOUSE_FILTER_STOP
 	v.add_child(picker)
 	reserve_b = UI.button("Move reserve arrival", func():
@@ -390,6 +391,49 @@ func _fit() -> void:
 	scale = Vector2(k, k)
 	position = ((vs - Vector2(1280, 720) * k) / 2.0).floor()
 
+## Draw one compact, persistent hull marker per ship in a strategic fleet.
+## Unknown hostile compositions remain generic until sensors/intelligence identify them.
+func _draw_fleet_token(f: Dictionary, anchor: Vector2, col: Color, show_composition: bool) -> void:
+	var count: int = f.ships.size()
+	if count <= 0:
+		return
+	var columns: int = mini(5, count)
+	var rows: int = ceili(float(count) / float(columns))
+	var cell := 10.0
+	var panel_size := Vector2(columns * cell + 4.0, rows * cell + 4.0)
+	var panel := Rect2(anchor - panel_size * 0.5, panel_size)
+	draw_rect(panel, Color(0.012, 0.022, 0.035, 0.94))
+	draw_rect(panel, Color(col, 0.92), false, 1.0)
+	var facing := PI if f.team == Campaign.TEAM_ENEMY else 0.0
+	if not f.path.is_empty():
+		var travel := P(f.path[0]) - P(f.node)
+		if travel.length_squared() > 0.01:
+			facing = travel.angle() + PI / 2.0
+	var sprite_team := "red" if f.team == Campaign.TEAM_ENEMY else ("pirate" if f.team == Campaign.TEAM_PIRATE else ("old" if f.team == Campaign.TEAM_OLD else "blue"))
+	for i in count:
+		var unit_pos := panel.position + Vector2(2.0 + (i % columns + 0.5) * cell, 2.0 + (int(i / columns) + 0.5) * cell)
+		var sid: String = str(f.ships[i].get("id", ""))
+		var key := "ship:%s:%s" % [sid, sprite_team]
+		if show_composition and Art.has(key):
+			draw_set_transform(unit_pos, facing)
+			Art.draw(self, key, 0.105, Color(1, 1, 1, 0.98))
+			draw_set_transform(Vector2.ZERO)
+		else:
+			var mark := PackedVector2Array([unit_pos + Vector2(0, -3.7), unit_pos + Vector2(3.0, 2.6), unit_pos + Vector2(-3.0, 2.6)])
+			draw_colored_polygon(mark, col)
+
+func _draw_route_arrow(a: Vector2, b: Vector2, col: Color) -> void:
+	var direction := (b - a).normalized()
+	if direction.length_squared() < 0.01:
+		return
+	var center := a.lerp(b, 0.72)
+	var normal := Vector2(-direction.y, direction.x)
+	draw_colored_polygon(PackedVector2Array([
+		center + direction * 5.0,
+		center - direction * 4.0 + normal * 3.5,
+		center - direction * 4.0 - normal * 3.5
+	]), Color(col, 0.95))
+
 func _draw() -> void:
 	if camp == null:
 		return
@@ -545,18 +589,23 @@ func _draw() -> void:
 	var fleet_stack := {}
 	for f in camp.fleets:
 		var intel: bool = f.get("strategic_intel", false)
-		var disclosed: bool = camp.is_known(f.node) or intel
+		var disclosed: bool = f.team == Campaign.TEAM_ALLY or camp.is_known(f.node) or camp.is_visible(f.node) or intel
 		if not disclosed or f.get("nemesis", false) or f.team == "old":
 			continue
 		var col: Color = ALLY if f.team == Campaign.TEAM_ALLY else (DB.TEAMS.pirate.t if f.team == Campaign.TEAM_PIRATE else ENEMY)
 		var node_pos := P(f.node)
-		var stack_i: int = int(fleet_stack.get(f.node, 0))
-		fleet_stack[f.node] = stack_i + 1
-		var stack_off := Vector2((stack_i % 3) * 9.0, int(stack_i / 3) * 9.0)
-		var p0 := node_pos + (Vector2(-28, -14) if f.team == Campaign.TEAM_ALLY else Vector2(26, -16)) + stack_off
-		var tri := PackedVector2Array([p0 + Vector2(0, -8), p0 + Vector2(6, 4), p0 + Vector2(-6, 4)])
-		draw_colored_polygon(tri, col)
-		draw_string(font, p0 + Vector2(8, 6), str(f.ships.size()), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, col)
+		var stack_key := "%d:%s" % [f.node, f.team]
+		var stack_i: int = int(fleet_stack.get(stack_key, 0))
+		fleet_stack[stack_key] = stack_i + 1
+		# Keep allied and hostile hull strips on opposite sides of the sector marker;
+		# subsequent fleets get their own row/column instead of overlapping the previous marker.
+		var side_x: float = -1.0 if f.team == Campaign.TEAM_ALLY else 1.0
+		var stack_row: int = stack_i % 3
+		var stack_col: int = int(stack_i / 3)
+		var p0 := node_pos + Vector2(side_x * (60.0 + float(stack_col) * 58.0), -18.0 + float(stack_row) * 38.0)
+		var composition_known: bool = f.team == Campaign.TEAM_ALLY or intel or camp.is_visible(f.node)
+		_draw_fleet_token(f, p0, col, composition_known)
+		draw_string(font, p0 + Vector2(0, 31), str(f.ships.size()), HORIZONTAL_ALIGNMENT_CENTER, 30, 9, col)
 		# Allied plans and detected enemy operations expose their full route. Other
 		# hostile fleets reveal only their next hop when the destination is known.
 		var full_route: bool = f.team == Campaign.TEAM_ALLY or intel
@@ -568,18 +617,32 @@ func _draw() -> void:
 		elif route.size() > 1 and camp.is_known(route[1]):
 			draw_steps = 1
 		for step in draw_steps:
-			_dotted(P(route[step]), P(route[step + 1]), Color(col, 0.7 if step == 0 else 0.32))
+			var route_start := P(route[step])
+			var route_end := P(route[step + 1])
+			_dotted(route_start, route_end, Color(col, 0.82 if step == 0 else 0.32))
+			if step == 0:
+				_draw_route_arrow(route_start, route_end, col)
+		if draw_steps > 0:
+			var target_pos := P(route[draw_steps])
+			draw_arc(target_pos, 5.0, 0, TAU, 20, Color(col, 0.88), 1.2, true)
 		if f.get("status", "") == "assembling":
 			draw_arc(node_pos, 29.0 + 3.0 * sin(t * 4.0), 0, TAU, 40, Color(col, 0.95), 2.4, true)
-		if f.team == Campaign.TEAM_ALLY or intel:
-			var it: String = camp.intent(f)
-			if it != "hold":
-				var lbl: String = {"assemble": "ASSEMBLING", "deploy": "DEPLOYING", "escort": "CONCORDIA", "siege": "SIEGE", "attack": "ATTACK", "reinforce": "REINFORCE", "retreat": "RETREATING", "move": "MOVING", "hunt": "HUNTING"}.get(it, "MOVING")
-				var lp: Vector2 = (P(f.node) + P(f.path[0])) / 2.0 + Vector2(0, -8) if not f.path.is_empty() else node_pos + Vector2(0, 64)
-				var lk := "%d>%d" % [f.node, f.path[0] if not f.path.is_empty() else -1]
-				lp.y -= 11.0 * int(_lbl_seen.get(lk, 0))
-				_lbl_seen[lk] = int(_lbl_seen.get(lk, 0)) + 1
-				draw_string(font, lp + Vector2(-66, 0), lbl, HORIZONTAL_ALIGNMENT_CENTER, 132, 9, Color("#5be08a") if f.team == Campaign.TEAM_ALLY else ENEMY)
+		var intent_detail: bool = f.team == Campaign.TEAM_ALLY or intel
+		var intent_key: String = camp.intent(f) if intent_detail else (
+			"assemble" if f.get("status", "") == "assembling" else (
+			"engaged" if f.get("status", "") == "engaged" else ("move" if not f.path.is_empty() else "hold")))
+		var intent_name: String = {"assemble": "ASSEMBLING", "engaged": "IN CONTACT", "deploy": "DEPLOYING", "escort": "ESCORTING", "siege": "SIEGING", "attack": "ATTACKING", "reinforce": "REINFORCING", "retreat": "RETREATING", "move": "ADVANCING", "hunt": "HUNTING", "hold": "HOLDING"}.get(intent_key, "MOVING")
+		var prefix: String = "ALLY" if f.team == Campaign.TEAM_ALLY else ("PIRATE" if f.team == Campaign.TEAM_PIRATE else "HOSTILE")
+		var intent_label := "%s · %s" % [prefix, intent_name]
+		var lp: Vector2 = (P(f.node) + P(f.path[0])) / 2.0 + Vector2(0, -10) if not f.path.is_empty() else node_pos + Vector2(0, 68)
+		var lk := "%d>%d" % [f.node, f.path[0] if not f.path.is_empty() else -1]
+		lp.y -= 17.0 * int(_lbl_seen.get(lk, 0))
+		_lbl_seen[lk] = int(_lbl_seen.get(lk, 0)) + 1
+		var badge_col: Color = Color("#5be08a") if f.team == Campaign.TEAM_ALLY else col
+		var badge := Rect2(lp + Vector2(-55, -11), Vector2(110, 15))
+		draw_rect(badge, Color("#061018", 0.92))
+		draw_rect(badge, Color(badge_col, 0.8), false, 1.0)
+		draw_string(font, lp + Vector2(-53, 0), intent_label, HORIZONTAL_ALIGNMENT_CENTER, 106, 8, badge_col)
 	# you
 	var pp := P(camp.player.node)
 	draw_arc(pp, 30.0, 0, TAU, 40, Color(1, 1, 1, 0.9), 2.0, true)

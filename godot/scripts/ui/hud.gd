@@ -47,7 +47,6 @@ var side: VBoxContainer
 var sound_b: Button
 var speed_b: Button
 var bottom: HBoxContainer
-var stance_b = {}
 var warp_b: Button
 var research_b: Button
 var build_b: Button
@@ -82,7 +81,6 @@ func setup(s: Sim, w: World) -> void:
 	world = w
 	sim.toast.connect(show_toast)
 	close_sheet()
-	_set_stance_buttons()
 	_layout()
 
 # ------------------------------------------------------------------ construction
@@ -278,7 +276,6 @@ func _build() -> void:
 	bottom = UI.hbox(6)
 	add_child(bottom)
 	# Stance controls remain available through keyboard/game logic; tactical icons are intentionally hidden.
-	stance_b.clear()
 	var sp3 = Control.new()
 	sp3.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sp3.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -402,8 +399,6 @@ func _layout() -> void:
 		for child in sheet_rows.get_children():
 			child.queue_free()
 		_build_eng()
-	for s in stance_b:
-		_cap(stance_b[s], {"push": "1", "hold": "2", "retreat": "3"}[s] if desktop else "")
 
 func _refit_wide_layout() -> bool:
 	var viewport := get_viewport_rect().size
@@ -415,18 +410,10 @@ func _set_stance(s: String) -> void:
 	if sim == null:
 		return
 	sim.stance = s
-	_set_stance_buttons()
 	Audio.ui("tap")
 
 func set_stance(s: String) -> void:
 	_set_stance(s)
-
-func _set_stance_buttons() -> void:
-	for k in stance_b:
-		stance_b[k].set_pressed_no_signal(sim != null and sim.stance == k)
-		var g: Glyph = stance_b[k].get_meta("glyph")
-		g.col = Color("#04121f") if stance_b[k].button_pressed else UI.BLUE_L
-		g.queue_redraw()
 
 func set_speed_label(speed: float) -> void:
 	if speed_b != null:
@@ -763,16 +750,19 @@ func _ship_card(sid: String, action: String, cb: Callable, can: bool, note: Stri
 	head_row.add_child(tv)
 	v.add_child(head_row)
 	# stats
+	var displayed_range: String = "420" if sid == "anvil" else str(d.get("rng", u.get("rng", "")))
 	var grid := GridContainer.new()
 	grid.columns = 5
 	grid.add_theme_constant_override("h_separation", 14)
 	for st in [["HULL", str(int(u.get("hp", d.get("hu", 0)))), UI.HEAL], ["SHIELDS", str(int(u.get("sh", d.get("sh", 0)))), UI.SHIELD],
-			["ARMOR", str(int(d.get("ar", 0))), UI.MUTED], ["SPEED", str(d.get("spd", "")), UI.FG], ["RANGE", "%s (%d)" % [str(d.get("rng", "")), int(u.get("rng", 0))], UI.ACCENT]]:
+			["ARMOR", str(int(d.get("ar", 0))), UI.MUTED], ["SPEED", str(d.get("spd", "")), UI.FG], ["RANGE", displayed_range, UI.ACCENT]]:
 		var c := UI.vbox(0)
 		c.add_child(UI.label(st[0], 10, UI.MUTED, UI.mono))
 		c.add_child(UI.label(st[1], 14, st[2], UI.mono))
 		grid.add_child(c)
 	v.add_child(grid)
+	if Sim.SIEGE_SLOT_PROFILES.has(sid):
+		v.add_child(UI.label("DEDICATED SIEGE CANNON  ·  %.1f× STRUCTURE DAMAGE" % float(u.get("siege", 1.0)), 11, UI.ORE, UI.mono))
 	# armaments, coloured by damage type
 	v.add_child(UI.label("ARMAMENTS", 10, UI.MUTED, UI.mono))
 	for w in d.get("wpn", []):
@@ -1236,15 +1226,12 @@ func _build_inspect() -> void:
 		close_sheet()
 		return
 	var side_name: String = {"blue": "Allied", "red": "Enemy", "pirate": "Rust Clan", "old": "Old One", "civ": "Civilian"}.get(e.team, e.team)
-	sheet_title.text = side_name
-	sheet_note.text = ""
+	sheet_title.text = e.vessel_name if e is Ent.Unit and e.vessel_name != "" else side_name
+	sheet_note.text = (side_name + " · " + DB.ships[e.ship].name) if e is Ent.Unit and e.vessel_name != "" else ""
 	if e is Ent.Unit:
-		var identity := ""
-		if e.vessel_name != "":
-			identity += "  ·  VESSEL: " + e.vessel_name
-		if e.ace != "":
-			identity += "  ·  COMMANDER: " + e.ace
-		var tag: String = "Hull %d%% · Shields %d%%%s" % [roundi(100.0 * e.hp / maxf(1.0, e.maxhp)), roundi(100.0 * e.sh / maxf(1.0, e.maxsh)) if e.maxsh > 0 else 0, identity]
+		var commander: String = ("  ·  Commander " + e.ace) if e.ace != "" else ""
+		var tag: String = "Hull %d%% · Shields %d%%%s%s" % [roundi(100.0 * e.hp / maxf(1.0, e.maxhp)), roundi(100.0 * e.sh / maxf(1.0, e.maxsh)) if e.maxsh > 0 else 0,
+			commander, ("  ·  NAMED VESSEL" if e.vessel_name != "" else "")]
 		_ship_card(e.ship, "Close", close_sheet, true, tag)
 	else:
 		var d: Dictionary = DB.stations.get(e.sid, {})
@@ -2121,8 +2108,6 @@ func _process(dt: float) -> void:
 	front_b.visible = camp == null
 	warp_b.visible = camp == null
 	research_b.visible = camp == null
-	for k in stance_b:
-		stance_b[k].visible = camp == null
 	_update_hover()
 	_cap(eng_b, "K" if desktop else "")
 	if camp != null:

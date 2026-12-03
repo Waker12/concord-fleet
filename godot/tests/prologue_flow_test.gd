@@ -16,10 +16,13 @@ func _ready() -> void:
 
 	var prologue := Prologue.new()
 	var battle: Sim = prologue.create_sim("normal")
-	_check(battle.stations.filter(func(st): return st.team == "blue" and st.alive).size() >= 5, "Tutorial did not create a fortified allied base with multiple buildings.")
-	_check(battle.stations.any(func(st): return st.team == "blue" and st.sid == "defense" and st.alive), "Tutorial base is missing its defense platform.")
-	_check(Sim.DEFENSE_PLATFORM_DAMAGE >= 140.0, "Defense platform damage is not at large-hull threat level.")
-	_check(Sim.VESSEL_VARIANTS.size() >= 6 and Sim.VESSEL_VARIANTS.get("breacher", "") == "Light Eater", "Campaign named buffer-vessel roster is incomplete.")
+	var tutorial_base_ids: Array = battle.stations.filter(func(st): return st.team == "blue" and st.alive).map(func(st): return st.sid)
+	_check(["heavydock", "miningdock", "lab", "defense", "torpedo", "raytower"].all(func(id): return tutorial_base_ids.has(id)),
+		"Tutorial base must include production, economy, research and defensive structures.")
+	_check(battle.wing_free, "Tutorial escorts should be free to engage nearby hostiles.")
+	_check(Sim.DEFENSE_BATTERY_DAMAGE == 150.0 and Sim.DEFENSE_BATTERY_COOLDOWN == 7.2 and Sim.DEFENSE_BATTERY_SPLASH == 18.0,
+		"Defense platform battery profile is incorrect.")
+	_check(Sim.NAMED_VESSELS.size() >= 10, "Named-vessel roster is incomplete.")
 	_check(not Sim.named_hull_allowed("wasp") and Sim.named_hull_allowed("anvil"), "Named characters and vessels must be restricted to medium, large and capital hulls.")
 	_check(World.vessel_nameplate_mode("The Eternity", false, 100.0, 1.0) == 1, "Nearby named vessel should receive a compact nameplate.")
 	_check(World.vessel_nameplate_mode("The Eternity", true, 9000.0, 0.5) == 2, "Selected named vessel should retain its full nameplate at any zoom.")
@@ -27,6 +30,13 @@ func _ready() -> void:
 	_check(World.vessel_nameplate_mode("The Eternity", false, 500.0, 1.0) == 0, "Distant named vessels should not clutter the tactical view.")
 	_check(World.vessel_nameplate_mode("The Eternity", false, 9000.0, 0.5, true) == 1, "Tutorial named ships must keep a visible nameplate while the camera stages the siege.")
 	world.start(battle)
+	_check(is_equal_approx(DB.W, DB.H), "Tutorial tactical arena dimensions should be square.")
+	var viewport_size: Vector2 = get_viewport().get_visible_rect().size
+	var square_arena_edge_px: float = world.base_zoom * DB.W
+	_check(is_equal_approx(square_arena_edge_px, minf(viewport_size.x, viewport_size.y)),
+		"Square tactical arena must fit the shorter screen axis.")
+	_check(battle.flag.blue.pos.distance_to(Vector2(DB.CX, DB.by(1712.0))) < 0.1,
+		"Tutorial home flagship placement changed unexpectedly.")
 	hud.setup(battle, world)
 	prologue.begin(battle, hud)
 	var opening_warps := battle.units.filter(func(u): return u.team == "blue" and not u.captain and u.warp_t > 0.0)
