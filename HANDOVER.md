@@ -789,3 +789,12 @@ Next: node variety (siege / defend / assist / intercept framing, missions like B
 - Prior export at the green head: WASM 39,514,754 bytes, PCK 20,367,124 bytes, compressed workflow artifact 29,790,429 bytes. These file sizes do not establish actual network transfer or the new export size.
 - GitHub Pages preview deploy can lag the workflow’s “Publish PR preview” job: the artifact was present on `gh-pages`, but the URL returned 404 until GitHub’s separate Pages deployment finished. Recheck the final PR preview after the deployment action.
 - Remaining verification: final PR CI; compare new `[CF_ART] ... bake_ms` with baseline; visually inspect hull/rock sharpness; play the tutorial and confirm comms text; test mobile startup and memory. Browser movement/warp/combat visuals are not fully validated by headless QA.
+
+
+## Latest browser validation — 3 December 2026
+
+- The PR #43 preview initially showed an empty Earth Command box in an already-open tab. Reloading that cached tab fetched the newly published build; the opening dialogue text then rendered and remained visible while the prologue instruction paused the game.
+- The comms panel now reserves 94 logical pixels of height; its text label has a 30-pixel minimum height and top alignment. The prologue flow test now guards both layout sizes. This test-only follow-up is on head `e72afbe96779f03ed412d32b825b2da3b43ddb462` and needs its own CI pass; the preceding code head `872cb75cbeab56bcfd3449a6a8b03d042dee821f` passed all nine jobs.
+- Current preview runtime log on the tuned code head: art bake 6,306.9 ms; atlas estimate 11.9 MB, down from 14.6 MB. Desktop atlas settings are unchanged.
+- Export at the same code head: WASM 39,514,754 bytes; PCK 20,367,620 bytes; workflow artifact ZIP 29,791,037 bytes. These do not establish actual compressed network transfer. Atlas tuning speeds the post-export bake/memory use, not those file sizes; actual network-size optimization remains open.
+- PR #3 is closed without merge; PR #43 remains open against main. No production deploy or merge has been performed.
