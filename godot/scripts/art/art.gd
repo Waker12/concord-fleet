@@ -3,6 +3,7 @@ extends Node
 ## each ship draws as one textured quad per frame (plus its turrets). Port of render.js `bake`.
 
 signal baked
+signal bake_progress(stage: String, completed: int, total: int)
 
 # Desktop keeps the high-detail bake. Web/mobile use smaller atlases.
 var k_hull := 5.0
@@ -48,10 +49,24 @@ func headless() -> bool:
 
 ## Bake everything. Awaitable. In headless runs (tests) no rendering exists, so regions get
 ## placeholder sizes and textures stay null; the game logic still runs.
-func bake_all() -> void:
+func bake_all(benchmark_ship_ids: Array = []) -> void:
 	var bake_started_usec := Time.get_ticks_usec()
 	var jobs: Array = []
-	for team in ["blue", "red", "pirate", "old", "civ", "green"]:
+	var benchmark_mode: bool = not benchmark_ship_ids.is_empty()
+	var teams: Array = ["blue", "red"] if benchmark_mode else ["blue", "red", "pirate", "old", "civ", "green"]
+	for team in teams:
+		if benchmark_mode:
+			for ship_id_value in benchmark_ship_ids:
+				var ship_id: String = str(ship_id_value)
+				if DB.ships.has(ship_id):
+					jobs.append(_hull_job("ship:" + ship_id + ":" + team, DB.ships[ship_id], team))
+			# The benchmark's default simulation still draws the flagship and turret mounts.
+			jobs.append(_hull_job("st:flagship:" + team, DB.stations.flagship, team))
+			for turret_type in DB.TL.keys():
+				for layer in ["barrels", "top"]:
+					jobs.append({"key": "tur:%s:%s:%s" % [turret_type, layer, team], "kind": layer, "type": turret_type, "team": team, "k": k_tur,
+						"w": 4.9 * k_tur, "h": 2.8 * k_tur, "o": Vector2(1.4, 1.4) * k_tur, "off": Vector2(-1.4, -1.4)})
+			continue
 		if team == "green":
 			for id in DB.TASK_SHIPS:
 				jobs.append(_hull_job("ship:" + id + ":green", DB.ships[id], "green"))
@@ -107,16 +122,22 @@ func bake_all() -> void:
 	var page_tex: Array = []
 	atlas_page_count = pages.size()
 	atlas_estimated_bytes = 0
+	var bake_steps: int = pages.size() + 1
+	bake_progress.emit("Preparing atlas pages", 0, bake_steps)
 	for pi in pages.size():
 		var used := Vector2.ZERO
 		for j in pages[pi]:
 			used = used.max(j.pos + Vector2(j.w, j.h) + Vector2(2, 2))
 		var page_dimensions := Vector2i(ceili(used.x), ceili(used.y))
 		atlas_estimated_bytes += page_dimensions.x * page_dimensions.y * 4
+		bake_progress.emit("Baking atlas page %d/%d" % [pi + 1, pages.size()], pi, bake_steps)
 		page_tex.append(await _render_page(pages[pi], page_dimensions))
+		bake_progress.emit("Atlas pages complete", pi + 1, bake_steps)
 	for j in jobs:
 		regions[j.key] = {"tex": page_tex[j.page], "rect": Rect2(j.pos, Vector2(j.w, j.h)), "off": j.off, "k": j.k}
+	bake_progress.emit("Baking nebula", pages.size(), bake_steps)
 	nebula = await _render_nebula()
+	bake_progress.emit("Complete", bake_steps, bake_steps)
 	var bake_ms := float(Time.get_ticks_usec() - bake_started_usec) / 1000.0
 	print("[CF_ART] low_memory=%s atlas_pages=%d atlas_estimated_mb=%.1f nebula=%s bake_ms=%.1f" % [low_memory_target, atlas_page_count, atlas_estimated_bytes / 1048576.0, str(nebula_size), bake_ms])
 	is_ready = true
