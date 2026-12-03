@@ -20,10 +20,12 @@ func _ready() -> void:
 	_check(battle.stations.any(func(st): return st.team == "blue" and st.sid == "defense" and st.alive), "Tutorial base is missing its defense platform.")
 	_check(Sim.DEFENSE_PLATFORM_DAMAGE >= 140.0, "Defense platform damage is not at large-hull threat level.")
 	_check(Sim.VESSEL_VARIANTS.size() >= 6 and Sim.VESSEL_VARIANTS.get("breacher", "") == "Light Eater", "Campaign named buffer-vessel roster is incomplete.")
+	_check(not Sim.named_hull_allowed("wasp") and Sim.named_hull_allowed("anvil"), "Named characters and vessels must be restricted to medium, large and capital hulls.")
 	_check(World.vessel_nameplate_mode("The Eternity", false, 100.0, 1.0) == 1, "Nearby named vessel should receive a compact nameplate.")
 	_check(World.vessel_nameplate_mode("The Eternity", true, 9000.0, 0.5) == 2, "Selected named vessel should retain its full nameplate at any zoom.")
 	_check(World.vessel_nameplate_mode("", true, 0.0, 1.0) == 0, "Unnamed ships must not receive individual nameplates.")
 	_check(World.vessel_nameplate_mode("The Eternity", false, 500.0, 1.0) == 0, "Distant named vessels should not clutter the tactical view.")
+	_check(World.vessel_nameplate_mode("The Eternity", false, 9000.0, 0.5, true) == 1, "Tutorial named ships must keep a visible nameplate while the camera stages the siege.")
 	world.start(battle)
 	hud.setup(battle, world)
 	prologue.begin(battle, hud)
@@ -91,6 +93,21 @@ func _ready() -> void:
 	prologue.update(9.1)
 	_check(prologue.stage == Prologue.Stage.SIEGE, "The false alarm did not transition into the station siege.")
 	_check(battle.units.filter(func(u): return u.alive and u.team == "red").size() < 7, "Siege fleet appeared all at once instead of staging through warp-in.")
+	var first_wave_warps: Array = battle.pending_warps.filter(func(w): return w.team == "red")
+	var first_min_y := 1.0
+	var first_max_y := 0.0
+	var first_sum_y := 0.0
+	for arrival in first_wave_warps:
+		var normalized_y: float = arrival.pos.y / DB.H
+		first_min_y = minf(first_min_y, normalized_y)
+		first_max_y = maxf(first_max_y, normalized_y)
+		first_sum_y += normalized_y
+	_check(first_min_y >= 0.40 and first_max_y <= 0.72, "First siege wave did not warp into the upper-middle approach zone.")
+	var previous_rank := -1
+	for arrival in first_wave_warps:
+		var arrival_rank: int = {"light": 0, "medium": 1, "large": 2, "capital": 3}.get(str(arrival.cls), 3)
+		_check(arrival_rank >= previous_rank, "Siege formation did not put smaller hull classes ahead of heavier hulls.")
+		previous_rank = arrival_rank
 	for tick in 70:
 		battle.update(0.1)
 	var first_wave := battle.units.filter(func(u): return u.alive and u.team == "red")
@@ -105,8 +122,19 @@ func _ready() -> void:
 	battle.flag.blue.hp = battle.flag.blue.maxhp * 0.40
 	prologue.update(0.1)
 	_check(prologue._siege_critical_said, "Critical station warning did not trigger below 45% integrity.")
+	var pending_before_second_wave: int = battle.pending_warps.size()
 	prologue.update(22.0)
 	_check(prologue._siege_wave_two, "The second siege wave did not begin at 22 seconds.")
+	var second_wave_warps: Array = battle.pending_warps.slice(pending_before_second_wave).filter(func(w): return w.team == "red")
+	var second_min_y := 1.0
+	var second_max_y := 0.0
+	var second_sum_y := 0.0
+	for arrival in second_wave_warps:
+		var normalized_y: float = arrival.pos.y / DB.H
+		second_min_y = minf(second_min_y, normalized_y)
+		second_max_y = maxf(second_max_y, normalized_y)
+		second_sum_y += normalized_y
+	_check(second_min_y >= 0.50 and second_max_y <= 0.94 and second_sum_y / maxf(1.0, float(second_wave_warps.size())) > first_sum_y / maxf(1.0, float(first_wave_warps.size())) + 0.08, "Second siege wave did not warp into the lower-middle approach zone.")
 	for tick in 70:
 		battle.update(0.1)
 	var siege_total := battle.units.filter(func(u): return u.alive and u.team == "red").size()
