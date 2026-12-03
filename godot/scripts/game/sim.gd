@@ -2842,7 +2842,7 @@ func _uses_combat_approach(u: Ent.Unit, has_target) -> bool:
 	)
 
 func steer_ship(u: Ent.Unit, dt: float, has_target) -> void:
-	var aim_t = u.aim_tgt if u.aim_tgt != null else (has_target if u.def.get("aimHull", 0) and has_target != null else null)
+	var aim_t = u.aim_tgt if u.aim_tgt != null else (has_target if (u.def.get("aimHull", 0) or u.def.has("siege_weapon")) and has_target != null else null)
 	var def = u.def
 	var fw = fwd_of(u.team)
 	var fwd_h = 0.0 if u.team == "blue" else PI
@@ -2893,7 +2893,12 @@ func steer_ship(u: Ent.Unit, dt: float, has_target) -> void:
 	# Ships handle like ships at sea: the hull points where it is going, turning needs way on, and big hulls
 	# turn slowly. Only fixed-gun ships swing the hull to aim.
 	var want: float
-	if far:
+	var siege_target_in_range: bool = def.has("siege_weapon") and aim_t != null and aim_t.alive and u.pos.distance_to(aim_t.pos) <= def.rng + 24.0
+	if siege_target_in_range:
+		# A spinal cannon must aim at its target even when the ship is still
+		# offset from its formation slot; slot travel must not mask target alignment.
+		want = atan2(aim_t.pos.x - u.pos.x, -(aim_t.pos.y - u.pos.y))
+	elif far:
 		want = atan2(dv.x, -dv.y)
 	elif (def.get("aimHull", 0) or def.has("siege_weapon")) and aim_t != null:
 		want = atan2(aim_t.pos.x - u.pos.x, -(aim_t.pos.y - u.pos.y))
@@ -3390,9 +3395,13 @@ func _update_siege_slot(u: Ent.Unit, tg, dt: float) -> void:
 					var enemy_flag: Ent.Flag = flag[other(u.team)]
 					if enemy_flag.alive and enemy_flag != target and enemy_flag.pos.distance_to(point) < radius + enemy_flag.rad:
 						damage_w(slot_weapon, enemy_flag, float(slot_weapon.dmg) * 0.45, "kinetic", from, "m", u, true)
-					for enemy in enemies_of(u.team):
-						if enemy != target and enemy.pos.distance_to(point) < radius + enemy.rad:
-							damage_w(slot_weapon, enemy, float(slot_weapon.dmg) * 0.35, "kinetic", from, "m", u, true)})
+					# The dedicated siege cannon's blast is structural when aimed at a
+					# base; it only damages ships with its reduced anti-ship multiplier
+					# when the cannon itself is engaging a ship target.
+					if target is Ent.Unit:
+						for enemy in enemies_of(u.team):
+							if enemy != target and enemy.pos.distance_to(point) < radius + enemy.rad:
+								damage_w(slot_weapon, enemy, float(slot_weapon.dmg) * 0.35, "kinetic", from, "m", u, true)})
 			fx.kick(3.5)
 			fx.snd("battery_fire_huge", from)
 			shots_by["siege_cannon"] = int(shots_by.get("siege_cannon", 0)) + 1
