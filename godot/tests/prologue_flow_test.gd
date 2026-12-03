@@ -122,7 +122,9 @@ func _ready() -> void:
 		first_min_y = minf(first_min_y, normalized_y)
 		first_max_y = maxf(first_max_y, normalized_y)
 		first_sum_y += normalized_y
-	_check(first_min_y >= 0.32 and first_max_y <= 0.72, "First siege battle line did not deploy within the upper-middle approach zone (%.2f–%.2f)." % [first_min_y, first_max_y])
+	_check(first_min_y >= 0.02 and first_max_y <= 0.14, "First siege wave must warp in at the far map edge, not near Earth Station (%.2f–%.2f)." % [first_min_y, first_max_y])
+	_check(world.zoom_k >= 1.25 and world.manual_t > 0.0 and world.cam_goal.distance_to(Vector2(clampf(DB.CX, world._half_view().x, DB.W - world._half_view().x), world._half_view().y)) < 0.1,
+		"Camera did not pan and zoom to the first remote siege arrival.")
 	var previous_rank := -1
 	for arrival in first_wave_warps:
 		var arrival_rank: int = {"light": 0, "medium": 1, "large": 2, "capital": 3}.get(str(arrival.cls), 3)
@@ -154,7 +156,11 @@ func _ready() -> void:
 		second_min_y = minf(second_min_y, normalized_y)
 		second_max_y = maxf(second_max_y, normalized_y)
 		second_sum_y += normalized_y
-	_check(second_min_y >= 0.50 and second_max_y <= 0.94 and second_sum_y / maxf(1.0, float(second_wave_warps.size())) > first_sum_y / maxf(1.0, float(first_wave_warps.size())) + 0.08, "Second siege wave did not warp into the lower-middle approach zone.")
+	_check(second_min_y >= 0.02 and second_max_y <= 0.17, "Second siege wave must also warp in at the far map edge (%.2f–%.2f)." % [second_min_y, second_max_y])
+	var expected_edge_focus := Vector2(clampf(DB.CX, world._half_view().x, DB.W - world._half_view().x), world._half_view().y)
+	print("[PROLOGUE_FLOW] second-wave camera: zoom=%.2f manual=%.2f goal=%s expected=%s" % [world.zoom_k, world.manual_t, world.cam_goal, expected_edge_focus])
+	_check(world.zoom_k >= 1.25 and world.manual_t > 0.0 and world.cam_goal.distance_to(expected_edge_focus) < 0.1,
+		"Camera did not return to the remote entry edge for the second siege wave.")
 	for tick in 70:
 		battle.update(0.1)
 	var siege_total := battle.units.filter(func(u): return u.alive and u.team == "red").size()
