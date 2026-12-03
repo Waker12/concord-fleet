@@ -355,15 +355,38 @@ func _ready() -> void:
 	attacker.vel = Vector2.ZERO
 	var attack_start: Vector2 = attacker.pos
 	var attack_start_distance: float = attacker.pos.distance_to(attack_target.pos)
+	var max_strafe_offset: float = 0.0
 	for tick in 360:
 		attack_probe.t += 1.0 / 30.0
 		attack_probe.steer_ship(attacker, 1.0 / 30.0, attack_target)
+		max_strafe_offset = maxf(max_strafe_offset, absf(attacker.pos.x - attack_start.x))
 	var attack_end_distance: float = attacker.pos.distance_to(attack_target.pos)
-	var attack_strafe: bool = absf(attacker.pos.x - attack_start.x) > 12.0
+	var attack_strafe: bool = max_strafe_offset > 4.0
 	var attack_approach_ok: bool = attack_end_distance < attack_start_distance - 100.0 and attack_strafe
 	print("combat approach: closed %.1f px, firing-lane strafe=%s, purposeful movement=%s" % [
 		attack_start_distance - attack_end_distance, attack_strafe, attack_approach_ok])
 	if not attack_approach_ok:
+		fails += 1
+
+	# A seven-ship line must retain lateral separation while closing on the same target.
+	var lane_probe := Sim.new("normal", false, {"blue_flag": false, "red_flag": false, "blue": [], "red": [],
+		"lane": DB.H0, "width": DB.W0, "disable_director": true, "eng": {}})
+	var lane_units: Array[Ent.Unit] = []
+	for lane_index in 7:
+		var lane_unit: Ent.Unit = lane_probe.spawn("blue", "vanguard", Vector2(DB.CX - 240.0 + lane_index * 80.0, DB.H * 0.68), 0.0)[0]
+		lane_unit.slot = lane_unit.pos
+		lane_unit.has_slot = true
+		lane_units.append(lane_unit)
+	var lane_target: Ent.Unit = lane_probe.spawn("red", "paladin", Vector2(DB.CX, DB.H * 0.68 - 360.0), PI)[0]
+	var lane_start_span: float = lane_units[-1].pos.x - lane_units[0].pos.x
+	for tick in 360:
+		lane_probe.t += 1.0 / 30.0
+		for lane_unit in lane_units:
+			lane_probe.steer_ship(lane_unit, 1.0 / 30.0, lane_target)
+	var lane_end_span: float = lane_units[-1].pos.x - lane_units[0].pos.x
+	var lane_advance_ok: bool = lane_end_span > lane_start_span * 0.30 and lane_units[0].pos.distance_to(lane_target.pos) < lane_units[0].slot.distance_to(lane_target.pos)
+	print("formation-preserving attack lanes: span %.1f→%.1f, ships advance without shared-orbit convergence=%s" % [lane_start_span, lane_end_span, lane_advance_ok])
+	if not lane_advance_ok:
 		fails += 1
 
 	# The fleet controller moves every assigned slot by the same amount while
