@@ -136,7 +136,7 @@ func _init(difficulty := "normal", with_captain := true, config := {}) -> void:
 		cap[xt] = 99
 		tier[xt] = 3
 		pending[xt] = false
-	DB.set_lane(float(config.get("lane", DB.H0)), float(config.get("width", DB.W0)))
+	DB.set_lane(float(config.get("lane", DB.H0)), float(config.get("width", DB.H0)))
 	diff = DIFF.get(difficulty, DIFF.normal)
 	cap.red = diff.cap
 	for w in [[125.0, "wraith"]]:
@@ -214,7 +214,8 @@ func _init(difficulty := "normal", with_captain := true, config := {}) -> void:
 		for i in int(cfg.get("blackboxes", 0)):
 			loot.append({"pos": Vector2(randf_range(60.0, DB.W - 60.0), randf_range(DB.H * 0.25, DB.H * 0.6)), "vel": Vector2.ZERO, "kind": "blackbox", "amt": 0, "t": -999.0})
 	for sp in ([] if campaign else RELAY_SPOTS):
-		relays.append({"pos": Vector2(sp[0], sp[1]), "prog": 0.0, "owner": "", "contested": false})
+		var relay_x: float = DB.CX + (float(sp[0]) - DB.W0 * 0.5) * DB.W / DB.W0
+		relays.append({"pos": Vector2(relay_x, sp[1]), "prog": 0.0, "owner": "", "contested": false})
 	for team in ["blue", "red"]:
 		var dock: Ent.Station = null
 		for s in stations:
@@ -245,7 +246,7 @@ func fwd_of(t2: String) -> float:
 
 func slot_pos(team: String, i: int) -> Vector2:
 	var s: Array = SLOTS[i]
-	var x: float = DB.CX + (float(s[0]) - DB.W0 / 2.0) * minf(DB.W / DB.W0, 1.6)
+	var x: float = DB.CX + (float(s[0]) - DB.W0 / 2.0) * DB.W / DB.W0
 	var y: float = DB.by(s[1])
 	if campaign:
 		# each sector lays its bases out differently (seeded by the node, so it's the same every visit)
