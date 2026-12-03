@@ -3104,20 +3104,22 @@ func _steer_ship_impl(u: Ent.Unit, dt: float, has_target) -> void:
 	var fwd_h = 0.0 if u.team == "blue" else PI
 	var slot: Vector2 = u.slot if u.has_slot else u.pos
 	if _uses_combat_approach(u, has_target):
-		# Choose the lane from the assigned formation slot, not the moving hull position.
-		# This makes the approach converge instead of chasing an orbit that moves with the ship.
+		# Advance each ship along its own assigned formation lane instead of converging
+		# every combatant onto a shared orbit around the target.
 		var radial: Vector2 = slot - has_target.pos
+		var current_range: float = radial.length()
 		if radial.length_squared() < 1.0:
 			radial = Vector2(0.0, -fwd_of(u.team))
 		radial = radial.normalized()
-		var lane_side: float = -1.0 if u.id % 2 == 0 else 1.0
-		var orbit_rate: float = {"s": 0.055, "m": 0.040, "l": 0.025}.get(u.size, 0.018)
-		radial = radial.rotated(t * orbit_rate * lane_side)
-		var tangent := Vector2(-radial.y, radial.x)
 		var min_range: float = has_target.rad + u.rad + 28.0
 		var firing_range: float = clampf(def.rng * (0.84 if def.get("siege", 0) else 0.72), min_range, maxf(min_range, def.rng - 12.0))
-		var lane_offset: float = minf(36.0, def.rng * 0.10) * lane_side
-		slot = has_target.pos + radial * firing_range + tangent * lane_offset
+		var advance_distance: float = maxf(0.0, current_range - firing_range)
+		slot -= radial * advance_distance
+		# Small deterministic lateral strafing keeps a ship active without orbiting or drifting.
+		var tangent := Vector2(-radial.y, radial.x)
+		var strafe_phase: float = t * 0.72 + float(u.id) * 0.43
+		var strafe_amplitude: float = minf(18.0, maxf(8.0, u.rad * 0.35))
+		slot += tangent * sin(strafe_phase) * strafe_amplitude
 	for s in stations:
 		if s.alive:
 			var fr: float = footprint(s.sid) + u.rad * 0.7
