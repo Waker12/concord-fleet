@@ -1245,7 +1245,7 @@ func _build_inspect() -> void:
 		if e.vessel_name != "":
 			sheet_title.text = e.vessel_name
 			sheet_note.text = side_name + " · " + DB.ships[e.ship].name
-		var identity := ("  ·  COMMANDER: " + e.ace) if e.ace != "" else ""
+		var identity: String = ("  ·  COMMANDER: " + e.ace) if e.ace != "" else ""
 		var tag: String = "Hull %d%% · Shields %d%%%s%s" % [roundi(100.0 * e.hp / maxf(1.0, e.maxhp)), roundi(100.0 * e.sh / maxf(1.0, e.maxsh)) if e.maxsh > 0 else 0, identity, "  ·  NAMED VESSEL" if e.vessel_name != "" else ""]
 		_ship_card(e.ship, "Close", close_sheet, true, tag)
 	else:
