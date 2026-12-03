@@ -2862,13 +2862,13 @@ func _prepare_avoidance() -> void:
 			var clearance: float = gap + pad
 			var relative_velocity: Vector2 = a.vel - b.vel
 			var relative_speed_sq: float = relative_velocity.length_squared()
-			var limit: float = clearance * 1.32
-			var max_reach: float = sqrt(relative_speed_sq) * 1.8 + limit
+			var limit: float = clearance * 1.45
+			var max_reach: float = sqrt(relative_speed_sq) * 2.4 + limit
 			if dist_sq > max_reach * max_reach:
 				continue
 			var closest_time: float = 0.0
 			if relative_speed_sq > 1.0:
-				closest_time = clampf(-away.dot(relative_velocity) / relative_speed_sq, 0.0, 1.8)
+				closest_time = clampf(-away.dot(relative_velocity) / relative_speed_sq, 0.0, 2.4)
 			var closest_delta: Vector2 = away + relative_velocity * closest_time
 			var closest_sq: float = closest_delta.length_squared()
 			if closest_sq >= limit * limit:
@@ -2971,7 +2971,7 @@ func steer_ship(u: Ent.Unit, dt: float, has_target) -> void:
 	var avoid: Vector2 = u.avoidance
 	var avoid_active: bool = avoid.length_squared() > 0.0001
 	if avoid_active:
-		target += avoid.normalized() * maxf(110.0, u.avoidance_distance * 1.5)
+		target += avoid.normalized() * maxf(145.0, u.avoidance_distance * 1.8)
 	var dv = target - u.pos
 	var d = maxf(dv.length(), 0.001)
 	var max_v: float = def.sp * 1.15 * u.sp_k * (0.6 if u.slow_t > 0.0 else 1.0) * (1.25 if u.team == "blue" and stance == "retreat" else 1.0)
@@ -3004,9 +3004,9 @@ func steer_ship(u: Ent.Unit, dt: float, has_target) -> void:
 	var ds: float = minf(max_v, braking_speed) * ((0.25 + 0.75 * align) if far else 1.0)
 	var acc = dv / d * ds - u.vel
 	if avoid_active:
-		acc += avoid.normalized() * def.acc * 0.18
+		acc += avoid.normalized() * def.acc * 0.22
 	# Routine steering remains restrained; collision avoidance gets modest extra lateral authority.
-	var lateral_limit: float = def.acc * (0.32 if avoid_active else 0.20)
+	var lateral_limit: float = def.acc * (0.42 if avoid_active else 0.20)
 	var al := clampf(acc.dot(lv), -lateral_limit, lateral_limit)
 	var af := clampf(acc.dot(fv), -def.acc * (0.22 if avoid_active else 0.16), def.acc)
 	# Preserve a useful cruise speed on long approaches, but never force it while
