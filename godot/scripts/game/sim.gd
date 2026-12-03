@@ -3104,6 +3104,9 @@ func _uses_combat_approach(u: Ent.Unit, has_target) -> bool:
 	return (
 		has_target != null and has_target.alive and not u.captain
 		and u.line < 0 and u.hold_t <= 0.0 and not u.fall
+		# Dedicated siege hulls follow their structural assault slot; ordinary
+		# weapon targeting must not pull them off course toward screening ships.
+		and not u.def.has("siege_weapon")
 		and (not u.wing or wing_free)
 		and not (u.team == "blue" and stance == "retreat")
 		and (bool(cfg.get("tutorial_aggressive", false)) or not F[u.team].out)
