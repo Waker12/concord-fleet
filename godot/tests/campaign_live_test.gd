@@ -613,13 +613,23 @@ func _ready() -> void:
 	var edge_ok: bool = bs.units.filter(func(u): return u.team == "red").any(func(u): return u.pos.y < DB.H * 0.35)
 	var cc := Campaign.new(10)
 	var cs2: Sim = CampaignBridge.make_sim(cc, "normal")
+	# Director.army() intentionally uses the engine RNG for varied compositions.
+	# Pin that RNG here so this formation-readiness regression tests one repeatable clash.
+	seed(10010)
 	cs2.director._ev_clash()
 	for i in 30 * 9:
 		cs2.update(1.0 / 30.0)
 	var holders: Array = cs2.units.filter(func(u): return u.alive and u.line >= 0)
 	for u in holders:
 		u.hold_p = u.pos
-	var held_still: bool = not holders.is_empty() and holders.all(func(u): return u.pos.distance_to(Vector2(u.line_off.x, float(cs2.lines[u.line].y) - cs2.fwd_of(u.team) * u.line_off.y)) < 60.0)
+	var max_slot_error: float = 0.0
+	for u in holders:
+		if not cs2.lines.has(u.line):
+			max_slot_error = INF
+			break
+		var expected_slot: Vector2 = Vector2(u.line_off.x, float(cs2.lines[u.line].y) - cs2.fwd_of(u.team) * u.line_off.y)
+		max_slot_error = maxf(max_slot_error, u.pos.distance_to(expected_slot))
+	var held_still: bool = not holders.is_empty() and max_slot_error < 60.0
 	var bxs: Array = holders.filter(func(u): return u.team == "blue").map(func(u): return u.pos.x)
 	var spans: bool = not bxs.is_empty() and bxs.max() - bxs.min() > DB.W * 0.6
 	var hb: int = holders.filter(func(u): return u.team == "blue").size()
@@ -630,7 +640,7 @@ func _ready() -> void:
 	# formation kept while advancing: ships of each line stay near their slots
 	var kept: int = holders.filter(func(u): return u.alive and u.line >= 0 and cs2.lines.has(u.line) and u.pos.distance_to(Vector2(u.line_off.x, float(cs2.lines[u.line].y) - cs2.fwd_of(u.team) * u.line_off.y)) < 70.0).size()
 	var named_ally: bool = cs2.units.any(func(u): return u.team == "blue" and u.ace != "" and not u.captain)
-	print("set pieces: siege waves %s (commander %s, from the edge %s), clash formed up blue %d / red %d held=%s spans lane=%s, advanced %d, in formation %d, named ally %s" % [counts, commander.map(func(u): return u.ace), edge_ok, hb, hr, held_still, spans, advanced, kept, named_ally])
+	print("set pieces: siege waves %s (commander %s, from the edge %s), clash formed up blue %d / red %d held=%s max slot error=%.1f spans lane=%s, advanced %d, in formation %d, named ally %s" % [counts, commander.map(func(u): return u.ace), edge_ok, hb, hr, held_still, max_slot_error, spans, advanced, kept, named_ally])
 	if not (counts[0] >= 3 and counts[2] > counts[0] and not commander.is_empty() and edge_ok and hb >= 5 and hr > hb and held_still and spans and advanced >= 4 and named_ally):
 		fails += 1
 	# a living war: dropping into a war zone, chatter that follows losses, calls for help, hulls kept off structures
