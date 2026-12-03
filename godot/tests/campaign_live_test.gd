@@ -493,6 +493,8 @@ func _ready() -> void:
 	var hs: Sim = CampaignBridge.make_sim(hc, "normal")
 	hs.director.hazard = "flare"
 	hs.director.flare_t = 0.01
+	# Anchor the test flare sweep to the captain; campaign rally points are now sector-specific.
+	hs.director.flare_y = hs.captain.pos.y + 20.0
 	var hsh: float = hs.captain.sh
 	for i in 30 * 5:
 		hs.update(1.0 / 30.0)
