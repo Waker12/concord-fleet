@@ -289,10 +289,12 @@ func _ready() -> void:
 		var center: Vector2 = blue_center if st.team == "blue" else red_center
 		return st.pos.distance_to(center) < 250.0)
 	var separated_bases: bool = blue_center.distance_to(red_center) > 420.0
-	var field_clearance: bool = layout_sim._campaign_site_clearance(blue_center) > 190.0 and layout_sim._campaign_site_clearance(red_center) > 190.0
+	var blue_field_clearance: float = layout_sim._campaign_site_clearance(blue_center)
+	var red_field_clearance: float = layout_sim._campaign_site_clearance(red_center)
+	var field_clearance: bool = blue_field_clearance > 190.0 and red_field_clearance > 190.0
 	var layout_repeat: Sim = Sim.new("normal", false, layout_cfg.duplicate(true))
 	var deterministic_bases: bool = layout_repeat.flag.blue.pos.distance_to(blue_center) < 0.01 and layout_repeat.flag.red.pos.distance_to(red_center) < 0.01
-	print("campaign placement: interior=%s compact clusters=%s separated=%s asteroid clearance=%s deterministic=%s" % [interior_bases, compact_bases, separated_bases, field_clearance, deterministic_bases])
+	print("campaign placement: interior=%s compact clusters=%s separated=%s asteroid clearance %.0f/%.0f=%s deterministic=%s" % [interior_bases, compact_bases, separated_bases, blue_field_clearance, red_field_clearance, field_clearance, deterministic_bases])
 	if not (interior_bases and compact_bases and separated_bases and field_clearance and deterministic_bases):
 		fails += 1
 	# Persistent campaign fleets deploy at seeded interior zones, then retain their individual hulls on write-back.
