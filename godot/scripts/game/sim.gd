@@ -2894,6 +2894,7 @@ func _campaign_formation_group(team: String, group: Array, dt: float) -> void:
 
 func formation(team: String, dt: float) -> void:
 	var Fm: Dictionary = F[team]
+	var previous_line_y: float = Fm.ay
 	var fw = fwd_of(team)
 	var Lp: Dictionary = DB.LINES[team]
 	var own_power := power(team)
@@ -3030,6 +3031,13 @@ func formation(team: String, dt: float) -> void:
 	if push > 0:
 		var d: float = goal - Fm.ay
 		Fm.ay += signf(d) * minf(absf(d), slow * 0.8 * coh * push * dt)
+	# Apply the line advance to every assigned slot immediately so the whole
+	# formation moves as one group in this simulation tick, not one tick later.
+	var line_advance_delta: float = Fm.ay - previous_line_y
+	if absf(line_advance_delta) > 0.001:
+		for u in all:
+			if u.has_slot:
+				u.slot.y += line_advance_delta
 
 
 func steer_ship(u: Ent.Unit, dt: float, has_target) -> void:
