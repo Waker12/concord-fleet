@@ -20,6 +20,7 @@ func _ready() -> void:
 	_check(battle.stations.any(func(st): return st.team == "blue" and st.sid == "defense" and st.alive), "Tutorial base is missing its defense platform.")
 	_check(Sim.DEFENSE_PLATFORM_DAMAGE >= 140.0, "Defense platform damage is not at large-hull threat level.")
 	_check(Sim.VESSEL_VARIANTS.size() >= 6 and Sim.VESSEL_VARIANTS.get("breacher", "") == "Light Eater", "Campaign named buffer-vessel roster is incomplete.")
+	_check(not Sim.named_hull_allowed("wasp") and Sim.named_hull_allowed("anvil"), "Named characters and vessels must be restricted to medium, large and capital hulls.")
 	_check(World.vessel_nameplate_mode("The Eternity", false, 100.0, 1.0) == 1, "Nearby named vessel should receive a compact nameplate.")
 	_check(World.vessel_nameplate_mode("The Eternity", true, 9000.0, 0.5) == 2, "Selected named vessel should retain its full nameplate at any zoom.")
 	_check(World.vessel_nameplate_mode("", true, 0.0, 1.0) == 0, "Unnamed ships must not receive individual nameplates.")
