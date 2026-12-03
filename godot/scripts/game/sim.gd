@@ -2716,7 +2716,9 @@ func formation(team: String, dt: float) -> void:
 		Fm.ay += signf(d) * minf(absf(d), slow * 0.8 * coh * push * dt)
 
 
-## Keep hulls from passing through each other while preserving motion.
+## Last-resort hull interpenetration correction. Normal separation is handled by
+## steering before contact; this only resolves deep spawn/teleport overlaps and never
+## applies a spring-like impulse that makes ships bounce away from one another.
 func _separate_overlapping_hulls() -> void:
 	for i in units.size():
 		var a: Ent.Unit = units[i]
@@ -2731,17 +2733,21 @@ func _separate_overlapping_hulls() -> void:
 			var b_heavy: bool = DB.ship_class(b.ship) in ["large", "capital"]
 			var hull_clearance: float = 38.0 if a_heavy and b_heavy else (30.0 if a_heavy or b_heavy else 20.0)
 			var min_gap: float = maxf(a.rad, a.length * 0.25) + maxf(b.rad, b.length * 0.25) + hull_clearance
-			var d2: float = delta.length_squared()
-			if d2 >= min_gap * min_gap:
+			var d: float = delta.length()
+			if d >= min_gap * 0.72:
 				continue
-			var normal: Vector2 = delta.normalized() if d2 > 0.001 else Vector2.RIGHT.rotated(float((a.id * 31 + b.id * 17) % 628) / 100.0)
-			var push: Vector2 = normal * ((min_gap - sqrt(d2)) * 0.5 + 0.1)
-			a.pos += push
-			b.pos -= push
+			var normal: Vector2 = delta / d if d > 0.001 else Vector2.RIGHT.rotated(float((a.id * 31 + b.id * 17) % 628) / 100.0)
+			var penetration: float = min_gap * 0.72 - d
+			var mass_a: float = 8.0 if a_heavy and a.def.get("cap", 0) else (4.0 if a_heavy else (2.0 if a.size == "m" else 1.0))
+			var mass_b: float = 8.0 if b_heavy and b.def.get("cap", 0) else (4.0 if b_heavy else (2.0 if b.size == "m" else 1.0))
+			var total_mass: float = mass_a + mass_b
+			a.pos += normal * penetration * (mass_b / total_mass)
+			b.pos -= normal * penetration * (mass_a / total_mass)
 			var closing: float = (a.vel - b.vel).dot(normal)
 			if closing < 0.0:
-				a.vel -= normal * closing * 0.5
-				b.vel += normal * closing * 0.5
+				var impulse: float = closing * 0.8
+				a.vel -= normal * impulse * (mass_b / total_mass)
+				b.vel += normal * impulse * (mass_a / total_mass)
 
 func steer_ship(u: Ent.Unit, dt: float, has_target) -> void:
 	var aim_t = u.aim_tgt if u.aim_tgt != null else (has_target if u.def.get("aimHull", 0) and has_target != null else null)
@@ -2749,6 +2755,19 @@ func steer_ship(u: Ent.Unit, dt: float, has_target) -> void:
 	var fw = fwd_of(u.team)
 	var fwd_h = 0.0 if u.team == "blue" else PI
 	var slot: Vector2 = u.slot if u.has_slot else u.pos
+	# Attackers receive a real firing-lane destination instead of remaining glued
+	# to their formation slot. The lane is selected deterministically per hull.
+	if has_target != null and has_target.alive and not u.captain:
+		var radial: Vector2 = u.pos - has_target.pos
+		if radial.length_squared() < 1.0:
+			radial = Vector2(0.0, -fw)
+		radial = radial.normalized()
+		var tangent: Vector2 = Vector2(-radial.y, radial.x)
+		var min_range: float = has_target.rad + u.rad + 28.0
+		var firing_range: float = clampf(def.rng * (0.84 if def.get("siege", 0) else 0.72), min_range, maxf(min_range, def.rng - 12.0))
+		var lane_side: float = -1.0 if u.id % 2 == 0 else 1.0
+		var lane_offset: float = minf(36.0, def.rng * 0.10) * lane_side
+		slot = has_target.pos + radial * firing_range + tangent * lane_offset
 	for s in stations:
 		if s.alive:
 			var fr: float = footprint(s.sid) + u.rad * 0.7
@@ -2790,8 +2809,22 @@ func steer_ship(u: Ent.Unit, dt: float, has_target) -> void:
 	var align = maxf(0.0, cos(wrapa(atan2(dv.x, -dv.y) - u.rot)))
 	var ds: float = max_v * minf(1.0, d / 80.0) * ((0.25 + 0.75 * align) if far else 1.0)
 	var acc = dv / d * ds - u.vel
-	var al := clampf(acc.dot(lv), -def.acc * 0.12, def.acc * 0.12)
-	var af := clampf(acc.dot(fv), -def.acc * 0.08, def.acc)
+	# Predictive soft separation: begin steering away before hulls touch. This is
+	# velocity control, not a positional spring, so ships do not bounce/shuffle.
+	var avoid := Vector2.ZERO
+	for other in units:
+		if other == u or not other.alive:
+			continue
+		var away: Vector2 = u.pos - other.pos
+		var gap: float = maxf(u.rad, u.length * 0.25) + maxf(other.rad, other.length * 0.25)
+		var clear: float = gap + (38.0 if DB.ship_class(u.ship) in ["large", "capital"] or DB.ship_class(other.ship) in ["large", "capital"] else 22.0)
+		var dist: float = away.length()
+		if dist > 0.01 and dist < clear * 1.55:
+			avoid += away / dist * ((clear * 1.55 - dist) / (clear * 1.55))
+	if avoid.length_squared() > 0.001:
+		acc += avoid.normalized() * def.acc * 0.55
+	var al := clampf(acc.dot(lv), -def.acc * 0.20, def.acc * 0.20)
+	var af := clampf(acc.dot(fv), -def.acc * 0.16, def.acc)
 	# Keep thrust on through a turn. When the bow points away from the slot, sustain
 	# forward cruise and let the hull carve a wide arc instead of braking to a stop.
 	if far:
