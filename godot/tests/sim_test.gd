@@ -362,9 +362,6 @@ func _ready() -> void:
 	var slot_b_before: Vector2 = advance_b.slot
 	advance_probe.formation("blue", 1.0)
 	var fleet_delta: float = advance_probe.F.blue.ay - advance_before
-	# formation() updates the shared line first, then projects that new line onto
-	# each assigned slot on the following tick.
-	advance_probe.formation("blue", 0.0)
 	var slot_a_delta: float = advance_a.slot.y - slot_a_before.y
 	var slot_b_delta: float = advance_b.slot.y - slot_b_before.y
 	var fleet_advance_ok: bool = fleet_delta < -1.0 and absf(slot_a_delta - fleet_delta) < 0.1 and absf(slot_b_delta - fleet_delta) < 0.1 and absf((advance_a.slot.x - advance_b.slot.x) - (slot_a_before.x - slot_b_before.x)) < 0.1
