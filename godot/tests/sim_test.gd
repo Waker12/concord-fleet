@@ -259,9 +259,10 @@ func _ready() -> void:
 	var attack_end_distance: float = attacker.pos.distance_to(attack_target.pos)
 	var attack_advanced: bool = attack_end_distance < attack_start_distance - 120.0
 	var attack_lane_safe: bool = attack_end_distance > attacker.rad + attack_target.rad + 20.0
-	print("combat approach: distance %.0f -> %.0f, advanced=%s, hull clearance=%s" % [
-		attack_start_distance, attack_end_distance, attack_advanced, attack_lane_safe])
-	if not attack_advanced or not attack_lane_safe:
+	var attack_in_weapon_range: bool = attack_end_distance <= attacker.def.rng + attack_target.rad
+	print("combat approach: distance %.0f -> %.0f, advanced=%s, hull clearance=%s, weapon range=%s" % [
+		attack_start_distance, attack_end_distance, attack_advanced, attack_lane_safe, attack_in_weapon_range])
+	if not attack_advanced or not attack_lane_safe or not attack_in_weapon_range:
 		fails += 1
 	var attack_hold_pos: Vector2 = attacker.pos
 	for tick in 600:
