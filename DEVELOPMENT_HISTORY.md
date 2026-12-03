@@ -385,3 +385,10 @@ Update this document when a meaningful feature is merged, a major design decisio
 - The panel now reserves enough height for the dialogue row, and the tutorial flow test checks the label and panel dimensions as well as non-empty text.
 - On the tuned preview, the browser console reported a 6,306.9 ms art atlas bake and 11.9 MB estimated atlas memory, versus 14.6 MB on the prior build (18.5% lower estimated atlas memory). This measures runtime atlas construction, not network transfer.
 - The Web export remains ~39.5 MB WASM, ~20.4 MB PCK and ~29.8 MB workflow artifact ZIP. Atlas-density tuning does not materially reduce those download assets; work on network payload optimization remains open.
+
+
+### Fleet movement, spacing and tutorial warp-in (2026-12-03)
+- PR #45 (branch `agent/fleet/formation-movement-polish`) updates ship steering to maintain forward thrust through turns, adds gentle patrol motion around quiet objectives, increases formation and collision clearance for larger hulls, and centers warp squads into compact wedges.
+- Tutorial arrivals now keep hulls, engines, turrets and health bars hidden through warp-in; the arrival handler no longer starts a second warp effect. Tutorial patrol and siege units are grouped into escort and heavy wedges. Desktop comms are larger, and map-only veterancy pips and commander name labels are removed. Crisp turret rendering remains on the dedicated nearest-filter layer from PR #44.
+- Regression coverage added for turn speed, opening escort warp timing and patrol spacing. Godot 4.7.2 CI on code head `dc780c6cacfc40c44924deb74fa080d26dd44bc2` passed all six QA suites, Web export and the performance benchmark. The PR preview upload contains the expected WebGL files; the Pages URL returned 404 during the first browser check, so visual confirmation remains pending.
+- Status: implemented and automated checks passed; preview/browser verification pending. PR #45 is open and has not been merged.
