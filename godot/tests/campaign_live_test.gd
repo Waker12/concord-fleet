@@ -1,5 +1,6 @@
 extends Node
 ## Live campaign test: node battles are real Sims; warp and wait move state between campaign and battle.
+## Includes named-vessel identity round-trips for ordinary write-back and retreat regrouping.
 func _ready() -> void:
 	var fails := 0
 	var save_slots := ["slot_3", "autosave", "checkpoint_0", "checkpoint_1", "checkpoint_2"]
