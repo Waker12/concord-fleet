@@ -937,6 +937,15 @@ func _siege_combat_target(u: Ent.Unit) -> Ent.Body:
 		return ship_target
 	return structure_target
 
+## Dedicated spinal weapons and conventional batteries acquire targets independently.
+## Ordinary mounts screen hostile ships first; the siege cannon prioritizes structures/flagships.
+func _siege_weapon_targets(u: Ent.Unit) -> Dictionary:
+	var structure_target = _siege_target(u)
+	var ship_target: Ent.Body = pick_target(u)
+	var ordinary_target = ship_target if ship_target != null else structure_target
+	var cannon_target = structure_target if structure_target != null else ship_target
+	return {"weapons": ordinary_target, "cannon": cannon_target}
+
 ## ---- captain (player ship) ------------------------------------------------------------------
 func _captain_def() -> Dictionary:
 	var d: Dictionary = def_for("blue", "falchion").duplicate(true)
@@ -3040,11 +3049,37 @@ func formation(team: String, dt: float) -> void:
 				u.slot.y += line_advance_delta
 
 
+func _uses_combat_approach(u: Ent.Unit, has_target) -> bool:
+	# Scripted lines, explicit holds, retreat and the player's ship keep their orders.
+	# Unassigned combatants receive a deterministic firing lane instead of orbiting randomly.
+	return (
+		has_target != null and has_target.alive and not u.captain
+		and u.line < 0 and u.hold_t <= 0.0 and not u.fall
+		and (not u.wing or wing_free)
+		and not (u.team == "blue" and stance == "retreat")
+		and (bool(cfg.get("tutorial_aggressive", false)) or not F[u.team].out)
+	)
+
 func steer_ship(u: Ent.Unit, dt: float, has_target) -> void:
 	var aim_t = u.aim_tgt if u.aim_tgt != null else (has_target if (u.def.get("aimHull", 0) or u.def.has("siege_weapon")) and has_target != null else null)
 	var def = u.def
 	var fwd_h = 0.0 if u.team == "blue" else PI
 	var slot: Vector2 = u.slot if u.has_slot else u.pos
+	if _uses_combat_approach(u, has_target):
+		# Choose the lane from the assigned formation slot, not the moving hull position.
+		# This makes the approach converge instead of chasing an orbit that moves with the ship.
+		var radial: Vector2 = slot - has_target.pos
+		if radial.length_squared() < 1.0:
+			radial = Vector2(0.0, -fwd_of(u.team))
+		radial = radial.normalized()
+		var lane_side: float = -1.0 if u.id % 2 == 0 else 1.0
+		var orbit_rate: float = {"s": 0.055, "m": 0.040, "l": 0.025}.get(u.size, 0.018)
+		radial = radial.rotated(t * orbit_rate * lane_side)
+		var tangent := Vector2(-radial.y, radial.x)
+		var min_range: float = has_target.rad + u.rad + 28.0
+		var firing_range: float = clampf(def.rng * (0.84 if def.get("siege", 0) else 0.72), min_range, maxf(min_range, def.rng - 12.0))
+		var lane_offset: float = minf(36.0, def.rng * 0.10) * lane_side
+		slot = has_target.pos + radial * firing_range + tangent * lane_offset
 	for s in stations:
 		if s.alive:
 			var fr: float = footprint(s.sid) + u.rad * 0.7
@@ -3675,9 +3710,14 @@ func _update_unit(u: Ent.Unit, dt: float) -> void:
 		u.fall = false
 	if u.fall and t - u.last_hit > 4:
 		u.hp = minf(u.maxhp, u.hp + u.maxhp * 0.025 * dt)
+	var siege_tg = null
 	var tg = _siege_target(u) if def.get("siege", 0) else null
 	if tg == null:
 		tg = pick_target(u)
+	if def.has("siege_weapon"):
+		var split_targets: Dictionary = _siege_weapon_targets(u)
+		tg = split_targets.weapons
+		siege_tg = split_targets.cannon
 	if def.get("prefCap", 0):
 		for e in foes(u.team):
 			if e.def.get("cap", 0) and e.pos.distance_to(u.pos) < def.rng:
@@ -3703,7 +3743,7 @@ func _update_unit(u: Ent.Unit, dt: float) -> void:
 		var ef: Ent.Flag = flag[other(u.team)]
 		if tg == null and ef.alive and u.pos.distance_to(ef.pos) < def.rng + 50:
 			tg = ef
-	if def.get("siege", 0):
+	if def.get("siege", 0) and not def.has("siege_weapon"):
 		var siege_target = _siege_combat_target(u)
 		if siege_target != null:
 			tg = siege_target
@@ -3731,8 +3771,9 @@ func _update_unit(u: Ent.Unit, dt: float) -> void:
 				best_f = a.hp / a.maxhp
 				heal_t = a
 	aim_turrets(u, heal_t if heal_t != null else tg, dt)
-	# The dedicated spinal slot keeps a structural target while conventional weapons engage ships.
-	_update_siege_slot(u, _siege_target(u), dt)
+	# The dedicated spinal slot keeps its structural target while conventional mounts track ships.
+	if def.has("siege_weapon"):
+		_update_siege_slot(u, siege_tg if siege_tg != null else _siege_target(u), dt)
 	u.buff = false
 	for h in units:
 		if h != u and h.alive and h.team == u.team and h.def.get("aura", 0) and h.pos.distance_to(u.pos) < h.def.aura:

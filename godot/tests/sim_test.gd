@@ -234,6 +234,22 @@ func _ready() -> void:
 	print("siege slot check: dedicated mount=%s charge/fire=%s shots=%d" % [cannon_mount_ok, cannon_charge_ok, int(cannon_probe.shots_by.get("siege_cannon", 0))])
 	if not cannon_slot_ok or not cannon_charge_ok or not cannon_mount_ok:
 		fails += 1
+	# A dedicated cannon must retain a structural target while ordinary mounts engage a nearby ship.
+	var split_probe := Sim.new("normal")
+	var split_bombard: Ent.Unit = split_probe.spawn("blue", "bombard", Vector2(DB.CX, 900.0), 0.0)[0]
+	var split_station: Ent.Station = split_probe.stations.filter(func(s): return s.team == "red" and s.sid == "lightdock")[0]
+	split_station.pos = Vector2(DB.CX, 800.0)
+	var split_ship: Ent.Unit = split_probe.spawn("red", "vanguard", Vector2(DB.CX + 80.0, 900.0), PI)[0]
+	split_ship.cl = 0.0
+	var split_targets: Dictionary = split_probe._siege_weapon_targets(split_bombard)
+	var split_ok: bool = split_targets.weapons == split_ship and split_targets.cannon == split_station
+	split_station.alive = false
+	var ship_fallback: Dictionary = split_probe._siege_weapon_targets(split_bombard)
+	var fallback_ok: bool = ship_fallback.weapons == split_ship and ship_fallback.cannon == split_ship
+	print("independent siege targeting: ordinary ship target=%s, cannon structure target=%s, ship fallback=%s" % [
+		split_targets.weapons == split_ship, split_targets.cannon == split_station, fallback_ok])
+	if not split_ok or not fallback_ok:
+		fails += 1
 	# relays: a lone blue ship captures the middle relay; a red ship then reverts it to neutral
 	var rs := Sim.new("normal")
 	var mid: Dictionary = rs.relays[0]
@@ -329,20 +345,25 @@ func _ready() -> void:
 	print("turn check: kept %.0f%% speed through a half-turn=%s" % [turn_min_speed / maxf(1.0, turn_start_speed) * 100.0, turn_ok])
 	if not turn_ok:
 		fails += 1
-	# A ship already inside weapon range holds its formation slot while its turrets engage.
+	# Unassigned ships advance into a firing lane and make a restrained strafe while engaging.
 	var attack_probe := Sim.new("normal", false, {"blue_flag": false, "red_flag": false, "blue": [], "red": [],
 		"lane": DB.H0, "width": DB.W0, "disable_director": true, "eng": {}})
 	var attacker: Ent.Unit = attack_probe.spawn("blue", "vanguard", Vector2(DB.CX, DB.H * 0.68), 0.0)[0]
-	var attack_target: Ent.Unit = attack_probe.spawn("red", "paladin", Vector2(DB.CX, DB.H * 0.68 - 120.0), PI)[0]
+	var attack_target: Ent.Unit = attack_probe.spawn("red", "paladin", Vector2(DB.CX, DB.H * 0.68 - 360.0), PI)[0]
 	attacker.slot = attacker.pos
 	attacker.has_slot = true
 	attacker.vel = Vector2.ZERO
 	var attack_start: Vector2 = attacker.pos
-	for tick in 120:
+	var attack_start_distance: float = attacker.pos.distance_to(attack_target.pos)
+	for tick in 360:
+		attack_probe.t += 1.0 / 30.0
 		attack_probe.steer_ship(attacker, 1.0 / 30.0, attack_target)
-	var attack_hold_ok: bool = attacker.pos.distance_to(attack_start) < 1.0 and attacker.pos.distance_to(attack_target.pos) <= attacker.def.rng + attack_target.rad
-	print("formation firing: holds assigned slot while engaging within range=%s" % attack_hold_ok)
-	if not attack_hold_ok:
+	var attack_end_distance: float = attacker.pos.distance_to(attack_target.pos)
+	var attack_strafe: bool = absf(attacker.pos.x - attack_start.x) > 12.0
+	var attack_approach_ok: bool = attack_end_distance < attack_start_distance - 100.0 and attack_strafe
+	print("combat approach: closed %.1f px, firing-lane strafe=%s, purposeful movement=%s" % [
+		attack_start_distance - attack_end_distance, attack_strafe, attack_approach_ok])
+	if not attack_approach_ok:
 		fails += 1
 
 	# The fleet controller moves every assigned slot by the same amount while
