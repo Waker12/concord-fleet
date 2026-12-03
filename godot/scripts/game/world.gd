@@ -1264,12 +1264,17 @@ func _draw_vessel_nameplates(g: CanvasItem) -> void:
 			var line_end := label_pos + Vector2(0.0, box_h * 0.5 * scale)
 			g.draw_line(u.pos + Vector2(0.0, -u.length * 0.5), line_end, Color(gold, 0.58 if mode == 2 else 0.32), 1.0 * scale, true)
 			g.draw_set_transform(label_pos, _screen_rot(), Vector2.ONE * scale)
-			g.draw_rect(box, Color("#08111c", 0.90))
-			g.draw_rect(box, Color(gold, 0.9 if mode == 2 else 0.58), false, 1.0)
-			g.draw_circle(Vector2(-79.0, 0.0), 2.2, gold)
-			g.draw_string(UI.display_bold, Vector2(-70.0, 4.0 if mode == 1 else -5.0), u.vessel_name.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, 150.0, 11, gold)
+			# Nameplates are text-only: no filled panel or enclosing border over the battlefield.
+			# A restrained dark text outline keeps names readable over bright effects and nebulae.
+			var name_pos := Vector2(-88.0, 4.0 if mode == 1 else -5.0)
+			var vessel_text: String = u.vessel_name.to_upper()
+			g.draw_string_outline(UI.display_bold, name_pos, vessel_text, HORIZONTAL_ALIGNMENT_LEFT, 176.0, 11, 2, Color("#050a10", 0.92))
+			g.draw_string(UI.display_bold, name_pos, vessel_text, HORIZONTAL_ALIGNMENT_LEFT, 176.0, 11, gold)
 			if mode == 2 and not u.ace.is_empty():
-				g.draw_string(UI.mono, Vector2(-70.0, 13.0), "CMD " + u.ace.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, 150.0, 8, Color("#c7d2df", 0.92))
+				var commander_text: String = "CMD " + u.ace.to_upper()
+				var commander_pos := Vector2(-88.0, 13.0)
+				g.draw_string_outline(UI.mono, commander_pos, commander_text, HORIZONTAL_ALIGNMENT_LEFT, 176.0, 8, 2, Color("#050a10", 0.92))
+				g.draw_string(UI.mono, commander_pos, commander_text, HORIZONTAL_ALIGNMENT_LEFT, 176.0, 8, Color("#c7d2df", 0.96))
 			g.draw_set_transform(Vector2.ZERO)
 			drawn += 1
 
