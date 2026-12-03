@@ -110,7 +110,7 @@ try {
   await page.keyboard.press("Escape");
   await page.waitForTimeout(400);
   // Use the visible MAP control rather than browser-reserved Tab navigation.
-  await page.mouse.click(1250, 333);
+  await page.mouse.click(1250, 278);
   await page.waitForTimeout(900);
   const starmap = await capture("06-starmap");
   assertVisualChange("starmap-opened", battlePaused, starmap, 0.01);
