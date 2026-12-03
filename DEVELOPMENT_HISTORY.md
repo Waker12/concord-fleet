@@ -411,3 +411,8 @@ Update this document when a meaningful feature is merged, a major design decisio
 ### Crossing-traffic avoidance regression (2026-12-03)
 - Added a 10-second head-on crossing test for two allied ships with opposing movement vectors. It records the minimum live hull gap before the overlap resolver runs and fails if predictive steering allows contact. This directly covers the intended no-collision behavior rather than only testing emergency overlap recovery.
 - The latest code/test head must pass all QA, Web export, benchmark, Android export and browser playthrough before merge.
+
+
+### Predictive collision avoidance and braking refinement (2026-12-03)
+- The expanded movement regression exposed insufficient lead time for collision avoidance and overshoot at firing stations. Steering now predicts closest approach over a bounded horizon, selects deterministic opposite-side passing lanes, and permits braking while avoiding traffic. Long-range cruise thrust is limited by calculated stopping distance; ships actively brake near assigned stations.
+- The attack test now allows a full 20-second approach window before checking the weapon envelope, then separately checks 20 seconds of station-keeping. The crossing-traffic test checks clearance before the emergency resolver. Full QA must pass on the latest head before this is marked complete.
