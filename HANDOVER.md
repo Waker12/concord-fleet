@@ -817,3 +817,9 @@ Next: node variety (siege / defend / assist / intercept framing, missions like B
 - Hull avoidance begins before contact. Deep-overlap recovery restores full class-aware clearance, uses mass-weighted positional correction, and removes inward relative velocity without elastic rebound.
 - `godot/tests/sim_test.gd` covers target approach/firing-lane clearance and verifies collision resolution restores the full required gap without inward closing velocity.
 - Current code head before this handover update: `d37855f419c3a85839fa84ff483c61a8ceb6bbdd`. Full six-suite Godot QA, Web export, benchmark, preview deployment and visual review remain pending. Do not merge until checks and visual review are complete.
+
+
+### Follow-up: preserve tactical orders (2026-12-03)
+- Added `_uses_combat_approach()` to ensure target pursuit does not override line/hold orders, fall-back, wing formation lock, flagship control or blue retreat stance.
+- Extended `sim_test.gd` with a 20-second firing-station drift check and explicit tactical-order precedence assertions. Full clearance/inelastic collision and target-approach tests remain in place.
+- A prior head passed six Godot suites, Web export, performance benchmark and Android export; browser playthrough was still running. These results do not certify the updated head. Re-run all workflows against the latest PR head before merging.
