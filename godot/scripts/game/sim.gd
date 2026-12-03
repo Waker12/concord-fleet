@@ -27,6 +27,9 @@ static func ally_name(rank := 0) -> String:
 
 const ACE_NAMES := ["Vex Marrow", "Ilsa Corvane", "The Gray Widow", "Halden Rook", "Sable Kiru", "Oren Vast",
 	"Dagny Thorne", "Mako Ves", "Juno Kade", "Riven Ash", "Teodor Vale", "Kesh Arno"]
+## Rare veteran vessels: the hull keeps its class identity while the vessel receives its own proper name.
+const NAMED_VESSELS := ["Spirit of Fire", "Light Eater", "The Eternity", "Oath of Dawn",
+	"Last Argument", "Starbreaker", "Quiet Resolve", "Pale Sovereign", "Unbroken", "Crown of Ash"]
 var director: Director = null      # campaign only: surprises, hazards, morale
 var heat := 0.0                    # recent damage dealt (how hot the fight is)
 var range_k := 1.0                 # weapon range factor (nebula, ion storm)
@@ -949,6 +952,11 @@ func spawn_group(team: String, ships: Array, y: float, wing := false, warp := fa
 			u.wslot = ws
 			if wing and ships[i].has("off"):
 				u.woff = Vector2(float(ships[i].off[0]), float(ships[i].off[1]))
+			var vessel_nm: String = str(ships[i].get("vessel_name", ""))
+			if vessel_nm == "" and DB.ship_class(sid) in ["large", "capital"] and randf() < 0.035:
+				vessel_nm = NAMED_VESSELS[randi() % NAMED_VESSELS.size()]
+			if vessel_nm != "":
+				make_named_vessel(u, vessel_nm)
 			var an: String = str(ships[i].get("ace", ""))
 			if an != "":
 				make_ace(u, an)
@@ -1382,6 +1390,21 @@ func make_ace(u: Ent.Unit, nm: String) -> void:
 	u.sh = u.maxsh
 	u.rank = 3
 
+## Named vessels are rare, individually identified veterans of an existing hull class.
+## Their bonus is local to this unit; it never changes the shared ship database or every hull of that type.
+func make_named_vessel(u: Ent.Unit, nm: String) -> void:
+	u.vessel_name = nm
+	u.def = u.def.duplicate(true)
+	u.maxhp *= 1.35
+	u.hp *= 1.35
+	u.maxsh *= 1.25
+	u.sh *= 1.25
+	for weapon in u.def.get("w", []):
+		for field in ["dmg", "dps"]:
+			if weapon.has(field):
+				weapon[field] = float(weapon[field]) * 1.2
+	u.rank = maxi(u.rank, 3)
+
 ## An enemy ship switches sides and joins your private fleet.
 func defect(u: Ent.Unit) -> void:
 	u.team = "blue"
@@ -1397,7 +1420,7 @@ func defect(u: Ent.Unit) -> void:
 
 ## A broken ship warps out (it survives and regroups next door).
 func flee(u: Ent.Unit) -> void:
-	fled.append({"team": u.team, "id": u.ship, "dmg": Campaign.ship_hp(u.ship) * (1.0 - u.hp / maxf(1.0, u.maxhp)), "ace": u.ace, "fleet_tag": u.fleet_tag})
+	fled.append({"team": u.team, "id": u.ship, "dmg": Campaign.ship_hp(u.ship) * (1.0 - u.hp / maxf(1.0, u.maxhp)), "ace": u.ace, "vessel_name": u.vessel_name, "fleet_tag": u.fleet_tag})
 	warp_out(u)
 
 ## Any ship leaving the sector jumps out visibly: a flash, a ring and a streak along its heading.
@@ -3205,8 +3228,14 @@ func update(dt: float) -> void:
 		aim_turrets(st, tg, dt)
 		st.cd -= dt
 		if tg != null and st.cd <= 0 and aimed(st, 0, tg) and not st.ts[0].busy:
-			st.cd = 8.4
-			fire_battery(st, 0, tg, 60, "", 14)
+			if st.sid == "defense":
+				# A completed defense platform should threaten heavy hulls like a large warship,
+				# not merely chip them. Keep the Citadel's legacy battery unchanged.
+				st.cd = 7.2
+				fire_battery(st, 0, tg, 150, "", 18)
+			else:
+				st.cd = 8.4
+				fire_battery(st, 0, tg, 60, "", 14)
 	update_builders(dt)
 	if campaign:
 		_update_loot(dt)
