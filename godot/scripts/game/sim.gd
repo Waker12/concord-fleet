@@ -2944,9 +2944,14 @@ func steer_ship(u: Ent.Unit, dt: float, has_target) -> void:
 			radial = Vector2(0.0, -fw)
 		radial = radial.normalized()
 		var tangent: Vector2 = Vector2(-radial.y, radial.x)
+		# Once on the firing lane, maintain range with a slow, controlled strafe
+		# around the target. Larger hulls turn less sharply and therefore orbit more slowly.
+		var orbit_rate: float = {"s": 0.055, "m": 0.040, "l": 0.025}.get(u.size, 0.018)
+		var lane_side: float = -1.0 if u.id % 2 == 0 else 1.0
+		radial = radial.rotated(t * orbit_rate * lane_side)
+		tangent = Vector2(-radial.y, radial.x)
 		var min_range: float = has_target.rad + u.rad + 28.0
 		var firing_range: float = clampf(def.rng * (0.84 if def.get("siege", 0) else 0.72), min_range, maxf(min_range, def.rng - 12.0))
-		var lane_side: float = -1.0 if u.id % 2 == 0 else 1.0
 		var lane_offset: float = minf(36.0, def.rng * 0.10) * lane_side
 		slot = has_target.pos + radial * firing_range + tangent * lane_offset
 	for s in stations:
