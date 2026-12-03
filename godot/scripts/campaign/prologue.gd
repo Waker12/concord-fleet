@@ -107,7 +107,9 @@ func update(dt: float) -> void:
 				# The siege fleet is visible on approach. No siege dialogue until it reaches
 				# the station and the station is actually destroyed.
 				# Kessa commands the heavy Anvil siege hull, not a disposable escort.
-				_spawn(["vanguard", "aegis", "vanguard", "hornet", "lancer", "bombard", "anvil"], DB.H * 0.18, true)
+				var first_wave_y: float = DB.H * 0.48
+				_spawn(["vanguard", "aegis", "vanguard", "hornet", "lancer", "bombard", "anvil"], first_wave_y, true)
+				hud.world.focus_brief(Vector2(DB.CX, first_wave_y), 6.0)
 		Stage.SIEGE:
 			siege_t += dt
 			var siege_ships: Array = sim.units.filter(func(u): return u.alive and u.team == "red" and u.def.get("siege", 0))
@@ -126,7 +128,9 @@ func update(dt: float) -> void:
 			if not _siege_wave_two and siege_t >= 22.0:
 				_siege_wave_two = true
 				hud.comms_box.say("opening_wave_two", "command", "")
-				_spawn(["anvil", "bombard", "breacher", "aegis", "vanguard", "lancer", "hornet"], DB.H * 0.12)
+				var second_wave_y: float = DB.H * 0.58
+				_spawn(["anvil", "bombard", "breacher", "aegis", "vanguard", "lancer", "hornet"], second_wave_y)
+				hud.world.focus_brief(Vector2(DB.CX, second_wave_y), 6.0)
 			elif sim.flag.blue.alive and siege_t >= _siege_reinforce_at and siege_ships.is_empty():
 				# Keep the scripted siege moving if the player destroys an entire wave.
 				_siege_reinforce_at = siege_t + 18.0
@@ -206,9 +210,8 @@ func _spawn(ids: Array, y: float, name_nemesis := false) -> void:
 	# Once each hull arrives it joins the live fleet formation and can immediately engage.
 	var red_active: bool = sim.units.any(func(u): return u.alive and u.team == "red")
 	var red_warping: bool = sim.pending_warps.any(func(w): return w.team == "red")
-	var spawn_y: float = sim.F.red.ay
+	var spawn_y: float = y
 	if not red_active and not red_warping:
-		spawn_y = y
 		sim.F.red.ay = spawn_y
 	sim.queue_tutorial_warp_group("red", ships, spawn_y)
 
