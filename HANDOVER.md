@@ -809,3 +809,11 @@ Next: node variety (siege / defend / assist / intercept framing, missions like B
 - PR #45, branch `agent/fleet/formation-movement-polish`, contains ship-turning thrust, low-speed patrol drift, wider class-aware fleet and siege spacing, compact centered warp squads, hidden hull layers until warp completion, larger desktop comms, and removal of map veterancy/name labels. Turrets remain on the crisp nearest-filter rendering layer.
 - Automated verification passed on gameplay code head `dc780c6cacfc40c44924deb74fa080d26dd44bc2`: six QA suites, Web export and performance benchmark. The prologue regression also confirms that patrol warp-ins are delayed until completion and that the three ships remain at least 82 px apart.
 - The preview files were published under `previews/pr-45` on `gh-pages`, but the first browser request still showed GitHub Pages 404. Retry the preview URL and visually inspect the tutorial opening, patrol/siege formation, desktop comms and turret sharpness before marking the visual pass done. Production main is not updated by PR #45 yet.
+
+
+## Combat movement follow-up (2026-12-03)
+- PR #46 now targets `main` and contains the PR #45 movement/formation changes plus the combat follow-up as one integration diff. PR #45 is therefore a stacked predecessor; avoid merging it separately if #46 is accepted.
+- Attack lanes are anchored to each ship's assigned slot relative to its target (not the ship's continuously changing position), preventing the destination itself from orbiting as the ship approaches.
+- Hull avoidance begins before contact. Deep-overlap recovery restores full class-aware clearance, uses mass-weighted positional correction, and removes inward relative velocity without elastic rebound.
+- `godot/tests/sim_test.gd` covers target approach/firing-lane clearance and verifies collision resolution restores the full required gap without inward closing velocity.
+- Current code head before this handover update: `d37855f419c3a85839fa84ff483c61a8ceb6bbdd`. Full six-suite Godot QA, Web export, benchmark, preview deployment and visual review remain pending. Do not merge until checks and visual review are complete.
