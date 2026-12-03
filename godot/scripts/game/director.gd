@@ -287,7 +287,19 @@ func _chatter(dt: float) -> void:
 
 ## A civilian colony: habitats and a mining station with a couple of freighters. Friendly to you, prey to the rest.
 var colony_threat := false
-func setup_colony() -> void:
+func setup_colony(state: Dictionary = {}) -> void:
+	if state.get("persisted", false):
+		colony_threat = bool(state.get("threat", false))
+		sim.colony_saved = bool(state.get("saved", false))
+		for item in state.get("stations", []):
+			var st: Ent.Station = sim.add_station("civ", str(item.get("slot", "hab")), str(item.get("sid", "outpost")), "", 1.0, item.get("pos", Vector2(DB.CX, DB.H * 0.5)))
+			st.hp = st.maxhp * clampf(float(item.get("hp", 1.0)), 0.0, 1.0)
+		for item in state.get("units", []):
+			var spawned: Array = sim.spawn("civ", str(item.get("id", "mender")), item.get("pos", Vector2(DB.CX, DB.H * 0.5)), float(item.get("rot", 0.0)))
+			for u in spawned:
+				u.hp = u.maxhp * clampf(float(item.get("hp", 1.0)), 0.0, 1.0)
+				u.sh = u.maxsh * clampf(float(item.get("sh", 1.0)), 0.0, 1.0)
+		return
 	var c := Vector2(DB.CX + randf_range(-0.2, 0.2) * DB.W, DB.H * 0.5)
 	sim.add_station("civ", "hab1", "outpost", "", 1.0, c + Vector2(-90, -40))
 	sim.add_station("civ", "hab2", "outpost", "", 1.0, c + Vector2(90, 30))
@@ -411,6 +423,7 @@ func spawn_pirate_fleet(ships: Array, fleet_tag := -1) -> void:
 		if u != null:
 			u.fleet_tag = fleet_tag
 			u.hp = maxf(u.maxhp * 0.1, u.maxhp - float(ships[i].get("dmg", 0.0)))
+			u.ace = str(ships[i].get("ace", ""))
 	sim.callout(c, DB.TEAMS.pirate.e)
 	sim.announce.emit("RUST CLAN RAIDERS IN THE SECTOR", DB.TEAMS.pirate.t)
 	sim.comms.emit("pirate", "pirate", str(ships[0].id) if not ships.is_empty() else "gnat", {})
