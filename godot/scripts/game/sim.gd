@@ -2750,6 +2750,15 @@ func _separate_overlapping_hulls() -> void:
 				a.vel -= normal * closing * (mass_b / total_mass)
 				b.vel += normal * closing * (mass_a / total_mass)
 
+func _uses_combat_approach(u: Ent.Unit, has_target) -> bool:
+	# Explicit formation/retreat orders outrank opportunistic target pursuit.
+	return (
+		has_target != null and has_target.alive and not u.captain
+		and u.line < 0 and u.hold_t <= 0.0 and not u.fall
+		and (not u.wing or wing_free)
+		and not (u.team == "blue" and stance == "retreat")
+	)
+
 func steer_ship(u: Ent.Unit, dt: float, has_target) -> void:
 	var aim_t = u.aim_tgt if u.aim_tgt != null else (has_target if u.def.get("aimHull", 0) and has_target != null else null)
 	var def = u.def
@@ -2758,7 +2767,7 @@ func steer_ship(u: Ent.Unit, dt: float, has_target) -> void:
 	var slot: Vector2 = u.slot if u.has_slot else u.pos
 	# Attackers receive a real firing-lane destination instead of remaining glued
 	# to their formation slot. The lane is selected deterministically per hull.
-	if has_target != null and has_target.alive and not u.captain:
+	if _uses_combat_approach(u, has_target):
 		# Anchor the approach vector to the assigned formation slot. Using the
 		# ship's changing position here makes the firing lane orbit with the hull.
 		var radial: Vector2 = slot - has_target.pos
