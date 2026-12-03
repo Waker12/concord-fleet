@@ -26,7 +26,7 @@ static func make_cfg(camp: Campaign, peaceful_opening := false) -> Dictionary:
 			blue.append({"id": s.id, "frac": frac})
 	return {"blue": blue, "red": red, "blue_flag": n.kind == "home" and n.owner == Campaign.TEAM_ALLY, "red_flag": red_flag,
 		"red_flag_hp": red_flag_hp, "cap_hp": camp.player.hp / Campaign.CAPTAIN_HP, "node": n.id, "lane": camp.lane(n.id), "eng": camp.eng, "hazard": n.get("hazard", ""),
-		"hideout": n.get("hideout", false), "phase": camp.phase(), "rift": n.get("rift", false), "width": camp.lane_w(n.id), "colony": n.get("colony", false), "blackboxes": Missions.boxes_for(camp, n.id),
+		"hideout": n.get("hideout", false) and not n.get("hideout_initialized", false), "colony_state": n.get("colony_state", {}).duplicate(true), "phase": camp.phase(), "rift": n.get("rift", false), "width": camp.lane_w(n.id), "colony": n.get("colony", false), "blackboxes": Missions.boxes_for(camp, n.id),
 		# Keep the director active after the tutorial, but delay its first event.
 		"director_delay": 105.0 if peaceful_opening else 30.0, "strategic_campaign": true}
 
@@ -120,6 +120,8 @@ static func _unit_dmg(u: Ent.Unit) -> float:
 
 static func write_back(camp: Campaign, sim: Sim) -> void:
 	var n: Dictionary = camp.nodes[camp.player.node]
+	if n.get("hideout", false):
+		n["hideout_initialized"] = true
 	camp.credits = int(sim.credits)
 	camp.salvage = sim.salvage
 	camp.tech = sim.tech
@@ -160,7 +162,7 @@ static func write_back(camp: Campaign, sim: Sim) -> void:
 	var raid: Array = []
 	var oldf: Array = []
 	for u in sim.units:
-		if not u.alive or u.leave_t >= 0.0 or u.captain or u.convoy or (u.team == "pirate" and DB.ships.get(u.ship, {}).get("tier", "") != "P") or u.ship == "brood" or u.team == "civ":
+		if not u.alive or u.leave_t >= 0.0 or u.captain or u.convoy  or u.ship == "brood" or u.team == "civ":
 			continue
 		var e := {"id": u.ship, "dmg": _unit_dmg(u)}
 		if u.ace != "" and u.ace != "Derelict":
@@ -217,6 +219,20 @@ static func write_back(camp: Campaign, sim: Sim) -> void:
 		var fallback := camp._add_fleet(pair[0], n.id, [])
 		fallback.ships = pair[1]
 		fallback.status = "engaged"
+	# Persist colony civilians and structures as tactical state; they are not campaign fleets.
+	if n.get("colony", false):
+		var colony_state := {"persisted": true, "units": [], "stations": [], "threat": false, "saved": sim.colony_saved}
+		if sim.director != null:
+			colony_state.threat = sim.director.colony_threat
+		for u in sim.units:
+			if u.team == "civ" and u.alive:
+				colony_state.units.append({"id": u.ship, "pos": u.pos, "rot": u.rot,
+					"hp": u.hp / maxf(1.0, u.maxhp), "sh": u.sh / maxf(1.0, u.maxsh)})
+		for st in sim.stations:
+			if st.team == "civ" and st.alive:
+				colony_state.stations.append({"slot": st.slot_id, "sid": st.sid, "pos": st.pos,
+					"hp": st.hp / maxf(1.0, st.maxhp)})
+		n["colony_state"] = colony_state
 	# structures and ownership
 	var blue_s: Array = []
 	var red_s: Array = []

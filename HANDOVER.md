@@ -748,3 +748,55 @@ Next: node variety (siege / defend / assist / intercept framing, missions like B
 - Distress calls no longer warp neighbor fleets directly into the live battle. Eligible nearby forces receive a one-hop strategic order, are telegraphed, and join only after the next strategic turn.
 - Campaign saves use three manual slots, an autosave and three rolling checkpoints. Autosaves run during active campaign battles; start, sector-arrival, strategic-turn and menu transitions checkpoint. Tactical write-back precedes saves, campaign `RandomNumberGenerator.state` is serialized exactly, and loading reconstructs a non-live battle from the restored campaign state.
 - Regression coverage was added for doctrine points/classification/escort cores, live sensors, reserve purchase/deployment, save/load and checkpoint rotation, campaign encounter classification, derelict activation/comms, and strategic distress arrival. Godot 4.7.2 headless QA does not validate the visual/touch/audio experience; manual save/reload, small-screen layout, real-device touch/audio, browser and device-performance checks remain outstanding.
+
+### Ship movement, warp effects and siege presentation (2026-12-03)
+- Ships retain their existing velocity through U-turns; heading changes no longer zero forward momentum. Formation slots are wider and a post-movement hull separation correction prevents units passing through one another.
+- Ordinary scripted/spawned arrivals now call the class-scaled hyperspace tunnel effect used by reinforcements.
+- Siege ships use 1.25× weapon range, allowing them to open fire earlier. The pulsing expanding siege muzzle rings were removed; the regular capital-style turret charge glow remains.
+- The prologue siege now fields a larger escort force intended to beat the local guard squadron while the player can still intervene.
+- Comms lines are assigned to the label immediately so pause state cannot leave an empty dialogue box.
+- Automated QA and rendered playtesting have not yet run on this branch.
+
+
+### 3 December — Fleet defense and audio follow-up
+
+- Campaign garrisons retain a three-ship core before detachments form roaming fleets, helping prevent enemy bases from being left thinly defended.
+- Disabled the continuous capital-ship presence hum. Combat, weapon, and event audio remain available.
+- These additions are on PR #43 and still need CI and gameplay review.
+
+
+### 3 December — Persistent sector battles
+
+- Campaign re-entry now carries forward untagged pirate/event casualties and damage. Pirate nests do not recreate their initial guards after the sector has been written back.
+- Colony civilian ships and stations persist their surviving state, positions and damage across warp-outs and re-entry.
+- Siege ships no longer select civilian stations as structure targets.
+- PR #43 includes these changes; automated checks and gameplay review remain pending.
+
+
+### WebGL startup optimization follow-up (2026-12-03)
+- PR #43 now lazily creates each sound's randomized stream on its first playback instead of loading every sound variant during the Audio autoload's `_ready()`. The unused capital-presence hum is no longer loaded.
+- The first broad-garrison implementation caused the seeded campaign run test to exceed its unresolved-run threshold. It is being narrowed so enemy garrisons retain a three-ship core while allied light and medium detachments keep the prior one-ship core.
+- The tutorial siege assertion now expects its reinforced seven-ship first wave.
+- The Web export currently measures 39,514,754 bytes for `index.wasm` and 20,470,364 bytes for `index.pck` before GitHub Pages gzip. The action artifact ZIP was 29,866,803 bytes. These are from the PR #42 export; the browser-compressed transfer size and actual player-observed startup time have not been measured.
+- Latest completed workflow before these refinements failed the campaign progression threshold and the outdated prologue count assertion. Current run: https://github.com/Waker12/concord-fleet/actions/runs/47023595965. Browser playtest, bundle-size comparison and startup timing remain required before claiming the optimization is complete.
+
+
+## WebGL startup follow-up — 3 December 2026
+
+- PR #43 is the active integration branch. Its last fully green head before atlas tuning was `6c822d349885d82a7f7d48a6f1309a38db13c4df`; all nine build/QA/preview jobs passed. PR #3 remains closed; no changes have been merged to `main`.
+- Browser observation on the PR #43 preview: after the Godot splash, “Assembling fleet” lasted about 40 seconds before the start menu appeared. This is one desktop browser run; do not generalize to phones.
+- Web/mobile atlas densities are now 1.8 hull / 5.0 turret / 1.2 rock (desktop unchanged), and the bake logs elapsed time. This change is pending CI and visual checks.
+- Prior export at the green head: WASM 39,514,754 bytes, PCK 20,367,124 bytes, compressed workflow artifact 29,790,429 bytes. These file sizes do not establish actual network transfer or the new export size.
+- GitHub Pages preview deploy can lag the workflow’s “Publish PR preview” job: the artifact was present on `gh-pages`, but the URL returned 404 until GitHub’s separate Pages deployment finished. Recheck the final PR preview after the deployment action.
+- Remaining verification: final PR CI; compare new `[CF_ART] ... bake_ms` with baseline; visually inspect hull/rock sharpness; play the tutorial and confirm comms text; test mobile startup and memory. Browser movement/warp/combat visuals are not fully validated by headless QA.
+
+
+## Latest browser validation — 3 December 2026
+
+- The PR #43 preview initially showed an empty Earth Command box in an already-open tab. Reloading that cached tab fetched the newly published build; the opening dialogue text then rendered and remained visible while the prologue instruction paused the game.
+- The comms panel now reserves 94 logical pixels of height; its text label has a 30-pixel minimum height and top alignment. The prologue flow test now guards both layout sizes. This test-only follow-up is on head `e72afbe96779f03ed412b3b825b2da3b43ddb462` and needs its own CI pass; the preceding code head `872cb75cbeab56bcfd3449a6a8b03d042dee821f` passed all nine jobs.
+- Current preview runtime log on the tuned code head: art bake 6,306.9 ms; atlas estimate 11.9 MB, down from 14.6 MB. Desktop atlas settings are unchanged.
+- Export at the same code head: WASM 39,514,754 bytes; PCK 20,367,620 bytes; workflow artifact ZIP 29,791,037 bytes. These do not establish actual compressed network transfer. Atlas tuning speeds the post-export bake/memory use, not those file sizes; actual network-size optimization remains open.
+- PR #3 is closed without merge; PR #43 remains open against main. No production deploy or merge has been performed.
+
+- Godot's Web export documentation lists GitHub Pages as providing gzip compression for WebAssembly and pack files. The repo's separate gzip-and-fetch shim is intended for hosts without server compression, so it is not applied to this Pages deployment. The browser's exact transferred byte counts are not available from the current in-app inspection surface.

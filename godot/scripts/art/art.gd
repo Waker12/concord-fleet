@@ -26,9 +26,9 @@ func _ready() -> void:
 	if low_memory_target:
 		# Lower bake density cuts total atlas pixels substantially on Web/mobile.
 		# Keep hulls sharper than the nebula; ships are the main gameplay read.
-		k_hull = 2.0
-		k_tur = 6.0
-		k_rock = 1.4
+		k_hull = 1.8
+		k_tur = 5.0
+		k_rock = 1.2
 		page_size = 2048
 	var g := Gradient.new()
 	g.set_color(0, Color(1, 1, 1, 1))
@@ -49,6 +49,7 @@ func headless() -> bool:
 ## Bake everything. Awaitable. In headless runs (tests) no rendering exists, so regions get
 ## placeholder sizes and textures stay null; the game logic still runs.
 func bake_all() -> void:
+	var bake_started_usec := Time.get_ticks_usec()
 	var jobs: Array = []
 	for team in ["blue", "red", "pirate", "old", "civ", "green"]:
 		if team == "green":
@@ -116,7 +117,8 @@ func bake_all() -> void:
 	for j in jobs:
 		regions[j.key] = {"tex": page_tex[j.page], "rect": Rect2(j.pos, Vector2(j.w, j.h)), "off": j.off, "k": j.k}
 	nebula = await _render_nebula()
-	print("[CF_ART] low_memory=%s atlas_pages=%d atlas_estimated_mb=%.1f nebula=%s" % [low_memory_target, atlas_page_count, atlas_estimated_bytes / 1048576.0, str(nebula_size)])
+	var bake_ms := float(Time.get_ticks_usec() - bake_started_usec) / 1000.0
+	print("[CF_ART] low_memory=%s atlas_pages=%d atlas_estimated_mb=%.1f nebula=%s bake_ms=%.1f" % [low_memory_target, atlas_page_count, atlas_estimated_bytes / 1048576.0, str(nebula_size), bake_ms])
 	is_ready = true
 	baked.emit()
 

@@ -21,6 +21,9 @@ func _ready() -> void:
 	prologue.begin(battle, hud)
 	_check(prologue.stage == Prologue.Stage.REFIT, "Prologue did not begin at the refit step.")
 	_check(get_tree().paused, "The opening instruction did not pause the simulation.")
+	_check(not hud.comms_box.text_l.text.strip_edges().is_empty(), "The opening command text is blank while the instruction pauses gameplay.")
+	_check(hud.comms_box.text_l.custom_minimum_size.y >= 30.0, "Comms dialogue has no reserved visible text height.")
+	_check(hud.comms_box.size.y >= 94.0, "The comms panel is too short to show its dialogue line.")
 
 	# Exercise the same callbacks wired to the tutorial's instruction buttons.
 	prologue._perform_refit()
@@ -52,7 +55,7 @@ func _ready() -> void:
 	_check(prologue.stage == Prologue.Stage.SIEGE, "The false alarm did not transition into the station siege.")
 	var first_wave := battle.units.filter(func(u): return u.alive and u.team == "red")
 	var kessa := first_wave.filter(func(u): return u.ship == "anvil" and u.ace == Prologue.NEMESIS)
-	_check(first_wave.size() == 4, "The first siege wave should contain four ships; found %d." % first_wave.size())
+	_check(first_wave.size() == 7, "The first siege escort should contain seven ships; found %d." % first_wave.size())
 	_check(kessa.size() == 1, "Admiral Kessa Vorn was not assigned to the Anvil siege ship.")
 
 	# Verify the structural-failure threshold and the timed second wave.

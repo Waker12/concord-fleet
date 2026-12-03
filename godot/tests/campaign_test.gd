@@ -75,9 +75,11 @@ func _ready() -> void:
 		if escorts < capitals * 2 + larges:
 			printerr("doctrine template under-escorted a heavy hull: " + str(tier))
 			fails += 1
-	if doctrine.garrison_core_size(["dominion", "paladin", "vanguard", "wasp"]) != 3 \
-			or doctrine.garrison_core_size(["paladin", "vanguard", "wasp"]) != 2:
-		printerr("heavy garrison minimum capital/large escort cores were not retained")
+	if doctrine.garrison_core_size(["dominion", "paladin", "vanguard", "wasp"], Campaign.TEAM_ENEMY) != 3 \
+			or doctrine.garrison_core_size(["wasp", "lancer", "aegis"], Campaign.TEAM_ENEMY) != 3 \
+			or doctrine.garrison_core_size(["wasp", "lancer", "aegis"], Campaign.TEAM_ALLY) != 1 \
+			or doctrine.garrison_core_size(["paladin", "vanguard", "wasp"], Campaign.TEAM_ALLY) != 2:
+		printerr("enemy garrisons should keep a three-ship core while ally detachments preserve the heavy-hull escort core")
 		fails += 1
 	var garrison_probe := Campaign.new(9021)
 	var garrison_node: int = garrison_probe.nodes[garrison_probe.home].links[0]

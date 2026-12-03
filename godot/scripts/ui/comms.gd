@@ -108,6 +108,8 @@ var life := 0.0
 var queue: Array = []
 
 func _ready() -> void:
+	# Dialogue must keep typing while tutorial choice cards pause the simulation.
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	custom_minimum_size = Vector2.ZERO
 	clip_contents = true
@@ -120,12 +122,15 @@ func _ready() -> void:
 	h.add_child(portrait)
 	var v := UI.vbox(2)
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	name_l = UI.label("", 12, UI.FG, UI.mono)
 	v.add_child(name_l)
 	text_l = UI.label("", 12, UI.FG)
 	text_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	text_l.custom_minimum_size = Vector2.ZERO
+	text_l.custom_minimum_size = Vector2(0, 30)
 	text_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text_l.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	text_l.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	text_l.max_lines_visible = 3
 	text_l.clip_text = true
 	v.add_child(text_l)
@@ -168,8 +173,9 @@ func _next() -> void:
 	name_l.text = str(m.who).to_upper()
 	name_l.add_theme_color_override("font_color", col)
 	full = m.line
-	shown = 0.0
-	text_l.text = ""
+	shown = float(full.length())
+	# Set the full line immediately so a paused dialogue box can never be blank.
+	text_l.text = full
 	life = 4.5
 	add_theme_stylebox_override("panel", UI.box(Color(0.03, 0.045, 0.07, 0.94), Color(col, 0.7), 10))
 	modulate.a = 1.0
@@ -181,6 +187,9 @@ func _process(dt: float) -> void:
 		return
 	shown += dt * 45.0
 	text_l.text = full.substr(0, int(shown))
+	# Keep the current line visible while an instruction card holds the game paused.
+	if get_tree().paused:
+		return
 	life -= dt
 	if life < 0.4:
 		modulate.a = clampf(life / 0.4, 0.0, 1.0)

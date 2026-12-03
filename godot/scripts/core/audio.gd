@@ -55,8 +55,6 @@ var _flat: Array[AudioStreamPlayer] = []
 var _last: Dictionary = {}
 var _next := 0
 var _next_flat := 0
-var _presence: AudioStreamPlayer
-var _presence_target := 0.0
 var _clock := 0.0
 var _compressor_added := false
 var _voice_meta: Dictionary = {}
@@ -69,16 +67,7 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_mobile_runtime_cached = _is_mobile_runtime()
 	_add_master_compressor()
-	for snd in MIX.keys():
-		var r := AudioStreamRandomizer.new()
-		r.random_pitch = false
-		r.random_volume_offset_db = 1.5
-		var k := 0
-		while ResourceLoader.exists("res://assets/sfx/%s_%d.wav" % [snd, k]):
-			r.add_stream(-1, load("res://assets/sfx/%s_%d.wav" % [snd, k]))
-			k += 1
-		if k > 0:
-			_streams[snd] = r
+	# Sound variants load on first use so boot does not decode the full SFX library.
 	for i in POOL:
 		var p := AudioStreamPlayer2D.new()
 		p.max_distance = 2200.0
@@ -90,28 +79,10 @@ func _ready() -> void:
 		var f := AudioStreamPlayer.new()
 		add_child(f)
 		_flat.append(f)
-	_presence = AudioStreamPlayer.new()
-	_presence.bus = "Ambience"
-	if ResourceLoader.exists("res://assets/sfx/presence_0.wav"):
-		var s: AudioStreamWAV = load("res://assets/sfx/presence_0.wav")
-		s = s.duplicate()
-		s.loop_mode = AudioStreamWAV.LOOP_FORWARD
-		s.loop_end = int(s.get_length() * s.mix_rate)
-		_presence.stream = s
-	_presence.volume_db = -80.0
-	add_child(_presence)
 
 func _process(dt: float) -> void:
 	_clock += dt
 	_mobile_low_audio_tokens = minf(MOBILE_LOW_AUDIO_BURST, _mobile_low_audio_tokens + dt * MOBILE_LOW_AUDIO_REFILL_PER_SECOND)
-	if _presence.stream == null:
-		return
-	var target_db := linear_to_db(maxf(_presence_target, 0.0001))
-	_presence.volume_db = lerpf(_presence.volume_db, target_db, minf(1.0, dt * 1.5))
-	if _presence_target > 0.01 and not _presence.playing:
-		_presence.play()
-	elif _presence_target <= 0.01 and _presence.playing and _presence.volume_db < -50.0:
-		_presence.stop()
 
 func _add_master_compressor() -> void:
 	if _compressor_added:
@@ -124,8 +95,30 @@ func _add_master_compressor() -> void:
 
 ## Play a positional sound in the world. A per-sound cap prevents a single weapon volley
 ## from consuming the whole shared pool; the global pool still steals the oldest voice.
+func _stream_for(snd: String) -> AudioStreamRandomizer:
+	if _streams.has(snd):
+		return _streams[snd]
+	if not MIX.has(snd):
+		return null
+	var randomizer := AudioStreamRandomizer.new()
+	randomizer.random_pitch = false
+	randomizer.random_volume_offset_db = 1.5
+	var k := 0
+	while ResourceLoader.exists("res://assets/sfx/%s_%d.wav" % [snd, k]):
+		var take := load("res://assets/sfx/%s_%d.wav" % [snd, k]) as AudioStream
+		if take != null:
+			randomizer.add_stream(-1, take)
+		k += 1
+	if k == 0:
+		return null
+	_streams[snd] = randomizer
+	return randomizer
+
 func play(snd: String, pos: Variant = null, vol_db := 0.0, gap := GAP) -> Node:
-	if not enabled or not _streams.has(snd):
+	if not enabled:
+		return null
+	var sound_stream := _stream_for(snd)
+	if sound_stream == null:
 		return null
 	if gap > 0.0 and _clock - float(_last.get(snd, -9.0)) < gap:
 		return null
@@ -154,7 +147,7 @@ func play(snd: String, pos: Variant = null, vol_db := 0.0, gap := GAP) -> Node:
 	var m: Array = MIX[snd]
 	if pos == null:
 		var f := player as AudioStreamPlayer
-		f.stream = _streams[snd]
+		f.stream = sound_stream
 		f.bus = m[0]
 		f.volume_db = m[1] + vol_db
 		f.pitch_scale = randf_range(0.92, 1.08)
@@ -162,7 +155,7 @@ func play(snd: String, pos: Variant = null, vol_db := 0.0, gap := GAP) -> Node:
 		_track_voice(f, snd, priority)
 		return f
 	var p := player as AudioStreamPlayer2D
-	p.stream = _streams[snd]
+	p.stream = sound_stream
 	p.bus = m[0]
 	p.volume_db = m[1] + vol_db
 	p.pitch_scale = randf_range(0.92, 1.08)
@@ -290,12 +283,12 @@ func _acquire_voice(positional: bool, priority: int) -> Node:
 func ui(snd: String) -> void:
 	play(snd, null, 0.0, 0.0)
 
-## Capital ships on screen raise a low hum (0 = none, 1.5 = several capitals).
-func presence(level: float) -> void:
-	_presence_target = clampf(level, 0.0, 1.5) * 0.5
+## Capital-ship presence ambience is disabled; combat and event sounds remain active.
+func presence(_level: float) -> void:
+	pass
 
 func stop_all() -> void:
 	for p in _all_players():
 		p.stop()
 	_voice_meta.clear()
-	_presence_target = 0.0
+ 
