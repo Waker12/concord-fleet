@@ -173,9 +173,8 @@ func _next() -> void:
 	name_l.text = str(m.who).to_upper()
 	name_l.add_theme_color_override("font_color", col)
 	full = m.line
-	shown = float(full.length())
-	# Set the full line immediately so a paused dialogue box can never be blank.
-	text_l.text = full
+	shown = 0.0
+	text_l.text = ""
 	life = 4.5
 	add_theme_stylebox_override("panel", UI.box(Color(0.03, 0.045, 0.07, 0.94), Color(col, 0.7), 10))
 	modulate.a = 1.0
@@ -185,10 +184,10 @@ func _next() -> void:
 func _process(dt: float) -> void:
 	if not visible:
 		return
-	shown += dt * 45.0
+	shown = minf(float(full.length()), shown + dt * 34.0)
 	text_l.text = full.substr(0, int(shown))
-	# Keep the current line visible while an instruction card holds the game paused.
-	if get_tree().paused:
+	# Give the line time to finish typing before its display lifetime starts.
+	if shown < float(full.length()) or get_tree().paused:
 		return
 	life -= dt
 	if life < 0.4:
