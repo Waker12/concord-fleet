@@ -1441,7 +1441,12 @@ func _update_warps(dt: float) -> void:
 		var col: Color = DB.TEAMS[w.team].e
 		for u in us:
 			u.pos = w.pos
-			u.vel = Vector2(0, -60) if w.team == "blue" else Vector2(0, 60)
+			# A battle-line warp lands directly in an assigned slot. Do not carry
+			# the generic 60 px/s emergence drift through the formation and overshoot it.
+			if w.has("line") and lines.has(int(w.line)):
+				u.vel = Vector2.ZERO
+			else:
+				u.vel = Vector2(0, -60) if w.team == "blue" else Vector2(0, 60)
 			if (w.cls == "large" or w.cls == "capital") and w.team != "civ" and w.team != "old" and randf() < 0.75:
 				comms.emit("big_arrive_ally" if w.team == "blue" else "big_arrive_enemy", "blue" if w.team == "blue" else w.team, u.ship,
 					{"ship": DB.ships[u.ship].name, "name": u.ace if u.ace != "" else DB.ships[u.ship].name, "pos": u.pos})
