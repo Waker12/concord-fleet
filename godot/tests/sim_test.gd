@@ -307,13 +307,16 @@ func _ready() -> void:
 		attack_start_distance, attack_end_distance, attack_advanced, attack_lane_safe, attack_in_weapon_range, lane_error])
 	if not attack_advanced or not attack_lane_safe or not attack_in_weapon_range or not attack_lane_reached:
 		fails += 1
-	var attack_hold_pos: Vector2 = attacker.pos
+	var attack_strafe_start: Vector2 = attacker.pos
+	var attack_range_start: float = attacker.pos.distance_to(attack_target.pos)
 	for tick in 600:
 		attack_probe.steer_ship(attacker, 1.0 / 30.0, attack_target)
-	var attack_hold_drift: float = attacker.pos.distance_to(attack_hold_pos)
-	var attack_stable: bool = attack_hold_drift < 24.0
-	print("attack station-keeping: drift %.1f px over 20 s, stable=%s" % [attack_hold_drift, attack_stable])
-	if not attack_stable:
+	var attack_strafe_distance: float = attacker.pos.distance_to(attack_strafe_start)
+	var attack_range_end: float = attacker.pos.distance_to(attack_target.pos)
+	var attack_strafe_ok: bool = attack_strafe_distance > 35.0 and absf(attack_range_end - attack_range_start) < 75.0
+	print("combat strafe: moved %.1f px while holding firing distance (range %.1f -> %.1f), controlled=%s" % [
+		attack_strafe_distance, attack_range_start, attack_range_end, attack_strafe_ok])
+	if not attack_strafe_ok:
 		fails += 1
 	var approach_guard_ok: bool = attack_probe._uses_combat_approach(attacker, attack_target)
 	attacker.line = 0
