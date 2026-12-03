@@ -783,6 +783,9 @@ func _siege_target(u: Ent.Unit):
 ## Their existing vsShip multiplier keeps this secondary anti-ship fire weaker than their structure damage.
 func _siege_combat_target(u: Ent.Unit) -> Ent.Body:
 	var structure_target = _siege_target(u)
+	# Auger is a contact-range breaching drill; keep its specialist role structure-only.
+	if u.ship == "auger":
+		return structure_target
 	var ship_target: Ent.Body = pick_target(u)
 	if ship_target == null:
 		return structure_target
@@ -1010,6 +1013,45 @@ func spawn_group(team: String, ships: Array, y: float, wing := false, warp := fa
 				var length: float = (u.d.bounds.bot - u.d.bounds.top) * u.s
 				fx.warp_in(u.pos, u.rot, length, DB.TEAMS[team].e, WARP_T[DB.ship_class(u.ship)])
 	return out
+
+## Tutorial wave arrivals are staggered without assigning ships to a scripted line.
+## Each hull joins the normal fleet formation only after its warp-in completes.
+func queue_tutorial_warp_group(team: String, ships: Array, y: float, interval := 0.26) -> int:
+	var queued := 0
+	var reserved: Array = []
+	var total: int = ships.size()
+	var rot: float = 0.0 if team == "blue" else PI
+	for i in total:
+		var ship: Dictionary = ships[i].duplicate(true)
+		var sid: String = str(ship.get("id", ""))
+		if not DB.U.has(sid):
+			continue
+		var radius: float = DB.ships[sid].bounds.hw * float(DB.U[sid].sc) + 12.0
+		var x: float = DB.CX + (float(i) - float(total - 1) * 0.5) * 112.0
+		var desired := Vector2(
+			clampf(x, radius + 18.0, DB.W - radius - 18.0),
+			clampf(y + float(i % 2) * 48.0, radius + 18.0, DB.H - radius - 18.0)
+		)
+		var safe := _safe_spawn_position(desired, radius, null, reserved, true)
+		if safe == Vector2.INF:
+			push_warning("Tutorial warp arrival has no safe drop point for %s" % sid)
+			continue
+		reserved.append([safe, radius])
+		var cls: String = DB.ship_class(sid)
+		var duration: float = WARP_T[cls] + float(i) * maxf(0.0, interval)
+		var length: float = (DB.ships[sid].bounds.bot - DB.ships[sid].bounds.top) * float(DB.U[sid].sc)
+		pending_warps.append({
+			"team": team,
+			"ship": ship,
+			"pos": safe,
+			"rot": rot,
+			"t": duration,
+			"cls": cls,
+			"tag": -1
+		})
+		fx.warp_in(safe, rot, length, DB.TEAMS[team].e, duration)
+		queued += 1
+	return queued
 
 func warp_group_at(team: String, ships: Array, at: Vector2, tag := -1) -> Array:
 	var out: Array = spawn_group(team, ships, at.y, false, true)

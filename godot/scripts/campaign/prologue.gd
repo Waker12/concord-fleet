@@ -202,15 +202,15 @@ func _spawn(ids: Array, y: float, name_nemesis := false) -> void:
 		ships[ships.size() - 1]["vessel_name"] = "The Eternity"
 	if ships.is_empty():
 		return
-	# Tutorial hostiles warp into the live fleet line without a scripted hold order.
-	# Ships remain free to acquire targets, leave their slots and dogfight immediately.
+	# Queue ships as independent arrivals: no fixed script line, but a staged warp-in.
+	# Once each hull arrives it joins the live fleet formation and can immediately engage.
 	var red_active: bool = sim.units.any(func(u): return u.alive and u.team == "red")
 	var red_warping: bool = sim.pending_warps.any(func(w): return w.team == "red")
 	var spawn_y: float = sim.F.red.ay
 	if not red_active and not red_warping:
 		spawn_y = y
 		sim.F.red.ay = spawn_y
-	sim.spawn_group("red", ships, spawn_y, false, true)
+	sim.queue_tutorial_warp_group("red", ships, spawn_y)
 
 func dispose() -> void:
 	_disposed = true
