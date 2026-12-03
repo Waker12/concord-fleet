@@ -58,6 +58,44 @@ func _ready() -> void:
 	print("ship range hierarchy: small < medium < capital < artillery=%s; siege standoff ranges=%s" % [range_hierarchy_ok, siege_ranges_ok])
 	if not range_hierarchy_ok or not siege_ranges_ok:
 		fails += 1
+	# Both factions hold when available force falls below 70% of hostile force.
+	# A side already holding needs 80% strength to resume, preventing threshold flicker.
+	var ratio_rules_ok: bool = (
+		Sim.should_hold_for_reinforcements(69.0, 100.0, false)
+		and not Sim.should_hold_for_reinforcements(70.0, 100.0, false)
+		and Sim.should_hold_for_reinforcements(75.0, 100.0, true)
+		and not Sim.should_hold_for_reinforcements(80.0, 100.0, true)
+		and not Sim.should_hold_for_reinforcements(0.0, 0.0, true)
+	)
+	print("outgunned hold doctrine: 70% trigger / 80% resume / no-enemy release=%s" % ratio_rules_ok)
+	if not ratio_rules_ok:
+		fails += 1
+	# Campaign attackers must use the same doctrine; no home base is not a reason to charge
+	# an overwhelmingly stronger force. Arriving reinforcements restore their willingness to advance.
+	var doctrine_probe := Sim.new("normal", false, {"blue_flag": false, "red_flag": false,
+		"blue": [], "red": [], "lane": DB.H0, "width": DB.W0, "disable_director": true, "eng": {}})
+	var doctrine_blue: Ent.Unit = doctrine_probe.spawn("blue", "vanguard", Vector2(DB.CX, DB.H * 0.72), 0.0)[0]
+	var doctrine_red: Ent.Unit = doctrine_probe.spawn("red", "vanguard", Vector2(DB.CX, DB.H * 0.28), PI)[0]
+	doctrine_blue.hp = 100.0
+	doctrine_blue.sh = 0.0
+	doctrine_red.hp = 69.0
+	doctrine_red.sh = 0.0
+	doctrine_probe.formation("red", 0.0)
+	var red_holds_in_campaign: bool = doctrine_probe.F.red.out
+	doctrine_red.hp = 75.0
+	doctrine_probe.formation("red", 0.0)
+	var red_waits_for_more_support: bool = doctrine_probe.F.red.out
+	doctrine_red.hp = 80.0
+	doctrine_probe.formation("red", 0.0)
+	var red_rejoins_when_reinforced: bool = not doctrine_probe.F.red.out
+	doctrine_red.hp = 100.0
+	doctrine_blue.hp = 69.0
+	doctrine_probe.formation("blue", 0.0)
+	var blue_holds_symmetrically: bool = doctrine_probe.F.blue.out
+	print("symmetric battle doctrine: red attacker holds=%s, waits below resume margin=%s, resumes with reinforcements=%s, blue holds=%s" % [
+		red_holds_in_campaign, red_waits_for_more_support, red_rejoins_when_reinforced, blue_holds_symmetrically])
+	if not red_holds_in_campaign or not red_waits_for_more_support or not red_rejoins_when_reinforced or not blue_holds_symmetrically:
+		fails += 1
 	# Adaptive presentation limits must never discard callback-driven weapon effects.
 	var saved_tier: int = BattlePerf.tier
 	BattlePerf.tier = BattlePerf.Tier.CRITICAL
