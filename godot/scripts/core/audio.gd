@@ -55,8 +55,6 @@ var _flat: Array[AudioStreamPlayer] = []
 var _last: Dictionary = {}
 var _next := 0
 var _next_flat := 0
-var _presence: AudioStreamPlayer
-var _presence_target := 0.0
 var _clock := 0.0
 var _compressor_added := false
 var _voice_meta: Dictionary = {}
