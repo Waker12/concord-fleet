@@ -2716,9 +2716,55 @@ func formation(team: String, dt: float) -> void:
 		Fm.ay += signf(d) * minf(absf(d), slow * 0.8 * coh * push * dt)
 
 
-## Last-resort hull interpenetration correction. Normal separation is handled by
-## steering before contact; this only resolves deep spawn/teleport overlaps and never
-## applies a spring-like impulse that makes ships bounce away from one another.
+## Compute pairwise avoidance once per simulation tick, then let each ship consume
+## its accumulated steering vector. This avoids repeating the same O(n²) scan per hull.
+func _prepare_avoidance() -> void:
+	for u in units:
+		u.avoidance = Vector2.ZERO
+		u.avoidance_distance = 0.0
+	for i in units.size():
+		var a: Ent.Unit = units[i]
+		if not a.alive or a.warp_t > 0.0:
+			continue
+		var a_heavy: bool = a.size == "l" or a.def.get("cap", 0)
+		for j in range(i + 1, units.size()):
+			var b: Ent.Unit = units[j]
+			if not b.alive or b.warp_t > 0.0 or a.avoid_target == b or b.avoid_target == a:
+				continue
+			var away: Vector2 = a.pos - b.pos
+			var dist_sq: float = away.length_squared()
+			if dist_sq < 0.0001:
+				continue
+			var b_heavy: bool = b.size == "l" or b.def.get("cap", 0)
+			var gap: float = maxf(a.rad, a.length * 0.25) + maxf(b.rad, b.length * 0.25)
+			var hull_pad: float = 38.0 if a_heavy and b_heavy else (30.0 if a_heavy or b_heavy else 26.0)
+			var clearance: float = gap + hull_pad
+			var relative_velocity: Vector2 = a.vel - b.vel
+			var relative_speed_sq: float = relative_velocity.length_squared()
+			var limit: float = clearance * 1.15
+			# Cheap broad phase: distant pairs cannot meet inside the prediction horizon.
+			var max_reach: float = sqrt(relative_speed_sq) * 1.8 + limit
+			if dist_sq > max_reach * max_reach:
+				continue
+			var closest_time: float = 0.0
+			if relative_speed_sq > 1.0:
+				closest_time = clampf(-away.dot(relative_velocity) / relative_speed_sq, 0.0, 1.8)
+			var closest_delta: Vector2 = away + relative_velocity * closest_time
+			var closest_sq: float = closest_delta.length_squared()
+			if closest_sq >= limit * limit:
+				continue
+			var urgency: float = clampf((limit - sqrt(closest_sq)) / limit, 0.0, 1.0)
+			var normal: Vector2 = away / sqrt(dist_sq)
+			var tangent: Vector2 = Vector2(-normal.y, normal.x)
+			# Opposite normals make a head-on pair take opposite world-space passing lanes.
+			var steer: Vector2 = (normal * 0.22 + tangent * 0.78) * urgency
+			a.avoidance += steer
+			b.avoidance -= steer
+			a.avoidance_distance = maxf(a.avoidance_distance, clearance)
+			b.avoidance_distance = maxf(b.avoidance_distance, clearance)
+
+## Final hull-clearance safety net for contacts missed by predictive steering. The
+## correction is inelastic and mass-weighted, so it does not create rebound energy.
 func _separate_overlapping_hulls() -> void:
 	for i in units.size():
 		var a: Ent.Unit = units[i]
@@ -2729,8 +2775,8 @@ func _separate_overlapping_hulls() -> void:
 			if not b.alive:
 				continue
 			var delta: Vector2 = a.pos - b.pos
-			var a_heavy: bool = DB.ship_class(a.ship) in ["large", "capital"]
-			var b_heavy: bool = DB.ship_class(b.ship) in ["large", "capital"]
+			var a_heavy: bool = a.size == "l" or a.def.get("cap", 0)
+			var b_heavy: bool = b.size == "l" or b.def.get("cap", 0)
 			var hull_clearance: float = 38.0 if a_heavy and b_heavy else (30.0 if a_heavy or b_heavy else 20.0)
 			var min_gap: float = maxf(a.rad, a.length * 0.25) + maxf(b.rad, b.length * 0.25) + hull_clearance
 			var d: float = delta.length()
@@ -2794,37 +2840,10 @@ func steer_ship(u: Ent.Unit, dt: float, has_target) -> void:
 				break
 	u.adv = 0.0 if u.captain or u.wing else clampf(u.adv + (10.0 if near else -18.0) * dt, 0, 14)
 	var target = Vector2(slot.x, slot.y + fw * u.adv)
-	# Predict closest approach, not just current proximity. This gives hulls time
-	# to brake and pass on opposite sides before their collision envelopes touch.
-	var avoid := Vector2.ZERO
-	var avoid_distance: float = 0.0
-	for other in units:
-		if other == u or not other.alive:
-			continue
-		var away: Vector2 = u.pos - other.pos
-		var dist: float = away.length()
-		if dist <= 0.01:
-			continue
-		var normal: Vector2 = away / dist
-		var gap: float = maxf(u.rad, u.length * 0.25) + maxf(other.rad, other.length * 0.25)
-		var clearance: float = gap + (38.0 if DB.ship_class(u.ship) in ["large", "capital"] or DB.ship_class(other.ship) in ["large", "capital"] else 26.0)
-		var relative_velocity: Vector2 = u.vel - other.vel
-		var relative_speed_sq: float = relative_velocity.length_squared()
-		var closest_time: float = 0.0
-		if relative_speed_sq > 1.0:
-			closest_time = clampf(-away.dot(relative_velocity) / relative_speed_sq, 0.0, 1.8)
-		var closest_delta: Vector2 = away + relative_velocity * closest_time
-		var closest_distance: float = closest_delta.length()
-		if closest_distance < clearance * 1.15:
-			var urgency: float = clampf((clearance * 1.15 - closest_distance) / (clearance * 1.15), 0.0, 1.0)
-			var tangent: Vector2 = Vector2(-normal.y, normal.x)
-			# Each hull takes the same local passing side; opposite relative normals
-			# naturally produce opposite world-space detours for a head-on pair.
-			avoid += (normal * 0.22 + tangent * 0.78) * urgency
-			avoid_distance = maxf(avoid_distance, clearance)
+	var avoid: Vector2 = u.avoidance
 	var avoid_active: bool = avoid.length_squared() > 0.001
 	if avoid_active:
-		target += avoid.normalized() * maxf(96.0, avoid_distance * 1.8)
+		target += avoid.normalized() * maxf(96.0, u.avoidance_distance * 1.8)
 	var dv = target - u.pos
 	var d = maxf(dv.length(), 0.001)
 	var max_v: float = def.sp * 1.15 * u.sp_k * (0.6 if u.slow_t > 0.0 else 1.0) * (1.25 if u.team == "blue" and stance == "retreat" else 1.0)
@@ -3211,6 +3230,7 @@ func update(dt: float) -> void:
 				launch_from(st)
 	formation("blue", dt)
 	formation("red", dt)
+	_prepare_avoidance()
 	for u in units:
 		if u.alive:
 			_update_unit(u, dt)
@@ -3415,6 +3435,7 @@ func _update_unit(u: Ent.Unit, dt: float) -> void:
 		u.hold_t -= dt
 		u.slot = u.hold_p   # forming up: hold the line until the order to advance
 		u.has_slot = true
+	u.avoid_target = tg if _uses_combat_approach(u, tg) and tg is Ent.Unit else null
 	steer_ship(u, dt, tg)
 	if def.get("pd", 0) and not (u.stun_t > 0):
 		pd_update(u, dt)
