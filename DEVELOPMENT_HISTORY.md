@@ -406,3 +406,8 @@ Update this document when a meaningful feature is merged, a major design decisio
 - Attack-lane steering now yields to explicit line holds, temporary formation holds, damage-driven fall-back, wingmen configured to stay with the flagship, captain control, and the player's retreat stance. This prevents target pursuit from overriding higher-priority tactical orders.
 - Simulation regression now checks that an attacker stays near its firing station for a further 20 seconds and that line/hold/fall/wing/captain/retreat states suppress opportunistic approach.
 - The first full CI pass passed all six Godot suites, Web export, performance benchmark and Android export. The browser playthrough was still running when this follow-up was added; the updated head requires a fresh full run before merge.
+
+
+### Crossing-traffic avoidance regression (2026-12-03)
+- Added a 10-second head-on crossing test for two allied ships with opposing movement vectors. It records the minimum live hull gap before the overlap resolver runs and fails if predictive steering allows contact. This directly covers the intended no-collision behavior rather than only testing emergency overlap recovery.
+- The latest code/test head must pass all QA, Web export, benchmark, Android export and browser playthrough before merge.
