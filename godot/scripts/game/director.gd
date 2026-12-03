@@ -383,14 +383,46 @@ func spawn_pirate_fleet(ships: Array, fleet_tag := -1) -> void:
 	Audio.play("raid_horn")
 
 func _ev_derelict() -> void:
-	var p := Vector2(randf_range(90.0, DB.W - 90.0), sim.front + randf_range(-160.0, 160.0))
-	var sid: String = ["paladin", "bastion"][randi() % 2]
-	var u: Ent.Unit = _spawn_pirate(sid, p, 0.45)
-	if u != null:
-		u.ace = "Derelict"
-		u.sp_k = 0.0
+	setup_derelict()
+
+func setup_derelict() -> void:
+	if sim.wrecks.any(func(w): return w.get("derelict", false)):
+		return
+	var sid := "paladin"
+	var sc: float = float(DB.U[sid].sc)
+	var p := Vector2(DB.CX, clampf(sim.front - 180.0, 150.0, DB.H - 150.0))
+	sim.wrecks.append({"pos": p, "key": "ship:%s:red" % sid, "s": sc, "rot": PI, "t": 9999.0,
+		"size": "l", "derelict": true, "ship": sid})
+	sim.callout(p, Color("#9ba6b7"))
+	sim.announce.emit("DERELICT HULL DETECTED · TAP TO INVESTIGATE", Color("#9ba6b7"))
+
+func activate_derelict(wreck: Dictionary) -> bool:
+	if not wreck.get("derelict", false) or not sim.wrecks.has(wreck):
+		return false
+	var p: Vector2 = wreck.pos
+	var sid: String = str(wreck.get("ship", "paladin"))
+	var units: Array = sim.spawn("pirate", sid, p, PI)
+	if units.is_empty():
+		return false
+	sim.wrecks.erase(wreck)
+	var unit: Ent.Unit = units[0]
+	unit.ace = "Derelict"
+	unit.sp_k = 0.0
+	unit.arrive = 1.0
+	unit.warp_t = 1.2
+	sim.fx.warp_in(p, unit.rot, unit.length, DB.TEAMS.pirate.e, 1.0)
 	sim.callout(p, DB.TEAMS.pirate.e)
-	sim.announce.emit("DERELICT WARSHIP REACTIVATES!", DB.TEAMS.pirate.t)
+	sim.announce.emit("DERELICT WARSHIP REACTIVATED", DB.TEAMS.pirate.t)
+	sim.comms.emit("derelict_reboot", "pirate", sid, {})
+	Audio.play("raid_horn")
+	return true
+
+func announce_campaign_engagement(kind: String, blue_points: int, red_points: int) -> void:
+	if kind == "none":
+		return
+	var title := "MAJOR FLEET CLASH" if kind == "clash" else "PATROL SKIRMISH"
+	var colour := Color("#ffc861") if kind == "clash" else Color("#d8323c")
+	sim.announce.emit("%s · ALLIED %d FP / HOSTILE %d FP" % [title, blue_points, red_points], colour)
 
 func _ev_defector() -> void:
 	var cands: Array = sim.units.filter(func(x): return x.alive and x.team == "red" and x.size == "m" and x.ace == "")

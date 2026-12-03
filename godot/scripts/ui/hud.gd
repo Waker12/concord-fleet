@@ -770,11 +770,7 @@ func _ship_card(sid: String, action: String, cb: Callable, can: bool, note: Stri
 	card.add_theme_stylebox_override("panel", UI.box(Color(0.05, 0.07, 0.1, 0.95), Color(UI.BLUE_L, 0.4), 10))
 	var v := UI.vbox(8)
 	var head_row := UI.hbox(12)
-	var pic := TextureRect.new()
-	pic.texture = Art.icon("ship:%s:blue" % sid)
-	pic.custom_minimum_size = Vector2(84, 84)
-	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	var pic := _ship_icon(sid, 84.0)
 	head_row.add_child(pic)
 	var tv := UI.vbox(2)
 	tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -888,12 +884,7 @@ func _build_fleet() -> void:
 		var cost: int = warp_cost(sid)
 		var ship_id: String = sid
 		var row := UI.hbox(8)
-		var picture := TextureRect.new()
-		picture.texture = Art.icon("ship:%s:blue" % sid)
-		picture.custom_minimum_size = Vector2(54, 54)
-		picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		row.add_child(picture)
+		row.add_child(_ship_icon(sid, 54.0))
 		var info := UI.vbox(1)
 		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		info.add_child(UI.label(DB.ships[sid].name, 14, UI.FG, UI.display_bold))
@@ -927,8 +918,39 @@ func _hail(u: Ent.Unit) -> void:
 		line += "Keep the sector clear and we'll unfold the Citadel." if f.path.is_empty() else "Stay close, captain. We can't take a fight alone."
 	else:
 		line += "Good to have you with us."
-	comms_box.say("ally_warp", "blue", u.ship, {"ace": u.ace} if u.ace != "" else {})
-	show_event(u.ace if u.ace != "" else "Allied task group", line, [["Understood", func(): pass]])
+	comms_box.say("hail_report", "blue", u.ship,
+		{"ace": u.ace, "report": line} if u.ace != "" else {"pilot": true, "report": line})
+
+func _derelict_card(wreck: Dictionary) -> void:
+	if wreck.get("investigated", false):
+		return
+	var recover := func(salvage_gain: int, tech_gain: int, message: String):
+		if wreck.get("investigated", false):
+			return
+		wreck["investigated"] = true
+		wreck["t"] = 0.1
+		sim.salvage += salvage_gain
+		sim.tech += tech_gain
+		if camp != null:
+			camp.salvage = sim.salvage
+			camp.tech = sim.tech
+			camp.nodes[camp.player.node]["derelict_cleared"] = true
+			camp._log(message)
+		banner("DERELICT STRIPPED · +%d SALVAGE · +%d TECH" % [salvage_gain, tech_gain], Color("#d2a66b"))
+	var blackbox := func(): recover.call(35, 3, "Recovered the derelict's encrypted black box and reactor telemetry.")
+	var strip := func(): recover.call(110, 0, "Stripped intact weapons, armor and power couplings from a derelict capital.")
+	var reboot := func():
+		if wreck.get("investigated", false):
+			return
+		if sim.director == null or not sim.director.activate_derelict(wreck):
+			show_toast("The derelict reactor cannot be safely activated.")
+			return
+		wreck["investigated"] = true
+		if camp != null:
+			camp.nodes[camp.player.node]["derelict_cleared"] = true
+			camp._log("The player authorized a derelict reactor reboot. A damaged hostile capital came online.")
+	show_event("Dormant battleship", "A dead capital hull is drifting with its reactor cold. Recover its black box, strip valuable systems, or risk a manual reboot. Nothing happens until you choose.",
+		[["Recover black box · +3 tech", blackbox], ["Strip weapons · +110 salvage", strip], ["Reboot reactor", reboot], ["Leave it", func(): pass]])
 
 ## A civilian colony: trade, or ask for a volunteer ship (once per visit, only when it's safe).
 var volunteer_turn := -1
@@ -1256,6 +1278,42 @@ class TurIcon extends Control:
 		Art.draw(self, "tur:%s:top:blue" % type, sc)
 		draw_set_transform(Vector2.ZERO)
 
+class ShipIcon extends Control:
+	var ship_id := ""
+	func setup(id: String, icon_size := 58.0) -> void:
+		ship_id = id
+		custom_minimum_size = Vector2(icon_size, icon_size)
+		tooltip_text = DB.ships.get(id, {}).get("name", id)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		queue_redraw()
+	func _draw() -> void:
+		var d: Dictionary = DB.ships.get(ship_id, {})
+		if d.is_empty():
+			return
+		var b: Dictionary = d.get("bounds", {"hw": 16.0, "top": -20.0, "bot": 20.0})
+		var hull_h: float = float(b.bot) - float(b.top)
+		var max_dim: float = maxf(float(b.hw) * 2.0, hull_h)
+		var sc: float = minf(0.9, minf(size.x, size.y) * 0.42 / maxf(max_dim, 1.0))
+		var center := size * 0.5
+		draw_set_transform(center, 0.0)
+		Art.draw(self, "ship:%s:blue" % ship_id, sc)
+		for turret in d.get("turrets", []):
+			var p := Vector2(float(turret.get("x", 0.0)), float(turret.get("y", 0.0))) * sc
+			var turret_scale: float = sc * float(turret.get("r", 2.8))
+			var barrel := "tur:%s:barrels:blue" % str(turret.type)
+			var top := "tur:%s:top:blue" % str(turret.type)
+			draw_set_transform(center + p, -PI / 2.0)
+			if Art.has(barrel):
+				Art.draw(self, barrel, turret_scale)
+			if Art.has(top):
+				Art.draw(self, top, turret_scale)
+		draw_set_transform(Vector2.ZERO)
+
+static func _ship_icon(id: String, icon_size := 58.0) -> Control:
+	var icon := ShipIcon.new()
+	icon.setup(id, icon_size)
+	return icon
+
 static func _tur_icon(type: String, sc: float) -> Control:
 	var t := TurIcon.new()
 	t.type = type
@@ -1269,12 +1327,13 @@ static func _mod_tur(id: String) -> String:
 	return m.tur if m.tur != "" else str(m.get("icon", "tur:pod")).split(":")[1]
 
 ## A square icon button with a tiny caption under it. With no texture, `glyph` is shown on the button.
-func _tile(tex: Texture2D, caption: String, tip: String, cb: Callable, col := UI.FG, dim := false, glyph := "", tur := "") -> Control:
+func _tile(tex: Texture2D, caption: String, tip: String, cb: Callable, col := UI.FG, dim := false, glyph := "", tur := "", ship_id := "") -> Control:
 	var v := UI.vbox(2)
 	var b := Button.new()
 	b.custom_minimum_size = Vector2(58, 58)
-	b.icon = tex
-	b.expand_icon = true
+	if ship_id == "":
+		b.icon = tex
+		b.expand_icon = true
 	b.text = glyph
 	b.tooltip_text = tip
 	b.add_theme_color_override("font_color", col)
@@ -1283,7 +1342,9 @@ func _tile(tex: Texture2D, caption: String, tip: String, cb: Callable, col := UI
 	b.add_theme_stylebox_override("hover", UI.box(Color(0.1, 0.14, 0.2, 0.95), Color(col, 0.9), 8))
 	b.modulate = Color(1, 1, 1, 0.45 if dim else 1.0)
 	b.pressed.connect(cb)
-	if tur != "":
+	if ship_id != "":
+		b.add_child(_ship_icon(ship_id, 48.0))
+	elif tur != "":
 		b.add_child(_tur_icon(tur, 9.0))
 	v.add_child(b)
 	if caption != "":
@@ -1508,6 +1569,33 @@ func _build_eng() -> void:
 		_build_weapon_upgrades(e)
 
 ## Per-weapon upgrades (tech): multishot, reload, range, hull damage, shield damage. Every fitted weapon takes them.
+func _upgrade_card(title: String, level_text: String, desc: String, tip: String, icon_type: String, cb: Callable, disabled: bool, col: Color) -> Control:
+	var button := Button.new()
+	button.custom_minimum_size = Vector2(156, 78)
+	button.tooltip_text = tip
+	button.disabled = disabled
+	button.add_theme_stylebox_override("normal", UI.box(Color(0.05, 0.08, 0.12, 0.96), Color(col, 0.45), 8))
+	button.add_theme_stylebox_override("hover", UI.box(Color(0.1, 0.14, 0.2, 0.98), col, 8))
+	button.add_theme_color_override("font_color", UI.FG)
+	var row := UI.hbox(6)
+	var art := TurIcon.new()
+	art.type = icon_type
+	art.sc = 3.0
+	art.custom_minimum_size = Vector2(34, 42)
+	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(art)
+	var labels := UI.vbox(1)
+	labels.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	labels.add_child(UI.label(title, 12, UI.FG, UI.display_bold))
+	labels.add_child(UI.label(level_text, 10, col, UI.mono))
+	var effect := UI.label(desc, 9, UI.MUTED)
+	effect.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	labels.add_child(effect)
+	row.add_child(labels)
+	button.add_child(row)
+	button.pressed.connect(cb)
+	return button
+
 func _build_weapon_upgrades(e: Dictionary) -> void:
 	var seen := {}
 	for id in e.get("w", []):
@@ -1536,7 +1624,8 @@ func _build_weapon_upgrades(e: Dictionary) -> void:
 				_eng_changed()
 			var cap: String = ("%d/%d" % [lv, int(ug.max)]) if c < 0 else ("%d/%d · %dt" % [lv, int(ug.max), c])
 			var tip: String = "%s (%s): %s. Level %d of %d%s" % [ug.name, m.name, ug.desc, lv, int(ug.max), "" if c < 0 else ", next costs %d tech" % c]
-			f.add_child(_tile(null, cap, tip, buy, UI.HEAL if lv > 0 else UI.FG, c < 0 or sim.tech < c, str(ug.glyph)))
+			var icon_type: String = {"ms": "pod", "rl": "battery", "rg": "dish", "hl": "cannon", "sl": "laser"}.get(tr, "battery")
+			f.add_child(_upgrade_card(str(ug.name), cap, str(ug.desc), tip, icon_type, buy, c < 0 or sim.tech < c, UI.HEAL if lv > 0 else UI.FG))
 
 ## Station hub (click an allied Citadel or your HQ): missions, the module shop and research, as tabs.
 var hub_tab := "missions"
@@ -1563,20 +1652,46 @@ func _build_station() -> void:
 func _build_requests() -> void:
 	var here: int = camp.player.node
 	var cd: int = camp.request_cooldown(here)
-	sheet_note.text = "Send allied fleets from this station, paid in salvage (%d). One fleet every 4 turns per station.%s" % [sim.salvage, "" if cd == 0 else " Ready in %d turn%s." % [cd, "" if cd == 1 else "s"]]
+	sheet_note.text = "Reserve squadrons arrive at a separate marker on the starmap. Strike and siege fleets cost salvage (%d)." % sim.salvage
+	_head("RESERVE SQUADRON · %d CREDITS" % int(sim.credits))
+	if not camp.reserve_squad.is_empty():
+		var staged: Dictionary = camp.reserve_squad
+		sheet_rows.add_child(UI.label("%s staged · %d ships. Choose its separate arrival marker on the starmap." % [str(staged.get("name", "Reserve")), staged.get("ships", []).size()], 12, Color("#5be08a")))
+		var staged_row := _flow()
+		for ship in staged.get("ships", []):
+			var sid: String = str(ship.get("id", ship)) if ship is Dictionary else str(ship)
+			staged_row.add_child(_ship_icon(sid, 38.0))
+	else:
+		var can_buy := camp.has_shipyard(here, Campaign.TEAM_ALLY)
+		for i in Campaign.RESERVE_SQUADRONS.size():
+			var spec: Dictionary = Campaign.RESERVE_SQUADRONS[i]
+			var row := _flow()
+			for sid in spec.ships:
+				row.add_child(_ship_icon(str(sid), 34.0))
+			var squad_index := i
+			var buy := func():
+				camp.credits = int(sim.credits)
+				var msg := camp.buy_reserve_squad(squad_index)
+				sim.credits = camp.credits
+				if msg != "":
+					show_toast(msg)
+					Audio.ui("error")
+					return
+				Audio.ui("build")
+				open_sheet("station")
+			var purchase := UI.button("%s · %d credits" % [str(spec.name), int(spec.cost)], buy, 38)
+			purchase.disabled = not can_buy or sim.credits < int(spec.cost)
+			purchase.tooltip_text = "Requires an allied station with a functioning shipyard."
+			sheet_rows.add_child(purchase)
+	if not camp.has_shipyard(here, Campaign.TEAM_ALLY):
+		sheet_rows.add_child(UI.label("Reserve purchases require an allied shipyard in this sector.", 11, UI.MUTED))
+	_head("STRATEGIC ORDERS · SALVAGE %d · 4-TURN COOLDOWN%s" % [sim.salvage, "" if cd == 0 else " · READY IN %d" % cd])
 	for kind in ["attack", "siege"]:
 		var rq: Dictionary = Campaign.REQUESTS[kind]
 		_head("%s · %d SALVAGE" % [str(rq.name).to_upper(), int(rq.cost)])
 		var ships := _flow()
 		for sid in rq.ships:
-			var ic := TextureRect.new()
-			ic.texture = Art.icon("ship:%s:blue" % sid)
-			ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			ic.custom_minimum_size = Vector2(34, 34)
-			ic.tooltip_text = DB.ships[sid].name
-			ships.add_child(ic)
-		sheet_rows.add_child(ships)
+			ships.add_child(_ship_icon(sid, 34.0))
 		var targets: Array = camp.request_targets(here, kind)
 		if targets.is_empty():
 			sheet_rows.add_child(UI.label("No known %s in reach." % ("enemy bases" if kind == "siege" else "enemy fleets"), 12, UI.MUTED))
@@ -1616,14 +1731,7 @@ func _build_warpin() -> void:
 		_head("%s · %d SALVAGE" % [str(sp.name).to_upper(), int(sp.cost)])
 		var row := _flow()
 		for sid in sp.ships:
-			var ic := TextureRect.new()
-			ic.texture = Art.icon("ship:%s:blue" % sid)
-			ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			ic.custom_minimum_size = Vector2(34, 34)
-			ic.tooltip_text = DB.ships[sid].name
-			row.add_child(ic)
-		sheet_rows.add_child(row)
+			row.add_child(_ship_icon(sid, 34.0))
 		var ii := i
 		var b := UI.button("Warp in " + str(sp.name), func():
 			var c: int = int(Campaign.SUPPORT[ii].cost)
@@ -1898,7 +2006,7 @@ func on_tap(p: Vector2) -> void:
 			confirm_place()
 		return
 	var it := interact_at(p)
-	if sheet.visible and (it.is_empty() or not ["station", "eng", "colony", "recruit"].has(it.act)):
+	if sheet.visible and (it.is_empty() or not ["station", "eng", "colony", "recruit", "derelict"].has(it.act)):
 		close_sheet()
 		Audio.ui("tap")
 		return
@@ -1912,6 +2020,8 @@ func on_tap(p: Vector2) -> void:
 			_colony_card()
 		elif it.act == "talk":
 			_hail(it.ent)
+		elif it.act == "derelict":
+			_derelict_card(it.ent)
 		elif it.act == "deploy":
 			var why: String = sim.can_deploy()
 			if why != "":
@@ -1938,6 +2048,10 @@ func interact_at(p: Vector2) -> Dictionary:
 	var cp = sim.captain
 	if camp != null and cp != null and cp.alive and cp.pos.distance_to(p) < cp.rad + 8.0:
 		return {"act": "eng", "ent": cp, "pos": cp.pos, "r": cp.rad + 14.0, "txt": "Refit", "col": UI.HEAL}
+	if camp != null:
+		for wreck in sim.wrecks:
+			if wreck.get("derelict", false) and not wreck.get("investigated", false) and wreck.pos.distance_to(p) < 52.0:
+				return {"act": "derelict", "ent": wreck, "pos": wreck.pos, "r": 52.0, "txt": "Investigate", "col": Color("#9ba6b7")}
 	for s in sim.stations:
 		if s.team != "blue" or s.build < 1 or not s.alive:
 			continue

@@ -103,11 +103,18 @@ func _ready() -> void:
 	var inv_id: int = inv_fleet.id
 	var relief_id: int = relief_fleet.id
 	var identity_sim: Sim = CampaignBridge.make_sim(identity_campaign, "normal")
-	CampaignBridge.write_back(identity_campaign, identity_sim)
+	identity_sim.credits = 654
+	var main_script := load("res://scripts/main.gd") as GDScript
+	var save_controller: Node = main_script.new()
+	save_controller.set("camp", identity_campaign)
+	save_controller.set("sim", identity_sim)
+	var tactical_writeback_ok: bool = bool(save_controller.call("_sync_before_save")) and identity_campaign.credits == 654
+	save_controller.free()
 	var inv_preserved: bool = identity_campaign.fleets.any(func(f): return f.id == inv_id and f.get("doctrine", "") == "invasion")
 	var relief_preserved: bool = identity_campaign.fleets.any(func(f): return f.id == relief_id and f.get("doctrine", "") == "reinforcement")
 	print("fleet persistence: separate IDs and doctrines survive tactical round-trip=%s" % (inv_preserved and relief_preserved))
-	if not (inv_preserved and relief_preserved):
+	print("campaign save sync: tactical write-back before persistence=%s" % tactical_writeback_ok)
+	if not (inv_preserved and relief_preserved and tactical_writeback_ok):
 		fails += 1
 	# Research is a deliberate branch choice; advanced refits stay locked until their
 	# prerequisite is completed, and a purchased fleet-wide unlock persists across sectors.
@@ -634,6 +641,54 @@ func _ready() -> void:
 	var mission_briefs: bool = Missions._brief_for("clanwar").contains("Rust Clan") and Missions._brief_for("rift").contains("rift")
 	print("campaign content: seeded mission boards=%s, Maw classified as Rust Clan pirate=%s, mission briefs=%s" % [seeded_missions, maw_faction_ok, mission_briefs])
 	if not (seeded_missions and maw_faction_ok and mission_briefs):
+		fails += 1
+	# Live campaign classification uses the same FP helper as strategic auto-resolved battles.
+	var classification_campaign := Campaign.new(206)
+	var classification_node: int = classification_campaign.player.node
+	classification_campaign._add_fleet(Campaign.TEAM_ALLY, classification_node, ["bastion", "vanguard"])
+	classification_campaign._add_fleet(Campaign.TEAM_ENEMY, classification_node, ["vanguard", "vanguard", "vanguard", "vanguard", "vanguard"])
+	var classification_sim: Sim = CampaignBridge.make_sim(classification_campaign, "normal")
+	var shared_classification := classification_sim.campaign_engagement == "clash" and classification_sim.campaign_blue_points >= Campaign.MAJOR_CLASH_MIN_FP and classification_sim.campaign_red_points >= Campaign.MAJOR_CLASH_MIN_FP
+	print("live engagement: bridge classifies 15-FP+ forces on both sides as a major clash=%s (%d vs %d FP)" % [shared_classification, classification_sim.campaign_blue_points, classification_sim.campaign_red_points])
+	if not shared_classification:
+		fails += 1
+	# Reserve ships are queued at their separate arrival marker after strategic turn resolution and retain their fleet ID.
+	var reserve_campaign := Campaign.new(207)
+	var reserve_home: int = reserve_campaign.player.node
+	var reserve_target: int = reserve_campaign.nodes[reserve_home].links[0]
+	var reserve_sim: Sim = CampaignBridge.make_sim(reserve_campaign, "normal", Vector2.INF, true)
+	reserve_campaign.reserve_squad = {"name": "Regression reserve", "ships": ["lancer", "aegis", "wasp"], "bought_at": reserve_home}
+	CampaignBridge.write_back(reserve_campaign, reserve_sim)
+	reserve_campaign.jump(reserve_target)
+	var reserve_marker := Vector2(210.0, reserve_campaign.lane(reserve_target) * 0.62)
+	reserve_campaign.deploy_reserve_squad(reserve_target, reserve_marker)
+	var staged_reserve: Dictionary = reserve_campaign.fleets.back()
+	var reserve_id: int = staged_reserve.id
+	reserve_sim = CampaignBridge.make_sim(reserve_campaign, "normal", Vector2.INF, true)
+	var arrivals: Array = reserve_sim.pending_warps.filter(func(w): return int(w.get("tag", -1)) == reserve_id)
+	var marker_used: bool = arrivals.size() == 3 and arrivals.all(func(w): return w.pos.distance_to(reserve_marker) < 180.0)
+	for i in 30 * 5:
+		reserve_sim.update(1.0 / 30.0)
+	CampaignBridge.write_back(reserve_campaign, reserve_sim)
+	var reserve_persisted: bool = reserve_campaign.fleets.any(func(f): return f.id == reserve_id and f.ships.size() == 3)
+	var reserve_deployed_once: bool = reserve_campaign.reserve_squad.is_empty() and not reserve_campaign.fleets.any(func(f): return f.get("reserve_deploy", false))
+	print("reserve integration: three tagged arrivals use marker=%s, persistent fleet identity=%s, no repeat deployment=%s" % [marker_used, reserve_persisted, reserve_deployed_once])
+	if not (marker_used and reserve_persisted and reserve_deployed_once):
+		fails += 1
+	# A campaign derelict remains inert until the player explicitly activates its reactor.
+	var derelict_campaign := Campaign.new(208)
+	var derelict_node: Dictionary = derelict_campaign.nodes[derelict_campaign.player.node]
+	derelict_node.kind = "derelict"
+	derelict_node.owner = "neutral"
+	derelict_node.structs = []
+	var derelict_sim: Sim = CampaignBridge.make_sim(derelict_campaign, "normal", Vector2.INF, true)
+	var derelict_wrecks: Array = derelict_sim.wrecks.filter(func(w): return w.get("derelict", false))
+	var dormant_ok: bool = CampaignBridge.make_cfg(derelict_campaign).get("derelict", false) and derelict_wrecks.size() == 1
+	dormant_ok = dormant_ok and not derelict_sim.units.any(func(u): return u.team == "pirate" and u.ace == "Derelict")
+	var rebooted: bool = dormant_ok and derelict_sim.director.activate_derelict(derelict_wrecks[0])
+	var active_derelict: bool = derelict_sim.units.any(func(u): return u.team == "pirate" and u.ace == "Derelict" and u.sp_k <= 0.0)
+	print("derelict interaction: passive hulk stays inert until explicit activation=%s" % (dormant_ok and rebooted and active_derelict))
+	if not (dormant_ok and rebooted and active_derelict):
 		fails += 1
 	print("RESULT ", "FAIL" if fails else "PASS")
 	get_tree().quit(1 if fails else 0)

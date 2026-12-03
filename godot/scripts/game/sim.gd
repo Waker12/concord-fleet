@@ -47,6 +47,9 @@ var old_killed := false            # an Old One died here
 var colony_saved := false          # you cleared the raiders off a civilian colony
 var convoy_in := 0                 # escort mission: freighters that made it across / were lost
 var convoy_lost := 0
+var campaign_engagement := "none"
+var campaign_blue_points := 0
+var campaign_red_points := 0
 
 const SLOTS := [[66, 1500], [146, 1528], [66, 1585], [146, 1613], [100, 1690], [454, 1500], [374, 1528], [454, 1585], [374, 1613], [420, 1690], [260, 1562], [260, 1428]]
 const XPAD := 11
@@ -201,6 +204,8 @@ func _init(difficulty := "normal", with_captain := true, config := {}) -> void:
 			director.setup_colony()
 		if cfg.get("hideout", false):
 			director.setup_hideout()
+		if cfg.get("derelict", false):
+			director.setup_derelict()
 		if cfg.get("convoy", false):
 			director.setup_convoy()
 		for i in int(cfg.get("blackboxes", 0)):
@@ -1033,14 +1038,16 @@ func recruit_unit(u: Ent.Unit) -> bool:
 ## Mid-battle reinforcements drop out of hyperspace where the situation puts them: behind their own line
 ## when their side is losing, otherwise often in the midst of the fight, on a flank, or behind the enemy line
 ## (on top of its support ships). Returns the drop mode: "line", "midst", "flank" or "behind".
-func warp_group(team: String, ships: Array, mode := "", tag := -1) -> String:
+func warp_group(team: String, ships: Array, mode := "", tag := -1, at := Vector2.INF) -> String:
 	var fw: float = fwd_of(team)
 	var foe := other(team)
 	var mine: Dictionary = F[team]
 	var theirs: Dictionary = F[foe]
 	var hot: bool = not enemies_of(team).is_empty() and units.any(func(x): return x.alive and x.team == team)
 	var ratio: float = power(team) / maxf(1.0, power(foe))
-	if mode == "":
+	if at != Vector2.INF:
+		mode = "fixed"
+	elif mode == "":
 		mode = "line"
 		if hot:
 			var r := randf()
@@ -1048,19 +1055,20 @@ func warp_group(team: String, ships: Array, mode := "", tag := -1) -> String:
 				mode = "line" if r < 0.6 else "flank"
 			else:
 				mode = ["midst", "flank", "flank", "behind", "line"][randi() % 5]
-	var c: Vector2
-	match mode:
-		"midst":
-			c = Vector2(DB.CX + randf_range(-0.3, 0.3) * DB.W, front + randf_range(-80.0, 80.0))
-		"flank":
-			var side := 1.0 if randf() < 0.5 else -1.0
-			c = Vector2(DB.CX + side * DB.W * randf_range(0.3, 0.4), theirs.ay + randf_range(-120.0, 120.0))
-		"behind":
-			c = Vector2(DB.CX + randf_range(-0.3, 0.3) * DB.W, theirs.ay - fwd_of(foe) * randf_range(150.0, 260.0))
-		"edge":
-			c = Vector2(DB.CX + randf_range(-0.2, 0.2) * DB.W, DB.H - 110.0 if fw < 0.0 else 110.0)
-		_:
-			c = Vector2(DB.CX + randf_range(-0.15, 0.15) * DB.W, mine.ay - fw * 70.0)
+	var c: Vector2 = at if at != Vector2.INF else Vector2.ZERO
+	if at == Vector2.INF:
+		match mode:
+			"midst":
+				c = Vector2(DB.CX + randf_range(-0.3, 0.3) * DB.W, front + randf_range(-80.0, 80.0))
+			"flank":
+				var side := 1.0 if randf() < 0.5 else -1.0
+				c = Vector2(DB.CX + side * DB.W * randf_range(0.3, 0.4), theirs.ay + randf_range(-120.0, 120.0))
+			"behind":
+				c = Vector2(DB.CX + randf_range(-0.3, 0.3) * DB.W, theirs.ay - fwd_of(foe) * randf_range(150.0, 260.0))
+			"edge":
+				c = Vector2(DB.CX + randf_range(-0.2, 0.2) * DB.W, DB.H - 110.0 if fw < 0.0 else 110.0)
+			_:
+				c = Vector2(DB.CX + randf_range(-0.15, 0.15) * DB.W, mine.ay - fw * 70.0)
 	c.y = clampf(c.y, 70.0, DB.H - 70.0)
 	var col: Color = DB.TEAMS[team].e
 	var big := 0

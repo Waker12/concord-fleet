@@ -26,6 +26,7 @@ driver/output_latency=30
 DB="*res://scripts/core/db.gd"
 Settings="*res://scripts/core/settings.gd"
 Audio="*res://scripts/core/audio.gd"
+SaveManager="*res://scripts/campaign/save_manager.gd"
 BattlePerf="*res://scripts/core/battle_performance.gd"
 Art="*res://scripts/art/art.gd"
 

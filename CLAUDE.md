@@ -58,7 +58,11 @@ Playable port exists: see `godot/README.md` for layout, controls and tests. The 
 data source (`node godot/tools/export_data.js`, `python3 godot/tools/gen_sfx.py`). Before changing Godot
 code, run `godot --headless --path godot godot/tests/sim_test.tscn` and keep it passing.
 Known gaps: matches against an idle player can stall past 10 min (same as the prototype); hull lighting is
-vertex-gradient (no per-pixel normal maps); no music yet; no save/replay.
+vertex-gradient (no per-pixel normal maps); no music or replay. Campaign now supports doctrine-generated
+fleets and 15-FP major-clash classification, one-hop sensors with unrevealed-sector masking, staged reserve
+squadrons and separate arrival markers, campaign save slots/autosave/checkpoints with exact RNG state, and
+player-chosen derelict interactions. See the 2026-12-03 section in `HANDOVER.md`. Headless QA does not
+replace manual phone/browser checks for touch, visuals, audio, or performance.
 
 ## Godot port goals
 - Godot 4.7.2, typed GDScript, data as custom `Resource`s (.tres) generated from `ships.js`.

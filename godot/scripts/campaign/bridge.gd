@@ -27,6 +27,7 @@ static func make_cfg(camp: Campaign, peaceful_opening := false) -> Dictionary:
 	return {"blue": blue, "red": red, "blue_flag": n.kind == "home" and n.owner == Campaign.TEAM_ALLY, "red_flag": red_flag,
 		"red_flag_hp": red_flag_hp, "cap_hp": camp.player.hp / Campaign.CAPTAIN_HP, "node": n.id, "lane": camp.lane(n.id), "eng": camp.eng, "hazard": n.get("hazard", ""),
 		"hideout": n.get("hideout", false), "phase": camp.phase(), "rift": n.get("rift", false), "width": camp.lane_w(n.id), "colony": n.get("colony", false), "blackboxes": Missions.boxes_for(camp, n.id),
+		"derelict": n.kind == "derelict" and not n.get("derelict_cleared", false),
 		# Keep the director active after the tutorial, but delay its first event.
 		"director_delay": 105.0 if peaceful_opening else 30.0, "strategic_campaign": true}
 
@@ -58,7 +59,14 @@ static func make_sim(camp: Campaign, diff: String, arrive := Vector2.INF, peacef
 	for f in camp.ships_at(Campaign.TEAM_ALLY, camp.player.node):
 		if f.get("status", "") == "assembling":
 			continue
-		var us: Array = sim.spawn_group("blue", f.ships, DB.LINES.blue.start)
+		var us: Array
+		if f.get("reserve_deploy", false):
+			var drop_at: Vector2 = f.get("reserve_drop_at", Vector2(DB.CX, DB.H * 0.81))
+			sim.warp_group("blue", f.ships, "line", f.id, drop_at)
+			f.erase("reserve_deploy")
+			f.erase("reserve_drop_at")
+			continue
+		us = sim.spawn_group("blue", f.ships, DB.LINES.blue.start)
 		for u in us:
 			u.fleet_tag = f.id
 			if (f.get("mcv", false) or f.get("support", false) or f.has("req")) and Art.has("ship:%s:green" % u.ship):
@@ -90,6 +98,25 @@ static func make_sim(camp: Campaign, diff: String, arrive := Vector2.INF, peacef
 		if u.team == "red" and u.ace != "" and u.ace == camp.nemesis:
 			sim.comms.emit("nemesis", "red", u.ship, {"ace": u.ace})
 			Audio.play("klaxon")
+	var ally_force: Array = []
+	if sim.captain != null and sim.captain.alive:
+		ally_force.append({"id": "falchion"})
+	var enemy_force: Array = []
+	for u in sim.units:
+		if not u.alive or u.captain:
+			continue
+		if u.team == "blue":
+			ally_force.append({"id": u.ship})
+		elif sim.hostile("blue", u.team):
+			enemy_force.append({"id": u.ship})
+	for warp in sim.pending_warps:
+		if warp.team == "blue":
+			ally_force.append({"id": warp.ship.id})
+		elif sim.hostile("blue", str(warp.team)):
+			enemy_force.append({"id": warp.ship.id})
+	sim.campaign_blue_points = camp.fleet_points(ally_force)
+	sim.campaign_red_points = camp.fleet_points(enemy_force)
+	sim.campaign_engagement = camp.engagement_type(ally_force, enemy_force)
 	sim.stance = "push"
 	return sim
 

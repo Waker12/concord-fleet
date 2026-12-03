@@ -13,6 +13,8 @@ const LINES := {
 	"enemy_reinforce": ["More ships inbound. Keep the pressure on.", "Reinforcements on your position, commander."],
 	"ally_warp": ["Concord squadron dropping in! Where do you want us?", "Hold on, captain, we're right behind you!",
 		"Friendlies on your flank. Let's push them back."],
+	"hail_report": ["{report}", "{report}", "{report}"],
+	"derelict_reboot": ["Reactor is coming online! Captain, that hulk is waking up!", "Power spike detected. The derelict is hostile!"],
 	"ally_capital": ["This is the {ship}. Clearing a path for you.", "{ship} on station. Get behind our guns.",
 		"Big guns online, captain. Let's end this."],
 	"ally_help": ["Mayday! {node} is under attack, we need you!", "Captain, {node} won't hold without you.",

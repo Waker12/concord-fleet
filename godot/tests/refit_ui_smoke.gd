@@ -119,10 +119,82 @@ func _ready() -> void:
 		_fail("Shop purchase did not confirm the item moved to cargo.")
 		return
 
+	var ship_preview := hud._ship_icon("falchion", 84.0)
+	if ship_preview.custom_minimum_size != Vector2(84.0, 84.0) or ship_preview.tooltip_text != DB.ships.falchion.name:
+		_fail("The ship preview did not preserve its requested size and hull label.")
+		return
+	hud.hub_tab = "fleets"
+	sim.credits = 1000
+	campaign.credits = 1000
+	hud.open_sheet("station")
+	await get_tree().process_frame
+	var reserve_purchase := _find_button(hud.sheet_rows, "Patrol Wing")
+	if reserve_purchase == null or reserve_purchase.disabled:
+		_fail("The allied shipyard did not offer an affordable reserve squadron.")
+		return
+	reserve_purchase.emit_signal("pressed")
+	await get_tree().process_frame
+	if campaign.reserve_squad.is_empty() or sim.credits != 740:
+		_fail("Reserve purchase did not stage its ships and charge the configured credits.")
+		return
+	var comms_was_enabled: bool = Settings.comms_on
+	Settings.comms_on = true
+	var allied_task_ships: Array = sim.units.filter(func(unit): return unit.alive and unit.team == "blue" and unit.fleet_tag >= 0)
+	if allied_task_ships.is_empty():
+		_fail("Campaign did not provide an allied task group for the hail report regression.")
+		return
+	var hailed_ship: Ent.Unit = allied_task_ships[0]
+	var expected_intent := "Holding position"
+	for task_group in campaign.fleets:
+		if task_group.id == hailed_ship.fleet_tag:
+			expected_intent = campaign.intent_text(task_group)
+			break
+	hud._hail(hailed_ship)
+	var hail_report_ok: bool = hud.comms_box.full.contains(expected_intent)
+	Settings.comms_on = comms_was_enabled
+	if not hail_report_ok:
+		_fail("Hailing an allied task group did not return its intent in compact comms.")
+		return
+
+	var wreck := {"pos": Vector2(DB.W - 120.0, DB.H * 0.55), "key": "ship:paladin:red", "s": 0.7,
+		"rot": PI, "t": 9999.0, "size": "l", "derelict": true, "ship": "paladin"}
+	sim.wrecks.append(wreck)
+	var interaction := hud.interact_at(wreck.pos)
+	if interaction.get("act", "") != "derelict":
+		_fail("A dormant capital hulk did not expose a player-led investigation interaction.")
+		return
+	var derelict_salvage_before := sim.salvage
+	var tech_before := sim.tech
+	hud._derelict_card(wreck)
+	await get_tree().process_frame
+	var recover_button := _find_button(hud, "Recover black box")
+	if recover_button == null:
+		_fail("Derelict investigation did not offer the black-box recovery choice.")
+		return
+	recover_button.emit_signal("pressed")
+	await get_tree().process_frame
+	if sim.salvage != derelict_salvage_before + 35 or sim.tech != tech_before + 3 or not campaign.nodes[campaign.player.node].get("derelict_cleared", false):
+		_fail("Black-box recovery did not persist its campaign rewards and cleared state.")
+		return
+	var reboot_wreck := {"pos": Vector2(DB.W - 140.0, DB.H * 0.45), "key": "ship:paladin:red", "s": 0.7,
+		"rot": PI, "t": 9999.0, "size": "l", "derelict": true, "ship": "paladin"}
+	sim.wrecks.append(reboot_wreck)
+	hud._derelict_card(reboot_wreck)
+	await get_tree().process_frame
+	var reboot_button := _find_button(hud, "Reboot reactor")
+	if reboot_button == null:
+		_fail("Derelict investigation did not offer the explicit reactor reboot.")
+		return
+	reboot_button.emit_signal("pressed")
+	await get_tree().process_frame
+	if not sim.units.any(func(unit): return unit.team == "pirate" and unit.ace == "Derelict"):
+		_fail("The derelict reactor did not wake a hostile capital after the player's choice.")
+		return
+
 	hud.free()
 	world.free()
 	await get_tree().process_frame
-	print("[REFIT_UI] PASS: resulting stats, installed/available labels, 56px hardpoints, compatibility, fit feedback and shop purchase.")
+	print("[REFIT_UI] PASS: refit stats/hardpoints, turret-complete previews, shop and reserve purchases, player-led derelict salvage/reboot.")
 	get_tree().quit(0)
 
 func _hardpoint_buttons(node: Node) -> Array[Button]:

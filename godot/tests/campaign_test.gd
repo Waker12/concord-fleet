@@ -21,6 +21,134 @@ func _ready() -> void:
 	print("campaign map generation: identical seed produces identical map=%s" % seeded_map_replayable)
 	if not seeded_map_replayable:
 		fails += 1
+	# Campaign fleet points and major-clash classification share one 15-FP threshold.
+	var fp_campaign := Campaign.new(72)
+	var fourteen_fp: Array = ["vanguard", "vanguard", "vanguard", "vanguard", "lancer", "lancer"]
+	var fifteen_fp: Array = ["vanguard", "vanguard", "vanguard", "vanguard", "vanguard"]
+	var six_lights: Array = ["lancer", "lancer", "lancer", "lancer", "lancer", "lancer"]
+	var fp_rules_ok := fp_campaign.fleet_points(fourteen_fp) == 14 and fp_campaign.fleet_points(fifteen_fp) == 15
+	fp_rules_ok = fp_rules_ok and fp_campaign.fleet_classification(six_lights) == "Light Patrol"
+	fp_rules_ok = fp_rules_ok and fp_campaign.fleet_classification(fifteen_fp) == "Small Fleet"
+	fp_rules_ok = fp_rules_ok and fp_campaign.engagement_type(fifteen_fp, fourteen_fp) == "skirmish"
+	fp_rules_ok = fp_rules_ok and fp_campaign.engagement_type(fifteen_fp, fifteen_fp) == "clash"
+	fp_rules_ok = fp_rules_ok and fp_campaign.engagement_type([], fifteen_fp) == "none"
+	print("fleet doctrine thresholds: 14/15 FP classification and shared clash threshold=%s" % fp_rules_ok)
+	if not fp_rules_ok:
+		fails += 1
+	var doctrine_ok := true
+	for tier in ["Light Patrol", "Patrol Squad", "Small Fleet", "Medium Fleet", "Large Fleet", "Extremely Large Fleet"]:
+		for i in 12:
+			var formation: Array = fp_campaign.generate_doctrine_fleet(tier)
+			if fp_campaign.fleet_classification(formation) != tier or formation.any(func(ship): return not DB.U.has(ship)):
+				doctrine_ok = false
+	var invasion_doctrine: Array = fp_campaign.generate_doctrine_fleet("Invasion Armada")
+	var invasion_caps: int = invasion_doctrine.filter(func(ship): return DB.ship_class(ship) == "capital").size()
+	var invasion_larges: int = invasion_doctrine.filter(func(ship): return DB.ship_class(ship) == "large").size()
+	doctrine_ok = doctrine_ok and invasion_caps == 1 and invasion_larges == 2 and invasion_doctrine.size() >= 7
+	var escorted := fp_campaign._add_fleet(Campaign.TEAM_ENEMY, fp_campaign.capital,
+		["heimdall", "bastion", "leviathan", "vanguard", "falchion", "hornet", "aegis"], true)
+	var detached: Array = fp_campaign._detach_garrison(escorted, 2)
+	var core_caps: int = escorted.ships.filter(func(ship): return DB.ship_class(ship.id) == "capital").size()
+	var core_escorts: int = escorted.ships.filter(func(ship): return DB.ship_class(ship.id) != "capital").size()
+	doctrine_ok = doctrine_ok and fp_campaign.garrison_core_size(escorted.ships) == 3 and core_caps == 1 and core_escorts >= 2 and detached.size() >= 2
+	print("doctrine generation: tiers bounded, invasion keeps one capital/two large hulls, capital garrison keeps two escorts=%s" % doctrine_ok)
+	if not doctrine_ok:
+		fails += 1
+	# Live one-hop sensors expose fleet-only contacts, not unexplored sector identity or structures.
+	var sensors := Campaign.new(73)
+	for node in sensors.nodes:
+		if node.id != sensors.home and node.owner == Campaign.TEAM_ALLY:
+			node.owner = "neutral"
+	sensors.fleets = sensors.fleets.filter(func(f): return f.team != Campaign.TEAM_ALLY)
+	var contact_node := -1
+	for link in sensors.nodes[sensors.home].links:
+		if not sensors.is_explored(link):
+			contact_node = link
+			break
+	if contact_node >= 0:
+		sensors._add_fleet(Campaign.TEAM_ENEMY, contact_node, ["wasp", "lancer"])
+	var unknown_two_hop := -1
+	for node in sensors.nodes:
+		if sensors._path(sensors.home, node.id).size() == 2 and not sensors.is_visible(node.id):
+			unknown_two_hop = node.id
+			break
+	var contacts: Dictionary = sensors.sensor_contacts(contact_node) if contact_node >= 0 else {}
+	var sensor_ok := contact_node >= 0 and sensors.is_visible(contact_node) and not sensors.is_explored(contact_node)
+	sensor_ok = sensor_ok and int(contacts.get("enemy", 0)) >= 2 and unknown_two_hop >= 0 and not sensors.is_visible(unknown_two_hop)
+	print("sensor coverage: one-hop fleet-only contact=%s; unexplored two-hop remains hidden=%s" % [sensor_ok, unknown_two_hop >= 0])
+	if not sensor_ok:
+		fails += 1
+	# Reserve squadron purchases require an allied shipyard and deploy only after the chosen jump.
+	var reserve_campaign := Campaign.new(74)
+	var reserve_cost: int = int(Campaign.RESERVE_SQUADRONS[0].cost)
+	var reserve_purchase: String = reserve_campaign.buy_reserve_squad(0)
+	var duplicate_purchase: String = reserve_campaign.buy_reserve_squad(1)
+	var reserve_destination: int = reserve_campaign.nodes[reserve_campaign.home].links[0]
+	var reserve_marker := Vector2(220.0, 420.0)
+	reserve_campaign.deploy_reserve_squad(reserve_destination, reserve_marker)
+	var reserve_fleet: Dictionary = reserve_campaign.fleets.back()
+	var reserve_ok := reserve_purchase == "" and duplicate_purchase != "" and reserve_campaign.credits == 300 - reserve_cost
+	reserve_ok = reserve_ok and reserve_campaign.reserve_squad.is_empty() and reserve_fleet.node == reserve_destination
+	reserve_ok = reserve_ok and reserve_fleet.get("reserve_deploy", false) and reserve_fleet.get("reserve_drop_at", Vector2.INF) == reserve_marker and not reserve_fleet.garrison
+	reserve_campaign.player.node = reserve_campaign.capital
+	reserve_ok = reserve_ok and not reserve_campaign.has_shipyard(reserve_campaign.capital) and reserve_campaign.buy_reserve_squad(0) == "An allied shipyard is required"
+	print("reserve squadron: shipyard/credit checks, separate marker and one-time deployment=%s" % reserve_ok)
+	if not reserve_ok:
+		fails += 1
+	# Full campaign state, including RNG and staged reserve data, round-trips through SaveManager.
+	var save_campaign := Campaign.new(75)
+	save_campaign.reserve_squad = {"name": "Regression reserve", "ships": ["lancer", "aegis"], "arrival": Vector2(250.0, 430.0)}
+	save_campaign.rng.randi()
+	var expected_rng := RandomNumberGenerator.new()
+	expected_rng.state = save_campaign.rng.state
+	var expected_next: int = expected_rng.randi()
+	var save_path := "user://campaign_regression_roundtrip.sav"
+	var write_ok: bool = SaveManager._write(save_path, save_campaign, "Regression")
+	var loaded_campaign: Campaign = SaveManager._load(save_path) if write_ok else null
+	var persistence_ok := loaded_campaign != null and loaded_campaign.rng.randi() == expected_next
+	persistence_ok = persistence_ok and loaded_campaign.reserve_squad == save_campaign.reserve_squad
+	if FileAccess.file_exists(save_path):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
+	print("campaign persistence: exact RNG continuation and reserve state round-trip=%s" % persistence_ok)
+	if not persistence_ok:
+		fails += 1
+	var prior_save_root: String = SaveManager.save_root
+	var test_save_root := "user://campaign_save_manager_regression"
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(test_save_root))
+	SaveManager.save_root = test_save_root
+	var manual_campaign := Campaign.new(76)
+	manual_campaign.turn = 12
+	var manual_saved: bool = SaveManager.save_slot(manual_campaign, 1)
+	var manual_loaded: Campaign = SaveManager.load_slot(1) if manual_saved else null
+	var manual_ok := SaveManager.has_slot(1) and manual_loaded != null and manual_loaded.turn == 12
+	var autosave_campaign := Campaign.new(77)
+	autosave_campaign.turn = 18
+	var autosave_ok := SaveManager.save_autosave(autosave_campaign)
+	var autosave_loaded: Campaign = SaveManager.load_autosave() if autosave_ok else null
+	autosave_ok = SaveManager.has_autosave() and autosave_loaded != null and autosave_loaded.turn == 18
+	var checkpoints_saved := true
+	for checkpoint_index in range(SaveManager.CHECKPOINT_COUNT + 1):
+		var checkpoint_campaign := Campaign.new(78)
+		checkpoint_campaign.turn = checkpoint_index + 1
+		checkpoints_saved = SaveManager.save_checkpoint(checkpoint_campaign, "Regression %d" % checkpoint_index) and checkpoints_saved
+	var latest_checkpoint: Campaign = SaveManager.load_latest_checkpoint() if checkpoints_saved else null
+	var checkpoints_ok := SaveManager.has_checkpoint() and latest_checkpoint != null and latest_checkpoint.turn == SaveManager.CHECKPOINT_COUNT + 1
+	for slot_index in SaveManager.SLOT_COUNT:
+		var slot_file := SaveManager.slot_path(slot_index)
+		if FileAccess.file_exists(slot_file):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(slot_file))
+	for checkpoint_index in SaveManager.CHECKPOINT_COUNT:
+		var checkpoint_file := SaveManager.checkpoint_path(checkpoint_index)
+		if FileAccess.file_exists(checkpoint_file):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(checkpoint_file))
+	if FileAccess.file_exists(SaveManager.autosave_path()):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(SaveManager.autosave_path()))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(test_save_root))
+	SaveManager.save_root = prior_save_root
+	var save_slots_ok := manual_ok and autosave_ok and checkpoints_ok
+	print("campaign saves: manual slot=%s, autosave=%s, three rolling checkpoints/latest=%s" % [manual_ok, autosave_ok, checkpoints_ok])
+	if not save_slots_ok:
+		fails += 1
 	var wins := 0
 	var losses := 0
 	var unfinished := 0

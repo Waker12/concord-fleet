@@ -5,15 +5,22 @@ extends Control
 signal start_game(difficulty: String)
 signal start_campaign
 signal skip_tutorial
+signal continue_campaign
 signal resume
 signal restart
 signal to_menu
 signal open_bestiary
+signal save_campaign_slot(index: int)
+signal load_campaign_slot(index: int)
+signal save_campaign_checkpoint
+signal load_campaign_checkpoint
 
 var panel: PanelContainer
 var box: VBoxContainer
 var _screen := ""
 var _back := ""
+var _pause_info := ""
+var _pause_campaign := false
 
 func _ready() -> void:
 	UI.init()
@@ -115,6 +122,9 @@ func show_start() -> void:
 	var skip_b = UI.button("Skip tutorial · start standard campaign", func(): skip_tutorial.emit(), 42)
 	skip_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	box.add_child(skip_b)
+	if SaveManager.has_autosave():
+		box.add_child(UI.button("Continue campaign", func(): continue_campaign.emit(), 42))
+	box.add_child(UI.button("Load campaign save", func(): show_saves("start", false), 38))
 	var row2 = UI.hbox(8)
 	var go = UI.button("Skirmish", func(): start_game.emit(Settings.difficulty))
 	go.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -132,8 +142,10 @@ func show_start() -> void:
 	box.add_child(row2)
 	camp_b.grab_focus.call_deferred()
 
-func show_pause(info: String, tutorial_active := false) -> void:
+func show_pause(info: String, tutorial_active := false, campaign := false) -> void:
 	_screen = "pause"
+	_pause_info = info
+	_pause_campaign = campaign
 	_clear()
 	_title("BATTLE PAUSED", "Paused")
 	_text(info)
@@ -144,6 +156,8 @@ func show_pause(info: String, tutorial_active := false) -> void:
 		box.add_child(skip)
 	var codex = UI.button("Ship bestiary", func(): open_bestiary.emit(), 42)
 	box.add_child(codex)
+	if campaign:
+		box.add_child(UI.button("Campaign saves & checkpoints", func(): show_saves("pause", true), 42))
 	var row = UI.hbox(8)
 	for spec in [["Settings", func(): show_settings("pause")], ["Restart", func(): restart.emit()], ["Main menu", func(): to_menu.emit()]]:
 		var b = UI.button(spec[0], spec[1])
@@ -151,6 +165,36 @@ func show_pause(info: String, tutorial_active := false) -> void:
 		row.add_child(b)
 	box.add_child(row)
 	r.grab_focus.call_deferred()
+
+func show_saves(back: String, campaign: bool) -> void:
+	_back = back
+	_screen = "saves"
+	_clear()
+	_title("CAMPAIGN DATA", "Manual slots · rolling checkpoints")
+	_text("Saves store strategic state after synchronizing the current battle.", 13, UI.MUTED)
+	for i in SaveManager.SLOT_COUNT:
+		var slot_index := i
+		var row := UI.hbox(8)
+		var status := "Saved" if SaveManager.has_slot(i) else "Empty"
+		var label := UI.label("Slot %d · %s" % [i + 1, status], 13, UI.FG)
+		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(label)
+		var load_button := UI.button("Load", func(): load_campaign_slot.emit(slot_index), 36)
+		load_button.disabled = not SaveManager.has_slot(i)
+		row.add_child(load_button)
+		if campaign:
+			row.add_child(UI.button("Save", func(): save_campaign_slot.emit(slot_index), 36))
+		box.add_child(row)
+	if campaign:
+		box.add_child(UI.button("Save checkpoint now", func(): save_campaign_checkpoint.emit(), 38))
+	var restore := UI.button("Restore latest checkpoint", func(): load_campaign_checkpoint.emit(), 38)
+	restore.disabled = not SaveManager.has_checkpoint()
+	box.add_child(restore)
+	box.add_child(UI.button("Back", func():
+		if back == "pause":
+			show_pause(_pause_info, false, _pause_campaign)
+		else:
+			show_start()))
 
 func show_over(win: bool, info: String) -> void:
 	_screen = "over"
