@@ -63,6 +63,10 @@ func _ready() -> void:
 	BattlePerf.tier = saved_tier
 	for diff in ["normal"]:
 		var sim := Sim.new(diff)
+		var square_default := is_equal_approx(DB.W, DB.H)
+		print("default tactical arena: %.0f x %.0f square=%s" % [DB.W, DB.H, square_default])
+		if not square_default:
+			fails += 1
 		var over := [""]
 		sim.game_over.connect(func(w): over[0] = w)
 		var peak := 0

@@ -38,6 +38,14 @@ func _ready() -> void:
 		fails += 1
 	# Fleet point classes and the shared major-clash threshold.
 	var doctrine := Campaign.new(9020)
+	var square_sector_geometry := true
+	for node_id in doctrine.nodes.size():
+		if not is_equal_approx(doctrine.lane_w(node_id), doctrine.lane(node_id)):
+			square_sector_geometry = false
+			break
+	print("campaign tactical arena geometry: all sectors square=%s" % square_sector_geometry)
+	if not square_sector_geometry:
+		fails += 1
 	if doctrine.fleet_points(["wasp", "vanguard", "paladin", "dominion"]) != 28:
 		printerr("ship point weights should be 1 / 3 / 9 / 15")
 		fails += 1

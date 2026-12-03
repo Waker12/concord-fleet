@@ -17,6 +17,9 @@ func _ready() -> void:
 	var prologue := Prologue.new()
 	var battle: Sim = prologue.create_sim("normal")
 	world.start(battle)
+	var viewport_size := get_viewport_rect().size
+	var square_arena_edge_px: float = world.base_zoom * DB.W
+	_check(is_equal_approx(square_arena_edge_px, minf(viewport_size.x, viewport_size.y)), "The square battlefield should fit to the shorter screen axis without stretching.")
 	hud.setup(battle, world)
 	prologue.begin(battle, hud)
 	var opening_warps := battle.units.filter(func(u): return u.team == "blue" and not u.captain and u.warp_t > 0.0)
