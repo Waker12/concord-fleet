@@ -961,17 +961,21 @@ func _captain_def() -> Dictionary:
 	return d
 
 func _spawn_captain(at := Vector2.INF) -> void:
-	var home: Vector2 = flag.blue.pos if flag.blue.alive else (Vector2(DB.CX, DB.by(1600.0)) if campaign else Vector2.INF)
+	var home: Vector2 = Vector2.INF
+	if flag.blue.alive:
+		home = flag.blue.pos
+	else:
+		var allied_stations: Array = stations.filter(func(s): return s.alive and s.team == "blue")
+		if not allied_stations.is_empty():
+			allied_stations.sort_custom(func(a, b): return a.pos.distance_squared_to(Vector2(DB.CX, DB.H * 0.5)) < b.pos.distance_squared_to(Vector2(DB.CX, DB.H * 0.5)))
+			home = allied_stations[0].pos
 	if home == Vector2.INF:
-		for s in stations:
-			if s.team == "blue" and s.alive:
-				home = s.pos
-				break
-	if home == Vector2.INF:
-		return
+		if not campaign:
+			return
+		home = Vector2(DB.CX, DB.H * 0.5)
 	var p: Vector2 = home + Vector2(0, -150)
 	if campaign:
-		p = _clear_spot(Vector2(DB.CX, minf(DB.H - 120.0, DB.LINES.blue.start + 110.0))) if at == Vector2.INF else at
+		p = _clear_spot(home + Vector2(0, -180)) if at == Vector2.INF else at
 	var u: Ent.Unit = spawn("blue", "falchion", p, 0.0)[0]
 	u.captain = true
 	_apply_captain(u)
@@ -1222,6 +1226,8 @@ func queue_tutorial_warp_group(team: String, ships: Array, y: float, interval :=
 
 func warp_group_at(team: String, ships: Array, at: Vector2, tag := -1) -> Array:
 	var out: Array = spawn_group(team, ships, at.y, false, false)
+	for u in out:
+		u.pos = Vector2(-9999.0, -9999.0)  # keep unplaced members out of the clearance query
 	var placed: Array = []
 	for i in out.size():
 		var u: Ent.Unit = out[i]
@@ -3028,8 +3034,13 @@ func formation(team: String, dt: float) -> void:
 	var need = maxf(clampf(reach, 150, 240), front_half + 180.0)
 	var contact_near := false
 	for e in enemies_of(team):
-		if not e.def.get("fighter", 0) and absf(e.pos.y - Fm.ay) < need and absf(e.pos.x - DB.CX) < 240:
-			contact_near = true
+		if e.def.get("fighter", 0):
+			continue
+		for friendly in all:
+			if friendly.alive and friendly.pos.distance_to(e.pos) < maxf(230.0, friendly.def.rng * 0.72):
+				contact_near = true
+				break
+		if contact_near:
 			break
 	var engaged: bool = contact_near and stn == "push"
 	var err = 0.0
@@ -3213,9 +3224,13 @@ func steer_ship(u: Ent.Unit, dt: float, has_target) -> void:
 	# Ships handle like ships at sea: the hull points where it is going, turning needs way on, and big hulls
 	# turn slowly. Only fixed-gun ships swing the hull to aim.
 	var want: float
-	if far:
+	var siege_target_in_range: bool = def.has("siege_weapon") and aim_t != null and aim_t.alive and u.pos.distance_to(aim_t.pos) <= def.rng + 24.0
+	if siege_target_in_range:
+		# A spinal cannon must aim at its target even when the ship is still offset from its formation slot.
+		want = atan2(aim_t.pos.x - u.pos.x, -(aim_t.pos.y - u.pos.y))
+	elif far:
 		want = atan2(dv.x, -dv.y)
-	elif def.get("aimHull", 0) and aim_t != null:
+	elif (def.get("aimHull", 0) or def.has("siege_weapon")) and aim_t != null:
 		want = atan2(aim_t.pos.x - u.pos.x, -(aim_t.pos.y - u.pos.y))
 	else:
 		want = fwd_h
