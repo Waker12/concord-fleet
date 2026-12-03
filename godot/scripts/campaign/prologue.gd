@@ -128,7 +128,7 @@ func update(dt: float) -> void:
 			if not _siege_wave_two and siege_t >= 22.0:
 				_siege_wave_two = true
 				hud.comms_box.say("opening_wave_two", "command", "")
-				var second_wave_y: float = DB.H * 0.68
+				var second_wave_y: float = DB.H * 0.58
 				_spawn(["anvil", "bombard", "breacher", "aegis", "vanguard", "lancer", "hornet"], second_wave_y)
 				hud.world.focus_brief(Vector2(DB.CX, second_wave_y), 8.0)
 			elif sim.flag.blue.alive and siege_t >= _siege_reinforce_at and siege_ships.is_empty():
