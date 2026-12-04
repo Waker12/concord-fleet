@@ -226,6 +226,12 @@ func _ready() -> void:
 		"Heimdall must arrive with its named admiral and vessel identity.")
 	for tick in 90:
 		battle.update(0.1)
+	var arrived_emergency_allies: Array = battle.units.filter(func(u): return u.alive and u.team == "blue" and ["falchion", "lancer", "vanguard", "bastion"].has(u.ship))
+	_check(arrived_emergency_allies.filter(func(u): return u.ship == "falchion").size() == 2 and arrived_emergency_allies.filter(func(u): return u.ship == "lancer").size() == 2 and arrived_emergency_allies.filter(func(u): return u.ship == "vanguard").size() == 2 and arrived_emergency_allies.filter(func(u): return u.ship == "bastion").size() == 1,
+		"All seven emergency support ships must complete warp-in and appear as active allied units.")
+	var arrived_bastion: Ent.Unit = arrived_emergency_allies.filter(func(u): return u.ship == "bastion")[0]
+	_check(arrived_bastion.ace == "Commodore Arlen Voss" and arrived_bastion.vessel_name == "Resolute",
+		"Arrived Bastion must retain Commodore Voss and the Resolute vessel name.")
 	_check(battle.units.any(func(u): return u.alive and u.team == "red" and u.ship == "heimdall"),
 		"Enemy Heimdall failed to complete its warp-in.")
 	_check(battle.units.filter(func(u): return u.alive and u.team == "red" and u.ship == "hive").size() == 2,
