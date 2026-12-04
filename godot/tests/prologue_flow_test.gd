@@ -160,6 +160,12 @@ func _ready() -> void:
 		battle.update(0.1)
 	var siege_total := battle.units.filter(func(u): return u.alive and u.team == "red").size()
 	_check(siege_total >= 8, "The second siege wave did not complete its warp-in.")
+	# An unrelated fallback Anvil must not be counted as one of the two scripted ships.
+	prologue._spawn(["anvil"], 200.0)
+	for tick in 60:
+		battle.update(0.1)
+	_check(battle.units.any(func(u): return u.alive and u.team == "red" and u.ship == "anvil" and not prologue._tutorial_siege_line_ids.has(u.line)),
+		"Regression setup failed to create an unrelated Anvil reinforcement.")
 
 	# Three allied structure losses trigger the five-ship emergency support group.
 	var blue_structures_before_reinforcements: Array = battle.stations.filter(func(st): return st.team == "blue" and st.alive)
@@ -175,11 +181,17 @@ func _ready() -> void:
 	_check(str(bastion_warp.ship.get("ace", "")) == "Commodore Arlen Voss" and str(bastion_warp.ship.get("vessel_name", "")) == "Resolute",
 		"Emergency Bastion must have its named commander and vessel identity.")
 	# Both scripted Anvils must be destroyed before the enemy's experimental response is queued.
-	var tutorial_anvils: Array = battle.units.filter(func(u): return u.team == "red" and u.ship == "anvil")
-	_check(tutorial_anvils.size() >= 2, "Both tutorial Anvil siege dreadnoughts must be present before their destruction trigger.")
-	for anvil in tutorial_anvils:
-		anvil.alive = false
+	var tutorial_anvils: Array = battle.units.filter(func(u): return u.team == "red" and u.ship == "anvil" and prologue._tutorial_siege_line_ids.has(u.line))
+	_check(tutorial_anvils.size() == 2, "Exactly two scripted tutorial Anvils must be tracked.")
+	if tutorial_anvils.size() == 2:
+		tutorial_anvils[0].alive = false
 	prologue.update(0.1)
+	_check(not prologue._heimdall_reinforcement_called, "Heimdall must not arrive after only one scripted Anvil is destroyed.")
+	if tutorial_anvils.size() == 2:
+		tutorial_anvils[1].alive = false
+	prologue.update(0.1)
+	_check(battle.units.any(func(u): return u.alive and u.team == "red" and u.ship == "anvil" and not prologue._tutorial_siege_line_ids.has(u.line)),
+		"Unrelated Anvil reinforcement should remain alive when the scripted pair is destroyed.")
 	var hostile_reinforcement_warps: Array = battle.pending_warps.filter(func(w): return w.team == "red" and ["heimdall", "hive"].has(str(w.ship.get("id", ""))))
 	var hostile_reinforcement_ids: Array = hostile_reinforcement_warps.map(func(w): return str(w.ship.get("id", "")))
 	_check(hostile_reinforcement_ids.count("heimdall") == 1 and hostile_reinforcement_ids.count("hive") == 2,
