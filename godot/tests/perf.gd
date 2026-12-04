@@ -10,7 +10,8 @@ const ROSTER := ["heimdall", "paladin", "falchion", "condor", "warden", "bombard
 const PROFILES := [
 	{"name": "skirmish", "ships_per_side": 6},
 	{"name": "fleet_clash", "ships_per_side": 16},
-	{"name": "heavy_engagement", "ships_per_side": 24}
+	{"name": "heavy_engagement", "ships_per_side": 24},
+	{"name": "large_engagement", "ships_per_side": 32}
 ]
 
 func _ready() -> void:
@@ -28,6 +29,15 @@ func _ready() -> void:
 		if enforced_budget > 0.0 and float(report.p95_ms) > enforced_budget:
 			failed = true
 			printerr("PERF BUDGET FAIL: %s p95 %.3f ms exceeds configured %.3f ms" % [report.name, report.p95_ms, enforced_budget])
+	var ai_report := _run_ai_profile()
+	reports.append(ai_report)
+	print("PERF %s: ships %d -> %d, p50 %.3f ms, p95 %.3f ms, p99 %.3f ms, max %.3f ms, >16.67ms %d/%d, peak FX %d" % [
+		ai_report.name, ai_report.start_units, ai_report.end_units, ai_report.p50_ms, ai_report.p95_ms,
+		ai_report.p99_ms, ai_report.max_ms, ai_report.over_60fps, SAMPLE_STEPS, ai_report.peak_fx
+	])
+	if enforced_budget > 0.0 and float(ai_report.p95_ms) > enforced_budget:
+		failed = true
+		printerr("PERF BUDGET FAIL: %s p95 %.3f ms exceeds configured %.3f ms" % [ai_report.name, ai_report.p95_ms, enforced_budget])
 	var result := {
 		"benchmark": "concord_fleet_simulation",
 		"version": 1,
@@ -47,6 +57,60 @@ func _ready() -> void:
 	_write_report(result)
 	print("PERFORMANCE BENCHMARK ", "FAIL" if failed else "PASS")
 	get_tree().quit(1 if failed else 0)
+
+## Separate full-skirmish pass: campaign-only combat profiles intentionally skip strategic AI.
+## Force one deterministic decision cycle during warmup, then sample normal per-tick AI overhead.
+func _run_ai_profile() -> Dictionary:
+	seed(20261204)
+	var sim := Sim.new("normal", false, {"campaign": false, "disable_director": true, "profile_hotloops": true})
+	for side_value in ["blue", "red"]:
+		var side: String = str(side_value)
+		for i in range(24):
+			var ship: String = ROSTER[i % ROSTER.size()]
+			var x := 58.0 + float(i % 7) * 70.0
+			var row := int(i / 7)
+			var y := (875.0 + float(row) * 42.0) if side == "blue" else (785.0 - float(row) * 42.0)
+			sim.spawn(side, ship, Vector2(x, y), 0.0 if side == "blue" else PI)
+	# Exercise scheduled research, retool, expansion and base-growth branches once.
+	sim.ai_r = 0.01
+	sim.ai_t = 0.01
+	sim.ai_out = 0.01
+	sim.ai_build = 0.01
+	sim.ally_t = 0.01
+	var samples: Array[float] = []
+	samples.resize(SAMPLE_STEPS)
+	var total := 0.0
+	var peak_units := sim.units.size()
+	var peak_fx := _fx_count(sim.fx)
+	var over_60 := 0
+	var over_30 := 0
+	for i in range(WARMUP_STEPS + SAMPLE_STEPS):
+		var start_usec := Time.get_ticks_usec()
+		sim.update(DT)
+		var elapsed_ms := float(Time.get_ticks_usec() - start_usec) / 1000.0
+		if i >= WARMUP_STEPS:
+			samples[i - WARMUP_STEPS] = elapsed_ms
+			total += elapsed_ms
+			if elapsed_ms > SIXTY_FPS_BUDGET_MS:
+				over_60 += 1
+			if elapsed_ms > THIRTY_FPS_BUDGET_MS:
+				over_30 += 1
+		peak_units = maxi(peak_units, sim.units.size())
+		peak_fx = maxi(peak_fx, _fx_count(sim.fx))
+	samples.sort()
+	return {
+		"name": "ai_full_skirmish", "ships_per_side": 24,
+		"start_units": 48, "end_units": sim.units.size(),
+		"peak_units": peak_units, "peak_fx": peak_fx,
+		"avg_ms": total / SAMPLE_STEPS,
+		"p50_ms": _percentile(samples, 0.50),
+		"p95_ms": _percentile(samples, 0.95),
+		"p99_ms": _percentile(samples, 0.99),
+		"max_ms": samples.back(),
+		"over_60fps": over_60, "over_30fps": over_30,
+		"sample_count": SAMPLE_STEPS,
+		"hotloop_profile": _profile_report(sim.hotloop_profile)
+	}
 
 func _run_profile(profile: Dictionary) -> Dictionary:
 	var ships_per_side := int(profile.ships_per_side)
