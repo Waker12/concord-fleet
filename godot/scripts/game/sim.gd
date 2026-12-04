@@ -530,15 +530,18 @@ func pick_target(u: Ent.Unit) -> Ent.Body:
 
 func _pick_target_impl(u: Ent.Unit) -> Ent.Body:
 	var rng: float = u.def.rng * range_k
+	# Siege escorts acquire incoming ships before they reach the siege line. They
+	# still only fire at normal weapon range; the extra envelope is for interception.
+	var acquisition_range: float = rng + (280.0 if u.escort_of != null and u.escort_of.alive else 0.0)
 	var best: Ent.Body = null
 	var bs = 1e9
-	var range_squared: float = rng * rng
+	var range_squared: float = acquisition_range * acquisition_range
 	for e in foes(u.team):
 		var distance_squared: float = u.pos.distance_squared_to(e.pos)
 		if distance_squared >= range_squared:
 			continue
 		var d: float = sqrt(distance_squared)
-		var sc: float = d / rng * 0.6 + (e.hp + e.sh) / (e.maxhp + e.maxsh) * 0.6 + (-0.2 if u.tgt == e else 0.0)
+		var sc: float = d / acquisition_range * 0.6 + (e.hp + e.sh) / (e.maxhp + e.maxsh) * 0.6 + (-0.2 if u.tgt == e else 0.0)
 		if sc < bs:
 			bs = sc
 			best = e
@@ -953,6 +956,25 @@ func _check_elim(team: String) -> void:
 	over = other(team)
 	var w: String = over
 	fx.at(2.6, func(): game_over.emit(w))
+
+## General-purpose combatants attack the base once it is in their firing envelope,
+## but keep defending themselves when a hostile ship closes to threaten them.
+func _ordinary_combat_target(u: Ent.Unit, ship_target: Ent.Body) -> Ent.Body:
+	var structure_target = _siege_objective_target(u)
+	if structure_target == null:
+		return ship_target
+	var structure_distance: float = u.pos.distance_to(structure_target.pos)
+	if structure_distance > u.def.rng * range_k + 20.0:
+		return ship_target
+	if ship_target == null:
+		return structure_target
+	var ship_distance: float = u.pos.distance_to(ship_target.pos)
+	var defensive_screen_range: float = minf(220.0, u.def.rng * range_k * 0.55)
+	if ship_distance <= defensive_screen_range:
+		return ship_target
+	# Prefer the structure when it is a comparable-range objective. This prevents
+	# fleets from indefinitely chasing distant ships while the enemy base is in range.
+	return structure_target if structure_distance <= ship_distance * 1.25 else ship_target
 
 ## Siege ships: the nearest enemy structure in range (defense platforms first), else the flagship.
 func _siege_target(u: Ent.Unit):
@@ -3214,7 +3236,7 @@ func _uses_combat_approach(u: Ent.Unit, has_target) -> bool:
 	# Unassigned combatants receive a deterministic firing lane instead of orbiting randomly.
 	return (
 		has_target != null and has_target.alive and not u.captain
-		and u.line < 0 and u.hold_t <= 0.0 and not u.fall
+		and (u.line < 0 or (u.escort_of != null and u.escort_of.alive)) and u.hold_t <= 0.0 and not u.fall
 		# Dedicated siege hulls follow their structural assault slot; ordinary
 		# weapon targeting must not pull them off course toward screening ships.
 		and not u.def.has("siege_weapon")
@@ -3913,13 +3935,10 @@ func _update_unit_impl(u: Ent.Unit, dt: float) -> void:
 			if e.def.get("cap", 0) and e.pos.distance_to(u.pos) < def.rng:
 				tg = e
 				break
-	# ships at a base shoot the structure in front of them rather than flying past it for a distant ship
-	if tg != null and not def.get("siege", 0):
-		var td: float = u.pos.distance_to(tg.pos)
-		for s in stations:
-			if hostile(u.team, s.team) and s.alive and u.pos.distance_to(s.pos) < minf(td * 0.7, def.rng):
-				tg = s
-				break
+	# Ordinary combatants can attack structures as well as ships. A nearby hostile
+	# still takes priority so base assault does not make escorts ignore attackers.
+	if not def.get("siege", 0) and not def.has("siege_weapon"):
+		tg = _ordinary_combat_target(u, tg)
 	if tg == null:
 		tg = nearest(u, softs(u.team), def.rng)
 	if tg == null:
@@ -3939,7 +3958,7 @@ func _update_unit_impl(u: Ent.Unit, dt: float) -> void:
 			tg = siege_target
 	if u.captain and cap_focus != null and cap_focus.alive and u.pos.distance_to(cap_focus.pos) < def.rng + 30.0:
 		tg = cap_focus   # the player's focus-fire order
-	if u.line >= 0 and lines.has(u.line) and not def.has("siege_weapon"):
+	if u.line >= 0 and lines.has(u.line) and u.escort_of == null and not def.has("siege_weapon"):
 		# Battle-line ships keep their assigned slot while firing; they do not peel
 		# out to chase targets and break the shared advance/hold order.
 		var ln: Dictionary = lines[u.line]
