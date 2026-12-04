@@ -148,6 +148,33 @@ jobs:
           godot --headless --path godot --export-release "Web" build/web/index.html
           test -s godot/build/web/index.html
           find godot/build/web -maxdepth 1 -type f -printf '%f %s bytes\\n' | sort
+          python3 - <<'PY'
+          from pathlib import Path
+          import json
+          import os
+
+          web = Path("godot/build/web")
+          assets = sorted(
+              "./" + path.name for path in web.iterdir()
+              if path.is_file() and path.name not in {"index.html", "sw.js"} and not path.name.startswith(".")
+          )
+          cache_name = "concord-fleet-" + os.environ.get("GITHUB_SHA", "local")[:12]
+          worker = Path("godot/web/sw.js").read_text(encoding="utf-8")
+          worker = worker.replace("__CACHE_NAME__", json.dumps(cache_name))
+          worker = worker.replace("__PRECACHE_URLS__", json.dumps(assets))
+          (web / "sw.js").write_text(worker, encoding="utf-8")
+
+          index = web / "index.html"
+          html = index.read_text(encoding="utf-8")
+          registration = '<script>if ("serviceWorker" in navigator) window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(() => {}));</script>'
+          if "</body>" not in html:
+              raise SystemExit("Godot export HTML has no closing body tag; cannot register offline cache.")
+          index.write_text(html.replace("</body>", registration + "</body>"), encoding="utf-8")
+          print("Prepared offline cache " + cache_name + " for " + str(len(assets)) + " exported assets.")
+          PY
+          node --check godot/build/web/sw.js
+          grep -q 'navigator.serviceWorker.register("./sw.js")' godot/build/web/index.html
+          test -s godot/build/web/sw.js
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
