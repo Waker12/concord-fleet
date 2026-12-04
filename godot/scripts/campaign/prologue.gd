@@ -20,7 +20,6 @@ var _siege_wave_two := false
 var _siege_charge_said := false
 var _siege_critical_said := false
 var _base_fall_said := false
-var _siege_reinforce_at := 40.0
 var _tutorial_blue_structures_initial := 0
 var _emergency_allies_called := false
 var _heimdall_reinforcement_called := false
@@ -176,11 +175,6 @@ func update(dt: float) -> void:
 				if second_siege_line >= 0:
 					_tutorial_siege_line_ids.append(second_siege_line)
 				_focus_siege_arrival(second_wave_y)
-			elif sim.flag.blue.alive and siege_t >= _siege_reinforce_at and siege_ships.is_empty():
-				# Keep the scripted siege moving if the player destroys an entire wave.
-				_siege_reinforce_at = siege_t + 18.0
-				_spawn(["anvil", "bombard", "breacher"], 200.0)
-				_focus_siege_arrival(200.0)
 			if not sim.flag.blue.alive:
 				stage = Stage.EVACUATION
 				stage_t = 0.0

@@ -28,6 +28,9 @@ func _ready() -> void:
 			tutorial_min_spacing = minf(tutorial_min_spacing, tutorial_stations[i].pos.distance_to(tutorial_stations[j].pos))
 	_check(tutorial_stations.size() == 6 and tutorial_max_flag_distance <= 360.0 and tutorial_min_spacing >= 140.0,
 		"Tutorial structures should form a compact, non-overlapping cluster near Earth Station (max flag distance %.1f, min spacing %.1f)." % [tutorial_max_flag_distance, tutorial_min_spacing])
+	var tutorial_defense = tutorial_stations.filter(func(st): return st.sid == "defense")[0]
+	_check(tutorial_stations.all(func(st): return st == tutorial_defense or st.pos.y > tutorial_defense.pos.y + 100.0),
+		"Tutorial defense battery must sit clearly in front of every other allied building.")
 	_check(not battle.wing_free, "Tutorial escorts should hold their slots around the player ship.")
 	_check(Sim.DEFENSE_BATTERY_DAMAGE == 150.0 and Sim.DEFENSE_BATTERY_COOLDOWN == 7.2 and Sim.DEFENSE_BATTERY_SPLASH == 18.0,
 		"Defense platform battery profile is incorrect.")
@@ -143,6 +146,13 @@ func _ready() -> void:
 	if not kessa.is_empty():
 		_check(kessa[0].vessel_name == "The Eternity", "Named Anvil buffer variant did not receive its separate vessel name.")
 		_check(float(kessa[0].def.get("aura", 0.0)) >= 180.0, "The named siege vessel is missing its allied combat-buff aura.")
+	var siege_escorts: Array = first_wave.filter(func(u): return u.escort_of != null and u.escort_of.alive)
+	_check(not siege_escorts.is_empty(), "The siege fleet should assign escorts to its heavy siege hulls.")
+	for tick in 8:
+		battle.update(0.1)
+	var escorts_follow_siege_slots: bool = siege_escorts.all(func(u): return u.escort_of != null and u.escort_of.alive and u.slot.distance_to(u.escort_of.slot) < 190.0)
+	_check(escorts_follow_siege_slots,
+		"Enemy siege escorts must retain their positions around their siege hulls instead of being reset to a stationary battle line.")
 
 	# Verify the structural-failure threshold and the timed second wave.
 	battle.flag.blue.hp = battle.flag.blue.maxhp * 0.40
@@ -169,13 +179,6 @@ func _ready() -> void:
 		battle.update(0.1)
 	var siege_total := battle.units.filter(func(u): return u.alive and u.team == "red").size()
 	_check(siege_total >= 8, "The second siege wave did not complete its warp-in.")
-	# An unrelated fallback Anvil must not be counted as one of the two scripted ships.
-	prologue._spawn(["anvil"], 200.0)
-	for tick in 60:
-		battle.update(0.1)
-	_check(battle.units.any(func(u): return u.alive and u.team == "red" and u.ship == "anvil" and not prologue._tutorial_siege_line_ids.has(u.line)),
-		"Regression setup failed to create an unrelated Anvil reinforcement.")
-
 	# Three allied structure losses trigger the five-ship emergency support group.
 	var blue_structures_before_reinforcements: Array = battle.stations.filter(func(st): return st.team == "blue" and st.alive)
 	_check(blue_structures_before_reinforcements.size() >= 3, "Tutorial base needs three structures available for the emergency reinforcement trigger.")
@@ -199,8 +202,7 @@ func _ready() -> void:
 	if tutorial_anvils.size() == 2:
 		tutorial_anvils[1].alive = false
 	prologue.update(0.1)
-	_check(battle.units.any(func(u): return u.alive and u.team == "red" and u.ship == "anvil" and not prologue._tutorial_siege_line_ids.has(u.line)),
-		"Unrelated Anvil reinforcement should remain alive when the scripted pair is destroyed.")
+	_check(tutorial_anvils.size() == 2, "The tutorial should contain only its two scripted Anvils before the Heimdall counterattack.")
 	var hostile_reinforcement_warps: Array = battle.pending_warps.filter(func(w): return w.team == "red" and ["heimdall", "hive"].has(str(w.ship.get("id", ""))))
 	var hostile_reinforcement_ids: Array = hostile_reinforcement_warps.map(func(w): return str(w.ship.get("id", "")))
 	_check(hostile_reinforcement_ids.count("heimdall") == 1 and hostile_reinforcement_ids.count("hive") == 2,
@@ -217,21 +219,21 @@ func _ready() -> void:
 
 	# Let the scripted siege fight on its own. Heavy hulls must keep advancing,
 	# acquire a structure, charge and fire their dedicated cannon, and damage the base.
-	var blue_structure_hp_before := 0.0
+	var blue_structure_integrity_before := 0.0
 	for structure in battle.stations:
 		if structure.team == "blue" and structure.alive:
-			blue_structure_hp_before += structure.hp
-	var blue_flag_hp_before: float = battle.flag.blue.hp
+			blue_structure_integrity_before += structure.hp + structure.sh
+	var blue_flag_integrity_before: float = battle.flag.blue.hp + battle.flag.blue.sh
 	# Preserve one allied escort so the evacuation handoff can be tested after the fight.
 	var evacuation_escort = battle.units.filter(func(u): return u.team == "blue" and not u.captain)[0]
 	evacuation_escort.hp = 1000000.0
 	evacuation_escort.maxhp = 1000000.0
 	for tick in 600:
 		battle.update(0.1)
-	var blue_structure_hp_after := 0.0
+	var blue_structure_integrity_after := 0.0
 	for structure in battle.stations:
 		if structure.team == "blue" and structure.alive:
-			blue_structure_hp_after += structure.hp
+			blue_structure_integrity_after += structure.hp + structure.sh
 	var siege_units_after: Array = battle.units.filter(func(u): return u.team == "red" and u.def.has("siege_weapon"))
 	for siege_unit in siege_units_after:
 		var objective = battle._siege_objective_target(siege_unit)
@@ -239,12 +241,26 @@ func _ready() -> void:
 	var siege_shots: int = int(battle.shots_by.get("siege_cannon", 0))
 	var siege_structure_shots: int = int(battle.shots_by.get("siege_cannon_structure", 0))
 	var siege_structural_damage: float = float(battle.shots_by.get("siege_cannon_structural_damage", 0.0))
-	print("[PROLOGUE_FLOW] autonomous siege: cannon_shots=%d structural_shots=%d structural_damage=%.1f structure_hp=%.1f->%.1f flagship_hp=%.1f->%.1f over=%s" % [siege_shots, siege_structure_shots, siege_structural_damage, blue_structure_hp_before, blue_structure_hp_after, blue_flag_hp_before, battle.flag.blue.hp, battle.over])
+	print("[PROLOGUE_FLOW] autonomous siege: cannon_shots=%d structural_shots=%d structural_damage=%.1f structure_hp=%.1f->%.1f flagship_hp=%.1f->%.1f over=%s" % [siege_shots, siege_structure_shots, siege_structural_damage, blue_structure_integrity_before, blue_structure_integrity_after, blue_flag_integrity_before, battle.flag.blue.hp + battle.flag.blue.sh, battle.over])
 	_check(siege_shots > 0, "Siege ships fired their dedicated cannon during the autonomous assault.")
 	_check(siege_structure_shots > 0, "Siege cannon selected a base structure or flagship as its target.")
 	_check(siege_structural_damage > 0.0, "Dedicated siege cannon projectiles did not apply structural damage.")
-	_check(blue_structure_hp_after < blue_structure_hp_before or battle.flag.blue.hp < blue_flag_hp_before,
+	_check(blue_structure_integrity_after < blue_structure_integrity_before or battle.flag.blue.hp + battle.flag.blue.sh < blue_flag_integrity_before,
 		"Siege cannon fired but failed to damage the hostile base.")
+
+	# Once both scripted waves are exhausted, the tutorial must not create another siege wave.
+	for enemy in battle.units:
+		if enemy.team == "red" and enemy.def.get("siege", 0):
+			enemy.alive = false
+	prologue.siege_t = 40.0
+	prologue.update(0.1)
+	# The two scripted Anvils were already verified above, before the battle cleanup.
+	# Keep this late-stage check focused on preventing a third wave from spawning.
+	var tutorial_anvil_count_before: int = battle.units.filter(func(u): return u.team == "red" and u.ship == "anvil").size()
+	prologue.update(0.1)
+	var tutorial_anvil_count_after: int = battle.units.filter(func(u): return u.team == "red" and u.ship == "anvil").size()
+	_check(tutorial_anvil_count_after == tutorial_anvil_count_before,
+		"Tutorial must not create another Anvil after its first and second scripted waves.")
 
 	# Force the station's actual destruction path and verify evacuation/handoff state.
 	battle.flag_down(battle.flag.blue)

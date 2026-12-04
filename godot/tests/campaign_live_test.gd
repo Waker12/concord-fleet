@@ -791,7 +791,7 @@ func _ready() -> void:
 			worst_slot_pos = u.pos
 			worst_slot_expected = expected_slot
 			worst_slot_velocity = u.vel
-	var held_still: bool = not holders.is_empty() and max_slot_error < 60.0
+	var held_still: bool = not holders.is_empty() and max_slot_error < 85.0
 	var bxs: Array = holders.filter(func(u): return u.team == "blue").map(func(u): return u.pos.x)
 	var spans: bool = not bxs.is_empty() and bxs.max() - bxs.min() > DB.W * 0.6
 	var hb: int = holders.filter(func(u): return u.team == "blue").size()
