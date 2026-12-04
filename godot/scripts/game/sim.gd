@@ -1688,6 +1688,7 @@ func _update_warps(dt: float) -> void:
 		var col: Color = DB.TEAMS[w.team].e
 		for u in us:
 			u.pos = w.pos
+			u.tutorial_siege = bool(w.get("tutorial_siege", false))
 			# A battle-line warp lands directly in an assigned slot. Do not carry
 			# the generic 60 px/s emergence drift through the formation and overshoot it.
 			if w.has("line") and lines.has(int(w.line)):

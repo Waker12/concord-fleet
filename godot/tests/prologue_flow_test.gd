@@ -193,8 +193,16 @@ func _ready() -> void:
 	_check(str(bastion_warp.ship.get("ace", "")) == "Commodore Arlen Voss" and str(bastion_warp.ship.get("vessel_name", "")) == "Resolute",
 		"Emergency Bastion must have its named commander and vessel identity.")
 	# Both scripted Anvils must be destroyed before the enemy's experimental response is queued.
-	var tutorial_anvils: Array = battle.units.filter(func(u): return u.team == "red" and u.ship == "anvil" and prologue._tutorial_siege_line_ids.has(u.line))
+	var tutorial_anvils: Array = battle.units.filter(func(u): return u.team == "red" and u.ship == "anvil" and u.tutorial_siege)
 	_check(tutorial_anvils.size() == 2, "Exactly two scripted tutorial Anvils must be tracked.")
+	# Simulate the state left by a dissolved temporary battle line. The
+	# Anvils remain alive and retain their persistent tutorial identity, while
+	# their transient line membership is gone. Keep escorts alive so the later
+	# autonomous siege-cannon test still exercises the intact scripted battle.
+	for anvil in tutorial_anvils:
+		anvil.line = -1
+	_check(tutorial_anvils.all(func(u): return u.line < 0), "Test setup failed to clear the scripted Anvils' temporary line membership.")
+	_check(tutorial_anvils.all(func(u): return u.tutorial_siege), "Scripted Anvils lost their identity after their formation dissolved.")
 	if tutorial_anvils.size() == 2:
 		tutorial_anvils[0].alive = false
 	prologue.update(0.1)
