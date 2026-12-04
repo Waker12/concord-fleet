@@ -10,6 +10,7 @@ var failures := 0
 func _ready() -> void:
 	_test_combat_approach()
 	_test_siege_approach()
+	_test_formation_separation()
 	if failures == 0:
 		print("[MOVEMENT_TRACE] PASS: all frame-by-frame movement checks.")
 		get_tree().quit(0)
@@ -84,12 +85,12 @@ func _test_combat_approach() -> void:
 	print("[MOVEMENT_TRACE][COMBAT_SUMMARY] frames=%d closed=%.1f moved=%.1f lateral=%.1f speed=%.1f..%.1f max_step=%.2f max_turn_frame=%.4f worst_range_regression=%.2f stalled_frames=%d longest_stall=%d" % [
 		samples.size(), closed, moved, max_lateral_offset, min_speed, max_speed, max_step,
 		max_turn_per_frame, worst_distance_regression, stalled_frames, longest_stall])
-	_check(approach_ok, "Combatant did not make sustained forward progress toward its target.")
-	_check(lateral_ok, "Combat strafe was absent or grew into excessive lateral drift.")
-	_check(turn_ok, "Combat hull heading changed too abruptly between adjacent frames.")
-	_check(stall_ok, "Combatant stalled for at least half a second while still far from its target.")
-	_check(step_ok, "Combatant made an implausibly large position jump in one 30 Hz frame.")
-	_check(regression_ok, "Combatant made an excessive one-frame regression away from its target.")
+	_check(approach_ok, "Combatant made sustained forward progress toward its target.")
+	_check(lateral_ok, "Combat strafe stayed measurable and bounded.")
+	_check(turn_ok, "Combat hull heading remained continuous between adjacent frames.")
+	_check(stall_ok, "Combatant avoided prolonged stalls outside its firing envelope.")
+	_check(step_ok, "Combatant position changes remained physically bounded per frame.")
+	_check(regression_ok, "Combatant avoided excessive one-frame regressions away from its target.")
 
 func _test_siege_approach() -> void:
 	var sim := Sim.new("normal")
@@ -145,11 +146,46 @@ func _test_siege_approach() -> void:
 	print("[MOVEMENT_TRACE][SIEGE_SUMMARY] frames=600 closed_to_slot=%.1f final_slot_gap=%.1f min_speed=%.1f max_step=%.2f max_turn_frame=%.4f max_lateral_speed=%.1f min_objective_gap=%.1f moving_frames=%d longest_stall=%d" % [
 		closed, final_slot_gap, min_speed, max_step, max_turn_per_frame, max_lateral_speed,
 		min_objective_gap, frames_moving, longest_stall])
-	_check(approach_ok, "Anvil siege hull failed to advance toward its assigned stand-off slot.")
-	_check(stall_ok, "Anvil siege hull stalled for 1.5 seconds before reaching its assigned slot.")
-	_check(turn_ok, "Anvil siege hull changed heading too abruptly between adjacent frames.")
-	_check(step_ok, "Anvil siege hull made an implausibly large position jump in one frame.")
-	_check(frames_moving > 120, "Anvil siege hull did not remain in motion during its approach.")
+	_check(approach_ok, "Anvil siege hull advanced toward its assigned stand-off slot.")
+	_check(stall_ok, "Anvil siege hull avoided prolonged stalls during its approach.")
+	_check(turn_ok, "Anvil siege hull heading remained continuous between adjacent frames.")
+	_check(step_ok, "Anvil siege hull position changes remained physically bounded per frame.")
+	_check(frames_moving > 120, "Anvil siege hull remained in motion during its approach.")
+
+ 
+func _test_formation_separation() -> void:
+	var sim := Sim.new("normal", false, {"blue_flag": false, "red_flag": false,
+		"blue": [], "red": [], "lane": DB.H0, "width": DB.W0, "disable_director": true, "eng": {}})
+	var ships: Array[Ent.Unit] = []
+	for i in 5:
+		var ship: Ent.Unit = sim.spawn("blue", "vanguard", Vector2(DB.CX - 160.0 + float(i) * 80.0, DB.H * 0.68), 0.0)[0]
+		ship.slot = ship.pos
+		ship.has_slot = true
+		ships.append(ship)
+	var target: Ent.Unit = sim.spawn("red", "paladin", Vector2(DB.CX, DB.H * 0.68 - 360.0), PI)[0]
+	var min_gap := INF
+	var overlap_frames := 0
+	var min_envelope_ratio := INF
+	for frame in 360:
+		sim.t += DT
+		for ship in ships:
+			sim.steer_ship(ship, DT, target)
+		var frame_gap := INF
+		for i in ships.size():
+			for j in range(i + 1, ships.size()):
+				var gap: float = ships[i].pos.distance_to(ships[j].pos)
+				frame_gap = minf(frame_gap, gap)
+				min_gap = minf(min_gap, gap)
+				var envelope: float = ships[i].rad + ships[j].rad
+				min_envelope_ratio = minf(min_envelope_ratio, gap / maxf(1.0, envelope))
+				if gap < envelope:
+					overlap_frames += 1
+		if frame % TRACE_EVERY == 0 or frame == 359:
+			print("[MOVEMENT_TRACE][FORMATION] frame=%03d min_pair_gap=%.1f overlap_pairs=%d" % [
+				frame, frame_gap, overlap_frames])
+	print("[MOVEMENT_TRACE][FORMATION_SUMMARY] frames=360 ships=%d min_pair_gap=%.1f min_hull_envelope_ratio=%.2f overlap_frames=%d" % [
+		ships.size(), min_gap, min_envelope_ratio, overlap_frames])
+	_check(overlap_frames == 0, "Combat formation developed ship-hull overlaps during normal advance.")
 
 func _check(condition: bool, message: String) -> void:
 	if condition:
