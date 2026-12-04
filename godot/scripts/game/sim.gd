@@ -155,7 +155,7 @@ var stats = {"kills": 0, "lost": 0, "built": 0}
 func _init(difficulty := "normal", with_captain := true, config := {}) -> void:
 	use_captain = with_captain
 	cfg = config
-	campaign = not config.is_empty()
+	campaign = bool(config.get("campaign", not config.is_empty()))
 	eng = config.get("eng", {})
 	for xt in ["pirate", "old", "civ"]:
 		ups[xt] = {}
@@ -459,6 +459,26 @@ func enemies_of(team: String) -> Array:
 		_cache[k] = units.filter(func(u): return u.alive and hostile(team, u.team))
 	return _cache[k]
 
+## Stable per-tick team membership. Keep dead entries until the next tick so callers retain
+## their original alive checks and iteration order; spawn() invalidates this cache.
+func team_units_of(team: String) -> Array:
+	var key := "u" + team
+	if not _cache.has(key):
+		var started_usec: int = _profile_start()
+		_cache[key] = units.filter(func(u): return u.team == team)
+		_profile_end("team_list_build", started_usec)
+	return _cache[key]
+
+## Aura providers are a much smaller subset than all friendly ships. Reuse their ordered list
+## for every ship update in this tick; alive/range checks remain live.
+func aura_units_of(team: String) -> Array:
+	var key := "a" + team
+	if not _cache.has(key):
+		var started_usec: int = _profile_start()
+		_cache[key] = team_units_of(team).filter(func(u): return u.def.get("aura", 0))
+		_profile_end("aura_list_build", started_usec)
+	return _cache[key]
+
 func hostile(a: String, b: String) -> bool:
 	if a == b:
 		return false
@@ -471,8 +491,8 @@ func hostile(a: String, b: String) -> bool:
 func detected(team: String, e) -> bool:
 	if flag[team].pos.distance_to(e.pos) < 140:
 		return true
-	for o in units:
-		if o.alive and o.team == team:
+	for o in team_units_of(team):
+		if o.alive:
 			var dd: float = o.pos.distance_to(e.pos)
 			# Tutorial escorts share local sensor contacts for ordinary uncloaked hulls.
 			if cfg.get("tutorial", false) and team == "blue" and not e.def.get("cloak", 0) and dd < 260.0:
@@ -502,10 +522,12 @@ func _pick_target_impl(u: Ent.Unit) -> Ent.Body:
 	var rng: float = u.def.rng * range_k
 	var best: Ent.Body = null
 	var bs = 1e9
+	var range_squared: float = rng * rng
 	for e in foes(u.team):
-		var d = u.pos.distance_to(e.pos)
-		if d >= rng:
+		var distance_squared: float = u.pos.distance_squared_to(e.pos)
+		if distance_squared >= range_squared:
 			continue
+		var d: float = sqrt(distance_squared)
 		var sc: float = d / rng * 0.6 + (e.hp + e.sh) / (e.maxhp + e.maxsh) * 0.6 + (-0.2 if u.tgt == e else 0.0)
 		if sc < bs:
 			bs = sc
@@ -532,8 +554,8 @@ func barrier_hit(w: Ent.Unit, from: Vector2, tg) -> bool:
 ## ships still warping in or already withdrawing do not count until they can fight.
 func power(team: String) -> float:
 	var s := 0.0
-	for u in units:
-		if u.team == team and u.alive and not u.fall and u.warp_t <= 0.0 and u.leave_t < 0.0:
+	for u in team_units_of(team):
+		if u.alive and not u.fall and u.warp_t <= 0.0 and u.leave_t < 0.0:
 			s += maxf(0.0, u.hp) + maxf(0.0, u.sh)
 	return s
 
@@ -676,8 +698,8 @@ func damage(tg, amt: float, type: String, from: Vector2, cal: String = "m", by =
 	var ang = (from - tg.pos).angle()
 	var show = cal != "" and vis(tg.pos)
 	if tg.kind == Ent.UNIT and type != "beam":
-		for w in units:
-			if w.alive and w.team == tg.team and w.def.get("barrier", 0) and w.bar > 0 and barrier_hit(w, from, tg):
+		for w in team_units_of(tg.team):
+			if w.alive and w.def.get("barrier", 0) and w.bar > 0 and barrier_hit(w, from, tg):
 				w.bar -= amt
 				w.bar_hit = t
 				if vis(w.bar_hp):
@@ -707,8 +729,8 @@ func damage(tg, amt: float, type: String, from: Vector2, cal: String = "m", by =
 	if cal != "":
 		tg.flash = maxf(tg.flash, {"s": 0.12, "m": 0.22, "l": 0.35}[cal])
 	if tg.kind == Ent.UNIT:
-		for h in units:
-			if h.alive and h.team == tg.team and h.def.get("dome", 0) and h.pos.distance_to(tg.pos) < h.def.dome * h.s:
+		for h in team_units_of(tg.team):
+			if h.alive and h.def.get("dome", 0) and h.pos.distance_to(tg.pos) < h.def.dome * h.s:
 				amt *= 0.6
 				break
 	if tg.bubble > 0:
@@ -862,7 +884,7 @@ func _update_relays(dt: float) -> void:
 		var nb := 0
 		var nr := 0
 		for u in units:
-			if u.alive and not u.def.get("fighter", 0) and u.pos.distance_to(r.pos) < RELAY_R:
+			if u.alive and not u.def.get("fighter", 0) and u.pos.distance_squared_to(r.pos) < RELAY_R * RELAY_R:
 				if u.team == "blue":
 					nb += 1
 				else:
@@ -1100,21 +1122,24 @@ func _safe_spawn_position(origin: Vector2, radius: float, exclude = null, reserv
 			var candidate := Vector2(clampf(origin.x + offset.x, radius + 18.0, DB.W - radius - 18.0), clampf(origin.y + offset.y, radius + 18.0, DB.H - radius - 18.0))
 			var blocked := false
 			for st in stations:
-				if st.alive and st.pos.distance_to(candidate) < footprint(st.sid) + radius + 48.0:
+				var station_clearance: float = footprint(st.sid) + radius + 48.0
+				if st.alive and st.pos.distance_squared_to(candidate) < station_clearance * station_clearance:
 					blocked = true
 					break
 			if blocked:
 				continue
 			for tm in ["blue", "red"]:
 				var fl: Ent.Flag = flag[tm]
-				if fl.alive and fl.pos.distance_to(candidate) < fl.rad + radius + 48.0:
+				var flag_clearance: float = fl.rad + radius + 48.0
+			if fl.alive and fl.pos.distance_squared_to(candidate) < flag_clearance * flag_clearance:
 					blocked = true
 					break
 			if blocked:
 				continue
 			if avoid_ships:
 				for u in units:
-					if u != exclude and u.alive and u.pos.distance_to(candidate) < u.rad + radius + 44.0:
+					var ship_clearance: float = u.rad + radius + 44.0
+					if u != exclude and u.alive and u.pos.distance_squared_to(candidate) < ship_clearance * ship_clearance:
 						blocked = true
 						break
 				if blocked:
@@ -1124,13 +1149,15 @@ func _safe_spawn_position(origin: Vector2, radius: float, exclude = null, reserv
 					var wr := 30.0
 					if DB.U.has(sid):
 						wr = DB.ships[sid].bounds.hw * float(DB.U[sid].sc) + 12.0
-					if w.pos.distance_to(candidate) < wr + radius + 44.0:
+					var warp_clearance: float = wr + radius + 44.0
+					if w.pos.distance_squared_to(candidate) < warp_clearance * warp_clearance:
 						blocked = true
 						break
 				if blocked:
 					continue
 			for q in reserved:
-				if q[0].distance_to(candidate) < float(q[1]) + radius + 42.0:
+				var reserved_clearance: float = float(q[1]) + radius + 42.0
+				if q[0].distance_squared_to(candidate) < reserved_clearance * reserved_clearance:
 					blocked = true
 					break
 			if not blocked:
@@ -1978,8 +2005,13 @@ func _ally_ai(dt: float) -> void:
 	ally_t -= dt
 	if ally_t <= 0:
 		ally_t = randf_range(32, 40)
-		var cnt = func(k: String) -> int: return units.filter(func(u): return u.team == "red" and u.ship == k).size()
-		var any_cap = units.any(func(u): return u.team == "red" and u.def.get("cap", 0))
+		var red_counts: Dictionary = {}
+		var any_cap := false
+		for u in team_units_of("red"):
+			red_counts[u.ship] = int(red_counts.get(u.ship, 0)) + 1
+			if u.def.get("cap", 0):
+				any_cap = true
+		var cnt = func(k: String) -> int: return int(red_counts.get(k, 0))
 		var siege_docks: int = stations.filter(func(s): return s.team == "blue" and ["bombard", "breacher", "auger"].has(s.ship)).size()
 		var want := ""
 		if t > 140 and siege_docks < 2: want = ["bombard", "auger"][siege_docks]
@@ -2943,7 +2975,7 @@ func _formation_impl(team: String, dt: float) -> void:
 	var ratio: float = own_power / maxf(1.0, enemy_power)
 	var outgunned: bool = false if bool(cfg.get("tutorial_aggressive", false)) else should_hold_for_reinforcements(own_power, enemy_power, bool(Fm.out))
 	Fm.out = outgunned
-	var all = units.filter(func(u): return u.team == team and not u.captain and not u.wing and not u.convoy)
+	var all: Array = team_units_of(team).filter(func(u): return not u.captain and not u.wing and not u.convoy)
 	if campaign and not bool(cfg.get("tutorial", false)):
 		var fleet_groups: Dictionary = {}
 		var untagged: Array = []
@@ -2957,23 +2989,34 @@ func _formation_impl(team: String, dt: float) -> void:
 		if u.fall:
 			u.slot = Vector2(u.pos.x + (DB.CX - u.pos.x) * 0.2, Fm.ay - fw * (260.0 + u.length))
 			u.has_slot = true
-	var mine = all.filter(func(u): return not u.fall)
-	var siege_u = mine.filter(func(u): return u.def.get("siege", 0))
-	mine = mine.filter(func(u): return not u.def.get("siege", 0))
+	var siege_u: Array = []
+	var ships: Array = []
+	var fighters: Array = []
+	for u in all:
+		if u.fall:
+			continue
+		if u.def.get("siege", 0):
+			siege_u.append(u)
+		elif u.def.get("fighter", 0):
+			fighters.append(u)
+		else:
+			ships.append(u)
 	for i in siege_u.size():
 		_siege_slot(siege_u[i], i, siege_u.size(), Fm, fw)
-	var ships = mine.filter(func(u): return not u.def.get("fighter", 0))
 	var escorts := _assign_escorts(siege_u, ships, fw)
 	ships = ships.filter(func(u): return not escorts.has(u))
-	var fighters = mine.filter(func(u): return u.def.get("fighter", 0))
 	if ships.is_empty() and fighters.is_empty() and siege_u.is_empty():
 		Fm.ay += (Lp.start - Fm.ay) * minf(1.0, dt * 0.4)
 		return
 	var half_max = 40.0
 	var off = 0.0
 	var prev_depth = 0.0
+	var role_lists := {"front": [], "mid": [], "back": []}
+	for u in ships:
+		if role_lists.has(u.role):
+			role_lists[u.role].append(u)
 	for role in ["front", "mid", "back"]:
-		var list = ships.filter(func(u): return u.role == role)
+		var list: Array = role_lists[role]
 		list.sort_custom(func(a, b): return a.def.sc > b.def.sc or (a.def.sc == b.def.sc and a.id < b.id))
 		var r = 0
 		while r * 4 < list.size():
@@ -3004,9 +3047,11 @@ func _formation_impl(team: String, dt: float) -> void:
 		u.slot = Vector2(clampf(DB.CX + side * (half_max + 68.0 + idx * 40.0), 16, DB.W - 16), Fm.ay - fw * (24.0 + idx * 38.0))
 		u.has_slot = true
 	# Formation slots are also kept clear of station footprints and flagships.
+	var clearance_started_usec: int = _profile_start()
 	for u in all:
 		if u.has_slot:
 			u.slot = _safe_spawn_position(u.slot, u.rad, u, [], false)
+	_profile_end("formation_clearance", clearance_started_usec)
 	# Both factions use the same assessment. A disadvantaged attacker also holds;
 	# it no longer receives a special campaign exemption just because it has no base.
 	var stn = stance if team == "blue" else "push"
@@ -3404,6 +3449,7 @@ func start_research(team: String, id: String) -> void:
 
 func finish_research(r: Dictionary) -> void:
 	ups[r.team][r.id] = true
+	_cache.clear()
 	if r.id == "t3":
 		tier[r.team] = 3
 		return
@@ -3465,8 +3511,12 @@ func update(dt: float) -> void:
 		for k in wcd[tm].keys():
 			wcd[tm][k] -= dt
 	if not campaign:
+		var enemy_ai_started_usec: int = _profile_start()
 		_ai(dt)
+		_profile_end("enemy_ai", enemy_ai_started_usec)
+		var ally_ai_started_usec: int = _profile_start()
 		_ally_ai(dt)
+		_profile_end("ally_ai", ally_ai_started_usec)
 	_update_captain(dt)
 	heat *= pow(0.75, dt)
 	for w in wrecks:
@@ -3812,8 +3862,8 @@ func _update_unit_impl(u: Ent.Unit, dt: float) -> void:
 	var heal_t = null
 	if not def.w.is_empty() and def.w[0].t == "heal":
 		var best_f = 2.0
-		for a in units:
-			if a.alive and a.team == u.team and a != u and a.pos.distance_to(u.pos) < def.rng and a.hp < a.maxhp and a.hp / a.maxhp < best_f:
+		for a in team_units_of(u.team):
+			if a.alive and a != u and a.pos.distance_to(u.pos) < def.rng and a.hp < a.maxhp and a.hp / a.maxhp < best_f:
 				best_f = a.hp / a.maxhp
 				heal_t = a
 	aim_turrets(u, heal_t if heal_t != null else tg, dt)
@@ -3821,8 +3871,8 @@ func _update_unit_impl(u: Ent.Unit, dt: float) -> void:
 	if def.has("siege_weapon"):
 		_update_siege_slot(u, siege_tg if siege_tg != null else _siege_target(u), dt)
 	u.buff = false
-	for h in units:
-		if h != u and h.alive and h.team == u.team and h.def.get("aura", 0) and h.pos.distance_to(u.pos) < h.def.aura:
+	for h in aura_units_of(u.team):
+		if h != u and h.alive and h.pos.distance_to(u.pos) < h.def.aura:
 			u.buff = true
 			break
 	if def.get("barrier", 0):
@@ -3862,8 +3912,8 @@ func _update_unit_impl(u: Ent.Unit, dt: float) -> void:
 		u.bwcd -= dt
 		if u.bwcd <= 0:
 			var a = null
-			for o in units:
-				if o.alive and o.team == u.team and o != u and not o.def.get("fighter", 0) and o.pos.distance_to(u.pos) < 130 and o.sh < o.maxsh * 0.5 and o.bubble <= 0:
+			for o in team_units_of(u.team):
+				if o.alive and o != u and not o.def.get("fighter", 0) and o.pos.distance_to(u.pos) < 130 and o.sh < o.maxsh * 0.5 and o.bubble <= 0:
 					a = o
 					break
 			if a != null:
@@ -4069,8 +4119,13 @@ func _ai(dt: float) -> void:
 	ai_t -= dt
 	if ai_t <= 0:
 		ai_t = randf_range(32, 40)
-		var cnt = func(k: String) -> int: return units.filter(func(u): return u.team == "blue" and u.ship == k).size()
-		var any_cap = units.any(func(u): return u.team == "blue" and u.def.get("cap", 0))
+		var blue_counts: Dictionary = {}
+		var any_cap := false
+		for u in team_units_of("blue"):
+			blue_counts[u.ship] = int(blue_counts.get(u.ship, 0)) + 1
+			if u.def.get("cap", 0):
+				any_cap = true
+		var cnt = func(k: String) -> int: return int(blue_counts.get(k, 0))
 		var want = ""
 		var siege_docks: int = stations.filter(func(s): return s.team == "red" and ["bombard", "breacher", "auger"].has(s.ship)).size()
 		if t > 140 and siege_docks < 2: want = ["bombard", "auger"][siege_docks]
