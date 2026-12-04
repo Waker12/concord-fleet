@@ -54,7 +54,10 @@ func _test_combat_approach() -> void:
 		max_turn_per_frame = maxf(max_turn_per_frame, turn)
 		max_lateral_offset = maxf(max_lateral_offset, absf(attacker.pos.x - start_pos.x))
 		worst_distance_regression = maxf(worst_distance_regression, progress_regression)
-		if speed < 2.0 and distance > 100.0:
+		# Coming to rest at the intended firing envelope is correct ship behaviour,
+		# not a stall. Only count near-zero speed while still outside that envelope.
+		var firing_envelope: float = attacker.def.rng * 0.72 + attacker.rad + target.rad + 20.0
+		if speed < 2.0 and distance > firing_envelope:
 			stalled_frames += 1
 			current_stall += 1
 			longest_stall = maxi(longest_stall, current_stall)
@@ -89,8 +92,7 @@ func _test_combat_approach() -> void:
 	_check(regression_ok, "Combatant made an excessive one-frame regression away from its target.")
 
 func _test_siege_approach() -> void:
-	var sim := Sim.new("normal", false, {"blue_flag": false, "red_flag": false,
-		"blue": [], "red": [], "lane": DB.H0, "width": DB.W0, "disable_director": true, "eng": {}})
+	var sim := Sim.new("normal")
 	var siege: Ent.Unit = sim.spawn("blue", "anvil", Vector2(DB.CX, DB.H * 0.76), 0.0)[0]
 	var objective: Ent.Station = sim.stations.filter(func(st): return st.team == "red" and st.sid == "lightdock")[0]
 	siege.slot = objective.pos + Vector2(0.0, 500.0)
