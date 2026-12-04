@@ -1,0 +1,157 @@
+extends Node
+## Frame-by-frame movement regression. Every simulation frame is sampled; periodic traces
+## make reversals, stalls, drift and unexpected hull convergence visible in CI logs.
+
+const DT := 1.0 / 30.0
+const TRACE_EVERY := 30
+
+var failures := 0
+
+func _ready() -> void:
+	_test_combat_approach()
+	_test_siege_approach()
+	if failures == 0:
+		print("[MOVEMENT_TRACE] PASS: all frame-by-frame movement checks.")
+		get_tree().quit(0)
+	else:
+		push_error("[MOVEMENT_TRACE] FAIL: %d movement assertion(s)." % failures)
+		get_tree().quit(1)
+
+func _test_combat_approach() -> void:
+	var sim := Sim.new("normal", false, {"blue_flag": false, "red_flag": false,
+		"blue": [], "red": [], "lane": DB.H0, "width": DB.W0, "disable_director": true, "eng": {}})
+	var attacker: Ent.Unit = sim.spawn("blue", "vanguard", Vector2(DB.CX - 120.0, DB.H * 0.68), 0.0)[0]
+	var target: Ent.Unit = sim.spawn("red", "paladin", Vector2(DB.CX, DB.H * 0.68 - 360.0), PI)[0]
+	attacker.slot = attacker.pos
+	attacker.has_slot = true
+	var start_pos: Vector2 = attacker.pos
+	var start_distance: float = attacker.pos.distance_to(target.pos)
+	var previous_pos: Vector2 = attacker.pos
+	var previous_rot: float = attacker.rot
+	var previous_distance: float = start_distance
+	var min_speed := INF
+	var max_speed := 0.0
+	var max_turn_per_frame := 0.0
+	var max_step := 0.0
+	var max_lateral_offset := 0.0
+	var worst_distance_regression := 0.0
+	var stalled_frames := 0
+	var longest_stall := 0
+	var current_stall := 0
+	var samples: Array[Dictionary] = []
+
+	for frame in 360:
+		sim.t += DT
+		sim.steer_ship(attacker, DT, target)
+		var speed: float = attacker.vel.length()
+		var distance: float = attacker.pos.distance_to(target.pos)
+		var step: float = attacker.pos.distance_to(previous_pos)
+		var turn: float = absf(wrapf(attacker.rot - previous_rot, -PI, PI))
+		var progress_regression: float = distance - previous_distance
+		min_speed = minf(min_speed, speed)
+		max_speed = maxf(max_speed, speed)
+		max_step = maxf(max_step, step)
+		max_turn_per_frame = maxf(max_turn_per_frame, turn)
+		max_lateral_offset = maxf(max_lateral_offset, absf(attacker.pos.x - start_pos.x))
+		worst_distance_regression = maxf(worst_distance_regression, progress_regression)
+		if speed < 2.0 and distance > 100.0:
+			stalled_frames += 1
+			current_stall += 1
+			longest_stall = maxi(longest_stall, current_stall)
+		else:
+			current_stall = 0
+		var record := {"frame": frame, "pos": attacker.pos, "vel": attacker.vel,
+			"speed": speed, "heading": attacker.rot, "turn": turn, "target_distance": distance}
+		samples.append(record)
+		if frame % TRACE_EVERY == 0 or frame == 359:
+			print("[MOVEMENT_TRACE][COMBAT] frame=%03d t=%.2f pos=%s vel=%s speed=%.1f heading=%.3f d_target=%.1f step=%.2f turn=%.4f" % [
+				frame, float(frame + 1) * DT, attacker.pos, attacker.vel, speed, attacker.rot, distance, step, turn])
+		previous_pos = attacker.pos
+		previous_rot = attacker.rot
+		previous_distance = distance
+
+	var closed: float = start_distance - attacker.pos.distance_to(target.pos)
+	var moved: float = start_pos.distance_to(attacker.pos)
+	var approach_ok: bool = closed > 100.0
+	var lateral_ok: bool = max_lateral_offset > 4.0 and max_lateral_offset < 120.0
+	var turn_ok: bool = max_turn_per_frame < 0.16
+	var stall_ok: bool = longest_stall < 15
+	var step_ok: bool = max_step < 20.0
+	var regression_ok: bool = worst_distance_regression < 18.0
+	print("[MOVEMENT_TRACE][COMBAT_SUMMARY] frames=%d closed=%.1f moved=%.1f lateral=%.1f speed=%.1f..%.1f max_step=%.2f max_turn_frame=%.4f worst_range_regression=%.2f stalled_frames=%d longest_stall=%d" % [
+		samples.size(), closed, moved, max_lateral_offset, min_speed, max_speed, max_step,
+		max_turn_per_frame, worst_distance_regression, stalled_frames, longest_stall])
+	_check(approach_ok, "Combatant did not make sustained forward progress toward its target.")
+	_check(lateral_ok, "Combat strafe was absent or grew into excessive lateral drift.")
+	_check(turn_ok, "Combat hull heading changed too abruptly between adjacent frames.")
+	_check(stall_ok, "Combatant stalled for at least half a second while still far from its target.")
+	_check(step_ok, "Combatant made an implausibly large position jump in one 30 Hz frame.")
+	_check(regression_ok, "Combatant made an excessive one-frame regression away from its target.")
+
+func _test_siege_approach() -> void:
+	var sim := Sim.new("normal", false, {"blue_flag": false, "red_flag": false,
+		"blue": [], "red": [], "lane": DB.H0, "width": DB.W0, "disable_director": true, "eng": {}})
+	var siege: Ent.Unit = sim.spawn("blue", "anvil", Vector2(DB.CX, DB.H * 0.76), 0.0)[0]
+	var objective: Ent.Station = sim.stations.filter(func(st): return st.team == "red" and st.sid == "lightdock")[0]
+	siege.slot = objective.pos + Vector2(0.0, 500.0)
+	siege.has_slot = true
+	siege.aim_tgt = objective
+	siege.vel = Vector2.ZERO
+	var start_distance: float = siege.pos.distance_to(siege.slot)
+	var previous_pos: Vector2 = siege.pos
+	var previous_rot: float = siege.rot
+	var min_speed := INF
+	var max_step := 0.0
+	var max_turn_per_frame := 0.0
+	var max_lateral_speed := 0.0
+	var longest_stall := 0
+	var current_stall := 0
+	var min_objective_gap := INF
+	var frames_moving := 0
+
+	for frame in 600:
+		sim.steer_ship(siege, DT, objective)
+		var speed: float = siege.vel.length()
+		var step: float = siege.pos.distance_to(previous_pos)
+		var turn: float = absf(wrapf(siege.rot - previous_rot, -PI, PI))
+		var lateral_speed: float = absf(siege.vel.x)
+		min_speed = minf(min_speed, speed)
+		max_step = maxf(max_step, step)
+		max_turn_per_frame = maxf(max_turn_per_frame, turn)
+		max_lateral_speed = maxf(max_lateral_speed, lateral_speed)
+		min_objective_gap = minf(min_objective_gap, siege.pos.distance_to(objective.pos))
+		if step > 0.02:
+			frames_moving += 1
+		if speed < 1.5 and siege.pos.distance_to(siege.slot) > 35.0:
+			current_stall += 1
+			longest_stall = maxi(longest_stall, current_stall)
+		else:
+			current_stall = 0
+		if frame % TRACE_EVERY == 0 or frame == 599:
+			print("[MOVEMENT_TRACE][SIEGE] frame=%03d t=%.2f pos=%s vel=%s speed=%.1f heading=%.3f d_slot=%.1f d_objective=%.1f step=%.2f turn=%.4f" % [
+				frame, float(frame + 1) * DT, siege.pos, siege.vel, speed, siege.rot,
+				siege.pos.distance_to(siege.slot), siege.pos.distance_to(objective.pos), step, turn])
+		previous_pos = siege.pos
+		previous_rot = siege.rot
+
+	var final_slot_gap: float = siege.pos.distance_to(siege.slot)
+	var closed: float = start_distance - final_slot_gap
+	var approach_ok: bool = closed > 80.0
+	var stall_ok: bool = longest_stall < 45
+	var turn_ok: bool = max_turn_per_frame < 0.12
+	var step_ok: bool = max_step < 20.0
+	print("[MOVEMENT_TRACE][SIEGE_SUMMARY] frames=600 closed_to_slot=%.1f final_slot_gap=%.1f min_speed=%.1f max_step=%.2f max_turn_frame=%.4f max_lateral_speed=%.1f min_objective_gap=%.1f moving_frames=%d longest_stall=%d" % [
+		closed, final_slot_gap, min_speed, max_step, max_turn_per_frame, max_lateral_speed,
+		min_objective_gap, frames_moving, longest_stall])
+	_check(approach_ok, "Anvil siege hull failed to advance toward its assigned stand-off slot.")
+	_check(stall_ok, "Anvil siege hull stalled for 1.5 seconds before reaching its assigned slot.")
+	_check(turn_ok, "Anvil siege hull changed heading too abruptly between adjacent frames.")
+	_check(step_ok, "Anvil siege hull made an implausibly large position jump in one frame.")
+	_check(frames_moving > 120, "Anvil siege hull did not remain in motion during its approach.")
+
+func _check(condition: bool, message: String) -> void:
+	if condition:
+		print("[MOVEMENT_TRACE] PASS: " + message)
+	else:
+		failures += 1
+		push_error("[MOVEMENT_TRACE] " + message)
