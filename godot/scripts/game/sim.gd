@@ -3114,15 +3114,25 @@ func _formation_impl(team: String, dt: float) -> void:
 		if near_y != INF:
 			var stand: float = near_y - fw * 170.0
 			goal = minf(goal, stand) if team == "blue" else maxf(goal, stand)
-	var shooters = ships.filter(func(u): return u.role != "mid")
-	var src = shooters if shooters.size() > 0 else ships
-	var front_half = 20.0
+	var front_half := 20.0
+	var reach := 1e9
+	var fallback_reach := 1e9
+	var shooter_count := 0
+	var err := 0.0
+	var slow := 30.0 if ships.is_empty() else 1e9
+	# One ordered pass replaces the shooter filter and three separate roster scans.
 	for u in ships:
 		if u.row_off == 0:
 			front_half = maxf(front_half, u.length / 2.0)
-	var reach = 1e9
-	for u in src:
-		reach = minf(reach, u.def.rng - u.row_off - u.length * 0.3 - 10.0)
+		var ship_reach: float = u.def.rng - u.row_off - u.length * 0.3 - 10.0
+		fallback_reach = minf(fallback_reach, ship_reach)
+		if u.role != "mid":
+			shooter_count += 1
+			reach = minf(reach, ship_reach)
+		err += u.slot.distance_to(u.pos)
+		slow = minf(slow, u.def.sp * maxf(0.5, u.sp_k))
+	if shooter_count == 0:
+		reach = fallback_reach
 	var need = maxf(clampf(reach, 150, 240), front_half + 180.0)
 	var contact_near := false
 	for e in enemies_of(team):
@@ -3130,15 +3140,7 @@ func _formation_impl(team: String, dt: float) -> void:
 			contact_near = true
 			break
 	var engaged: bool = contact_near and stn == "push"
-	var err = 0.0
-	for u in ships:
-		err += u.slot.distance_to(u.pos)
 	err /= maxf(1.0, ships.size())
-	var slow = 30.0
-	if ships.size() > 0:
-		slow = 1e9
-		for u in ships:
-			slow = minf(slow, u.def.sp * maxf(0.5, u.sp_k))
 	var coh = 0.15 if err > 70 else (0.55 if err > 35 else 1.0)
 	# momentum: a clearly stronger fleet keeps grinding forward even while engaged
 	var push := 1.0
