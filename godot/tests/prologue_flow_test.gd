@@ -19,6 +19,15 @@ func _ready() -> void:
 	var tutorial_base_ids: Array = battle.stations.filter(func(st): return st.team == "blue" and st.alive).map(func(st): return st.sid)
 	_check(["heavydock", "miningdock", "lab", "defense", "torpedo", "raytower"].all(func(id): return tutorial_base_ids.has(id)),
 		"Tutorial base must include production, economy, research and defensive structures.")
+	var tutorial_stations: Array = battle.stations.filter(func(st): return st.team == "blue" and st.alive)
+	var tutorial_min_spacing := INF
+	var tutorial_max_flag_distance := 0.0
+	for i in tutorial_stations.size():
+		tutorial_max_flag_distance = maxf(tutorial_max_flag_distance, tutorial_stations[i].pos.distance_to(battle.flag.blue.pos))
+		for j in range(i + 1, tutorial_stations.size()):
+			tutorial_min_spacing = minf(tutorial_min_spacing, tutorial_stations[i].pos.distance_to(tutorial_stations[j].pos))
+	_check(tutorial_stations.size() == 6 and tutorial_max_flag_distance <= 360.0 and tutorial_min_spacing >= 140.0,
+		"Tutorial structures should form a compact, non-overlapping cluster near Earth Station (max flag distance %.1f, min spacing %.1f)." % [tutorial_max_flag_distance, tutorial_min_spacing])
 	_check(not battle.wing_free, "Tutorial escorts should hold their slots around the player ship.")
 	_check(Sim.DEFENSE_BATTERY_DAMAGE == 150.0 and Sim.DEFENSE_BATTERY_COOLDOWN == 7.2 and Sim.DEFENSE_BATTERY_SPLASH == 18.0,
 		"Defense platform battery profile is incorrect.")
