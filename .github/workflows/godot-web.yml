@@ -35,6 +35,10 @@ jobs:
             scene: res://tests/sim_test.tscn
             timeout: 600
             parse_smoke: true
+          - name: Frame-by-frame ship movement regression
+            scene: res://tests/movement_trace_test.tscn
+            timeout: 120
+            parse_smoke: false
           - name: Campaign progression and seeded runs
             scene: res://tests/campaign_test.tscn
             timeout: 300
