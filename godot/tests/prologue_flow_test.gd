@@ -204,13 +204,19 @@ func _ready() -> void:
 	_check(tutorial_anvils.all(func(u): return u.line < 0), "Test setup failed to clear the scripted Anvils' temporary line membership.")
 	_check(tutorial_anvils.all(func(u): return u.tutorial_siege), "Scripted Anvils lost their identity after their formation dissolved.")
 	if tutorial_anvils.size() == 2:
-		tutorial_anvils[0].alive = false
+		battle.kill(tutorial_anvils[0], null)
+		battle.update(0.1)
+	_check(not battle.units.has(tutorial_anvils[0]), "Destroyed scripted Anvil should be removed by normal simulation cleanup.")
 	prologue.update(0.1)
 	_check(not prologue._heimdall_reinforcement_called, "Heimdall must not arrive after only one scripted Anvil is destroyed.")
 	if tutorial_anvils.size() == 2:
-		tutorial_anvils[1].alive = false
+		battle.kill(tutorial_anvils[1], null)
+		battle.update(0.1)
+	_check(not battle.units.has(tutorial_anvils[1]), "Second destroyed scripted Anvil should be removed by normal simulation cleanup.")
 	prologue.update(0.1)
-	_check(tutorial_anvils.size() == 2, "The tutorial should contain only its two scripted Anvils before the Heimdall counterattack.")
+	var recorded_tutorial_anvil_losses: int = battle.deaths.filter(func(d): return d.team == "red" and d.ship == "anvil" and bool(d.get("tutorial_siege", false))).size()
+	_check(recorded_tutorial_anvil_losses == 2, "Both destroyed scripted Anvils must remain identifiable in the death ledger.")
+	_check(not battle.units.any(func(u): return u.team == "red" and u.ship == "anvil" and u.tutorial_siege), "Destroyed scripted Anvils should no longer remain in the active unit list.")
 	var hostile_reinforcement_warps: Array = battle.pending_warps.filter(func(w): return w.team == "red" and ["heimdall", "hive"].has(str(w.ship.get("id", ""))))
 	var hostile_reinforcement_ids: Array = hostile_reinforcement_warps.map(func(w): return str(w.ship.get("id", "")))
 	_check(hostile_reinforcement_ids.count("heimdall") == 1 and hostile_reinforcement_ids.count("hive") == 2,
