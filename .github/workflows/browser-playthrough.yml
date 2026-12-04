@@ -8,12 +8,14 @@ on:
       - "godot/**"
       - "qa/**"
       - ".github/workflows/browser-playthrough.yml"
+      - ".github/actions/setup-godot/**"
   push:
     branches: [qa/automated-playthrough]
     paths:
       - "godot/**"
       - "qa/**"
       - ".github/workflows/browser-playthrough.yml"
+      - ".github/actions/setup-godot/**"
 
 permissions:
   contents: read
@@ -30,22 +32,19 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
 
-      - name: Install Godot 4.7.2 and Web templates
-        shell: bash
-        run: |
-          set -euo pipefail
-          version="4.7.2"
-          mkdir -p "${RUNNER_TEMP}/godot" "${HOME}/.local/share/godot/export_templates/${version}.stable"
-          curl --fail --location --retry 3 "https://github.com/godotengine/godot/releases/download/${version}-stable/Godot_v${version}-stable_linux.x86_64.zip" -o "${RUNNER_TEMP}/godot/godot.zip"
-          unzip -q "${RUNNER_TEMP}/godot/godot.zip" -d "${RUNNER_TEMP}/godot"
-          bin="$(find "${RUNNER_TEMP}/godot" -maxdepth 1 -type f -name 'Godot*' -print -quit)"
-          test -n "${bin}"
-          chmod +x "${bin}"
-          sudo mv "${bin}" /usr/local/bin/godot
-          godot --version | grep -F "${version}.stable"
-          curl --fail --location --retry 3 "https://github.com/godotengine/godot/releases/download/${version}-stable/Godot_v${version}-stable_export_templates.tpz" -o "${RUNNER_TEMP}/godot/templates.tpz"
-          unzip -q "${RUNNER_TEMP}/godot/templates.tpz" -d "${RUNNER_TEMP}/godot/templates"
-          cp -a "${RUNNER_TEMP}/godot/templates/templates/." "${HOME}/.local/share/godot/export_templates/${version}.stable/"
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Restore npm download cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-playwright-1.56.1-v1
+
+      - name: Set up Godot 4.7.2 (cached)
+        uses: ./.github/actions/setup-godot
 
       - name: Import and export Web build
         env:
@@ -57,11 +56,21 @@ jobs:
           godot --headless --path godot --export-release "Web" build/web/index.html
           test -s godot/build/web/index.html
 
-      - name: Install Playwright
+      - name: Restore Playwright Chromium cache
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-chromium-1.56.1-v1
+
+      - name: Install Playwright dependencies
         run: |
-          npm init -y
-          npm install --no-save playwright pngjs
-          npx playwright install --with-deps chromium
+          npm install --no-save --no-package-lock playwright@1.56.1 pngjs
+          npx playwright install-deps chromium
+
+      - name: Install Chromium browser (cache miss only)
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: npx playwright install chromium
 
       - name: Run browser playthrough
         env:
