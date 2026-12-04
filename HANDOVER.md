@@ -1,5 +1,11 @@
 # Handover: Concord Fleet (for the local Claude Code session)
 
+## 4 December 2026 — Large-battle simulation hot-loop pass (#36, PR pending)
+
+Baseline captured on main commit `2756715b4bb5fbccc85a6e53854cb4aa83c0e12b`, Godot 4.7.2 CI benchmark: p95 was 1.179 ms (12 ships), 3.154 ms (32 ships), and 5.262 ms (48 ships). At 48 ships, formation assignment averaged 236.7 µs/call, target acquisition 8.30 µs/call, steering 10.96 µs/call, and inclusive unit update 72.42 µs/call. The prior fixture omitted strategic AI because it used a campaign-only workload.
+
+The focused pass adds per-tick team/aura membership caches, replaces repeated full-roster scans in support/sensor/formation paths, partitions formation roles in one pass, avoids square roots for range/clearance rejection, and adds a normal-skirmish AI profile plus a 64-ship profile. Decision cadence, fixed-step simulation, target scoring, formation ordering, weapon events, ship counts and deterministic RNG are retained. Status: PR #75 was merged and its siege/nameplate changes were reconciled into this branch alongside the hot-loop work. The combined tree is ready for a fresh Godot 4.7.2 validation run; prior standalone CI and browser playthroughs passed. No device-FPS claim is made.
+
 ## 3 December 2026 — Seamless map and cohesive fleet movement (PR #62 open)
 
 Branch `agent/gameplay/seamless-map-cohesive-fleets` removes the tactical cyan perimeter, sets the camera scale from the larger viewport-to-map ratio and prevents zooming out past the map footprint. Ship-to-ship avoidance and hull-separation impulses are removed; ships can overlap and pass through each other. Ordinary ships stay in formation slots while the shared fleet line advances; individual target orbits and idle patrol oscillation are removed. Tutorial escorts stay with the captain and tutorial hostile waves use ordered battle lines that hold formation while firing. Regression checks now cover map-contained zoom, shared slot translation, and collision-free pass-through. PR #62 is open; CI and visual/device checks are pending.
