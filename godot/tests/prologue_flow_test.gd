@@ -3,6 +3,7 @@ extends Node
 
 var failures := 0
 var motion_trace: FileAccess
+var minimum_hull_clearance := INF
 
 func _ready() -> void:
 	var watchdog := get_tree().create_timer(90.0)
@@ -88,13 +89,13 @@ func _ready() -> void:
 		for j in range(i + 1, patrol.size()):
 			if patrol[i].pos.distance_to(patrol[j].pos) < 82.0:
 				patrol_spaced = false
-	_check(patrol_spaced, "Patrol warp-in spacing fell below the 82-unit minimum.")
+	_check(patrol_spaced, "Patrol ships maintained at least 82 units of separation after warp-in.")
 	var trace_path := OS.get_environment("MOVEMENT_TRACE_PATH")
 	if trace_path.is_empty():
 		trace_path = "user://concord-fleet-movement.csv"
 	motion_trace = FileAccess.open(trace_path, FileAccess.WRITE)
 	if motion_trace != null:
-		motion_trace.store_line("phase,frame,unit_key,ship,team,x,y,vx,vy,speed,heading,slot_x,slot_y,radius,warp_t")
+		motion_trace.store_line("phase,frame,unit_id,unit_key,ship,team,x,y,vx,vy,speed,heading,rotation,slot_x,slot_y,radius,warp_t")
 	else:
 		push_warning("[MOTION_TRACE] Could not open movement trace: " + trace_path)
 	var patrol_line_id: int = int(patrol[0].line)
@@ -197,23 +198,25 @@ func _ready() -> void:
 	var siege_structure_shots: int = int(battle.shots_by.get("siege_cannon_structure", 0))
 	var siege_structural_damage: float = float(battle.shots_by.get("siege_cannon_structural_damage", 0.0))
 	print("[PROLOGUE_FLOW] autonomous siege: cannon_shots=%d structural_shots=%d structural_damage=%.1f structure_hp=%.1f->%.1f flagship_hp=%.1f->%.1f over=%s" % [siege_shots, siege_structure_shots, siege_structural_damage, blue_structure_hp_before, blue_structure_hp_after, blue_flag_hp_before, battle.flag.blue.hp, battle.over])
-	_check(siege_shots > 0, "No siege ship fired its dedicated cannon.")
-	_check(siege_structure_shots > 0, "Siege cannon never selected a base structure or flagship as its target.")
-	_check(siege_structural_damage > 0.0, "Dedicated siege cannon projectiles did not apply structural damage.")
+	_check(siege_shots > 0, "Siege ships fired their dedicated cannons.")
+	_check(siege_structure_shots > 0, "Siege cannon selected a base structure or flagship as its target.")
+	_check(siege_structural_damage > 0.0, "Dedicated siege cannon projectiles applied structural damage.")
 	_check(blue_structure_hp_after < blue_structure_hp_before or battle.flag.blue.hp < blue_flag_hp_before,
-		"Siege cannon fired but failed to damage the hostile base.")
+		"Siege cannon damaged the hostile base.")
 
 	# Force the station's actual destruction path and verify evacuation/handoff state.
 	battle.flag_down(battle.flag.blue)
 	prologue.update(0.1)
-	_check(prologue.stage == Prologue.Stage.EVACUATION, "Destroying Earth Station did not trigger evacuation.")
+	_check(prologue.stage == Prologue.Stage.EVACUATION, "Destroying Earth Station triggered evacuation.")
 	var blue_stations_alive := battle.stations.filter(func(s): return s.alive and s.team == "blue").size()
-	_check(blue_stations_alive == 0, "Blue station structures remained after the flagship fell.")
+	_check(blue_stations_alive == 0, "No blue station structures remained after the flagship fell.")
 	var allied_departures := battle.units.filter(func(u): return u.team == "blue" and not u.captain and u.leave_t >= 0.0).size()
-	_check(allied_departures >= 1, "Allied ships were not ordered to evacuate.")
+	_check(allied_departures >= 1, "Allied ships received evacuation orders.")
 	prologue.update(9.1)
-	_check(prologue.stage == Prologue.Stage.COMPLETE and prologue.finished, "Evacuation did not complete after its scripted beat.")
+	_check(prologue.stage == Prologue.Stage.COMPLETE and prologue.finished, "Evacuation completed after its scripted beat.")
 
+	_check(minimum_hull_clearance >= 0.0, "No two live ship hulls overlapped during the sampled patrol and siege frames (minimum clearance %.2f)." % minimum_hull_clearance)
+	print("[MOTION_TRACE] overall minimum hull clearance: %.2f" % minimum_hull_clearance)
 	if motion_trace != null:
 		motion_trace.flush()
 		motion_trace.close()
@@ -247,9 +250,9 @@ func _trace_motion_frame(phase: String, frame: int, all_units: Array) -> void:
 			continue
 		var speed: float = unit.vel.length()
 		var heading: float = atan2(unit.vel.x, -unit.vel.y) if speed > 0.01 else unit.rot
-		motion_trace.store_line("%s,%d,%s,%s,%s,%.3f,%.3f,%.3f,%.3f,%.3f,%.4f,%.3f,%.3f,%.2f,%.3f" % [
-			phase, frame, str(unit.key), str(unit.ship), str(unit.team),
-			unit.pos.x, unit.pos.y, unit.vel.x, unit.vel.y, speed, heading,
+		motion_trace.store_line("%s,%d,%d,%s,%s,%s,%.3f,%.3f,%.3f,%.3f,%.3f,%.4f,%.4f,%.3f,%.3f,%.2f,%.3f" % [
+			phase, frame, unit.get_instance_id(), str(unit.key), str(unit.ship), str(unit.team),
+			unit.pos.x, unit.pos.y, unit.vel.x, unit.vel.y, speed, heading, unit.rot,
 			unit.slot.x, unit.slot.y, unit.rad, unit.warp_t
 		])
 	var active := all_units.filter(func(unit): return unit.alive and unit.team in ["blue", "red"] and unit.warp_t <= 0.0)
@@ -257,6 +260,10 @@ func _trace_motion_frame(phase: String, frame: int, all_units: Array) -> void:
 	for i in active.size():
 		for j in range(i + 1, active.size()):
 			min_gap = minf(min_gap, active[i].pos.distance_to(active[j].pos) - active[i].rad - active[j].rad)
+	if min_gap < INF:
+		minimum_hull_clearance = minf(minimum_hull_clearance, min_gap)
+		if min_gap < 5.0:
+			print("[MOTION_NEAR_MISS] phase=%s frame=%d clearance=%.2f" % [phase, frame, min_gap])
 	print("[MOTION_TRACE] phase=%s frame=%d units=%d min_hull_clearance=%.2f" % [
 		phase, frame, active.size(), min_gap if min_gap < INF else -1.0
 	])
