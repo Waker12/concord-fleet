@@ -36,7 +36,12 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
+
+      - name: Restore npm download cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-playwright-1.56.1-v1
 
       - name: Set up Godot 4.7.2 (cached)
         uses: ./.github/actions/setup-godot
