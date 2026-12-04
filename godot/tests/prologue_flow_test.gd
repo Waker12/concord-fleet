@@ -217,21 +217,21 @@ func _ready() -> void:
 
 	# Let the scripted siege fight on its own. Heavy hulls must keep advancing,
 	# acquire a structure, charge and fire their dedicated cannon, and damage the base.
-	var blue_structure_hp_before := 0.0
+	var blue_structure_integrity_before := 0.0
 	for structure in battle.stations:
 		if structure.team == "blue" and structure.alive:
-			blue_structure_hp_before += structure.hp
-	var blue_flag_hp_before: float = battle.flag.blue.hp
+			blue_structure_integrity_before += structure.hp + structure.sh
+	var blue_flag_integrity_before: float = battle.flag.blue.hp + battle.flag.blue.sh
 	# Preserve one allied escort so the evacuation handoff can be tested after the fight.
 	var evacuation_escort = battle.units.filter(func(u): return u.team == "blue" and not u.captain)[0]
 	evacuation_escort.hp = 1000000.0
 	evacuation_escort.maxhp = 1000000.0
 	for tick in 600:
 		battle.update(0.1)
-	var blue_structure_hp_after := 0.0
+	var blue_structure_integrity_after := 0.0
 	for structure in battle.stations:
 		if structure.team == "blue" and structure.alive:
-			blue_structure_hp_after += structure.hp
+			blue_structure_integrity_after += structure.hp + structure.sh
 	var siege_units_after: Array = battle.units.filter(func(u): return u.team == "red" and u.def.has("siege_weapon"))
 	for siege_unit in siege_units_after:
 		var objective = battle._siege_objective_target(siege_unit)
@@ -239,11 +239,11 @@ func _ready() -> void:
 	var siege_shots: int = int(battle.shots_by.get("siege_cannon", 0))
 	var siege_structure_shots: int = int(battle.shots_by.get("siege_cannon_structure", 0))
 	var siege_structural_damage: float = float(battle.shots_by.get("siege_cannon_structural_damage", 0.0))
-	print("[PROLOGUE_FLOW] autonomous siege: cannon_shots=%d structural_shots=%d structural_damage=%.1f structure_hp=%.1f->%.1f flagship_hp=%.1f->%.1f over=%s" % [siege_shots, siege_structure_shots, siege_structural_damage, blue_structure_hp_before, blue_structure_hp_after, blue_flag_hp_before, battle.flag.blue.hp, battle.over])
+	print("[PROLOGUE_FLOW] autonomous siege: cannon_shots=%d structural_shots=%d structural_damage=%.1f structure_hp=%.1f->%.1f flagship_hp=%.1f->%.1f over=%s" % [siege_shots, siege_structure_shots, siege_structural_damage, blue_structure_integrity_before, blue_structure_integrity_after, blue_flag_integrity_before, battle.flag.blue.hp + battle.flag.blue.sh, battle.over])
 	_check(siege_shots > 0, "Siege ships fired their dedicated cannon during the autonomous assault.")
 	_check(siege_structure_shots > 0, "Siege cannon selected a base structure or flagship as its target.")
 	_check(siege_structural_damage > 0.0, "Dedicated siege cannon projectiles did not apply structural damage.")
-	_check(blue_structure_hp_after < blue_structure_hp_before or battle.flag.blue.hp < blue_flag_hp_before,
+	_check(blue_structure_integrity_after < blue_structure_integrity_before or battle.flag.blue.hp + battle.flag.blue.sh < blue_flag_integrity_before,
 		"Siege cannon fired but failed to damage the hostile base.")
 
 	# Force the station's actual destruction path and verify evacuation/handoff state.
