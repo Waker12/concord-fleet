@@ -1208,12 +1208,15 @@ func spawn_group(team: String, ships: Array, y: float, wing := false, warp := fa
 			if wing and ships[i].has("off"):
 				u.woff = Vector2(float(ships[i].off[0]), float(ships[i].off[1]))
 			var an: String = str(ships[i].get("ace", ""))
-			u.vessel_name = str(ships[i].get("vessel_name", ""))
+			var vessel_nm: String = str(ships[i].get("vessel_name", ""))
 			# Vessel and commander identities are independent; named hulls start at medium class.
-			if not named_hull_allowed(sid): an = ""; u.vessel_name = ""
-			if u.vessel_name == "" and named_hull_allowed(sid) and randf() < 0.035:
-				u.vessel_name = _roll_named_vessel_name()
-			if u.vessel_name != "": make_named_vessel(u, u.vessel_name)
+			if not named_hull_allowed(sid):
+				an = ""
+				vessel_nm = ""
+			if vessel_nm == "" and named_hull_allowed(sid) and randf() < 0.035:
+				vessel_nm = _roll_named_vessel_name()
+			if vessel_nm != "":
+				make_named_vessel(u, vessel_nm)
 			if an != "": make_ace(u, an)
 			elif team == "red" and campaign and named_hull_allowed(sid) and randf() < 0.06:
 				make_ace(u, ACE_NAMES[randi() % ACE_NAMES.size()])
@@ -1721,6 +1724,8 @@ func _roll_named_vessel_name() -> String:
 ## Named vessels are rare, individually identified veterans of an existing hull class.
 ## Their bonus is local to this unit; it never changes the shared ship database or every hull of that type.
 func make_named_vessel(u: Ent.Unit, nm: String) -> void:
+	if nm == "" or u.vessel_name != "" or not named_hull_allowed(u.ship):
+		return
 	u.vessel_name = nm
 	u.def = u.def.duplicate(true)
 	u.def.hp = float(u.def.get("hp", u.maxhp)) * 1.35
