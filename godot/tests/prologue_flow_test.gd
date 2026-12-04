@@ -161,6 +161,29 @@ func _ready() -> void:
 	var siege_total := battle.units.filter(func(u): return u.alive and u.team == "red").size()
 	_check(siege_total >= 8, "The second siege wave did not complete its warp-in.")
 
+	# Two allied structure losses trigger a second, emergency friendly warp-in.
+	var blue_structures_before_reinforcements: Array = battle.stations.filter(func(st): return st.team == "blue" and st.alive)
+	_check(blue_structures_before_reinforcements.size() >= 2, "Tutorial base needs two structures available for the emergency reinforcement trigger.")
+	battle.station_down(blue_structures_before_reinforcements[0])
+	battle.station_down(blue_structures_before_reinforcements[1])
+	prologue.update(0.1)
+	var friendly_reinforcement_warps: Array = battle.pending_warps.filter(func(w): return w.team == "blue")
+	var friendly_reinforcement_ids: Array = friendly_reinforcement_warps.map(func(w): return str(w.ship.get("id", "")))
+	_check(friendly_reinforcement_ids.has("falchion") and friendly_reinforcement_ids.has("aegis"),
+		"Two allied structure losses must call in a Falchion and Aegis by warp-in.")
+	_check(prologue._heimdall_reinforcement_pending, "Enemy Heimdall response was not scheduled after the friendly reinforcements.")
+	for tick in 36:
+		battle.update(0.1)
+		prologue.update(0.1)
+	var heimdall_warps: Array = battle.pending_warps.filter(func(w): return w.team == "red" and str(w.ship.get("id", "")) == "heimdall")
+	_check(not prologue._heimdall_reinforcement_pending and heimdall_warps.size() == 1,
+		"Enemy Heimdall did not begin its delayed warp-in after the friendly reinforcements.")
+	for tick in 45:
+		battle.update(0.1)
+		prologue.update(0.1)
+	_check(battle.units.any(func(u): return u.alive and u.team == "red" and u.ship == "heimdall"),
+		"Enemy Heimdall failed to complete its warp-in.")
+
 	# Let the scripted siege fight on its own. Heavy hulls must keep advancing,
 	# acquire a structure, charge and fire their dedicated cannon, and damage the base.
 	var blue_structure_hp_before := 0.0
