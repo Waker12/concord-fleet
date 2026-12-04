@@ -221,6 +221,8 @@ static func write_back(camp: Campaign, sim: Sim) -> void:
 			enemy.append(e)
 	for w in sim.pending_warps:
 		var we := {"id": w.ship.id, "dmg": float(w.ship.get("dmg", 0.0))}
+		if str(w.ship.get("vessel_name", "")) != "":
+			we["vessel_name"] = w.ship.vessel_name
 		var tag: int = int(w.get("tag", -1))
 		if tag >= 0:
 			if not tagged.has(tag):
