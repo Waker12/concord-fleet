@@ -137,10 +137,10 @@ func update(dt: float) -> void:
 				if _heimdall_reinforcement_delay <= 0.0:
 					_heimdall_reinforcement_pending = false
 					var enemy_entry_y: float = DB.H * 0.08
-				sim.queue_tutorial_warp_group("red", [{"id": "heimdall"}], enemy_entry_y)
-				hud.comms_box.say("opening_heimdall_arrival", "red", "")
-				hud.banner("HOSTILE EXPERIMENTAL SIGNATURE · HEIMDALL", Color("#d8323c"), 6.0)
-				_focus_siege_arrival(enemy_entry_y)
+					sim.queue_tutorial_warp_group("red", [{"id": "heimdall"}], enemy_entry_y)
+					hud.comms_box.say("opening_heimdall_arrival", "red", "")
+					hud.banner("HOSTILE EXPERIMENTAL SIGNATURE · HEIMDALL", Color("#d8323c"), 6.0)
+					_focus_siege_arrival(enemy_entry_y)
 			var siege_ships: Array = sim.units.filter(func(u): return u.alive and u.team == "red" and u.def.get("siege", 0))
 			if not _siege_critical_said and sim.flag.blue.alive and sim.flag.blue.hp <= sim.flag.blue.maxhp * 0.45:
 				_siege_critical_said = true
