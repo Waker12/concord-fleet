@@ -384,8 +384,10 @@ func slot_pos(team: String, i: int) -> Vector2:
 		# it into the compact Earth Station cluster.
 		var tutorial_order: int = CAMP_SLOTS.slice(0, 6).find(i)
 		if tutorial_order >= 0:
-			var tutorial_positions := [Vector2(680.0, DB.by(1510.0)), Vector2(900.0, DB.by(1510.0)), Vector2(1120.0, DB.by(1510.0)),
-				Vector2(680.0, DB.by(1700.0)), Vector2(900.0, DB.by(1700.0)), Vector2(1120.0, DB.by(1700.0))]
+			# Put the defensive battery forward toward the incoming enemy fleet;
+			# production, economy and research structures stay behind it.
+			var tutorial_positions := [Vector2(680.0, DB.by(1530.0)), Vector2(900.0, DB.by(1530.0)), Vector2(1120.0, DB.by(1530.0)),
+				Vector2(900.0, DB.by(1370.0)), Vector2(790.0, DB.by(1710.0)), Vector2(1010.0, DB.by(1710.0))]
 			return tutorial_positions[tutorial_order]
 	if campaign and not bool(cfg.get("tutorial", false)):
 		var centers: Dictionary = cfg.get("_cluster_centers", {})
@@ -3236,11 +3238,12 @@ func _uses_combat_approach(u: Ent.Unit, has_target) -> bool:
 	# Unassigned combatants receive a deterministic firing lane instead of orbiting randomly.
 	# Escorts may break line to intercept threats; line ships may break forward to assault a base.
 	var attacking_structure: bool = has_target != null and (has_target.kind == Ent.STATION or has_target.kind == Ent.FLAG)
-	var escort_intercept: bool = u.escort_of != null and u.escort_of.alive \
+	var following_siege_escort: bool = u.escort_of != null and u.escort_of.alive
+	var escort_intercept: bool = following_siege_escort \
 		and has_target is Ent.Unit and has_target.warp_t > 0.0
 	return (
 		has_target != null and has_target.alive and not u.captain
-		and (u.line < 0 or escort_intercept or attacking_structure) and u.hold_t <= 0.0 and not u.fall
+		and (u.line < 0 or escort_intercept or (attacking_structure and not following_siege_escort)) and u.hold_t <= 0.0 and not u.fall
 		# Dedicated siege hulls follow their structural assault slot; ordinary
 		# weapon targeting must not pull them off course toward screening ships.
 		and not u.def.has("siege_weapon")
@@ -3962,9 +3965,9 @@ func _update_unit_impl(u: Ent.Unit, dt: float) -> void:
 			tg = siege_target
 	if u.captain and cap_focus != null and cap_focus.alive and u.pos.distance_to(cap_focus.pos) < def.rng + 30.0:
 		tg = cap_focus   # the player's focus-fire order
-	var intercepting_warp_arrival: bool = u.escort_of != null and u.escort_of.alive \
-		and tg is Ent.Unit and tg.warp_t > 0.0
-	if u.line >= 0 and lines.has(u.line) and not intercepting_warp_arrival and not def.has("siege_weapon") \
+	var following_siege_escort: bool = u.escort_of != null and u.escort_of.alive
+	var intercepting_warp_arrival: bool = following_siege_escort and tg is Ent.Unit and tg.warp_t > 0.0
+	if u.line >= 0 and lines.has(u.line) and not following_siege_escort and not intercepting_warp_arrival and not def.has("siege_weapon") \
 			and not (tg != null and (tg.kind == Ent.STATION or tg.kind == Ent.FLAG)):
 		# Battle-line ships keep their assigned slot while firing; they do not peel
 		# out to chase targets and break the shared advance/hold order.
