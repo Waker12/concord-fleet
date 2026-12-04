@@ -22,6 +22,7 @@ var _siege_critical_said := false
 var _base_fall_said := false
 var _tutorial_blue_structures_initial := 0
 var _emergency_allies_called := false
+var _tutorial_anvils_expected := 0
 var _heimdall_reinforcement_called := false
 
 func create_sim(difficulty: String) -> Sim:
@@ -135,11 +136,11 @@ func update(dt: float) -> void:
 				hud.comms_box.say("opening_emergency_allies", "home", "")
 				hud.comms_box.say("opening_bastion_arrival", "blue", "bastion", {"ace": BASTION_COMMANDER})
 				hud.banner("ALLIED BATTLE GROUP · BASTION CLASS SIGNATURE", Color("#1fd4c8"), 6.0)
-			# The counterattack escalates only after both scripted Anvil dreadnoughts are destroyed.
-			# Only the two scripted tutorial waves count; fallback Anvils cannot block the trigger.
-			var tutorial_anvils: Array = sim.units.filter(func(u): return u.ship == "anvil" and u.team == "red" and u.tutorial_siege)
-			var anvils_destroyed: int = tutorial_anvils.filter(func(u): return not u.alive).size()
-			if not _heimdall_reinforcement_called and tutorial_anvils.size() >= 2 and anvils_destroyed >= 2:
+			# Count scripted Anvil losses from the persistent death ledger. Dead units are
+			# removed from sim.units during the same tick, so inspecting that array
+			# cannot reliably count destroyed hulls.
+			var anvils_destroyed: int = sim.deaths.filter(func(d): return d.team == "red" and d.ship == "anvil" and bool(d.get("tutorial_siege", false))).size()
+			if not _heimdall_reinforcement_called and _tutorial_anvils_expected >= 2 and anvils_destroyed >= 2:
 				_heimdall_reinforcement_called = true
 				var enemy_entry_y: float = DB.H * 0.08
 				var hostile_group: Array = [
@@ -258,6 +259,8 @@ func _spawn(ids: Array, y: float, name_nemesis := false, tutorial_siege := false
 		ships[ships.size() - 1]["vessel_name"] = "The Eternity"
 	if ships.is_empty():
 		return -1
+	if tutorial_siege:
+		_tutorial_anvils_expected += ships.filter(func(ship): return str(ship.get("id", "")) == "anvil").size()
 	# Tutorial waves arrive in one ordered battle line. This prevents each warp-in
 	# from reshuffling ships that already arrived into a different slot.
 	var size_rank := {"light": 0, "medium": 1, "large": 2, "capital": 3}

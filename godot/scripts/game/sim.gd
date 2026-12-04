@@ -793,7 +793,7 @@ func damage(tg, amt: float, type: String, from: Vector2, cal: String = "m", by =
 
 var deaths: Array = []   # recent losses for the director's war chatter: {team, ship, size, ace, wing, tag, pos, t}
 func kill(u: Ent.Unit, by) -> void:
-	deaths.append({"team": u.team, "ship": u.ship, "size": u.size, "ace": u.ace, "wing": u.wing, "tag": u.fleet_tag, "pos": u.pos, "t": t, "cap": u.captain})
+	deaths.append({"team": u.team, "ship": u.ship, "size": u.size, "ace": u.ace, "wing": u.wing, "tag": u.fleet_tag, "pos": u.pos, "t": t, "cap": u.captain, "tutorial_siege": u.tutorial_siege})
 	u.alive = false
 	u.tgt = null
 	u.aim_tgt = null
