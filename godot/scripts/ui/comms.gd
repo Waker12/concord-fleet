@@ -40,6 +40,9 @@ const LINES := {
 		"It's tearing the structures apart. Friend, foe, it doesn't care."],
 	"rift": ["Captain, a terror rift has opened at {node}. Something is coming through."],
 	# --- scripted opening campaign dialogue ---
+	"opening_emergency_allies": ["Earth Station has lost three structures. Emergency battle group, jump in now!"],
+	"opening_bastion_arrival": ["{ace} here. The Resolute and her escorts are taking position. Keep your ships behind our guns."],
+	"opening_heimdall_taunt": ["{bastion}, you brought a battlecruiser to a siege? I am {ace}. Watch me turn your precious reinforcements into wreckage."],
 	"opening_station": ["Welcome home, Captain. Your refit bay is ready and the station is operating within normal parameters.", "Command has your ship cleared for departure. Nothing unusual on the scopes today."],
 	"opening_refit": ["Engineering here. Swap a module or repair your hull before you head out. No rush.", "Your refit is logged, Captain. The yard crew says she is flight-ready."],
 	"opening_mission": ["One simple assignment: inspect the derelict relay at {node}, recover its navigation core, and return. Follow the cyan waypoint.", "We've marked a nearby salvage beacon at {node}. Click open space to plot a course, then follow the waypoint."],
