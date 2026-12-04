@@ -1,0 +1,1 @@
+Temporary CI trigger for validating current main headlessly. This file is not part of the game and should not be merged.
