@@ -155,7 +155,7 @@ try {
   await tutorialCanvas.waitFor({ state: "visible", timeout: 120000 });
   await tutorialCanvas.click({ position: { x: 8, y: 8 } });
   await page.waitForTimeout(45000); // art bake and tutorial initialization
-  await page.waitForTimeout(27000); // two Anvil deaths, trigger, and complete warp-in
+  await page.waitForFunction(() => window.__cfTutorialHeimdallComplete === true && window.__cfTutorialAnvilDeaths === 2, null, { timeout: 120000 });
   const heimdallArrival = await capture("09-tutorial-heimdall-arrival");
   assertNotBlank("tutorial-heimdall-arrival-rendered", heimdallArrival);
   assertVisualChange("tutorial-heimdall-arrival-scene", battle, heimdallArrival, 0.01);
