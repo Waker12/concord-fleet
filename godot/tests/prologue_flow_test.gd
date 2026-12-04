@@ -193,8 +193,16 @@ func _ready() -> void:
 	_check(str(bastion_warp.ship.get("ace", "")) == "Commodore Arlen Voss" and str(bastion_warp.ship.get("vessel_name", "")) == "Resolute",
 		"Emergency Bastion must have its named commander and vessel identity.")
 	# Both scripted Anvils must be destroyed before the enemy's experimental response is queued.
-	var tutorial_anvils: Array = battle.units.filter(func(u): return u.team == "red" and u.ship == "anvil" and prologue._tutorial_siege_line_ids.has(u.line))
+	var tutorial_anvils: Array = battle.units.filter(func(u): return u.team == "red" and u.ship == "anvil" and u.tutorial_siege)
 	_check(tutorial_anvils.size() == 2, "Exactly two scripted tutorial Anvils must be tracked.")
+	# Destroy the escorts first to force their battle line to dissolve. The Anvils
+	# must retain their scripted identity after their temporary line is removed.
+	for escort in battle.units:
+		if escort.team == "red" and escort.escort_of != null:
+			escort.alive = false
+	for tick in 2:
+		battle.update(0.1)
+	_check(tutorial_anvils.all(func(u): return u.tutorial_siege), "Scripted Anvils lost their identity when their escorts were destroyed.")
 	if tutorial_anvils.size() == 2:
 		tutorial_anvils[0].alive = false
 	prologue.update(0.1)
