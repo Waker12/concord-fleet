@@ -3236,11 +3236,10 @@ func _steer_ship_impl(u: Ent.Unit, dt: float, has_target) -> void:
 		var firing_range: float = clampf(def.rng * (0.84 if def.get("siege", 0) else 0.72), min_range, maxf(min_range, def.rng - 12.0))
 		var advance_distance: float = maxf(0.0, current_range - firing_range)
 		slot -= radial * advance_distance
-		# Small deterministic lateral strafing keeps a ship active without orbiting or drifting.
-		var tangent := Vector2(-radial.y, radial.x)
-		var strafe_phase: float = t * 0.72 + float(u.id) * 0.43
-		var strafe_amplitude: float = minf(18.0, maxf(8.0, u.rad * 0.35))
-		slot += tangent * sin(strafe_phase) * strafe_amplitude
+		# The assigned formation slot is the ship's lateral attack lane. Keep that
+		# lane fixed while closing to weapon range: continuously oscillating the slot
+		# makes hulls weave even when the tactical situation has not changed.
+		# Any strafing should come from a deliberate lane/order change, not a timer.
 	for s in stations:
 		if s.alive:
 			var fr: float = footprint(s.sid) + u.rad * 0.7
