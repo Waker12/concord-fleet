@@ -381,8 +381,8 @@ func slot_pos(team: String, i: int) -> Vector2:
 		# Keep Earth Station's six tutorial structures in a compact, readable
 		# defensive cluster directly ahead of the flagship. Campaign layouts
 		# retain their seeded positions; this override is tutorial-only.
-		var tutorial_positions := [Vector2(680.0, 1450.0), Vector2(900.0, 1450.0), Vector2(1120.0, 1450.0),
-			Vector2(680.0, 1600.0), Vector2(900.0, 1600.0), Vector2(1120.0, 1600.0)]
+		var tutorial_positions := [Vector2(680.0, DB.by(1510.0)), Vector2(900.0, DB.by(1510.0)), Vector2(1120.0, DB.by(1510.0)),
+			Vector2(680.0, DB.by(1700.0)), Vector2(900.0, DB.by(1700.0)), Vector2(1120.0, DB.by(1700.0))]
 		return tutorial_positions[i]
 	if campaign and not bool(cfg.get("tutorial", false)):
 		var centers: Dictionary = cfg.get("_cluster_centers", {})
