@@ -1131,7 +1131,7 @@ func _safe_spawn_position(origin: Vector2, radius: float, exclude = null, reserv
 			for tm in ["blue", "red"]:
 				var fl: Ent.Flag = flag[tm]
 				var flag_clearance: float = fl.rad + radius + 48.0
-			if fl.alive and fl.pos.distance_squared_to(candidate) < flag_clearance * flag_clearance:
+				if fl.alive and fl.pos.distance_squared_to(candidate) < flag_clearance * flag_clearance:
 					blocked = true
 					break
 			if blocked:
