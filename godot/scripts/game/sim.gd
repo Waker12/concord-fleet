@@ -2970,11 +2970,14 @@ func _formation_impl(team: String, dt: float) -> void:
 	var previous_line_y: float = Fm.ay
 	var fw = fwd_of(team)
 	var Lp: Dictionary = DB.LINES[team]
+	var power_started_usec: int = _profile_start()
 	var own_power := power(team)
 	var enemy_power := power(other(team))
+	_profile_end("formation_power", power_started_usec)
 	var ratio: float = own_power / maxf(1.0, enemy_power)
 	var outgunned: bool = false if bool(cfg.get("tutorial_aggressive", false)) else should_hold_for_reinforcements(own_power, enemy_power, bool(Fm.out))
 	Fm.out = outgunned
+	var partition_started_usec: int = _profile_start()
 	var all: Array = team_units_of(team).filter(func(u): return not u.captain and not u.wing and not u.convoy)
 	if campaign and not bool(cfg.get("tutorial", false)):
 		var fleet_groups: Dictionary = {}
@@ -3001,13 +3004,19 @@ func _formation_impl(team: String, dt: float) -> void:
 			fighters.append(u)
 		else:
 			ships.append(u)
+	_profile_end("formation_partition", partition_started_usec)
+	var siege_started_usec: int = _profile_start()
 	for i in siege_u.size():
 		_siege_slot(siege_u[i], i, siege_u.size(), Fm, fw)
+	_profile_end("formation_siege_slots", siege_started_usec)
+	var escort_started_usec: int = _profile_start()
 	var escorts := _assign_escorts(siege_u, ships, fw)
 	ships = ships.filter(func(u): return not escorts.has(u))
+	_profile_end("formation_escort_assignment", escort_started_usec)
 	if ships.is_empty() and fighters.is_empty() and siege_u.is_empty():
 		Fm.ay += (Lp.start - Fm.ay) * minf(1.0, dt * 0.4)
 		return
+	var role_layout_started_usec: int = _profile_start()
 	var half_max = 40.0
 	var off = 0.0
 	var prev_depth = 0.0
@@ -3046,12 +3055,14 @@ func _formation_impl(team: String, dt: float) -> void:
 		var idx = j >> 1
 		u.slot = Vector2(clampf(DB.CX + side * (half_max + 68.0 + idx * 40.0), 16, DB.W - 16), Fm.ay - fw * (24.0 + idx * 38.0))
 		u.has_slot = true
+	_profile_end("formation_role_layout", role_layout_started_usec)
 	# Formation slots are also kept clear of station footprints and flagships.
 	var clearance_started_usec: int = _profile_start()
 	for u in all:
 		if u.has_slot:
 			u.slot = _safe_spawn_position(u.slot, u.rad, u, [], false)
 	_profile_end("formation_clearance", clearance_started_usec)
+	var post_started_usec: int = _profile_start()
 	# Both factions use the same assessment. A disadvantaged attacker also holds;
 	# it no longer receives a special campaign exemption just because it has no base.
 	var stn = stance if team == "blue" else "push"
@@ -3124,6 +3135,7 @@ func _formation_impl(team: String, dt: float) -> void:
 		for u in all:
 			if u.has_slot:
 				u.slot.y += line_advance_delta
+	_profile_end("formation_postprocess", post_started_usec)
 
 
 func _uses_combat_approach(u: Ent.Unit, has_target) -> bool:
