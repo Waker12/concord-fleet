@@ -40,6 +40,7 @@ func _ready() -> void:
 	var enemy_siege: Ent.Unit = escort_ai_probe.spawn("red", "bombard", Vector2(DB.CX, 900.0), PI)[0]
 	var enemy_escort: Ent.Unit = escort_ai_probe.spawn("red", "vanguard", Vector2(DB.CX, 900.0), PI)[0]
 	var allied_arrival: Ent.Unit = escort_ai_probe.spawn("blue", "falchion", Vector2(DB.CX + 430.0, 900.0), 0.0)[0]
+	allied_arrival.warp_t = 2.0
 	enemy_escort.escort_of = enemy_siege
 	enemy_escort.line = 12
 	var escort_intercept_target: Ent.Body = escort_ai_probe.pick_target(enemy_escort)
@@ -53,12 +54,19 @@ func _ready() -> void:
 	var structure_ai_probe := Sim.new("normal", false)
 	var regular_attacker: Ent.Unit = structure_ai_probe.spawn("blue", "vanguard", Vector2(DB.CX, 1000.0), 0.0)[0]
 	var enemy_structure: Ent.Station = structure_ai_probe.stations.filter(func(st): return st.team == "red" and st.sid == "lightdock")[0]
+	for other_structure in structure_ai_probe.stations:
+		if other_structure.team == "red" and other_structure != enemy_structure:
+			other_structure.pos = regular_attacker.pos + Vector2(1800.0, 1800.0)
+	structure_ai_probe.flag.red.alive = false
 	enemy_structure.pos = regular_attacker.pos + Vector2(0.0, -180.0)
+	regular_attacker.line = 3
 	var screening_ship: Ent.Unit = structure_ai_probe.spawn("red", "vanguard", regular_attacker.pos + Vector2(180.0, 0.0), PI)[0]
 	var structure_assault_target: Ent.Body = structure_ai_probe._ordinary_combat_target(regular_attacker, screening_ship)
 	screening_ship.pos = regular_attacker.pos + Vector2(0.0, -80.0)
 	var close_defense_target: Ent.Body = structure_ai_probe._ordinary_combat_target(regular_attacker, screening_ship)
-	var regular_structure_ai_ok: bool = structure_assault_target == enemy_structure and close_defense_target == screening_ship
+	var regular_structure_ai_ok: bool = structure_assault_target == enemy_structure \
+		and structure_ai_probe._uses_combat_approach(regular_attacker, structure_assault_target) \
+		and close_defense_target == screening_ship
 	print("regular ship structure targeting: base assault=%s, close-range self-defence=%s" % [structure_assault_target == enemy_structure, close_defense_target == screening_ship])
 	if not regular_structure_ai_ok:
 		fails += 1
