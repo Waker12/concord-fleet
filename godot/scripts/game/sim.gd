@@ -3234,9 +3234,12 @@ func _formation_impl(team: String, dt: float) -> void:
 func _uses_combat_approach(u: Ent.Unit, has_target) -> bool:
 	# Scripted lines, explicit holds, retreat and the player's ship keep their orders.
 	# Unassigned combatants receive a deterministic firing lane instead of orbiting randomly.
+	# Escorts may break line to intercept threats; line ships may break forward to assault a base.
+	var attacking_structure: bool = has_target != null and (has_target.kind == Ent.STATION or has_target.kind == Ent.FLAG)
+	var escort_intercept: bool = u.escort_of != null and u.escort_of.alive
 	return (
 		has_target != null and has_target.alive and not u.captain
-		and (u.line < 0 or (u.escort_of != null and u.escort_of.alive)) and u.hold_t <= 0.0 and not u.fall
+		and (u.line < 0 or escort_intercept or attacking_structure) and u.hold_t <= 0.0 and not u.fall
 		# Dedicated siege hulls follow their structural assault slot; ordinary
 		# weapon targeting must not pull them off course toward screening ships.
 		and not u.def.has("siege_weapon")
@@ -3958,7 +3961,8 @@ func _update_unit_impl(u: Ent.Unit, dt: float) -> void:
 			tg = siege_target
 	if u.captain and cap_focus != null and cap_focus.alive and u.pos.distance_to(cap_focus.pos) < def.rng + 30.0:
 		tg = cap_focus   # the player's focus-fire order
-	if u.line >= 0 and lines.has(u.line) and u.escort_of == null and not def.has("siege_weapon"):
+	if u.line >= 0 and lines.has(u.line) and u.escort_of == null and not def.has("siege_weapon") \
+			and not (tg != null and (tg.kind == Ent.STATION or tg.kind == Ent.FLAG)):
 		# Battle-line ships keep their assigned slot while firing; they do not peel
 		# out to chase targets and break the shared advance/hold order.
 		var ln: Dictionary = lines[u.line]
