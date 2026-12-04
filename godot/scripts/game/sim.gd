@@ -1966,12 +1966,40 @@ func _assign_escorts(siege_u: Array, ships: Array, fw: float) -> Array:
 		return taken
 	var budget: int = mini(int(ships.size() / 2.0), siege_u.size() * 2)
 	var per: int = 2 if ships.size() >= 4 else 1
+	# Build assignment groups and the reusable candidate pool in one ordered pass.
+	# Unit IDs are unique, so dictionaries replace repeated Array.has()/siege_u.has() scans.
+	var active_siege_ids: Dictionary = {}
 	for sg in siege_u:
-		var mine: Array = ships.filter(func(e): return e.escort_of == sg and not taken.has(e))
-		var pool: Array = ships.filter(func(e): return not taken.has(e) and (e.escort_of == null or not e.escort_of.alive or not siege_u.has(e.escort_of)))
-		pool.sort_custom(func(a, b): return (1 if a.role == "back" else 0) < (1 if b.role == "back" else 0) or ((a.role == "back") == (b.role == "back") and a.pos.distance_to(sg.pos) < b.pos.distance_to(sg.pos)))
+		active_siege_ids[sg.id] = true
+	var existing_by_siege: Dictionary = {}
+	var available: Array = []
+	for e in ships:
+		if e.escort_of != null:
+			var assigned_id: int = e.escort_of.id
+			if not existing_by_siege.has(assigned_id):
+				existing_by_siege[assigned_id] = []
+			existing_by_siege[assigned_id].append(e)
+			if e.escort_of.alive and active_siege_ids.has(assigned_id):
+				continue
+		available.append(e)
+	var taken_ids: Dictionary = {}
+	for sg in siege_u:
+		var mine: Array = []
+		for e in existing_by_siege.get(sg.id, []):
+			if not taken_ids.has(e.id):
+				mine.append(e)
+		var pool: Array = available.duplicate()
+		pool.sort_custom(func(a, b):
+			var a_back: bool = a.role == "back"
+			var b_back: bool = b.role == "back"
+			if a_back != b_back:
+				return not a_back
+			return a.pos.distance_squared_to(sg.pos) < b.pos.distance_squared_to(sg.pos)
+		)
 		while mine.size() < per and not pool.is_empty() and taken.size() + mine.size() < budget:
-			mine.append(pool.pop_front())
+			var picked: Ent.Unit = pool.pop_front()
+			mine.append(picked)
+			available.erase(picked)
 		var offs := [Vector2(-1.0, 1.0), Vector2(1.0, 1.0), Vector2(0.0, 1.6)]
 		for k in mine.size():
 			var e: Ent.Unit = mine[k]
@@ -1981,8 +2009,10 @@ func _assign_escorts(siege_u: Array, ships: Array, fw: float) -> Array:
 			e.slot = sg.slot + Vector2(o.x * r, -fw * o.y * r * 0.8)
 			e.has_slot = true
 			taken.append(e)
+			taken_ids[e.id] = true
+			available.erase(e)
 	for u in ships:
-		if not taken.has(u):
+		if not taken_ids.has(u.id):
 			u.escort_of = null
 	return taken
 
