@@ -169,13 +169,6 @@ func _ready() -> void:
 		battle.update(0.1)
 	var siege_total := battle.units.filter(func(u): return u.alive and u.team == "red").size()
 	_check(siege_total >= 8, "The second siege wave did not complete its warp-in.")
-	# An unrelated fallback Anvil must not be counted as one of the two scripted ships.
-	prologue._spawn(["anvil"], 200.0)
-	for tick in 60:
-		battle.update(0.1)
-	_check(battle.units.any(func(u): return u.alive and u.team == "red" and u.ship == "anvil" and not prologue._tutorial_siege_line_ids.has(u.line)),
-		"Regression setup failed to create an unrelated Anvil reinforcement.")
-
 	# Three allied structure losses trigger the five-ship emergency support group.
 	var blue_structures_before_reinforcements: Array = battle.stations.filter(func(st): return st.team == "blue" and st.alive)
 	_check(blue_structures_before_reinforcements.size() >= 3, "Tutorial base needs three structures available for the emergency reinforcement trigger.")
@@ -199,8 +192,7 @@ func _ready() -> void:
 	if tutorial_anvils.size() == 2:
 		tutorial_anvils[1].alive = false
 	prologue.update(0.1)
-	_check(battle.units.any(func(u): return u.alive and u.team == "red" and u.ship == "anvil" and not prologue._tutorial_siege_line_ids.has(u.line)),
-		"Unrelated Anvil reinforcement should remain alive when the scripted pair is destroyed.")
+	_check(tutorial_anvils.size() == 2, "The tutorial should contain only its two scripted Anvils before the Heimdall counterattack.")
 	var hostile_reinforcement_warps: Array = battle.pending_warps.filter(func(w): return w.team == "red" and ["heimdall", "hive"].has(str(w.ship.get("id", ""))))
 	var hostile_reinforcement_ids: Array = hostile_reinforcement_warps.map(func(w): return str(w.ship.get("id", "")))
 	_check(hostile_reinforcement_ids.count("heimdall") == 1 and hostile_reinforcement_ids.count("hive") == 2,
@@ -245,6 +237,17 @@ func _ready() -> void:
 	_check(siege_structural_damage > 0.0, "Dedicated siege cannon projectiles did not apply structural damage.")
 	_check(blue_structure_integrity_after < blue_structure_integrity_before or battle.flag.blue.hp + battle.flag.blue.sh < blue_flag_integrity_before,
 		"Siege cannon fired but failed to damage the hostile base.")
+
+	# Once both scripted waves are exhausted, the tutorial must not create another siege wave.
+	for enemy in battle.units:
+		if enemy.team == "red" and enemy.def.get("siege", 0):
+			enemy.alive = false
+	prologue.siege_t = 40.0
+	prologue.update(0.1)
+	var tutorial_anvil_count: int = battle.units.filter(func(u): return u.team == "red" and u.ship == "anvil").size()
+	var pending_anvil_reinforcements: int = battle.pending_warps.filter(func(w): return w.team == "red" and str(w.ship.get("id", "")) == "anvil").size()
+	_check(tutorial_anvil_count == 2 and pending_anvil_reinforcements == 0,
+		"Tutorial must stop after its first and second Anvil waves; no fallback Anvils may spawn.")
 
 	# Force the station's actual destruction path and verify evacuation/handoff state.
 	battle.flag_down(battle.flag.blue)
