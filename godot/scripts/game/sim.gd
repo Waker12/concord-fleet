@@ -377,13 +377,16 @@ func _campaign_cluster_centers() -> Dictionary:
 
 func slot_pos(team: String, i: int) -> Vector2:
 	var s: Array = SLOTS[i]
-	if bool(cfg.get("tutorial", false)) and team == "blue" and i < 6:
-		# Keep Earth Station's six tutorial structures in a compact, readable
-		# defensive cluster directly ahead of the flagship. Campaign layouts
-		# retain their seeded positions; this override is tutorial-only.
-		var tutorial_positions := [Vector2(680.0, DB.by(1510.0)), Vector2(900.0, DB.by(1510.0)), Vector2(1120.0, DB.by(1510.0)),
-			Vector2(680.0, DB.by(1700.0)), Vector2(900.0, DB.by(1700.0)), Vector2(1120.0, DB.by(1700.0))]
-		return tutorial_positions[i]
+	if bool(cfg.get("tutorial", false)) and team == "blue":
+		# The tutorial is initialized through the campaign station-slot path,
+		# whose first six structures use CAMP_SLOTS rather than sequential
+		# slot indices. Resolve the structure's authored order before mapping
+		# it into the compact Earth Station cluster.
+		var tutorial_order: int = CAMP_SLOTS.slice(0, 6).find(i)
+		if tutorial_order >= 0:
+			var tutorial_positions := [Vector2(680.0, DB.by(1510.0)), Vector2(900.0, DB.by(1510.0)), Vector2(1120.0, DB.by(1510.0)),
+				Vector2(680.0, DB.by(1700.0)), Vector2(900.0, DB.by(1700.0)), Vector2(1120.0, DB.by(1700.0))]
+			return tutorial_positions[tutorial_order]
 	if campaign and not bool(cfg.get("tutorial", false)):
 		var centers: Dictionary = cfg.get("_cluster_centers", {})
 		var center: Vector2 = centers.get(team, Vector2(DB.CX, DB.H * 0.5))
