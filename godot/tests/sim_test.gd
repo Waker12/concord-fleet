@@ -3,6 +3,37 @@ extends Node
 ## stalled game. Run: godot --headless --path . tests/sim_test.tscn
 func _ready() -> void:
 	var fails := 0
+	# Team membership caches must invalidate on spawn and preserve original unit order.
+	var membership_probe := Sim.new("normal", false)
+	var membership_first: Ent.Unit = membership_probe.spawn("blue", "vanguard", Vector2(300, 700), 0.0)[0]
+	var membership_initial: Array = membership_probe.team_units_of("blue")
+	var membership_second: Ent.Unit = membership_probe.spawn("blue", "wasp", Vector2(340, 700), 0.0)[0]
+	var membership_updated: Array = membership_probe.team_units_of("blue")
+	var membership_cache_ok: bool = membership_initial.size() == 1 and membership_updated.size() == 2 \
+		and membership_updated[0] == membership_first and membership_updated[1] == membership_second
+	print("team membership cache: spawn invalidation and stable ordering=%s" % membership_cache_ok)
+	if not membership_cache_ok:
+		fails += 1
+	# Escort assignment keeps valid siege escorts, obeys the global budget and never returns duplicates.
+	var escort_probe := Sim.new("normal", false)
+	var siege_one: Ent.Unit = escort_probe.spawn("blue", "bombard", Vector2(420, 760), 0.0)[0]
+	var siege_two: Ent.Unit = escort_probe.spawn("blue", "breacher", Vector2(620, 760), 0.0)[0]
+	var escort_ships: Array = []
+	for i in range(6):
+		escort_ships.append(escort_probe.spawn("blue", "vanguard", Vector2(360.0 + float(i) * 35.0, 720.0), 0.0)[0])
+	escort_ships[0].escort_of = siege_two
+	var assigned_escorts: Array = escort_probe._assign_escorts([siege_one, siege_two], escort_ships, 1.0)
+	var assigned_ids: Dictionary = {}
+	var escort_duplicates := false
+	for e in assigned_escorts:
+		if assigned_ids.has(e.id):
+			escort_duplicates = true
+		assigned_ids[e.id] = true
+	var escort_assignment_ok: bool = assigned_escorts.size() == 3 and assigned_ids.size() == 3 \
+		and not escort_duplicates and escort_ships[0].escort_of == siege_two and assigned_escorts.has(escort_ships[0])
+	print("escort assignment: active assignment retained, budget respected, no duplicate escorts=%s" % escort_assignment_ok)
+	if not escort_assignment_ok:
+		fails += 1
 	var fx_probe := FX.new()
 	fx_probe.view = Rect2(10000, 10000, 10, 10)
 	fx_probe.waves = [
