@@ -161,28 +161,38 @@ func _ready() -> void:
 	var siege_total := battle.units.filter(func(u): return u.alive and u.team == "red").size()
 	_check(siege_total >= 8, "The second siege wave did not complete its warp-in.")
 
-	# Two allied structure losses trigger a second, emergency friendly warp-in.
+	# Three allied structure losses trigger the five-ship emergency support group.
 	var blue_structures_before_reinforcements: Array = battle.stations.filter(func(st): return st.team == "blue" and st.alive)
-	_check(blue_structures_before_reinforcements.size() >= 2, "Tutorial base needs two structures available for the emergency reinforcement trigger.")
-	battle.station_down(blue_structures_before_reinforcements[0])
-	battle.station_down(blue_structures_before_reinforcements[1])
+	_check(blue_structures_before_reinforcements.size() >= 3, "Tutorial base needs three structures available for the emergency reinforcement trigger.")
+	for i in 3:
+		battle.station_down(blue_structures_before_reinforcements[i])
 	prologue.update(0.1)
 	var friendly_reinforcement_warps: Array = battle.pending_warps.filter(func(w): return w.team == "blue")
 	var friendly_reinforcement_ids: Array = friendly_reinforcement_warps.map(func(w): return str(w.ship.get("id", "")))
-	_check(friendly_reinforcement_ids.has("falchion") and friendly_reinforcement_ids.has("aegis"),
-		"Two allied structure losses must call in a Falchion and Aegis by warp-in.")
-	_check(prologue._heimdall_reinforcement_pending, "Enemy Heimdall response was not scheduled after the friendly reinforcements.")
-	for tick in 36:
+	_check(friendly_reinforcement_ids.count("falchion") == 2 and friendly_reinforcement_ids.count("lancer") == 2 and friendly_reinforcement_ids.count("bastion") == 1,
+		"Three allied structure losses must call in two Falchions, two Lancers and one Bastion.")
+	var bastion_warp: Dictionary = friendly_reinforcement_warps.filter(func(w): return str(w.ship.get("id", "")) == "bastion")[0]
+	_check(str(bastion_warp.ship.get("ace", "")) == "Commodore Arlen Voss" and str(bastion_warp.ship.get("vessel_name", "")) == "Resolute",
+		"Emergency Bastion must have its named commander and vessel identity.")
+	# Both scripted Anvils must be destroyed before the enemy's experimental response is queued.
+	var tutorial_anvils: Array = battle.units.filter(func(u): return u.team == "red" and u.ship == "anvil")
+	_check(tutorial_anvils.size() >= 2, "Both tutorial Anvil siege dreadnoughts must be present before their destruction trigger.")
+	for anvil in tutorial_anvils:
+		anvil.alive = false
+	prologue.update(0.1)
+	var hostile_reinforcement_warps: Array = battle.pending_warps.filter(func(w): return w.team == "red" and ["heimdall", "hive"].has(str(w.ship.get("id", ""))))
+	var hostile_reinforcement_ids: Array = hostile_reinforcement_warps.map(func(w): return str(w.ship.get("id", "")))
+	_check(hostile_reinforcement_ids.count("heimdall") == 1 and hostile_reinforcement_ids.count("hive") == 2,
+		"Both Anvil kills must trigger one named Heimdall and two Hive carriers.")
+	var heimdall_warp: Dictionary = hostile_reinforcement_warps.filter(func(w): return str(w.ship.get("id", "")) == "heimdall")[0]
+	_check(str(heimdall_warp.ship.get("ace", "")) == "Admiral Vael Draven" and str(heimdall_warp.ship.get("vessel_name", "")) == "Judgement",
+		"Heimdall must arrive with its named admiral and vessel identity.")
+	for tick in 90:
 		battle.update(0.1)
-		prologue.update(0.1)
-	var heimdall_warps: Array = battle.pending_warps.filter(func(w): return w.team == "red" and str(w.ship.get("id", "")) == "heimdall")
-	_check(not prologue._heimdall_reinforcement_pending and heimdall_warps.size() == 1,
-		"Enemy Heimdall did not begin its delayed warp-in after the friendly reinforcements.")
-	for tick in 45:
-		battle.update(0.1)
-		prologue.update(0.1)
 	_check(battle.units.any(func(u): return u.alive and u.team == "red" and u.ship == "heimdall"),
 		"Enemy Heimdall failed to complete its warp-in.")
+	_check(battle.units.filter(func(u): return u.alive and u.team == "red" and u.ship == "hive").size() == 2,
+		"Both Hive carriers must complete their warp-in with the Heimdall.")
 
 	# Let the scripted siege fight on its own. Heavy hulls must keep advancing,
 	# acquire a structure, charge and fire their dedicated cannon, and damage the base.
