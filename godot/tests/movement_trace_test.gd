@@ -158,7 +158,7 @@ func _test_formation_separation() -> void:
 		"blue": [], "red": [], "lane": DB.H0, "width": DB.W0, "disable_director": true, "eng": {}})
 	var ships: Array[Ent.Unit] = []
 	for i in 5:
-		var ship: Ent.Unit = sim.spawn("blue", "vanguard", Vector2(DB.CX - 200.0 + float(i) * 100.0, DB.H * 0.68), 0.0)[0]
+		var ship: Ent.Unit = sim.spawn("blue", "vanguard", Vector2(DB.CX - 240.0 + float(i) * 120.0, DB.H * 0.68), 0.0)[0]
 		ship.slot = ship.pos
 		ship.has_slot = true
 		ships.append(ship)
