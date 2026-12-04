@@ -100,6 +100,7 @@ class Unit extends Body:
 	var wing := false          # one of the captain's recruited wingmen (flies with the captain)
 	var od_t := 0.0            # Overdrive time left
 	var escort_of = null       # siege ship this unit is guarding
+	var tutorial_siege := false # scripted prologue siege hull; independent of temporary formation membership
 	var size := "m"
 	var ace := ""              # named commander / ace (gold tag, tougher, drops a bounty)
 	var vessel_name := ""      # individual ship name; deliberately separate from its commander
