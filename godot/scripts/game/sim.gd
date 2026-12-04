@@ -530,15 +530,15 @@ func pick_target(u: Ent.Unit) -> Ent.Body:
 
 func _pick_target_impl(u: Ent.Unit) -> Ent.Body:
 	var rng: float = u.def.rng * range_k
-	# Siege escorts acquire incoming ships before they reach the siege line. They
-	# still only fire at normal weapon range; the extra envelope is for interception.
-	var acquisition_range: float = rng + (280.0 if u.escort_of != null and u.escort_of.alive else 0.0)
 	var best: Ent.Body = null
 	var bs = 1e9
-	var range_squared: float = acquisition_range * acquisition_range
+	var active_siege_escort: bool = u.escort_of != null and u.escort_of.alive
 	for e in foes(u.team):
+		# Only warp-in contacts receive the extended escort acquisition envelope.
+		# Normal campaign targets cannot pull an escort out of its battle line.
+		var acquisition_range: float = rng + (280.0 if active_siege_escort and e is Ent.Unit and e.warp_t > 0.0 else 0.0)
 		var distance_squared: float = u.pos.distance_squared_to(e.pos)
-		if distance_squared >= range_squared:
+		if distance_squared >= acquisition_range * acquisition_range:
 			continue
 		var d: float = sqrt(distance_squared)
 		var sc: float = d / acquisition_range * 0.6 + (e.hp + e.sh) / (e.maxhp + e.maxsh) * 0.6 + (-0.2 if u.tgt == e else 0.0)
@@ -3236,7 +3236,8 @@ func _uses_combat_approach(u: Ent.Unit, has_target) -> bool:
 	# Unassigned combatants receive a deterministic firing lane instead of orbiting randomly.
 	# Escorts may break line to intercept threats; line ships may break forward to assault a base.
 	var attacking_structure: bool = has_target != null and (has_target.kind == Ent.STATION or has_target.kind == Ent.FLAG)
-	var escort_intercept: bool = u.escort_of != null and u.escort_of.alive
+	var escort_intercept: bool = u.escort_of != null and u.escort_of.alive \
+		and has_target is Ent.Unit and has_target.warp_t > 0.0
 	return (
 		has_target != null and has_target.alive and not u.captain
 		and (u.line < 0 or escort_intercept or attacking_structure) and u.hold_t <= 0.0 and not u.fall
@@ -3961,7 +3962,9 @@ func _update_unit_impl(u: Ent.Unit, dt: float) -> void:
 			tg = siege_target
 	if u.captain and cap_focus != null and cap_focus.alive and u.pos.distance_to(cap_focus.pos) < def.rng + 30.0:
 		tg = cap_focus   # the player's focus-fire order
-	if u.line >= 0 and lines.has(u.line) and u.escort_of == null and not def.has("siege_weapon") \
+	var intercepting_warp_arrival: bool = u.escort_of != null and u.escort_of.alive \
+		and tg is Ent.Unit and tg.warp_t > 0.0
+	if u.line >= 0 and lines.has(u.line) and not intercepting_warp_arrival and not def.has("siege_weapon") \
 			and not (tg != null and (tg.kind == Ent.STATION or tg.kind == Ent.FLAG)):
 		# Battle-line ships keep their assigned slot while firing; they do not peel
 		# out to chase targets and break the shared advance/hold order.
