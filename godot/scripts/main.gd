@@ -190,14 +190,19 @@ func _ready() -> void:
 	_fit.call_deferred()
 	menus.show_loading()
 	await get_tree().process_frame
-	var qa_campaign_start := false
+	var qa_mode := ""
 	if OS.has_feature("web"):
-		qa_campaign_start = str(JavaScriptBridge.eval("new URLSearchParams(window.location.search).get('qa') || ''", true)) == "campaign"
+		qa_mode = str(JavaScriptBridge.eval("new URLSearchParams(window.location.search).get('qa') || ''", true))
 	await Art.bake_all()
-	if qa_campaign_start:
+	if qa_mode == "campaign":
 		# Deterministic browser QA entrypoint: bypass the scripted prologue and
 		# enter a generated campaign without changing normal player startup.
 		_start_qa_campaign()
+	elif qa_mode == "tutorial-heimdall":
+		# Rendered proof path: exercise the real tutorial Anvil death ledger and
+		# Heimdall warp-in, then leave the fleet on screen for browser capture.
+		_start_prologue()
+		_qa_show_heimdall_arrival.call_deferred()
 	else:
 		_attract()
 		menus.show_start()
@@ -270,6 +275,43 @@ func _start_prologue() -> void:
 	tutorial_active = true
 	set_paused(false)
 	prologue.begin(sim, hud)
+
+
+## Browser-only visual proof of the actual tutorial Heimdall trigger and arrival.
+## The two Anvils are spawned through the prologue's scripted-wave helper, then
+## destroyed through Sim.kill so the persistent death ledger and real warp queue run.
+func _qa_show_heimdall_arrival() -> void:
+	if prologue == null or sim == null:
+		return
+	prologue.stage = Prologue.Stage.SIEGE
+	prologue._siege_wave_two = true
+	prologue._spawn(["anvil", "anvil"], 200.0, false, true)
+	await get_tree().create_timer(12.0).timeout
+	if prologue == null or sim == null:
+		return
+	var scripted_anvils: Array = sim.units.filter(func(u): return u.alive and u.team == "red" and u.ship == "anvil" and u.tutorial_siege)
+	if scripted_anvils.size() != 2:
+		hud.banner("QA FAILURE · EXPECTED TWO SCRIPTED ANVILS", Color("#d8323c"), 20.0)
+		return
+	sim.kill(scripted_anvils[0], null)
+	sim.update(0.1)
+	prologue.update(0.1)
+	if prologue._heimdall_reinforcement_called:
+		hud.banner("QA FAILURE · HEIMDALL ARRIVED AFTER ONE ANVIL", Color("#d8323c"), 20.0)
+		return
+	sim.kill(scripted_anvils[1], null)
+	sim.update(0.1)
+	prologue.update(0.1)
+	await get_tree().create_timer(14.0).timeout
+	if prologue == null or sim == null:
+		return
+	var heimdall: Array = sim.units.filter(func(u): return u.alive and u.team == "red" and u.ship == "heimdall")
+	var hives: Array = sim.units.filter(func(u): return u.alive and u.team == "red" and u.ship == "hive")
+	if prologue._heimdall_reinforcement_called and heimdall.size() == 1 and hives.size() == 2:
+		world.focus_brief(heimdall[0].pos, 18.0)
+		hud.banner("HEIMDALL ARRIVED · BOTH SCRIPTED ANVILS DESTROYED", Color("#d8323c"), 18.0)
+	else:
+		hud.banner("QA FAILURE · HEIMDALL GROUP DID NOT COMPLETE WARP-IN", Color("#d8323c"), 20.0)
 
 ## Tear down temporary UI and pause state before any mode handoff.
 func _clear_prologue() -> void:
