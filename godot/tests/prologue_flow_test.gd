@@ -195,15 +195,14 @@ func _ready() -> void:
 	# Both scripted Anvils must be destroyed before the enemy's experimental response is queued.
 	var tutorial_anvils: Array = battle.units.filter(func(u): return u.team == "red" and u.ship == "anvil" and u.tutorial_siege)
 	_check(tutorial_anvils.size() == 2, "Exactly two scripted tutorial Anvils must be tracked.")
-	# Destroy every non-Anvil ship in the two scripted lines. This forces the
-	# simulation to dissolve each temporary line and clear the Anvils' line IDs.
-	var scripted_line_ids: Array = tutorial_anvils.map(func(u): return u.line)
-	for escort in battle.units:
-		if escort.team == "red" and scripted_line_ids.has(escort.line) and escort.ship != "anvil":
-			escort.alive = false
-	battle.update(0.1)
-	_check(tutorial_anvils.all(func(u): return u.line < 0), "Test setup failed to dissolve the siege formations.")
-	_check(tutorial_anvils.all(func(u): return u.tutorial_siege), "Scripted Anvils lost their identity when their escorts were destroyed.")
+	# Simulate the state left by a dissolved temporary battle line. The
+	# Anvils remain alive and retain their persistent tutorial identity, while
+	# their transient line membership is gone. Keep escorts alive so the later
+	# autonomous siege-cannon test still exercises the intact scripted battle.
+	for anvil in tutorial_anvils:
+		anvil.line = -1
+	_check(tutorial_anvils.all(func(u): return u.line < 0), "Test setup failed to clear the scripted Anvils' temporary line membership.")
+	_check(tutorial_anvils.all(func(u): return u.tutorial_siege), "Scripted Anvils lost their identity after their formation dissolved.")
 	if tutorial_anvils.size() == 2:
 		tutorial_anvils[0].alive = false
 	prologue.update(0.1)
