@@ -179,6 +179,8 @@ func _ready() -> void:
 		battle.update(0.1)
 	var siege_total := battle.units.filter(func(u): return u.alive and u.team == "red").size()
 	_check(siege_total >= 8, "The second siege wave did not complete its warp-in.")
+	# Track the exact arrivals from this support call, excluding the tutorial's earlier Vanguard.
+	var units_before_emergency_support: Array = battle.units.duplicate()
 	# Three allied structure losses trigger the seven-ship emergency support group.
 	var blue_structures_before_reinforcements: Array = battle.stations.filter(func(st): return st.team == "blue" and st.alive)
 	_check(blue_structures_before_reinforcements.size() >= 3, "Tutorial base needs three structures available for the emergency reinforcement trigger.")
@@ -226,7 +228,7 @@ func _ready() -> void:
 		"Heimdall must arrive with its named admiral and vessel identity.")
 	for tick in 90:
 		battle.update(0.1)
-	var arrived_emergency_allies: Array = battle.units.filter(func(u): return u.alive and u.team == "blue" and ["falchion", "lancer", "vanguard", "bastion"].has(u.ship))
+	var arrived_emergency_allies: Array = battle.units.filter(func(u): return u.alive and u.team == "blue" and not units_before_emergency_support.has(u) and ["falchion", "lancer", "vanguard", "bastion"].has(u.ship))
 	_check(arrived_emergency_allies.filter(func(u): return u.ship == "falchion").size() == 2 and arrived_emergency_allies.filter(func(u): return u.ship == "lancer").size() == 2 and arrived_emergency_allies.filter(func(u): return u.ship == "vanguard").size() == 2 and arrived_emergency_allies.filter(func(u): return u.ship == "bastion").size() == 1,
 		"All seven emergency support ships must complete warp-in and appear as active allied units.")
 	var arrived_bastion: Ent.Unit = arrived_emergency_allies.filter(func(u): return u.ship == "bastion")[0]
