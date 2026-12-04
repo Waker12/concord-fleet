@@ -158,7 +158,7 @@ func _test_formation_separation() -> void:
 		"blue": [], "red": [], "lane": DB.H0, "width": DB.W0, "disable_director": true, "eng": {}})
 	var ships: Array[Ent.Unit] = []
 	for i in 5:
-		var ship: Ent.Unit = sim.spawn("blue", "vanguard", Vector2(DB.CX - 160.0 + float(i) * 80.0, DB.H * 0.68), 0.0)[0]
+		var ship: Ent.Unit = sim.spawn("blue", "vanguard", Vector2(DB.CX - 200.0 + float(i) * 100.0, DB.H * 0.68), 0.0)[0]
 		ship.slot = ship.pos
 		ship.has_slot = true
 		ships.append(ship)
@@ -178,14 +178,14 @@ func _test_formation_separation() -> void:
 				min_gap = minf(min_gap, gap)
 				var envelope: float = ships[i].rad + ships[j].rad
 				min_envelope_ratio = minf(min_envelope_ratio, gap / maxf(1.0, envelope))
-				if gap < envelope:
+				if gap < envelope + 8.0:
 					overlap_frames += 1
 		if frame % TRACE_EVERY == 0 or frame == 359:
 			print("[MOVEMENT_TRACE][FORMATION] frame=%03d min_pair_gap=%.1f overlap_pairs=%d" % [
 				frame, frame_gap, overlap_frames])
 	print("[MOVEMENT_TRACE][FORMATION_SUMMARY] frames=360 ships=%d min_pair_gap=%.1f min_hull_envelope_ratio=%.2f overlap_frames=%d" % [
 		ships.size(), min_gap, min_envelope_ratio, overlap_frames])
-	_check(overlap_frames == 0, "Combat formation developed ship-hull overlaps during normal advance.")
+	_check(overlap_frames == 0, "Combat formation maintained at least 8 px clearance beyond each hull envelope.")
 
 func _check(condition: bool, message: String) -> void:
 	if condition:
