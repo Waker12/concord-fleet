@@ -23,7 +23,6 @@ var _base_fall_said := false
 var _tutorial_blue_structures_initial := 0
 var _emergency_allies_called := false
 var _heimdall_reinforcement_called := false
-var _tutorial_siege_line_ids: Array[int] = []
 
 func create_sim(difficulty: String) -> Sim:
 	var cfg := {"blue_flag": true, "red_flag": false, "tutorial": true,
@@ -118,9 +117,7 @@ func update(dt: float) -> void:
 				# Hostile siege forces enter from the far map edge, not beside Earth Station.
 				# The line's depth places every hull safely inside the upper deployment boundary.
 				var first_wave_y: float = 200.0
-				var first_siege_line := _spawn(["vanguard", "aegis", "vanguard", "hornet", "lancer", "bombard", "anvil"], first_wave_y, true)
-				if first_siege_line >= 0:
-					_tutorial_siege_line_ids.append(first_siege_line)
+				_spawn(["vanguard", "aegis", "vanguard", "hornet", "lancer", "bombard", "anvil"], first_wave_y, true, true)
 				_focus_siege_arrival(first_wave_y)
 		Stage.SIEGE:
 			siege_t += dt
@@ -140,7 +137,7 @@ func update(dt: float) -> void:
 				hud.banner("ALLIED BATTLE GROUP · BASTION CLASS SIGNATURE", Color("#1fd4c8"), 6.0)
 			# The counterattack escalates only after both scripted Anvil dreadnoughts are destroyed.
 			# Only the two scripted tutorial waves count; fallback Anvils cannot block the trigger.
-			var tutorial_anvils: Array = sim.units.filter(func(u): return u.ship == "anvil" and u.team == "red" and _tutorial_siege_line_ids.has(u.line))
+			var tutorial_anvils: Array = sim.units.filter(func(u): return u.ship == "anvil" and u.team == "red" and u.tutorial_siege)
 			var anvils_destroyed: int = tutorial_anvils.filter(func(u): return not u.alive).size()
 			if not _heimdall_reinforcement_called and tutorial_anvils.size() >= 2 and anvils_destroyed >= 2:
 				_heimdall_reinforcement_called = true
@@ -171,9 +168,7 @@ func update(dt: float) -> void:
 				hud.comms_box.say("opening_wave_two", "command", "")
 				# Reinforcements use the same remote entry edge; never materialise near the base.
 				var second_wave_y: float = 200.0
-				var second_siege_line := _spawn(["anvil", "bombard", "breacher", "aegis", "vanguard", "lancer", "hornet"], second_wave_y)
-				if second_siege_line >= 0:
-					_tutorial_siege_line_ids.append(second_siege_line)
+				_spawn(["anvil", "bombard", "breacher", "aegis", "vanguard", "lancer", "hornet"], second_wave_y, false, true)
 				_focus_siege_arrival(second_wave_y)
 			if not sim.flag.blue.alive:
 				stage = Stage.EVACUATION
@@ -253,7 +248,7 @@ func _focus_siege_arrival(y: float) -> void:
 	)
 	hud.world.focus_brief(focus_point, 8.0)
 
-func _spawn(ids: Array, y: float, name_nemesis := false) -> int:
+func _spawn(ids: Array, y: float, name_nemesis := false, tutorial_siege := false) -> int:
 	var ships: Array = []
 	for sid in ids:
 		if DB.U.has(sid):
@@ -278,6 +273,12 @@ func _spawn(ids: Array, y: float, name_nemesis := false) -> int:
 		sim.F.red.ay = spawn_y
 	var line_id: int = sim.new_line("red", 0.0, float(ships.size()) * 72.0, spawn_y)
 	sim.warp_line(line_id, ships)
+	if tutorial_siege:
+		# Formation lines can dissolve when escorts are destroyed. Mark each queued
+		# hull so the scripted Anvil kill trigger survives that formation cleanup.
+		for pending in sim.pending_warps:
+			if int(pending.get("line", -1)) == line_id:
+				pending["tutorial_siege"] = true
 	return line_id
 
 func dispose() -> void:
