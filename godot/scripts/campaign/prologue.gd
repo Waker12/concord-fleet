@@ -6,6 +6,8 @@ enum Stage { REFIT, ACCEPT_MISSION, OUTBOUND, RELAY_INTERACTION, RETURN_HOME, PA
 var home := Vector2.ZERO
 var relay := Vector2.ZERO
 const NEMESIS := "Admiral Kessa Vorn"
+const BASTION_COMMANDER := "Commodore Arlen Voss"
+const HEIMDALL_COMMANDER := "Admiral Vael Draven"
 var stage: Stage = Stage.REFIT
 var sim: Sim
 var hud: Hud
@@ -21,8 +23,7 @@ var _base_fall_said := false
 var _siege_reinforce_at := 40.0
 var _tutorial_blue_structures_initial := 0
 var _emergency_allies_called := false
-var _heimdall_reinforcement_pending := false
-var _heimdall_reinforcement_delay := 0.0
+var _heimdall_reinforcement_called := false
 
 func create_sim(difficulty: String) -> Sim:
 	var cfg := {"blue_flag": true, "red_flag": false, "tutorial": true,
@@ -121,26 +122,34 @@ func update(dt: float) -> void:
 				_focus_siege_arrival(first_wave_y)
 		Stage.SIEGE:
 			siege_t += dt
-			# When Earth Station loses two structures, command sends a small emergency
-			# escort. The enemy answers a few seconds later with an experimental heavy.
+			# Emergency support arrives after the base has lost three structures.
 			var blue_structures_remaining: int = sim.stations.filter(func(st): return st.team == "blue" and st.alive).size()
-			if not _emergency_allies_called and _tutorial_blue_structures_initial - blue_structures_remaining >= 2:
+			if not _emergency_allies_called and _tutorial_blue_structures_initial - blue_structures_remaining >= 3:
 				_emergency_allies_called = true
 				var friendly_entry_y: float = DB.H * 0.78
-				sim.queue_tutorial_warp_group("blue", [{"id": "falchion"}, {"id": "aegis"}], friendly_entry_y, 0.42)
+				var support_group: Array = [
+					{"id": "falchion"}, {"id": "falchion"},
+					{"id": "lancer"}, {"id": "lancer"},
+					{"id": "bastion", "ace": BASTION_COMMANDER, "vessel_name": "Resolute"}
+				]
+				sim.queue_tutorial_warp_group("blue", support_group, friendly_entry_y, 0.42)
 				hud.comms_box.say("opening_emergency_allies", "home", "")
-				hud.banner("ALLIED REINFORCEMENTS · WARP SIGNATURES", Color("#1fd4c8"), 5.0)
-				_heimdall_reinforcement_pending = true
-				_heimdall_reinforcement_delay = 3.5
-			if _heimdall_reinforcement_pending:
-				_heimdall_reinforcement_delay -= dt
-				if _heimdall_reinforcement_delay <= 0.0:
-					_heimdall_reinforcement_pending = false
-					var enemy_entry_y: float = DB.H * 0.08
-					sim.queue_tutorial_warp_group("red", [{"id": "heimdall"}], enemy_entry_y)
-					hud.comms_box.say("opening_heimdall_arrival", "red", "")
-					hud.banner("HOSTILE EXPERIMENTAL SIGNATURE · HEIMDALL", Color("#d8323c"), 6.0)
-					_focus_siege_arrival(enemy_entry_y)
+				hud.comms_box.say("opening_bastion_arrival", "blue", "bastion", {"ace": BASTION_COMMANDER})
+				hud.banner("ALLIED BATTLE GROUP · BASTION CLASS SIGNATURE", Color("#1fd4c8"), 6.0)
+			# The counterattack escalates only after both scripted Anvil dreadnoughts are destroyed.
+			var tutorial_anvils: Array = sim.units.filter(func(u): return u.ship == "anvil" and u.team == "red")
+			var anvils_destroyed: int = tutorial_anvils.filter(func(u): return not u.alive).size()
+			if not _heimdall_reinforcement_called and tutorial_anvils.size() >= 2 and anvils_destroyed >= 2:
+				_heimdall_reinforcement_called = true
+				var enemy_entry_y: float = DB.H * 0.08
+				var hostile_group: Array = [
+					{"id": "heimdall", "ace": HEIMDALL_COMMANDER, "vessel_name": "Judgement"},
+					{"id": "hive"}, {"id": "hive"}
+				]
+				sim.queue_tutorial_warp_group("red", hostile_group, enemy_entry_y, 0.5)
+				hud.comms_box.say("opening_heimdall_taunt", "red", "heimdall", {"ace": HEIMDALL_COMMANDER, "bastion": BASTION_COMMANDER})
+				hud.banner("HOSTILE EXPERIMENTAL SIGNATURE · HEIMDALL + HIVE CARRIERS", Color("#d8323c"), 7.0)
+				_focus_siege_arrival(enemy_entry_y)
 			var siege_ships: Array = sim.units.filter(func(u): return u.alive and u.team == "red" and u.def.get("siege", 0))
 			if not _siege_critical_said and sim.flag.blue.alive and sim.flag.blue.hp <= sim.flag.blue.maxhp * 0.45:
 				_siege_critical_said = true
