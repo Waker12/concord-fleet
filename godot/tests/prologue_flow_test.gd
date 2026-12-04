@@ -28,6 +28,9 @@ func _ready() -> void:
 			tutorial_min_spacing = minf(tutorial_min_spacing, tutorial_stations[i].pos.distance_to(tutorial_stations[j].pos))
 	_check(tutorial_stations.size() == 6 and tutorial_max_flag_distance <= 360.0 and tutorial_min_spacing >= 140.0,
 		"Tutorial structures should form a compact, non-overlapping cluster near Earth Station (max flag distance %.1f, min spacing %.1f)." % [tutorial_max_flag_distance, tutorial_min_spacing])
+	var tutorial_defense = tutorial_stations.filter(func(st): return st.sid == "defense")[0]
+	_check(tutorial_stations.all(func(st): return st == tutorial_defense or st.pos.y > tutorial_defense.pos.y + 100.0),
+		"Tutorial defense battery must sit clearly in front of every other allied building.")
 	_check(not battle.wing_free, "Tutorial escorts should hold their slots around the player ship.")
 	_check(Sim.DEFENSE_BATTERY_DAMAGE == 150.0 and Sim.DEFENSE_BATTERY_COOLDOWN == 7.2 and Sim.DEFENSE_BATTERY_SPLASH == 18.0,
 		"Defense platform battery profile is incorrect.")
@@ -143,6 +146,13 @@ func _ready() -> void:
 	if not kessa.is_empty():
 		_check(kessa[0].vessel_name == "The Eternity", "Named Anvil buffer variant did not receive its separate vessel name.")
 		_check(float(kessa[0].def.get("aura", 0.0)) >= 180.0, "The named siege vessel is missing its allied combat-buff aura.")
+	var siege_escorts: Array = first_wave.filter(func(u): return u.escort_of != null and u.escort_of.alive)
+	_check(not siege_escorts.is_empty(), "The siege fleet should assign escorts to its heavy siege hulls.")
+	for tick in 8:
+		battle.update(0.1)
+	var escorts_follow_siege_slots: bool = siege_escorts.all(func(u): return u.escort_of != null and u.escort_of.alive and u.slot.distance_to(u.escort_of.slot) < 190.0)
+	_check(escorts_follow_siege_slots,
+		"Enemy siege escorts must retain their positions around their siege hulls instead of being reset to a stationary battle line.")
 
 	# Verify the structural-failure threshold and the timed second wave.
 	battle.flag.blue.hp = battle.flag.blue.maxhp * 0.40
