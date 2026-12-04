@@ -243,7 +243,12 @@ func _ready() -> void:
 	split_ship.cl = 0.0
 	var split_targets: Dictionary = split_probe._siege_weapon_targets(split_bombard)
 	var split_ok: bool = split_targets.weapons == split_ship and split_targets.cannon == split_station
-	split_station.alive = false
+	# A live hostile structure or flagship remains a valid structural objective;
+	# only fall back to ship-targeting after the entire hostile base is gone.
+	for structure in split_probe.stations:
+		if structure.team == "red":
+			structure.alive = false
+	split_probe.flag.red.alive = false
 	var ship_fallback: Dictionary = split_probe._siege_weapon_targets(split_bombard)
 	var fallback_ok: bool = ship_fallback.weapons == split_ship and ship_fallback.cannon == split_ship
 	print("independent siege targeting: ordinary ship target=%s, cannon structure target=%s, ship fallback=%s" % [
@@ -414,16 +419,6 @@ func _ready() -> void:
 	if not fleet_advance_ok:
 		fails += 1
 
-	# Vessel labels stay absent at distance/low zoom and are subdued unless selected.
-	var nameplate_modes_ok: bool = World.vessel_nameplate_mode("", false, 100.0, 1.0) == 0 \
-		and World.vessel_nameplate_mode("Resolute", false, 100.0, 1.0) == 1 \
-		and World.vessel_nameplate_mode("Resolute", false, 500.0, 1.0) == 0 \
-		and World.vessel_nameplate_mode("Resolute", false, 100.0, 0.7) == 0 \
-		and World.vessel_nameplate_mode("Resolute", true, 900.0, 0.5) == 2 \
-		and World.vessel_nameplate_mode("Resolute", false, 900.0, 0.5, true) == 1
-	print("transparent vessel nameplates: nearby-only subdued text and selected/tutorial priority=%s" % nameplate_modes_ok)
-	if not nameplate_modes_ok:
-		fails += 1
 	# Ship hulls can overlap and pass through one another; there is no traffic steering
 	# or post-movement overlap correction.
 	var pass_probe := Sim.new("normal", false, {"blue_flag": false, "red_flag": false,

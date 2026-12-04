@@ -963,10 +963,27 @@ func _siege_combat_target(u: Ent.Unit) -> Ent.Body:
 		return ship_target
 	return structure_target
 
+## Return the nearest hostile structure regardless of current range. The cannon must keep
+## advancing toward the base instead of falling back to firing at ships on the approach.
+func _siege_objective_target(u: Ent.Unit):
+	var best = null
+	var best_distance: float = INF
+	for structure in stations:
+		if structure.team == u.team or structure.team == "civ" or not structure.alive:
+			continue
+		var distance: float = u.pos.distance_to(structure.pos)
+		if distance < best_distance:
+			best_distance = distance
+			best = structure
+	if best != null:
+		return best
+	var enemy_flag: Ent.Flag = flag[other(u.team)]
+	return enemy_flag if enemy_flag.alive else null
+
 ## Dedicated spinal weapons and conventional batteries acquire targets independently.
-## Ordinary mounts screen hostile ships first; the siege cannon prioritizes structures/flagships.
+## Ordinary mounts screen hostile ships; the cannon remains assigned to the base until it is gone.
 func _siege_weapon_targets(u: Ent.Unit) -> Dictionary:
-	var structure_target = _siege_target(u)
+	var structure_target = _siege_objective_target(u)
 	var ship_target: Ent.Body = pick_target(u)
 	var ordinary_target = ship_target if ship_target != null else structure_target
 	var cannon_target = structure_target if structure_target != null else ship_target
@@ -2007,7 +2024,7 @@ func _siege_slot(u: Ent.Unit, i: int, n: int, Fm: Dictionary, fw: float) -> void
 	var best = null
 	var bd := 1e9
 	for s in stations:
-		if s.team == foe and s.alive:
+		if hostile(u.team, s.team) and s.alive:
 			var d: float = u.pos.distance_to(s.pos)
 			if d < bd:
 				bd = d
@@ -2021,10 +2038,13 @@ func _siege_slot(u: Ent.Unit, i: int, n: int, Fm: Dictionary, fw: float) -> void
 		var melee: bool = u.def.get("melee", 0)
 		var stand: float = (best.rad + u.rad + 4.0) if melee else u.def.rng * 0.8
 		var want_y: float = best.pos.y - fw * stand
-		var limit: float = front_y + fw * (230.0 if melee else 0.0)
-		# ahead of the limit (toward the enemy) is not allowed
-		if (want_y - limit) * fw > 0.0:
-			want_y = limit
+		# Ranged siege hulls must be allowed to leave the battle line and reach
+		# their structural firing envelope. Only contact-range breachers retain
+		# the front-line safety limit.
+		if melee:
+			var limit: float = front_y + fw * 230.0
+			if (want_y - limit) * fw > 0.0:
+				want_y = limit
 		spot = Vector2(clampf(best.pos.x + spread * 0.5, 20.0, DB.W - 20.0), want_y)
 	u.slot = spot
 	u.has_slot = true
@@ -2118,7 +2138,11 @@ var _wmod := Vector2.ONE
 func damage_w(w: Dictionary, tg, amt: float, type: String, from: Vector2, cal: String = "m", by = null, siege_slot := false) -> void:
 	_wmod = Vector2(float(w.get("sk", 1.0)), float(w.get("hk", 1.0)))
 	var slot_mult: float = float(w.get("mult", by.def.get("siege", 1.0))) if siege_slot and by is Ent.Unit else 0.0
+	var structural_before: float = float(tg.hp) + float(tg.sh) if siege_slot and tg != null and (tg.kind == Ent.STATION or tg.kind == Ent.FLAG) else 0.0
 	damage(tg, amt, type, from, cal, by, siege_slot, slot_mult)
+	if structural_before > 0.0:
+		var applied: float = maxf(0.0, structural_before - float(tg.hp) - float(tg.sh))
+		shots_by["siege_cannon_structural_damage"] = float(shots_by.get("siege_cannon_structural_damage", 0.0)) + applied
 	_wmod = Vector2.ONE
 
 ## Weapons that fire on their own from weapon stations.
@@ -2958,8 +2982,10 @@ func _formation_impl(team: String, dt: float) -> void:
 			u.slot = Vector2(u.pos.x + (DB.CX - u.pos.x) * 0.2, Fm.ay - fw * (260.0 + u.length))
 			u.has_slot = true
 	var mine = all.filter(func(u): return not u.fall)
-	var siege_u = mine.filter(func(u): return u.def.get("siege", 0))
-	mine = mine.filter(func(u): return not u.def.get("siege", 0))
+	# A dedicated spinal cannon makes a hull a siege ship even when its
+	# generic damage multiplier is absent/zero in a variant definition.
+	var siege_u = mine.filter(func(u): return float(u.def.get("siege", 0.0)) > 0.0 or u.def.has("siege_weapon"))
+	mine = mine.filter(func(u): return not (float(u.def.get("siege", 0.0)) > 0.0 or u.def.has("siege_weapon")) )
 	for i in siege_u.size():
 		_siege_slot(siege_u[i], i, siege_u.size(), Fm, fw)
 	var ships = mine.filter(func(u): return not u.def.get("fighter", 0))
@@ -3087,6 +3113,9 @@ func _uses_combat_approach(u: Ent.Unit, has_target) -> bool:
 	return (
 		has_target != null and has_target.alive and not u.captain
 		and u.line < 0 and u.hold_t <= 0.0 and not u.fall
+		# Dedicated siege hulls follow their structural assault slot; ordinary
+		# weapon targeting must not pull them off course toward screening ships.
+		and not u.def.has("siege_weapon")
 		and (not u.wing or wing_free)
 		and not (u.team == "blue" and stance == "retreat")
 		and (bool(cfg.get("tutorial_aggressive", false)) or not F[u.team].out)
@@ -3649,6 +3678,8 @@ func _update_siege_slot(u: Ent.Unit, tg, dt: float) -> void:
 			fx.kick(3.5)
 			fx.snd("battery_fire_huge", from)
 			shots_by["siege_cannon"] = int(shots_by.get("siege_cannon", 0)) + 1
+			if target.kind == Ent.STATION or target.kind == Ent.FLAG:
+				shots_by["siege_cannon_structure"] = int(shots_by.get("siege_cannon_structure", 0)) + 1
 			u.siege_busy = false
 			u.siege_charge = 0.0
 			u.siege_cd = float(profile.cooldown)
@@ -3662,15 +3693,14 @@ func _update_siege_slot(u: Ent.Unit, tg, dt: float) -> void:
 	if distance > float(u.def.rng) + 24.0 or distance < float(profile.min_range):
 		return
 	u.aim_tgt = tg
-	if not aimed_at_hull(u, tg, 0.22):
+	if not aimed_at_hull(u, tg, 0.32):
 		return
 	u.siege_target = tg
 	u.siege_busy = true
 	u.siege_charge = 0.0
 	var muzzle: Vector2 = _siege_muzzle(u)
-	fx.ring(muzzle, 5.0, float(profile.width) * u.s * 2.8, DB.WC.hammer, 0.45, 1.8)
-	fx.flash(muzzle, float(profile.width) * u.s * 2.0, Color("#ffd18a"), 0.22)
-	fx.snd("battery_charge", muzzle, 1.2)
+	# Keep the wind-up understated: the barrel glow carries the cue without a bright ring/flash.
+	fx.snd("battery_charge", muzzle, 0.32)
 
 func _update_unit(u: Ent.Unit, dt: float) -> void:
 	var started_usec: int = _profile_start()
@@ -3795,7 +3825,7 @@ func _update_unit_impl(u: Ent.Unit, dt: float) -> void:
 			tg = siege_target
 	if u.captain and cap_focus != null and cap_focus.alive and u.pos.distance_to(cap_focus.pos) < def.rng + 30.0:
 		tg = cap_focus   # the player's focus-fire order
-	if u.line >= 0 and lines.has(u.line):
+	if u.line >= 0 and lines.has(u.line) and not def.has("siege_weapon"):
 		# Battle-line ships keep their assigned slot while firing; they do not peel
 		# out to chase targets and break the shared advance/hold order.
 		var ln: Dictionary = lines[u.line]
@@ -3806,6 +3836,10 @@ func _update_unit_impl(u: Ent.Unit, dt: float) -> void:
 		u.hold_t -= dt
 		u.slot = u.hold_p
 		u.has_slot = true
+	# Keep the hull's fixed spinal alignment assigned to the structural objective.
+	# Conventional turret targeting remains independent and can still screen ships.
+	if def.has("siege_weapon") and siege_tg != null and siege_tg.alive:
+		u.aim_tgt = siege_tg
 	steer_ship(u, dt, tg)
 	if def.get("pd", 0) and not (u.stun_t > 0):
 		pd_update(u, dt)
