@@ -85,6 +85,7 @@ jobs:
           QA_PARSE_SMOKE: ${{ matrix.parse_smoke }}
           QA_SCENE: ${{ matrix.scene }}
           QA_TIMEOUT: ${{ matrix.timeout }}
+          MOVEMENT_TRACE_PATH: ${{ runner.temp }}/concord-fleet-movement.csv
         shell: bash
         run: |
           set -uo pipefail
@@ -98,6 +99,15 @@ jobs:
           fi
           echo "exit_code=$status" >> "$GITHUB_OUTPUT"
           exit "$status"
+
+      - name: Upload frame-by-frame movement trace
+        if: always() && matrix.name == 'Complete prologue flow'
+        uses: actions/upload-artifact@v4
+        with:
+          name: concord-fleet-movement-trace
+          path: ${{ runner.temp }}/concord-fleet-movement.csv
+          if-no-files-found: warn
+          retention-days: 14
 
       - name: Summarize Godot failures
         if: always()
