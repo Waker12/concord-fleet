@@ -3966,8 +3966,9 @@ func _update_unit_impl(u: Ent.Unit, dt: float) -> void:
 	if u.captain and cap_focus != null and cap_focus.alive and u.pos.distance_to(cap_focus.pos) < def.rng + 30.0:
 		tg = cap_focus   # the player's focus-fire order
 	var following_siege_escort: bool = u.escort_of != null and u.escort_of.alive
+	var tutorial_siege_escort: bool = bool(cfg.get("tutorial", false)) and following_siege_escort
 	var intercepting_warp_arrival: bool = following_siege_escort and tg is Ent.Unit and tg.warp_t > 0.0
-	if u.line >= 0 and lines.has(u.line) and not following_siege_escort and not intercepting_warp_arrival and not def.has("siege_weapon") \
+	if u.line >= 0 and lines.has(u.line) and not tutorial_siege_escort and not intercepting_warp_arrival and not def.has("siege_weapon") \
 			and not (tg != null and (tg.kind == Ent.STATION or tg.kind == Ent.FLAG)):
 		# Battle-line ships keep their assigned slot while firing; they do not peel
 		# out to chase targets and break the shared advance/hold order.
