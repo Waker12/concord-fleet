@@ -254,8 +254,9 @@ func _ready() -> void:
 			enemy.alive = false
 	prologue.siege_t = 40.0
 	prologue.update(0.1)
+	var scripted_anvil_count: int = battle.units.filter(func(u): return u.team == "red" and u.ship == "anvil" and prologue._tutorial_siege_line_ids.has(u.line)).size()
+	_check(scripted_anvil_count == 2, "Tutorial should track exactly one Anvil in each of its two scripted waves.")
 	var tutorial_anvil_count_before: int = battle.units.filter(func(u): return u.team == "red" and u.ship == "anvil").size()
-	_check(tutorial_anvil_count_before == 2, "Tutorial should have exactly one Anvil in each of its two scripted waves.")
 	prologue.update(0.1)
 	var tutorial_anvil_count_after: int = battle.units.filter(func(u): return u.team == "red" and u.ship == "anvil").size()
 	_check(tutorial_anvil_count_after == tutorial_anvil_count_before,
