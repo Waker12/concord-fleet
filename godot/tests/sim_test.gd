@@ -381,7 +381,8 @@ func _ready() -> void:
 	print("turn check: kept %.0f%% speed through a half-turn=%s" % [turn_min_speed / maxf(1.0, turn_start_speed) * 100.0, turn_ok])
 	if not turn_ok:
 		fails += 1
-	# Unassigned ships advance into a firing lane and make a restrained strafe while engaging.
+	# Unassigned ships advance into a stable target-relative flank lane.
+	# This must create a purposeful attack run without timer-driven oscillation.
 	var attack_probe := Sim.new("normal", false, {"blue_flag": false, "red_flag": false, "blue": [], "red": [],
 		"lane": DB.H0, "width": DB.W0, "disable_director": true, "eng": {}})
 	var attacker: Ent.Unit = attack_probe.spawn("blue", "vanguard", Vector2(DB.CX, DB.H * 0.68), 0.0)[0]
@@ -397,10 +398,10 @@ func _ready() -> void:
 		attack_probe.steer_ship(attacker, 1.0 / 30.0, attack_target)
 		max_strafe_offset = maxf(max_strafe_offset, absf(attacker.pos.x - attack_start.x))
 	var attack_end_distance: float = attacker.pos.distance_to(attack_target.pos)
-	var attack_strafe: bool = max_strafe_offset > 4.0
+	var attack_strafe: bool = max_strafe_offset > 4.0 and max_strafe_offset < 45.0
 	var attack_approach_ok: bool = attack_end_distance < attack_start_distance - 100.0 and attack_strafe
-	print("combat approach: closed %.1f px, firing-lane strafe=%s, purposeful movement=%s" % [
-		attack_start_distance - attack_end_distance, attack_strafe, attack_approach_ok])
+	print("combat approach: closed %.1f px, stable flank-lane shift=%.1f px, purposeful movement=%s" % [
+		attack_start_distance - attack_end_distance, max_strafe_offset, attack_approach_ok])
 	if not attack_approach_ok:
 		fails += 1
 
