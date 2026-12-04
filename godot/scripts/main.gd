@@ -283,6 +283,7 @@ func _start_prologue() -> void:
 func _qa_show_heimdall_arrival() -> void:
 	if prologue == null or sim == null:
 		return
+	JavaScriptBridge.eval("window.__cfTutorialHeimdallComplete = false; window.__cfTutorialAnvilDeaths = 0;", true)
 	prologue.stage = Prologue.Stage.SIEGE
 	prologue._siege_wave_two = true
 	prologue._spawn(["anvil", "anvil"], 200.0, false, true)
@@ -308,6 +309,8 @@ func _qa_show_heimdall_arrival() -> void:
 	var heimdall: Array = sim.units.filter(func(u): return u.alive and u.team == "red" and u.ship == "heimdall")
 	var hives: Array = sim.units.filter(func(u): return u.alive and u.team == "red" and u.ship == "hive")
 	if prologue._heimdall_reinforcement_called and heimdall.size() == 1 and hives.size() == 2:
+		var recorded_anvil_deaths: int = sim.deaths.filter(func(d): return d.team == "red" and d.ship == "anvil" and bool(d.get("tutorial_siege", false))).size()
+		JavaScriptBridge.eval("window.__cfTutorialAnvilDeaths = %d; window.__cfTutorialHeimdallComplete = true;" % recorded_anvil_deaths, true)
 		world.focus_brief(heimdall[0].pos, 18.0)
 		hud.banner("HEIMDALL ARRIVED · BOTH SCRIPTED ANVILS DESTROYED", Color("#d8323c"), 18.0)
 	else:
