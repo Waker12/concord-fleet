@@ -10,6 +10,7 @@ var failures := 0
 func _ready() -> void:
 	_test_combat_approach()
 	_test_warped_line_engagement_advance()
+	_test_engaged_line_splits_wide_front()
 	_test_siege_approach()
 	_test_formation_separation()
 	if failures == 0:
@@ -223,6 +224,36 @@ func _test_warped_line_engagement_advance() -> void:
 		moved_anchor, in_range, line_units.size()])
 	_check(moved_anchor > 25.0, "Warped battle line continues advancing after first contact.")
 	_check(in_range >= 3, "Multiple ships in the deployed line independently close into weapon range.")
+
+func _test_engaged_line_splits_wide_front() -> void:
+	var sim := Sim.new("normal", false, {"blue_flag": false, "red_flag": false,
+		"blue": [], "red": [], "lane": DB.H0, "width": DB.W0, "disable_director": true, "eng": {}})
+	var anchor_y: float = DB.H * 0.68
+	var line_id: int = sim.new_line("blue", 0.0, 0.0, anchor_y, DB.CX)
+	for i in 8:
+		var x: float = DB.CX + (float(i) - 3.5) * 90.0
+		var ship: Ent.Unit = sim.spawn("blue", "vanguard", Vector2(x, anchor_y), 0.0)[0]
+		ship.line = line_id
+		ship.line_off = Vector2(x - DB.CX, 0.0)
+		ship.slot = ship.pos
+		ship.has_slot = true
+		sim.lines[line_id].units.append(ship)
+	var fw: float = sim.fwd_of("blue")
+	sim.spawn("red", "paladin", Vector2(DB.CX - 240.0, anchor_y + fw * 100.0), PI)
+	sim.spawn("red", "paladin", Vector2(DB.CX + 240.0, anchor_y + fw * 100.0), PI)
+	sim._update_lines(DT)
+	var live_lines: Array = sim.lines.keys()
+	var group_sizes: Array[int] = []
+	for id in live_lines:
+		group_sizes.append(sim.lines[id].units.size())
+	group_sizes.sort()
+	print("[MOVEMENT_TRACE][SUBGROUP] lines=%d group_sizes=%s" % [live_lines.size(), group_sizes])
+	_check(live_lines.size() == 2, "A wide engaged line facing separated hostile contacts split into two tactical wings.")
+	_check(group_sizes.size() == 2 and group_sizes[0] >= 4 and group_sizes[1] >= 4,
+		"Both tactical wings retained at least four ships.")
+	for id in live_lines:
+		for ship in sim.lines[id].units:
+			_check(ship.line == int(id), "Every split ship retained exactly one owning battle line.")
 
 func _check(condition: bool, message: String) -> void:
 	if condition:
