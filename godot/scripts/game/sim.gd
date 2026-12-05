@@ -1634,21 +1634,21 @@ func _update_lines(dt: float) -> void:
 		var engagement_distance: float = INF
 		for e in enemies_of(L.team):
 			var relative_forward: float = (e.pos.y - float(L.y)) * fw
-			var distance: float = line_anchor_distance(Vector2(float(L.get("x", DB.CX)), float(L.y)), e.pos)
-			if relative_forward > -40.0 and distance < maxf(rng * 1.35, 180.0) and distance < engagement_distance:
+			var enemy_distance: float = Vector2(float(L.get("x", DB.CX)), float(L.y)).distance_to(e.pos)
+			if relative_forward > -40.0 and enemy_distance < maxf(rng * 1.35, 180.0) and enemy_distance < engagement_distance:
 				engaged = true
 				engagement_x = e.pos.x
 				engagement_y = e.pos.y
-				engagement_distance = distance
+				engagement_distance = enemy_distance
 		if not engaged:
 			for station in stations:
 				if station.alive and hostile(L.team, station.team):
-					var distance: float = line_anchor_distance(Vector2(float(L.get("x", DB.CX)), float(L.y)), station.pos)
-					if distance < maxf(rng * 1.35, 180.0) and distance < engagement_distance:
+					var station_distance: float = Vector2(float(L.get("x", DB.CX)), float(L.y)).distance_to(station.pos)
+					if station_distance < maxf(rng * 1.35, 180.0) and station_distance < engagement_distance:
 						engaged = true
 						engagement_x = station.pos.x
 						engagement_y = station.pos.y
-						engagement_distance = distance
+						engagement_distance = station_distance
 		# Siege deployment lines own their approach vector until the spinal weapon
 		# reaches structural range. This must not depend on the escort lag flag:
 		# a late escort must not freeze the entire heavy assault outside firing range.
