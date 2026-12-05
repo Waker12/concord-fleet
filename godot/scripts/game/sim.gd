@@ -1616,7 +1616,11 @@ func _update_lines(dt: float) -> void:
 		for u in L.units:
 			sp = minf(sp, float(u.def.sp))
 			rng = minf(rng, float(u.def.rng))
-			var assigned_slot := Vector2(float(L.get("x", DB.CX)) + u.line_off.x, float(L.y) - fw * u.line_off.y)
+			var assigned_slot: Vector2
+			if u.escort_of != null and u.escort_of.alive:
+				assigned_slot = u.escort_of.slot + u.line_off
+			else:
+				assigned_slot = Vector2(float(L.get("x", DB.CX)) + u.line_off.x, float(L.y) - fw * u.line_off.y)
 			u.slot = assigned_slot
 			u.has_slot = true
 			if u.pos.distance_to(assigned_slot) > 90.0:
@@ -1635,11 +1639,28 @@ func _update_lines(dt: float) -> void:
 					engagement_x = s.pos.x
 					break
 		if engaged and not lag:
-			# Strafe the entire line toward a deterministic flank, preserving every relative slot.
-			var flank_side: float = -1.0 if int(id) % 2 == 0 else 1.0
-			L.x = move_toward(float(L.x), clampf(engagement_x + flank_side * 84.0, 50.0, DB.W - 50.0), minf(14.0, sp * 0.5) * dt)
+			# Siege formations keep advancing while their spinal weapons are still
+			# outside structural range. Their escorts screen contacts without freezing
+			# the entire assault line at the first enemy interception.
+			var siege_range: float = 0.0
+			var siege_objective = null
 			for u in L.units:
-				u.slot = Vector2(clampf(float(L.x) + u.line_off.x, u.rad + 20.0, DB.W - u.rad - 20.0), clampf(float(L.y) - fw * u.line_off.y, u.rad + 20.0, DB.H - u.rad - 20.0))
+				if u.def.has("siege_weapon") or float(u.def.get("siege", 0.0)) > 0.0:
+					siege_range = maxf(siege_range, float(u.def.get("rng", 0.0)))
+					var objective = _siege_objective_target(u)
+					if objective != null and (siege_objective == null or u.pos.distance_squared_to(objective.pos) < L.units[0].pos.distance_squared_to(siege_objective.pos)):
+						siege_objective = objective
+			var advance_siege: bool = siege_objective != null and L.units.any(func(u): return u.def.has("siege_weapon")) \
+				and Vector2(float(L.get("x", DB.CX)), float(L.y)).distance_to(siege_objective.pos) > siege_range + 36.0
+			var flank_side: float = -1.0 if int(id) % 2 == 0 else 1.0
+			L.x = move_toward(float(L.x), clampf((siege_objective.pos.x if advance_siege else engagement_x) + flank_side * 84.0, 50.0, DB.W - 50.0), minf(14.0, sp * 0.5) * dt)
+			if advance_siege:
+				L.y = float(L.y) + fw * clampf(sp, 12.0, 18.0) * dt
+			for u in L.units:
+				if u.escort_of != null and u.escort_of.alive:
+					u.slot = u.escort_of.slot + u.line_off
+				else:
+					u.slot = Vector2(clampf(float(L.x) + u.line_off.x, u.rad + 20.0, DB.W - u.rad - 20.0), clampf(float(L.y) - fw * u.line_off.y, u.rad + 20.0, DB.H - u.rad - 20.0))
 				u.has_slot = true
 		if not engaged and not lag:
 			L.y = float(L.y) + fw * clampf(sp, 12.0, 18.0) * dt
@@ -2062,7 +2083,8 @@ func _assign_escorts(siege_u: Array, ships: Array, fw: float) -> Array:
 			e.escort_of = sg
 			var o: Vector2 = offs[k % offs.size()]
 			var r: float = sg.rad + e.rad + 18.0
-			e.slot = sg.slot + Vector2(o.x * r, -fw * o.y * r * 0.8)
+			e.line_off = Vector2(o.x * r, -fw * o.y * r * 0.8)
+			e.slot = sg.slot + e.line_off
 			e.has_slot = true
 			taken.append(e)
 			taken_ids[e.id] = true
@@ -3047,10 +3069,23 @@ func _campaign_formation_group(team: String, group: Array, dt: float) -> void:
 	var stand_off: float = float(target.rad) + clampf(shortest_range * 0.72, 150.0, 250.0)
 	if best_distance <= stand_off + 36.0: return
 	var advance: Vector2 = (target.pos - center).normalized() * minf(58.0 * dt, best_distance - stand_off)
+	var moved_lines: Dictionary = {}
 	for u in active:
-		if u.line >= 0 or u.fall: continue
-		u.slot = Vector2(clampf(u.slot.x + advance.x, u.rad + 24.0, DB.W - u.rad - 24.0),
-			clampf(u.slot.y + advance.y, u.rad + 24.0, DB.H - u.rad - 24.0))
+		if u.fall: continue
+		if u.line >= 0 and lines.has(u.line):
+			if moved_lines.has(u.line):
+				continue
+			moved_lines[u.line] = true
+			var line: Dictionary = lines[u.line]
+			line.x = clampf(float(line.get("x", DB.CX)) + advance.x, 50.0, DB.W - 50.0)
+			line.y = clampf(float(line.y) + advance.y, 50.0, DB.H - 50.0)
+			for member in line.units:
+				member.slot = Vector2(clampf(float(line.x) + member.line_off.x, member.rad + 20.0, DB.W - member.rad - 20.0),
+					clampf(float(line.y) - fwd_of(team) * member.line_off.y, member.rad + 20.0, DB.H - member.rad - 20.0))
+				member.has_slot = true
+		else:
+			u.slot = Vector2(clampf(u.slot.x + advance.x, u.rad + 24.0, DB.W - u.rad - 24.0),
+				clampf(u.slot.y + advance.y, u.rad + 24.0, DB.H - u.rad - 24.0))
 
 func formation(team: String, dt: float) -> void:
 	var started_usec: int = _profile_start()
@@ -3104,7 +3139,11 @@ func _formation_impl(team: String, dt: float) -> void:
 			_siege_slot(siege_u[i], i, siege_u.size(), Fm, fw)
 	_profile_end("formation_siege_slots", siege_started_usec)
 	var escort_started_usec: int = _profile_start()
-	var escorts := _assign_escorts(siege_u, ships, fw)
+	var escort_candidates: Array = []
+	for u in all:
+		if not u.fall and not u.def.get("siege", 0) and not u.def.has("siege_weapon") and not u.def.get("fighter", 0):
+			escort_candidates.append(u)
+	var escorts := _assign_escorts(siege_u, escort_candidates, fw)
 	ships = ships.filter(func(u): return not escorts.has(u) and u.line < 0)
 	fighters = fighters.filter(func(u): return u.line < 0)
 	_profile_end("formation_escort_assignment", escort_started_usec)
