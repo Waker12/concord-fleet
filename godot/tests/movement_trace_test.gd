@@ -9,6 +9,7 @@ var failures := 0
 
 func _ready() -> void:
 	_test_combat_approach()
+	_test_warped_line_engagement_advance()
 	_test_siege_approach()
 	_test_formation_separation()
 	if failures == 0:
@@ -186,6 +187,42 @@ func _test_formation_separation() -> void:
 	print("[MOVEMENT_TRACE][FORMATION_SUMMARY] frames=360 ships=%d min_pair_gap=%.1f min_hull_envelope_ratio=%.2f overlap_frames=%d" % [
 		ships.size(), min_gap, min_envelope_ratio, overlap_frames])
 	_check(overlap_frames == 0, "Combat formation maintained at least 8 px clearance beyond each hull envelope.")
+
+func _test_warped_line_engagement_advance() -> void:
+	var sim := Sim.new("normal", false, {"blue_flag": false, "red_flag": false,
+		"blue": [], "red": [], "lane": DB.H0, "width": DB.W0, "disable_director": true, "eng": {}})
+	var anchor_y: float = DB.H * 0.68
+	var line_id: int = sim.new_line("blue", 0.0, 0.0, anchor_y, DB.CX)
+	var line_units: Array[Ent.Unit] = []
+	for i in 4:
+		var off := Vector2(float(i % 2) * 92.0 - 46.0, float(i / 2) * 76.0)
+		var ship: Ent.Unit = sim.spawn("blue", "vanguard", Vector2(DB.CX + off.x, anchor_y + off.y), 0.0)[0]
+		ship.line = line_id
+		ship.line_off = off
+		ship.slot = ship.pos
+		ship.has_slot = true
+		sim.lines[line_id].units.append(ship)
+		line_units.append(ship)
+	var target: Ent.Unit = sim.spawn("red", "paladin", Vector2(DB.CX + 24.0, anchor_y - 220.0), PI)[0]
+	var moved_anchor := 0.0
+	for frame in 300:
+		sim.t += DT
+		sim._update_lines(DT)
+		for ship in line_units:
+			if not ship.alive:
+				continue
+			ship.slot = Vector2(float(sim.lines[line_id].x) + ship.line_off.x,
+				float(sim.lines[line_id].y) - sim.fwd_of(ship.team) * ship.line_off.y)
+			ship.has_slot = true
+			sim.steer_ship(ship, DT, target)
+		moved_anchor = absf(float(sim.lines[line_id].y) - anchor_y)
+	var in_range: int = line_units.filter(func(ship):
+		return ship.alive and ship.pos.distance_to(target.pos) <= ship.def.rng + target.rad
+	).size()
+	print("[MOVEMENT_TRACE][WARP_LINE] anchor_advance=%.1f ships_in_weapon_range=%d/%d" % [
+		moved_anchor, in_range, line_units.size()])
+	_check(moved_anchor > 25.0, "Warped battle line continues advancing after first contact.")
+	_check(in_range >= 3, "Multiple ships in the deployed line independently close into weapon range.")
 
 func _check(condition: bool, message: String) -> void:
 	if condition:

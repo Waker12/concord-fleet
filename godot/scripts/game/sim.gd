@@ -1627,17 +1627,25 @@ func _update_lines(dt: float) -> void:
 				lag = true   # wait for stragglers: the line moves as one
 		var engaged := false
 		var engagement_x: float = float(L.get("x", DB.CX))
+		var engagement_y: float = float(L.y)
+		var engagement_distance: float = INF
 		for e in enemies_of(L.team):
-			if (e.pos.y - float(L.y)) * fw > -40.0 and absf(e.pos.y - float(L.y)) < rng * 0.85:
+			var relative_forward: float = (e.pos.y - float(L.y)) * fw
+			var enemy_distance: float = Vector2(float(L.get("x", DB.CX)), float(L.y)).distance_to(e.pos)
+			if relative_forward > -40.0 and enemy_distance < maxf(rng * 1.35, 180.0) and enemy_distance < engagement_distance:
 				engaged = true
 				engagement_x = e.pos.x
-				break
+				engagement_y = e.pos.y
+				engagement_distance = enemy_distance
 		if not engaged:
-			for s in stations:
-				if s.alive and hostile(L.team, s.team) and absf(s.pos.y - float(L.y)) < rng * 0.85:
-					engaged = true
-					engagement_x = s.pos.x
-					break
+			for station in stations:
+				if station.alive and hostile(L.team, station.team):
+					var station_distance: float = Vector2(float(L.get("x", DB.CX)), float(L.y)).distance_to(station.pos)
+					if station_distance < maxf(rng * 1.35, 180.0) and station_distance < engagement_distance:
+						engaged = true
+						engagement_x = station.pos.x
+						engagement_y = station.pos.y
+						engagement_distance = station_distance
 		# Siege deployment lines own their approach vector until the spinal weapon
 		# reaches structural range. This must not depend on the escort lag flag:
 		# a late escort must not freeze the entire heavy assault outside firing range.
@@ -1664,9 +1672,16 @@ func _update_lines(dt: float) -> void:
 					u.slot = Vector2(clampf(float(L.x) + u.line_off.x, u.rad + 20.0, DB.W - u.rad - 20.0), clampf(float(L.y) - fw * u.line_off.y, u.rad + 20.0, DB.H - u.rad - 20.0))
 				u.has_slot = true
 		if engaged and not lag and not advance_siege:
-			# Non-siege lines perform a coherent flank while preserving their slots.
+			# Contact is not a stop order. Keep the battle line pressing toward a
+			# sensible stand-off depth while individual ships work their own firing lanes.
+			# This brings rear rows into range instead of letting the front row pin the fleet.
+			var desired_depth: float = maxf(100.0, minf(rng * 0.58, 260.0))
+			var desired_y: float = engagement_y - fw * desired_depth
+			var advance_speed: float = clampf(sp * 0.62, 10.0, 18.0)
+			L.y = move_toward(float(L.y), desired_y, advance_speed * dt)
+			# Keep a modest lateral bias, but do not orbit or freeze the line at first contact.
 			var flank_side: float = -1.0 if int(id) % 2 == 0 else 1.0
-			L.x = move_toward(float(L.x), clampf(engagement_x + flank_side * 84.0, 50.0, DB.W - 50.0), minf(14.0, sp * 0.5) * dt)
+			L.x = move_toward(float(L.x), clampf(engagement_x + flank_side * 56.0, 50.0, DB.W - 50.0), minf(12.0, sp * 0.38) * dt)
 			for u in L.units:
 				if u.escort_of != null and u.escort_of.alive:
 					u.slot = u.escort_of.slot + u.line_off
@@ -3301,7 +3316,7 @@ func _uses_combat_approach(u: Ent.Unit, has_target) -> bool:
 		and has_target is Ent.Unit and has_target.warp_t > 0.0
 	return (
 		has_target != null and has_target.alive and not u.captain
-		and (u.line < 0 or escort_intercept or (attacking_structure and not following_siege_escort)) and u.hold_t <= 0.0 and not u.fall
+		and (u.line < 0 or escort_intercept or (attacking_structure and not following_siege_escort) or (u.line >= 0 and not u.def.has("siege_weapon"))) and u.hold_t <= 0.0 and not u.fall
 		# Dedicated siege hulls follow their structural assault slot; ordinary
 		# weapon targeting must not pull them off course toward screening ships.
 		and not u.def.has("siege_weapon")
@@ -4039,8 +4054,9 @@ func _update_unit_impl(u: Ent.Unit, dt: float) -> void:
 	var intercepting_warp_arrival: bool = following_siege_escort and tg is Ent.Unit and tg.warp_t > 0.0
 	if u.line >= 0 and lines.has(u.line) and not tutorial_siege_escort and not intercepting_warp_arrival and not def.has("siege_weapon") \
 			and not (tg != null and (tg.kind == Ent.STATION or tg.kind == Ent.FLAG)):
-		# Battle-line ships keep their assigned slot while firing; they do not peel
-		# out to chase targets and break the shared advance/hold order.
+		# Keep the line slot as the baseline, then let steer_ship translate that
+		# lane toward the selected target's firing envelope. Ships therefore press
+		# forward independently without losing their assigned lateral/depth lane.
 		var ln: Dictionary = lines[u.line]
 		u.slot = Vector2(float(ln.get("x", DB.CX)) + u.line_off.x, float(ln.y) - fwd_of(u.team) * u.line_off.y)
 		u.has_slot = true
