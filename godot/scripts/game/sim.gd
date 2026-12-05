@@ -3071,7 +3071,7 @@ func _formation_impl(team: String, dt: float) -> void:
 	var outgunned: bool = false if bool(cfg.get("tutorial_aggressive", false)) else should_hold_for_reinforcements(own_power, enemy_power, bool(Fm.out))
 	Fm.out = outgunned
 	var partition_started_usec: int = _profile_start()
-	var all: Array = team_units_of(team).filter(func(u): return not u.captain and not u.wing and not u.convoy)
+	var all: Array = team_units_of(team).filter(func(u): return not u.captain and not u.wing and not u.convoy and (u.line < 0 or u.def.get("siege", 0) or u.def.has("siege_weapon")))
 	if campaign and not bool(cfg.get("tutorial", false)):
 		var fleet_groups: Dictionary = {}
 		var untagged: Array = []
