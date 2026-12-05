@@ -441,6 +441,66 @@ func _ready() -> void:
 	if not attack_approach_ok:
 		fails += 1
 
+	# Unified deployment owns its slots independently of the faction formation anchor.
+	var deployment_probe := Sim.new("normal", false, {"blue_flag": false, "red_flag": false,
+		"blue": [], "red": [], "lane": DB.H0, "width": DB.W0, "disable_director": true, "eng": {}})
+	var deployment_group: Array = deployment_probe.warp_group_at("blue", [
+		{"id": "vanguard"}, {"id": "paladin"}, {"id": "anvil"}
+	], Vector2(DB.CX - 100.0, DB.H * 0.62), 17)
+	var deployment_line: int = deployment_group[0].line if not deployment_group.is_empty() else -1
+	var deployment_spacing_ok := deployment_group.size() == 3
+	for deployment_ship in deployment_group:
+		if deployment_ship.line != deployment_line or deployment_ship.fleet_tag != 17 or not deployment_ship.has_slot:
+			deployment_spacing_ok = false
+		for other_ship in deployment_group:
+			if deployment_ship != other_ship and deployment_ship.pos.distance_to(other_ship.pos) <= deployment_ship.rad + other_ship.rad + 20.0:
+				deployment_spacing_ok = false
+	var deployment_slots_before: Array = deployment_group.map(func(u): return u.slot)
+	deployment_probe.formation("blue", 0.0)
+	var deployment_ownership_ok := true
+	for deployment_index in deployment_group.size():
+		if deployment_group[deployment_index].slot.distance_to(deployment_slots_before[deployment_index]) > 0.01:
+			deployment_ownership_ok = false
+	var deployment_enemy: Ent.Unit = deployment_probe.spawn("red", "paladin", Vector2(DB.CX + 220.0, DB.H * 0.28), PI)[0]
+	var deployment_anchor_before: Vector2 = Vector2(deployment_probe.lines[deployment_line].x, deployment_probe.lines[deployment_line].y)
+	deployment_probe._update_lines(1.0)
+	var deployment_anchor_after: Vector2 = Vector2(deployment_probe.lines[deployment_line].x, deployment_probe.lines[deployment_line].y)
+	var deployment_advance_ok: bool = deployment_anchor_after.y < deployment_anchor_before.y 		and deployment_anchor_after.x > deployment_anchor_before.x
+	var deployment_cohesion_ok := true
+	for deployment_ship in deployment_group:
+		var expected_slot := Vector2(deployment_anchor_after.x + deployment_ship.line_off.x,
+			deployment_anchor_after.y + deployment_ship.line_off.y)
+		if deployment_ship.slot.distance_to(expected_slot) > 0.1:
+			deployment_cohesion_ok = false
+	print("unified warp deployment: mixed hull spacing=%s, faction formation cannot overwrite slots=%s, local anchor advances and manoeuvres=%s, group cohesion=%s" % [
+		deployment_spacing_ok, deployment_ownership_ok, deployment_advance_ok, deployment_cohesion_ok])
+	if not deployment_spacing_ok or not deployment_ownership_ok or not deployment_advance_ok or not deployment_cohesion_ok:
+		fails += 1
+
+	# A single-ship arrival is still a valid persistent group; it must not be dissolved.
+	var solo_probe := Sim.new("normal", false, {"blue_flag": false, "red_flag": false,
+		"blue": [], "red": [], "lane": DB.H0, "width": DB.W0, "disable_director": true, "eng": {}})
+	var solo_group: Array = solo_probe.warp_group_at("blue", [{"id": "paladin"}], Vector2(DB.CX, DB.H * 0.62))
+	var solo_line: int = solo_group[0].line if not solo_group.is_empty() else -1
+	solo_probe._update_lines(0.5)
+	var solo_line_ok: bool = solo_group.size() == 1 and solo_probe.lines.has(solo_line) and solo_group[0].line == solo_line
+	print("single-ship formation lifecycle: persistent controller retained=%s" % solo_line_ok)
+	if not solo_line_ok:
+		fails += 1
+
+	# Relay deployment follows the active fleet's local position, not F[team].ay.
+	var relay_probe := Sim.new("normal", false, {"blue_flag": false, "red_flag": false,
+		"blue": [], "red": [], "lane": DB.H0, "width": DB.W0, "disable_director": true, "eng": {}})
+	relay_probe.spawn("blue", "vanguard", Vector2(240.0, DB.H * 0.70), 0.0)
+	relay_probe.spawn("blue", "paladin", Vector2(440.0, DB.H * 0.68), 0.0)
+	relay_probe.F.blue.ay = DB.H * 0.92
+	var relay_center := Vector2(340.0, DB.H * 0.69)
+	var relay_drop: Vector2 = relay_probe.warp_in("blue", "vanguard")
+	var relay_local_anchor_ok: bool = absf(relay_drop.x - relay_center.x) < 0.1 		and absf(relay_drop.y - (relay_center.y + 80.0)) < 0.1
+	print("warp relay local deployment anchor: follows fleet centroid rather than faction edge=%s" % relay_local_anchor_ok)
+	if not relay_local_anchor_ok:
+		fails += 1
+
 	# A seven-ship line must retain lateral separation while closing on the same target.
 	var lane_probe := Sim.new("normal", false, {"blue_flag": false, "red_flag": false, "blue": [], "red": [],
 		"lane": DB.H0, "width": DB.W0, "disable_director": true, "eng": {}})
