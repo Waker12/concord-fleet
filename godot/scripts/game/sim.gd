@@ -1584,15 +1584,25 @@ func _update_lines(dt: float) -> void:
 			if u.pos.distance_to(assigned_slot) > 90.0:
 				lag = true   # wait for stragglers: the line moves as one
 		var engaged := false
+		var engagement_x: float = float(L.get("x", DB.CX))
 		for e in enemies_of(L.team):
 			if (e.pos.y - float(L.y)) * fw > -40.0 and absf(e.pos.y - float(L.y)) < rng * 0.85:
 				engaged = true
+				engagement_x = e.pos.x
 				break
 		if not engaged:
 			for s in stations:
 				if s.alive and hostile(L.team, s.team) and absf(s.pos.y - float(L.y)) < rng * 0.85:
 					engaged = true
+					engagement_x = s.pos.x
 					break
+		if engaged and not lag:
+			# Strafe the entire line toward a deterministic flank, preserving every relative slot.
+			var flank_side: float = -1.0 if int(id) % 2 == 0 else 1.0
+			L.x = move_toward(float(L.x), clampf(engagement_x + flank_side * 84.0, 50.0, DB.W - 50.0), minf(14.0, sp * 0.5) * dt)
+			for u in L.units:
+				u.slot = Vector2(clampf(float(L.x) + u.line_off.x, u.rad + 20.0, DB.W - u.rad - 20.0), clampf(float(L.y) - fw * u.line_off.y, u.rad + 20.0, DB.H - u.rad - 20.0))
+				u.has_slot = true
 		if not engaged and not lag:
 			L.y = float(L.y) + fw * clampf(sp, 12.0, 18.0) * dt
 			var objective_x: float = DB.CX
@@ -3367,7 +3377,9 @@ func warp_in(team: String, id: String) -> Vector2:
 	var items: Array = []
 	for i in int(order.n):
 		items.append({"id": id})
-	var line_id := new_line(team, 0.0, 0.0, y, DB.CX)
+	var line_id := _deployment_line_for(team, Vector2(center.x, y))
+	if line_id < 0:
+		line_id = new_line(team, 0.0, 0.0, y, center.x)
 	warp_line(line_id, items, false, 0.12)
 	if def.get("exp", 0):
 		pending[team] = true
