@@ -2828,15 +2828,16 @@ func fire_weapon(u, w: Dictionary, tg) -> float:   # u: a ship, or a weapon stat
 				"get_pos": nose,
 				"dir_get": func(): return Vector2(sin(u.rot), -cos(u.rot)) if u.alive else Vector2.UP,
 				"life": charge_time, "max": charge_time, "col": Color("#a9cfff"),
+				"alive": func(): return u.alive and tg != null and tg.alive,
 				"r": 12.0, "grow": true, "style": "positron"
 			})
 			fx.snd("wave_charge", u.pos)
 			# A second, heavier reactor harmonic near full charge sells the energy build-up.
 			fx.at(charge_time * 0.68, func():
-				if u.alive:
+				if u.alive and tg != null and tg.alive:
 					fx.snd("hammer_charge", nose.call(), 1.0))
 			fx.at(charge_time, func():
-				if not u.alive:
+				if not u.alive or tg == null or not tg.alive:
 					u.aim_tgt = null
 					return
 				fx.kick(4.0)
@@ -2849,6 +2850,7 @@ func fire_weapon(u, w: Dictionary, tg) -> float:   # u: a ship, or a weapon stat
 					ln, dur,
 					{
 						"style": "positron", "w": beam_width, "col": Color("#a9cfff"),
+						"alive": func(): return u.alive,
 						"on_tick": func(f: Vector2, a: float):
 							if not u.alive:
 								return
