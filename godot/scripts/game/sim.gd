@@ -1649,6 +1649,7 @@ func _split_engaged_line(id: int) -> bool:
 	for group in [[id, left], [right_id, right]]:
 		var group_id: int = int(group[0])
 		var group_line: Dictionary = lines[group_id]
+		group_line.units = group[1]
 		for u in group[1]:
 			u.line = group_id
 			u.line_off = Vector2(u.pos.x - float(group_line.x), (float(group_line.y) - u.pos.y) * fw)
