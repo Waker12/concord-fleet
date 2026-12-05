@@ -1597,9 +1597,6 @@ func warp_line(id: int, items: Array, instant := false, stagger_interval := 0.1,
 			Audio.play("warp_in")
 		callout(Vector2(DB.CX, float(L.y)), col)
 
-func line_anchor_distance(anchor: Vector2, target: Vector2) -> float:
-	return anchor.distance_to(target)
-
 func _update_lines(dt: float) -> void:
 	for id in lines.keys():
 		var L: Dictionary = lines[id]
