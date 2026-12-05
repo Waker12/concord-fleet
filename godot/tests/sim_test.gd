@@ -680,5 +680,27 @@ func _ready() -> void:
 	print("benchmark selective atlas bake: complete roster, flagship, turrets and field rocks=%s" % benchmark_art_ok)
 	if not benchmark_art_ok:
 		fails += 1
+	# Memory: a finished battle must release everything once disposed. A campaign battle (director, queued FX
+	# callbacks, ships targeting ships, signals) used to strand 40-60 objects per battle through RefCounted cycles.
+	# A warm-up battle first: lazily built static caches (lookup tables, portraits) are allocated once, not leaked.
+	var warm_camp := Campaign.new(4)
+	var warm_sim: Sim = CampaignBridge.make_sim(warm_camp, "normal")
+	for i in 30 * 20:
+		warm_sim.update(1.0 / 30.0)
+	warm_sim.dispose()
+	warm_sim = null
+	warm_camp = null
+	var leak_base := int(Performance.get_monitor(Performance.OBJECT_COUNT))
+	for leak_round in 2:
+		var leak_camp := Campaign.new(5 + leak_round)
+		var leak_sim: Sim = CampaignBridge.make_sim(leak_camp, "normal")
+		for i in 30 * 20:
+			leak_sim.update(1.0 / 30.0)
+		leak_sim.dispose()
+	var leak_left := int(Performance.get_monitor(Performance.OBJECT_COUNT)) - leak_base
+	print("battle disposal: %d objects left after two disposed campaign battles" % leak_left)
+	if leak_left > 0:
+		printerr("disposed battles leaked %d objects" % leak_left)
+		fails += 1
 	print("RESULT ", "FAIL" if fails else "PASS")
 	get_tree().quit(1 if fails else 0)
