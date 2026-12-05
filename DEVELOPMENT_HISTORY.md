@@ -15,7 +15,11 @@ Upgraded the spinal positron cannon from 520 base damage / 17s cooldown / 9-unit
 
 The sweep now interpolates the angular path between damage ticks and uses a private target list, avoiding dropped coverage on quick turns and preventing mutation of the simulation's cached enemy list. Beam ticks catch up on delayed frames; effects use limited particle emission, bounded per-target impact cadence and owner/target lifecycle guards. Charge arcs and core illumination build progressively; the firing beam has a bright core, energy envelope, contained filaments and throttled impact disruption.
 
-Added regression checks for the Dominion capital, three large ships swept across the beam, a tight formation and target/owner interruption cleanup, plus Bestiary width-ratio and length assertions. Godot QA, platform builds, performance measurements and fresh in-game visual evidence remain to be run on this final PR head; do not merge until those checks and visual review are complete.
+Added regression checks for the Dominion capital, three large ships swept across the beam, a tight formation and target/owner interruption cleanup, plus Bestiary width-ratio and length assertions. On PR head 053e0a5, all nine Godot/Web QA jobs passed, including combat, campaign progression, live strategic war, prologue, Bestiary, refit, movement, Web export and the simulation benchmark. The deterministic visual review gallery also passed and produced current-hull and combat-FX screenshots.
+
+Latest simulation benchmark (Godot 4.7.2, CI Linux runner): 64-unit engagement p95 9.975ms / p99 10.403ms / max 11.319ms; 48-unit AI skirmish p95 10.037ms / max 14.013ms. Both recorded zero frames above 16.67ms. The combat test verified 2,080 total health+shield damage to a Dominion, 3,466 total damage across three large ships, all three large targets hit, all three clustered targets hit, and both target-loss and owner-death cleanup. The test process still emits ObjectDB/resource teardown warnings after RESULT PASS; track those separately and do not describe teardown as warning-free.
+
+The Android APK build/sign/export and emulator launch workflow and the full browser playthrough were enabled for this PR and were still running when this history entry was written. Do not merge until those finish successfully and the latest gallery is reviewed at normal battle zoom and close-up.
 
 ## 5 December 2026 — Finished battles released from memory (benchmark leak root cause)
 
