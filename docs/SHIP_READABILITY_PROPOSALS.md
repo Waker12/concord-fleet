@@ -14,11 +14,11 @@ Class labels below follow `DB.CLASS`, not the historic T1/T2/T3 production tiers
 | Gameplay class | Representative hulls |
 |---|---|
 | Light | Wasp, Lancer, Aegis, Warden, Wraith; also Gnat, Jackal and Brood |
-| Medium | Hornet, Prism, Mender, Falchion, Tempest, Cinder, Pike, Harrier, Auger, Bombard; also Vanguard and Herald, Magpie and Torch |
+| Medium | Hornet, Prism, Mender, Falchion, Tempest, Cinder, Pike, Harrier, Auger, Bombard, Breacher; also Vanguard, Herald, Magpie and Torch |
 | Large | Bastion, Hive, Leviathan, Paladin, Anvil, Condor, Concordia and Scrap Mother |
 | Capital | Tyrant, Halo, Heimdall, Minotaur, Dominion; also Maw and Kraken |
 
-The proposals focus on representative hulls, not a wholesale redraw of every entry. Constructor/mining support craft and carrier-launched fighter/bomber sprites are outside this pass because they do not represent the four main fleet combat silhouettes in the class map.
+The proposals focus on representative hulls, not a wholesale redraw of every entry. Prospector and Constructor are utility craft rather than explicit keys in DB.CLASS (ship_class() falls back to medium for unknown IDs); they are excluded from this four-role combat hull pass. Carrier-launched fighter/bomber sprites are also outside this pass.
 
 ### Protected invariants
 
@@ -152,7 +152,7 @@ Medium ships should have a recognisable mission-specific deck: missile cassette,
 
 **After / reasoning:** The D frame makes a coherent launcher module that reads as a side cassette, while the existing V wells and orange warhead tips remain visible on top. The result communicates “missile bank” before the viewer studies individual cells.
 
-**PD mount pad:** Add `C('D', 0, 4.4, 3.8)` and `C('P', 0, 4.4, 3.0)` for the existing `T('pd', 0, 4.4, 3)`. This supplies a physical deck seat without changing the mount.
+**PD mount pad:** Add `C('D', 0, 4.4, 3.8)` and `C('P', 0, 4.4, 3.0)` for the existing `T('pd', 0, 4.4, 3)` near the end of `parts`. This supplies a physical deck seat without changing the mount.
 
 ### Proposal B — Prism: put the crystal emitter in a layered armoured cradle
 
@@ -199,12 +199,12 @@ with:
 
 **Material proposal:** Keep the present D/H/P hierarchy and vent bays. Do not add a new highlight colour; let the notch read through the existing outline and D recess.
 
-**PD hardpoint pads:** Existing PD positions are `(±16, 30)` and `(±5.6, -38)`. PD is skipped by the generic hardpoint pass, so add a recessed D / inset P pad at each existing location:
+**PD hardpoint pads:** Existing PD positions are `(±16, 30)` and `(±5.6, -38)`. PD is skipped by the generic hardpoint pass, so add a recessed D / inset P pad at each existing location. Append these to `parts` so the live turret art is drawn above the pads:
 
 ```js
 ...[[16, 30], [-16, 30], [5.6, -38], [-5.6, -38]].flatMap(([x, y]) => [
-  C('D', x, y, 3.1),
-  C('P', x, y, 2.45)
+  C('D', x, y, 2.9),
+  C('P', x, y, 2.3)
 ]),
 ```
 
@@ -230,10 +230,10 @@ Make the corresponding inner H contour change from `[29, 5], [13, 7], [13, 21], 
 
 **After / reasoning:** A more decisive central neck makes the broadside shelves read as two separate armoured masses around the centreline blade. Existing maximum width and top/bottom extents remain unchanged.
 
-**Turret readability:** The primary quad and battery mounts already have hull sockets. Four existing PD positions do not. Use modest backing pads at `(±5, -50)` and `(±12, 50)`:
+**Turret readability:** The primary quad and battery mounts already have hull sockets. Four existing PD positions do not. Use modest backing pads at the two aft PD positions `(±12, 50)`. Leave the forward pair `(±5, -50)` unpadded because those small turrets sit at the narrow bow edge:
 
 ```js
-...[[5, -50], [-5, -50], [12, 50], [-12, 50]].flatMap(([x, y]) => [
+...[[12, 50], [-12, 50]].flatMap(([x, y]) => [
   C('D', x, y, 2.7),
   C('P', x, y, 2.1)
 ]),
@@ -262,7 +262,7 @@ Capital hulls should be recognisable before the player counts their turrets: ext
 
 Leave the current P plates drawn after these strips. The D underlay produces a darker seam around each armour segment without adding glow or changing the central spinal stripe.
 
-**Flak mount bases:** Existing flak turrets are at `(±16, -6)` and `(±16, 16)`. Add a two-layer circular deck seat:
+**Flak mount bases:** Existing flak turrets are at `(±16, -6)` and `(±16, 16)`. Add the two-layer circular deck seat at the end of `parts`, before the existing turret array is rendered:
 
 ```js
 ...[[16, -6], [-16, -6], [16, 16], [-16, 16]].flatMap(([x, y]) => [
