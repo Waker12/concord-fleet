@@ -1274,7 +1274,7 @@ func queue_tutorial_warp_group(team: String, ships: Array, y: float, interval :=
 	var valid: Array = ships.filter(func(ship): return DB.U.has(str(ship.get("id", ""))))
 	if valid.is_empty():
 		return 0
-	var line_id := new_line(team, 0.0, 0.0, y, DB.CX)
+	var line_id := new_line(team, 0.0, 0.0, y, center.x)
 	warp_line(line_id, valid, false, interval)
 	return int(lines.get(line_id, {}).get("pending", 0))
 
@@ -1624,6 +1624,8 @@ func _update_warps(dt: float) -> void:
 			# the generic 60 px/s emergence drift through the formation and overshoot it.
 			if w.has("line") and lines.has(int(w.line)):
 				u.vel = Vector2.ZERO
+				u.slot = Vector2(float(lines[int(w.line)].get("x", DB.CX)) + w.lo.x, float(lines[int(w.line)].y) - fwd_of(w.team) * w.lo.y)
+				u.has_slot = true
 			else:
 				u.vel = Vector2(0, -60) if w.team == "blue" else Vector2(0, 60)
 			if (w.cls == "large" or w.cls == "capital") and w.team != "civ" and w.team != "old" and randf() < 0.75:
@@ -3322,11 +3324,28 @@ func warp_state(team: String, o: Dictionary) -> String:
 		return "Fleet full"
 	return ""
 
+func _fleet_deployment_center(team: String) -> Vector2:
+	var center := Vector2.ZERO
+	var count := 0
+	for u in units:
+		if u.alive and u.team == team and not u.captain and not u.wing and not u.convoy and u.leave_t < 0.0:
+			center += u.pos
+			count += 1
+	if count > 0:
+		return center / float(count)
+	if flag.has(team) and flag[team].alive:
+		return flag[team].pos
+	for station in stations:
+		if station.alive and station.team == team:
+			return station.pos
+	return Vector2(DB.CX, DB.H * (0.72 if team == "blue" else 0.28))
+
 func warp_in(team: String, id: String) -> Vector2:
 	var order: Dictionary = DB.warp_of(id)
 	var def: Dictionary = DB.U[id]
 	var fw: float = fwd_of(team)
-	var y: float = clampf(float(F[team].ay) - fw * (120.0 if def.get("cap", 0) else 80.0), 60.0, DB.H - 60.0)
+	var center := _fleet_deployment_center(team)
+	var y: float = clampf(center.y - fw * (120.0 if def.get("cap", 0) else 80.0), 60.0, DB.H - 60.0)
 	var items: Array = []
 	for i in int(order.n):
 		items.append({"id": id})
@@ -3336,7 +3355,7 @@ func warp_in(team: String, id: String) -> Vector2:
 		pending[team] = true
 		fx.at(2.6, func(): pending[team] = false)
 	wcd[team][id] = order.cd
-	return Vector2(DB.CX, y)
+	return Vector2(center.x, y)
 
 # ------------------------------------------------------------------ field of control & placement
 func field_circles(team: String, extra: Array = []) -> Array:
