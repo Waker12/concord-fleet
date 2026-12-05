@@ -95,7 +95,7 @@ func impact(p: Vector2, cal := "m", from := Vector2.INF, weapon_type := "kinetic
 	var side := Vector2(-incoming.y, incoming.x)
 	var col := Color("#ffc078")
 	match weapon_type:
-		"laser", "ion", "beam":
+		"laser", "ion", "beam", "wave":
 			col = Color("#8feaff")
 		"plasma", "photon":
 			col = Color("#aaa0ff")
