@@ -1,14 +1,16 @@
 # Handover: Concord Fleet (for the local Claude Code session)
 
-## 5 December 2026 — Heimdall concept-model rebuild (standalone PR pending)
+## 5 December 2026 — Heimdall supercapital hull and positron upgrade (PR #105 open)
 
-- Branch: `chatgpt/heimdall-concept-model`. Isolated from the broader AI/warp rewrite in PR #104; only Heimdall artwork/runtime data and its Bestiary regression are changed.
-- `art/ships.js` is the source of truth. `godot/data/ships.json` carries the matching Heimdall export for the Godot runtime.
-- The top-down hull now follows the supplied concept: long narrow armored spine, very wide angular shoulder decks, four-aperture positron bow, stepped aft citadel, lower twin engine pods and dense steel/cyan surface detailing. Geometry: 134 detail parts, 4 engines, 12 turret hardpoints, 12 missile positions.
-- Stats, weapon definitions/order, class, roster and campaign/save data are not changed.
-- Added geometry regression to `godot/tests/bestiary_ui_smoke.gd`. Run `./godot/dev.sh check` then `./godot/dev.sh test bestiary`; run full `./godot/dev.sh qa` and Web export before integration.
-- Automated checks and rendered visual review: pending on the PR. A headless pass cannot confirm the silhouette quality at in-game zoom.
-  
+- Branch: `chatgpt/heimdall-concept-model`; PR #105 remains open and unmerged.
+- Source of truth: `art/ships.js` and `art/game.js`; Godot runtime mirrors are `godot/data/ships.json` and `godot/data/game.json`.
+- Hull: 58.02 half-width versus Dominion 66 (87.9%); 173.2 length; single recessed spinal muzzle; 131 detail parts, four engines, twelve weapon mounts and twelve missile launch points. Side structures/hardpoints are widened around the retained central spine.
+- Positron: 1,800 base damage, 24s cooldown, 2.6s charge, 2.4s sweep, 18-unit visual width, 12-unit damage corridor and 440 range; wave damage profile. Armor and the 0.6 structure modifier still apply. The deliberate charge keeps the attack telegraphed.
+- Sweep interpolates the previous-to-current beam angle between 60ms damage slices; structures and flagships are included from a private target list. FX includes progressive charge illumination/arcs, a layered energy beam, bounded particles, per-target impact throttling and interruption cleanup.
+- Regression coverage added in `godot/tests/sim_test.gd` and `godot/tests/bestiary_ui_smoke.gd`: capital, three large hulls in a sweep, clustered formation, lost target/owner cleanup and hull scale.
+- Still mandatory before merge: `./godot/dev.sh check`, `./godot/dev.sh test combat`, `./godot/dev.sh test bestiary`, full `./godot/dev.sh qa`, Web export, Android build/runtime, heavy-fleet performance/audio checks and fresh in-game screenshots/video at battle zoom and close-up. Do not report these as passed until actually run. Keep PR open if unavailable or failing.
+- Nominal base payload/cooldown increased from 520/17s (30.6/s) to 1,800/24s (75/s), 2.45x before armor/sweep/target modifiers. This is per-target beam payload; clustered coverage increases total fleet damage, so review against other supercapital weapons during playtest.
+
 ## 4 December 2026 — Large-battle simulation hot-loop pass (#36, PR pending)
 
 Baseline captured on main commit `2756715b4bb5fbccc85a6e53854cb4aa83c0e12b`, Godot 4.7.2 CI benchmark: p95 was 1.179 ms (12 ships), 3.154 ms (32 ships), and 5.262 ms (48 ships). At 48 ships, formation assignment averaged 236.7 µs/call, target acquisition 8.30 µs/call, steering 10.96 µs/call, and inclusive unit update 72.42 µs/call. The prior fixture omitted strategic AI because it used a campaign-only workload.
@@ -881,7 +883,7 @@ Next: node variety (siege / defend / assist / intercept framing, missions like B
 - `godot/export_presets.cfg` `html/head_include` overrides `window.devicePixelRatio` to at most 2 on phones/tablets before Godot starts; desktops unchanged. Reason: user-reported "WebGL context lost" on iPhone 15 / vivo V27; the canvas rendered at full DPR 3. Check `window.__cfPixelRatioCap` in a phone's console to confirm it applied. Physical-device confirmation still needed.
 
 
-### Heimdall bow positron refinement (2026-12-05, PR #105)
-- The bow no longer uses four small glowing ports. It now has one recessed central aperture with layered dark/metal collars and a bright wave core; this should read as a single spinal positron cannon at normal battle zoom.
-- Updated `art/ships.js` and `godot/data/ships.json` plus the Bestiary smoke assertions. Runtime geometry count is now 131 parts (still above the 130-part floor); bounds, engines, turrets, missile points and combat values are unchanged.
-- Verify the latest browser screenshot at normal battle zoom before merge. The code-level regression checks emitter position/count/size, but does not replace visual sign-off.
+### Heimdall supercapital follow-through (2026-12-05, PR #105)
+- Hull width is 87.9% of Dominion while length remains approximately equal; the single recessed positron muzzle and all twelve weapon/missile positions are retained.
+- Positron is now 1,800 base / 24s cooldown with a 2.6s charge, 2.4s sweep and broader beam/damage corridor. FX and regression tests were extended for sweep coverage and cleanup.
+- Final QA/platform verification and fresh in-game visual sign-off remain mandatory. The PR is not to be merged before those checks.
