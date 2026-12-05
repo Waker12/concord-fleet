@@ -1,5 +1,16 @@
 # Handover: Concord Fleet (for the local Claude Code session)
 
+## 5 December 2026 — Audio voice management (PR under review)
+
+- Branch: agent/audio/voice-management. The current pass extends the existing pooled Audio autoload with explicit bus/category voice ceilings (Weapons 10/5, SFX 7/4, UI 4/3, Ambience 3/2 for desktop/mobile), while preserving the existing global 20/10 limits and per-sound 4/2 limits.
+- Category and global victim selection are priority-aware: the weakest/oldest eligible voice can be displaced, but a lower-priority event cannot evict a higher-priority voice. Mobile low-priority tokens are now spent only after a voice is successfully acquired.
+- Repeated events are coalesced by sound plus 48 px spatial cell (flat/UI events by sound), with a short event window and longer per-cell cooldowns for hull/shield impacts. The event timestamp cache is pruned periodically.
+- The existing MIX table (buses, dB levels and pitch variation) and PRIORITY map are unchanged. New headless audio regression covers all four categories, desktop/mobile caps, mixed global ceilings, priority stealing, duplicate-event coalescing, impact cooldowns and mobile chatter tokens.
+- The audio test is wired into ./godot/dev.sh test audio and the seven-suite ./godot/dev.sh qa path. GitHub Actions adds the audio scene and a toolkit job that runs the requested check and full QA commands.
+- Status: implementation and test are committed on the feature branch; verification is pending the Godot 4.7.2 workflow. No human audio listening or physical-device audio validation is claimed.
+
+
+
 ## 4 December 2026 — Large-battle simulation hot-loop pass (#36, PR pending)
 
 Baseline captured on main commit `2756715b4bb5fbccc85a6e53854cb4aa83c0e12b`, Godot 4.7.2 CI benchmark: p95 was 1.179 ms (12 ships), 3.154 ms (32 ships), and 5.262 ms (48 ships). At 48 ships, formation assignment averaged 236.7 µs/call, target acquisition 8.30 µs/call, steering 10.96 µs/call, and inclusive unit update 72.42 µs/call. The prior fixture omitted strategic AI because it used a campaign-only workload.
