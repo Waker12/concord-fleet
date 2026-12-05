@@ -1259,7 +1259,10 @@ func spawn_group(team: String, ships: Array, y: float, wing := false, warp := fa
 				u.warp_t = WARP_T[DB.ship_class(sid)]
 			out.append(u)
 	if not wing and not out.is_empty():
-		_place_in_formation(team, out)
+		if warp:
+			_adopt_warped_units(team, out)
+		else:
+			_place_in_formation(team, out)
 	if warp:
 		for u in out:
 			if vis(u.pos):
@@ -1436,6 +1439,39 @@ func new_line(team: String, hold: float, depth: float, at_y := INF, at_x := INF)
 	_line_n += 1
 	lines[_line_n] = {"team": team, "x": DB.CX if at_x == INF else clampf(float(at_x), 40.0, DB.W - 40.0), "y": edge + fw * depth if at_y == INF else clampf(float(at_y), 50.0, DB.H - 50.0), "hold": hold, "units": [], "pending": 0, "rows": 0.0}
 	return _line_n
+
+## Adopt already-created campaign warp arrivals into the shared deployment controller.
+func _adopt_warped_units(team: String, group: Array) -> void:
+	var center := Vector2.ZERO
+	for u in group:
+		center += u.pos
+	center /= float(maxi(1, group.size()))
+	var line_id := _deployment_line_for(team, center)
+	if line_id < 0:
+		line_id = new_line(team, 0.0, 0.0, center.y, center.x)
+	var L: Dictionary = lines[line_id]
+	var fw: float = fwd_of(team)
+	var reserved: Array = []
+	for u in group:
+		u.pos = Vector2(-9999.0, -9999.0)
+	for i in group.size():
+		var u: Ent.Unit = group[i]
+		var column: int = i % 3
+		var row: int = i / 3
+		var side: float = float(column - 1)
+		var desired := center + Vector2(side * (u.rad + 48.0), -fw * float(row) * (u.length + 54.0))
+		var safe := _safe_spawn_position(desired, u.rad + 12.0, u, reserved, true)
+		if safe == Vector2.INF:
+			u.alive = false
+			continue
+		u.pos = safe
+		u.vel = Vector2.ZERO
+		u.line = line_id
+		u.line_off = Vector2(safe.x - float(L.get("x", DB.CX)), (float(L.y) - safe.y) * fw)
+		u.slot = safe
+		u.has_slot = true
+		L.units.append(u)
+		reserved.append([safe, u.rad + 12.0])
 
 ## Join a nearby friendly deployment when it is already assembling; otherwise keep a separate group.
 func _deployment_line_for(team: String, at: Vector2) -> int:
