@@ -130,6 +130,7 @@ func update(dt: float) -> void:
 				var support_group: Array = [
 					{"id": "falchion"}, {"id": "falchion"},
 					{"id": "lancer"}, {"id": "lancer"},
+					{"id": "vanguard"}, {"id": "vanguard"},
 					{"id": "bastion", "ace": BASTION_COMMANDER, "vessel_name": "Resolute"}
 				]
 				sim.queue_tutorial_warp_group("blue", support_group, friendly_entry_y, 0.42)

@@ -179,7 +179,9 @@ func _ready() -> void:
 		battle.update(0.1)
 	var siege_total := battle.units.filter(func(u): return u.alive and u.team == "red").size()
 	_check(siege_total >= 8, "The second siege wave did not complete its warp-in.")
-	# Three allied structure losses trigger the five-ship emergency support group.
+	# Track the exact arrivals from this support call, excluding the tutorial's earlier Vanguard.
+	var units_before_emergency_support: Array = battle.units.duplicate()
+	# Three allied structure losses trigger the seven-ship emergency support group.
 	var blue_structures_before_reinforcements: Array = battle.stations.filter(func(st): return st.team == "blue" and st.alive)
 	_check(blue_structures_before_reinforcements.size() >= 3, "Tutorial base needs three structures available for the emergency reinforcement trigger.")
 	for i in 3:
@@ -187,8 +189,8 @@ func _ready() -> void:
 	prologue.update(0.1)
 	var friendly_reinforcement_warps: Array = battle.pending_warps.filter(func(w): return w.team == "blue")
 	var friendly_reinforcement_ids: Array = friendly_reinforcement_warps.map(func(w): return str(w.ship.get("id", "")))
-	_check(friendly_reinforcement_ids.count("falchion") == 2 and friendly_reinforcement_ids.count("lancer") == 2 and friendly_reinforcement_ids.count("bastion") == 1,
-		"Three allied structure losses must call in two Falchions, two Lancers and one Bastion.")
+	_check(friendly_reinforcement_ids.count("falchion") == 2 and friendly_reinforcement_ids.count("lancer") == 2 and friendly_reinforcement_ids.count("vanguard") == 2 and friendly_reinforcement_ids.count("bastion") == 1,
+		"Three allied structure losses must call in two Falchions, two Lancers, two Vanguards and one Bastion.")
 	var bastion_warp: Dictionary = friendly_reinforcement_warps.filter(func(w): return str(w.ship.get("id", "")) == "bastion")[0]
 	_check(str(bastion_warp.ship.get("ace", "")) == "Commodore Arlen Voss" and str(bastion_warp.ship.get("vessel_name", "")) == "Resolute",
 		"Emergency Bastion must have its named commander and vessel identity.")
@@ -226,6 +228,12 @@ func _ready() -> void:
 		"Heimdall must arrive with its named admiral and vessel identity.")
 	for tick in 90:
 		battle.update(0.1)
+	var arrived_emergency_allies: Array = battle.units.filter(func(u): return u.alive and u.team == "blue" and not units_before_emergency_support.has(u) and ["falchion", "lancer", "vanguard", "bastion"].has(u.ship))
+	_check(arrived_emergency_allies.filter(func(u): return u.ship == "falchion").size() == 2 and arrived_emergency_allies.filter(func(u): return u.ship == "lancer").size() == 2 and arrived_emergency_allies.filter(func(u): return u.ship == "vanguard").size() == 2 and arrived_emergency_allies.filter(func(u): return u.ship == "bastion").size() == 1,
+		"All seven emergency support ships must complete warp-in and appear as active allied units.")
+	var arrived_bastion: Ent.Unit = arrived_emergency_allies.filter(func(u): return u.ship == "bastion")[0]
+	_check(arrived_bastion.ace == "Commodore Arlen Voss" and arrived_bastion.vessel_name == "Resolute",
+		"Arrived Bastion must retain Commodore Voss and the Resolute vessel name.")
 	_check(battle.units.any(func(u): return u.alive and u.team == "red" and u.ship == "heimdall"),
 		"Enemy Heimdall failed to complete its warp-in.")
 	_check(battle.units.filter(func(u): return u.alive and u.team == "red" and u.ship == "hive").size() == 2,

@@ -1267,65 +1267,16 @@ func spawn_group(team: String, ships: Array, y: float, wing := false, warp := fa
 				fx.warp_in(u.pos, u.rot, length, DB.TEAMS[team].e, WARP_T[DB.ship_class(u.ship)])
 	return out
 
-## Tutorial wave arrivals are staggered without assigning ships to a scripted line.
-## Each hull joins the normal fleet formation only after its warp-in completes.
+## Tutorial reinforcement waves arrive as a coordinated battle line.
+## Their deployed positions become line slots, so they advance from the arrival point
+## instead of being reassigned to the faction's distant map-edge formation anchor.
 func queue_tutorial_warp_group(team: String, ships: Array, y: float, interval := 0.26) -> int:
-	var queued := 0
-	var reserved: Array = []
-	var ordered: Array = ships.duplicate(true)
-	# Match the campaign battle-line doctrine: the smallest hulls form the leading screen;
-	# progressively heavier hulls deploy behind them for both factions.
-	var size_rank := {"light": 0, "medium": 1, "large": 2, "capital": 3}
-	ordered.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		var ca: String = DB.ship_class(str(a.get("id", ""))) if DB.U.has(str(a.get("id", ""))) else "capital"
-		var cb: String = DB.ship_class(str(b.get("id", ""))) if DB.U.has(str(b.get("id", ""))) else "capital"
-		return int(size_rank.get(ca, 3)) < int(size_rank.get(cb, 3))
-	)
-	var total: int = ordered.size()
-	var rot: float = 0.0 if team == "blue" else PI
-	var class_totals := {"light": 0, "medium": 0, "large": 0, "capital": 0}
-	var class_seen := {"light": 0, "medium": 0, "large": 0, "capital": 0}
-	for ship in ordered:
-		var count_id: String = str(ship.get("id", ""))
-		if DB.U.has(count_id):
-			var count_class: String = DB.ship_class(count_id)
-			class_totals[count_class] = int(class_totals.get(count_class, 0)) + 1
-	for i in total:
-		var ship: Dictionary = ordered[i]
-		var sid: String = str(ship.get("id", ""))
-		if not DB.U.has(sid):
-			continue
-		var cls: String = DB.ship_class(sid)
-		var rank: int = int(size_rank.get(cls, 3))
-		var class_index: int = int(class_seen[cls])
-		class_seen[cls] = class_index + 1
-		var radius: float = DB.ships[sid].bounds.hw * float(DB.U[sid].sc) + 12.0
-		var x: float = DB.CX + (float(class_index) - float(int(class_totals[cls]) - 1) * 0.5) * 112.0
-		var lateral: float = 18.0 if class_index % 2 == 1 else 0.0
-		# Each hull class gets a centred row; heavier classes sit progressively farther behind.
-		var desired := Vector2(
-			clampf(x, radius + 18.0, DB.W - radius - 18.0),
-			clampf(y + fwd_of(team) * (float(rank) * 184.0 + lateral), radius + 18.0, DB.H - radius - 18.0)
-		)
-		var safe := _safe_spawn_position(desired, radius, null, reserved, true)
-		if safe == Vector2.INF:
-			push_warning("Tutorial warp arrival has no safe drop point for %s" % sid)
-			continue
-		reserved.append([safe, radius])
-		var duration: float = WARP_T[cls] + float(i) * maxf(0.0, interval)
-		var length: float = (DB.ships[sid].bounds.bot - DB.ships[sid].bounds.top) * float(DB.U[sid].sc)
-		pending_warps.append({
-			"team": team,
-			"ship": ship,
-			"pos": safe,
-			"rot": rot,
-			"t": duration,
-			"cls": cls,
-			"tag": -1
-		})
-		fx.warp_in(safe, rot, length, DB.TEAMS[team].e, duration)
-		queued += 1
-	return queued
+	var valid: Array = ships.filter(func(ship): return DB.U.has(str(ship.get("id", ""))))
+	if valid.is_empty():
+		return 0
+	var line_id := new_line(team, 0.0, 0.0, y)
+	warp_line(line_id, valid, false, interval)
+	return int(lines.get(line_id, {}).get("pending", 0))
 
 func warp_group_at(team: String, ships: Array, at: Vector2, tag := -1) -> Array:
 	var out: Array = spawn_group(team, ships, at.y, false, false)
@@ -1538,7 +1489,7 @@ func _squad_slot_width(squad: Array) -> float:
 
 ## Warp `items` into line `id` as new rows behind the ones already there. An item is a ship dict, or
 ## {"squad": [ship dicts]} for a group that flies as a wedge in one place in the line (leader first).
-func warp_line(id: int, items: Array, instant := false) -> void:
+func warp_line(id: int, items: Array, instant := false, stagger_interval := 0.1) -> void:
 	if not lines.has(id):
 		return
 	var L: Dictionary = lines[id]
@@ -1606,7 +1557,7 @@ func warp_line(id: int, items: Array, instant := false) -> void:
 				# Preserve the actual safe drop-out point as this ship's line slot.
 				lo = Vector2(p.x, (float(L.y) - p.y) * fw)
 				var cl: String = DB.ship_class(sid)
-				var dur: float = WARP_T[cl] + k * 0.1
+				var dur: float = WARP_T[cl] + k * maxf(0.0, stagger_interval)
 				var ln: float = (DB.ships[sid].bounds.bot - DB.ships[sid].bounds.top) * float(DB.U[sid].sc)
 				if instant:
 					for u in spawn_group(team, [ship], p.y, false, false):

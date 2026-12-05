@@ -147,6 +147,21 @@ try {
   console.log("RENDER_BENCHMARK_SUMMARY " + JSON.stringify(renderSummary));
   const renderBenchmark = await capture("08-render-benchmark");
   assertNotBlank("web-render-benchmark-rendered", renderBenchmark);
+
+  // Exercise the real tutorial death-ledger trigger and capture the rendered
+  // Heimdall + two-Hive arrival, rather than using the standard-campaign scene.
+  await page.goto(`${report.url}?qa=tutorial-heimdall`, { waitUntil: "domcontentloaded", timeout: 120000 });
+  const tutorialCanvas = page.locator("canvas");
+  await tutorialCanvas.waitFor({ state: "visible", timeout: 120000 });
+  await tutorialCanvas.click({ position: { x: 8, y: 8 } });
+  await page.waitForTimeout(45000); // art bake and tutorial initialization
+  await page.waitForFunction(() => window.__cfTutorialHeimdallComplete === true && window.__cfTutorialAnvilDeaths === 2, null, { timeout: 120000 });
+  await page.waitForFunction(() => window.__cfTutorialQaMode === true && window.__cfTutorialQaRefitPromptCleared === true, null, { timeout: 5000 });
+  report.checkpoints.push({ name: "heimdall-qa-entry-cleared-refit-instruction" });
+  const heimdallArrival = await capture("09-tutorial-heimdall-arrival");
+  assertNotBlank("tutorial-heimdall-arrival-rendered", heimdallArrival);
+  assertVisualChange("tutorial-heimdall-arrival-scene", battle, heimdallArrival, 0.01);
+  report.checkpoints.push({ name: "tutorial-heimdall-arrival-captured" });
 } catch (error) {
   report.failure = String(error?.stack ?? error);
   try { await page.screenshot({ path: `${out}/failure.png`, fullPage: true }); } catch {}
