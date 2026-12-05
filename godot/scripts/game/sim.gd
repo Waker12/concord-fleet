@@ -1471,6 +1471,7 @@ func _adopt_warped_units(team: String, group: Array) -> void:
 		u.slot = safe
 		u.has_slot = true
 		L.units.append(u)
+		L.rows = maxf(float(L.rows), u.line_off.y + u.length + 54.0)
 		reserved.append([safe, u.rad + 12.0])
 
 ## Join a nearby friendly deployment when it is already assembling; otherwise keep a separate group.
