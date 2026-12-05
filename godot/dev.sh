@@ -127,7 +127,7 @@ case "$command" in
     ;;
   qa)
     check
-    test_suites combat campaign strategic prologue bestiary refit
+    test_suites combat campaign strategic prologue bestiary refit audio
     echo
     echo "ALL CONCORD FLEET QA CHECKS PASSED"
     ;;
