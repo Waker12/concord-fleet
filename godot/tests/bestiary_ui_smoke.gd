@@ -81,12 +81,20 @@ func _ready() -> void:
 	if heimdall.parts.size() < 130 or heimdall.engines.size() != 4 or heimdall.turrets.size() != 12:
 		_fail("Heimdall concept geometry, propulsion pods or weapon hardpoints are incomplete.")
 		return
-	var bow_apertures := 0
+	var bow_emitters: Array = []
+	var white_cores := 0
 	for part in heimdall.parts:
 		if str(part.get("c", "")) == "wave" and part.has("circ"):
-			bow_apertures += 1
-	if bow_apertures != 4:
-		_fail("Heimdall bow must retain its four positron-aperture details.")
+			bow_emitters.append(part)
+		if str(part.get("c", "")) == "W" and part.has("circ"):
+			white_cores += 1
+	if bow_emitters.size() != 1 or white_cores < 1:
+		_fail("Heimdall bow must have one recessed positron muzzle and a bright focal core.")
+		return
+	var muzzle: Dictionary = bow_emitters[0]
+	var muzzle_center: Array = muzzle.circ
+	if absf(float(muzzle_center[0])) > 0.1 or float(muzzle_center[1]) > -82.0 or float(muzzle_center[2]) < 2.3:
+		_fail("Heimdall positron muzzle is off-center or too small to read at battle scale.")
 		return
 	if heimdall.salvo.is_empty() or heimdall.salvo[0].get("pts", []).size() != 12:
 		_fail("Heimdall hull must retain all twelve paired rocket launch points.")
