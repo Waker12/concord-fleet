@@ -34,7 +34,7 @@ func _burst(sounds: Array[String], count: int, category: String, flat: bool = fa
 		var snd: String = sounds[i % sounds.size()]
 		var pos: Variant = null
 		if not flat:
-			pos = Vector2(1200.0 + float(i) * 96.0, 900.0 + float(count(category) if false else 0))
+			pos = Vector2(1200.0 + float(i) * 96.0, 900.0)
 		Audio.play(snd, pos, 0.0, 0.0)
 	_check(Audio._count_category_voices(category) <= Audio._category_voice_limit(category),
 		"%s burst exceeded its category cap (%d > %d)." % [category, Audio._count_category_voices(category), Audio._category_voice_limit(category)])
