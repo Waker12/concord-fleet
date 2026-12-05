@@ -466,3 +466,9 @@ Update this document when a meaningful feature is merged, a major design decisio
 - Browser Playwright QA passed on the prior head with no console/page errors or failed requests. Its 48-ship SwiftShader render sample showed 27.94 ms average simulation update, revealing that per-ship repeated all-unit avoidance scans were too costly in the Web runtime.
 - Consolidated closest-approach prediction into one pairwise pass per simulation tick. Each unit now consumes an accumulated avoidance vector; direct target pairs are excluded when a safe firing approach is active. Added a broad-phase reach check and replaced repeated ship-class lookups with cached unit size/role fields.
 - Re-run all six Godot suites, browser playthrough, Web export, Android export and performance benchmark on the optimized head before merge. The prior browser result does not validate this optimization.
+
+
+### Heimdall bow positron aperture refinement (2026-12-05, PR #105)
+- Replaced the four small bow ports with one centered, recessed positron muzzle. Concentric dark/metal collars frame a single cool-white energy aperture, giving the spinal weapon a clear focal point instead of a four-light cluster.
+- Updated both the HTML source hull and the Godot runtime ship data. The Bestiary smoke test now checks for one centered muzzle with a minimum readable aperture size and a bright core.
+- Ship statistics, turret hardpoints, missile launch positions, engines and weapon behavior remain unchanged.
