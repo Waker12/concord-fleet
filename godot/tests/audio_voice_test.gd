@@ -32,7 +32,7 @@ func _reset_audio(mobile: bool) -> void:
 
 func _burst(sounds: Array, count: int, category: String, flat: bool = false) -> void:
 	for i in count:
-		var snd: String = sounds[i % sounds.size()]
+		var snd: String = str(sounds[i % sounds.size()])
 		var pos: Variant = null
 		if not flat:
 			pos = Vector2(1200.0 + float(i) * 96.0, 900.0)
@@ -41,6 +41,10 @@ func _burst(sounds: Array, count: int, category: String, flat: bool = false) -> 
 		"%s burst exceeded its category cap (%d > %d)." % [category, Audio._count_category_voices(category), Audio._category_voice_limit(category)])
 	_check(Audio._count_active_voices() <= (Audio.MAX_GLOBAL_VOICES_MOBILE if Audio._mobile_runtime_cached else Audio.MAX_GLOBAL_VOICES),
 		"%s burst exceeded the shared global voice cap." % category)
+	var per_sound_limit: int = Audio.MAX_VOICES_PER_SOUND_MOBILE if Audio._mobile_runtime_cached else Audio.MAX_VOICES_PER_SOUND
+	for sound_name in sounds:
+		_check(Audio._count_sound_voices(str(sound_name)) <= per_sound_limit,
+			"%s exceeded its individual sound ceiling." % str(sound_name))
 
 func _test_desktop_category_caps() -> void:
 	_reset_audio(false)
