@@ -867,3 +867,6 @@ Next: node variety (siege / defend / assist / intercept framing, missions like B
 - Root cause of the benchmark shutdown leaks (PR #97): RefCounted cycles kept every finished battle alive (director <-> sim, FX callbacks capturing the sim, ships/drones referencing each other, per-tick caches). `Sim.dispose()` breaks them; `main._release_sim()` calls it before any new battle replaces the old one; `tests/perf.gd` disposes each scenario.
 - Evidence: per discarded battle 12-58 objects -> 0; verbose benchmark exit 1,196 -> 184 leaked instances (remaining: audio streams + one-time static caches at engine teardown). Regression in `sim_test.gd` (two disposed campaign battles must leave 0 objects, after a warm-up battle for lazy caches).
 - A disposed sim must not be updated again. Anything new that stores Callables or Object references on the sim or entities is covered generically by `_drop_refs`.
+
+### Web: cap phone pixel ratio at 2 (2026-12-05)
+- `godot/export_presets.cfg` `html/head_include` overrides `window.devicePixelRatio` to at most 2 on phones/tablets before Godot starts; desktops unchanged. Reason: user-reported "WebGL context lost" on iPhone 15 / vivo V27; the canvas rendered at full DPR 3. Check `window.__cfPixelRatioCap` in a phone's console to confirm it applied. Physical-device confirmation still needed.
