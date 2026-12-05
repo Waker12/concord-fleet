@@ -1,4 +1,13 @@
-# Handover: Concord Fleet (for the local Claude Code session)
+# Handover:
+
+# 5 December 2026 — Phone playtest checklist added
+
+- Added docs/PHONE_PLAYTEST_CHECKLIST.md for manual production testing on iPhone 15 Safari and vivo V27 Chrome.
+- Covers loading, WebGL context-loss capture, the window.__cfPixelRatioCap console check, touch controls, tactical pause, combat movement, tactical wings, audio listening and performance.
+- PR #99 (perf/mobile-pixel-ratio-cap) was open when this checklist was prepared; the production build on current main may therefore return undefined for window.__cfPixelRatioCap until that PR is merged and deployed.
+- No physical-device, visual, touch, audio or device-performance verification was performed as part of writing this checklist.
+
+ Concord Fleet (for the local Claude Code session)
 
 ## 4 December 2026 — Large-battle simulation hot-loop pass (#36, PR pending)
 
