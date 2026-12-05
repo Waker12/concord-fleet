@@ -18,6 +18,7 @@ Concord Fleet developer toolkit
   ./godot/dev.sh test combat       Combat simulation regression
   ./godot/dev.sh test campaign    Campaign progression and seeded runs
   ./godot/dev.sh test strategic    Live campaign integration and strategic war
+  ./godot/dev.sh test movement|shipmove|formation|deployment|strategicai  Fleet/AI/warp suites
   ./godot/dev.sh test prologue     Complete prologue flow
   ./godot/dev.sh test bestiary     Bestiary UI and roster smoke test
   ./godot/dev.sh test refit        Refit UI and equipment smoke test
@@ -31,6 +32,7 @@ Environment:
   GODOT_BIN=/path/to/godot        Select Godot executable
   TIMEOUT_BIN=/path/to/timeout    Select timeout executable
   QA_LOG_DIR=/path/to/logs        Override diagnostic log directory
+  QA_VERBOSE=1                    Stream full test output (default: quiet, PASS/FAIL only)
 USAGE
 }
 
@@ -47,11 +49,17 @@ run_logged() {
   local label="$1" seconds="$2" log
   log="$LOG_DIR/$(date -u +%Y%m%dT%H%M%SZ)-${label//[^a-zA-Z0-9_-]/_}.log"
   shift 2
-  echo
-  echo "===== $label (timeout: ${seconds}s) ====="
-  echo "Log: $log"
   local status=0
-  "$TIMEOUT_BIN" "${seconds}s" "$@" 2>&1 | tee "$log" || status=$?
+  if [[ "${QA_VERBOSE:-0}" == "1" ]]; then
+    echo
+    echo "===== $label (timeout: ${seconds}s) ====="
+    echo "Log: $log"
+    "$TIMEOUT_BIN" "${seconds}s" "$@" 2>&1 | tee "$log" || status=$?
+  else
+    # Quiet by default: full output goes to the log; only PASS/FAIL plus diagnostics reach the console.
+    "$TIMEOUT_BIN" "${seconds}s" "$@" >"$log" 2>&1 || status=$?
+    (( status == 0 )) || echo "Log: $log"
+  fi
   if (( status == 0 )); then
     echo "PASS: $label"
     return 0

@@ -5,6 +5,7 @@ Battlevoid: Harbinger-style ship-to-ship combat. A finished HTML5 canvas prototy
 `art/`; a playable **Godot 4.7.2 port** lives in `godot/` (landscape on phone and PC).
 
 **Read `DEVELOPMENT_HISTORY.md` first** for the project's complete history, shipped milestones, architecture evolution and current design direction. Then read `HANDOVER.md` (current state, Ziva MCP tooling, gotchas, roadmap). Keep the history updated for meaningful milestones as required by `AGENTS.md`.
+To keep usage low, see `godot/TESTING.md` (run only the suite matching your change; `dev.sh` is quiet by default).
 Load the `space-tow-rts` skill for house rules, plus the godot-* / game-* skills in
 `.claude/skills/` for technique. **Always research first** (web) before designing new content.
 
