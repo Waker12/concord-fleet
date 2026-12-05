@@ -822,13 +822,13 @@ func _ready() -> void:
 	var asked: Array = []
 	ws.assist.connect(func(tm): asked.append(tm))
 	var pre_war_line_ids: Dictionary = {}
-	for line_id in ws.lines.keys():
-		pre_war_line_ids[line_id] = true
+	for existing_line_id in ws.lines.keys():
+		pre_war_line_ids[existing_line_id] = true
 	ws.director._ev_warzone()
 	var war_lines: Array = []
-	for line_id in ws.lines.keys():
-		if not pre_war_line_ids.has(line_id):
-			war_lines.append(ws.lines[line_id])
+	for created_line_id in ws.lines.keys():
+		if not pre_war_line_ids.has(created_line_id):
+			war_lines.append(ws.lines[created_line_id])
 	var war_line_counts: Array = war_lines.map(func(L): return L.units.size())
 	var war_ok: bool = war_lines.size() == 2 and war_lines.all(func(L): return L.units.size() >= 6) and ws.director.war_t > 0.0
 	var big_blue = null
