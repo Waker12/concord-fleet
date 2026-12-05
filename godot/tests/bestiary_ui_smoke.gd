@@ -73,6 +73,24 @@ func _ready() -> void:
 		if DB.ships[ship_id].parts.size() < 40:
 			_fail("Hero hull geometry did not load for " + ship_id)
 			return
+	var heimdall: Dictionary = DB.ships["heimdall"]
+	var heimdall_bounds: Dictionary = heimdall.bounds
+	if float(heimdall_bounds.hw) < 46.5 or float(heimdall_bounds.top) > -87.5 or float(heimdall_bounds.bot) < 84.5:
+		_fail("Heimdall does not match the wide-shouldered, long-spine reference silhouette.")
+		return
+	if heimdall.parts.size() < 130 or heimdall.engines.size() != 4 or heimdall.turrets.size() != 12:
+		_fail("Heimdall concept geometry, propulsion pods or weapon hardpoints are incomplete.")
+		return
+	var bow_apertures := 0
+	for part in heimdall.parts:
+		if str(part.get("c", "")) == "wave" and part.has("circ"):
+			bow_apertures += 1
+	if bow_apertures != 4:
+		_fail("Heimdall bow must retain its four positron-aperture details.")
+		return
+	if heimdall.salvo.is_empty() or heimdall.salvo[0].get("pts", []).size() != 12:
+		_fail("Heimdall hull must retain all twelve paired rocket launch points.")
+		return
 	if DB.ships["tyrant"].turrets.size() != 4:
 		_fail("Tyrant's existing four flak turret mounts changed count.")
 		return
