@@ -1282,7 +1282,9 @@ func warp_group_at(team: String, ships: Array, at: Vector2, tag := -1) -> Array:
 	var valid: Array = ships.filter(func(ship): return DB.U.has(str(ship.get("id", ""))))
 	if valid.is_empty():
 		return []
-	var line_id := new_line(team, 0.0, 0.0, at.y, at.x)
+	var line_id := _deployment_line_for(team, at)
+	if line_id < 0:
+		line_id = new_line(team, 0.0, 0.0, at.y, at.x)
 	warp_line(line_id, valid, true, 0.0, tag)
 	var out: Array = lines.get(line_id, {}).get("units", []).duplicate()
 	for u in out:
@@ -1400,7 +1402,9 @@ func warp_group(team: String, ships: Array, mode := "", tag := -1) -> String:
 	var valid: Array = ships.filter(func(ship): return DB.U.has(str(ship.get("id", ""))))
 	if valid.is_empty():
 		return mode
-	var line_id := new_line(team, 0.0, 0.0, c.y, c.x)
+	var line_id := _deployment_line_for(team, c)
+	if line_id < 0:
+		line_id = new_line(team, 0.0, 0.0, c.y, c.x)
 	warp_line(line_id, valid, false, 0.25, tag)
 	var big := 0
 	for ship in valid:
@@ -1431,6 +1435,20 @@ func new_line(team: String, hold: float, depth: float, at_y := INF, at_x := INF)
 	_line_n += 1
 	lines[_line_n] = {"team": team, "x": DB.CX if at_x == INF else clampf(float(at_x), 40.0, DB.W - 40.0), "y": edge + fw * depth if at_y == INF else clampf(float(at_y), 50.0, DB.H - 50.0), "hold": hold, "units": [], "pending": 0, "rows": 0.0}
 	return _line_n
+
+## Join a nearby friendly deployment when it is already assembling; otherwise keep a separate group.
+func _deployment_line_for(team: String, at: Vector2) -> int:
+	var best_id := -1
+	var best_distance := 220.0
+	for id in lines:
+		var line: Dictionary = lines[id]
+		if line.team != team or (line.units.is_empty() and int(line.pending) <= 0):
+			continue
+		var distance: float = Vector2(float(line.get("x", DB.CX)), float(line.y)).distance_to(at)
+		if distance < best_distance:
+			best_distance = distance
+			best_id = int(id)
+	return best_id
 
 ## Warp `ships` into line `id` as new rows behind the ones already there.
 ## Squad wedge: leader first, then wingmates beside and behind (x across, y rows back), scaled by the leader's size.
