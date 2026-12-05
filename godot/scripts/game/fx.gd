@@ -258,7 +258,10 @@ func beam(from: Callable, to: Callable, dur: float, o := {}) -> void:
 
 func lance(fget: Callable, aget: Callable, length: float, dur: float, o := {}) -> void:
 	var style: String = str(o.get("style", ""))
-	beams.append({"k": "lance", "fget": fget, "aget": aget, "len": length, "life": dur, "max": dur, "w": o.get("w", 9.0), "col": o.get("col", Color("#8fb0ff")), "tick": 0.0, "style": style, "fx_ticks": 0, "alive": o.get("alive"), "on_tick": o.get("on_tick")})
+	var beam := {"k": "lance", "fget": fget, "aget": aget, "len": length, "life": dur, "max": dur, "w": o.get("w", 9.0), "col": o.get("col", Color("#8fb0ff")), "tick": 0.0, "style": style, "fx_ticks": 0, "on_tick": o.get("on_tick")}
+	if o.get("alive") is Callable:
+		beam["alive"] = o.get("alive")
+	beams.append(beam)
 	if style == "positron":
 		var muzzle: Vector2 = fget.call()
 		flash(muzzle, 28.0, Color("#a9cfff"), 0.16)
