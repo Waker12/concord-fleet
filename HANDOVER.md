@@ -1,5 +1,14 @@
 # Handover: Concord Fleet (for the local Claude Code session)
 
+## 5 December 2026 — Heimdall concept-model rebuild (standalone PR pending)
+
+- Branch: `chatgpt/heimdall-concept-model`. Isolated from the broader AI/warp rewrite in PR #104; only Heimdall artwork/runtime data and its Bestiary regression are changed.
+- `art/ships.js` is the source of truth. `godot/data/ships.json` carries the matching Heimdall export for the Godot runtime.
+- The top-down hull now follows the supplied concept: long narrow armored spine, very wide angular shoulder decks, four-aperture positron bow, stepped aft citadel, lower twin engine pods and dense steel/cyan surface detailing. Geometry: 134 detail parts, 4 engines, 12 turret hardpoints, 12 missile positions.
+- Stats, weapon definitions/order, class, roster and campaign/save data are not changed.
+- Added geometry regression to `godot/tests/bestiary_ui_smoke.gd`. Run `./godot/dev.sh check` then `./godot/dev.sh test bestiary`; run full `./godot/dev.sh qa` and Web export before integration.
+- Automated checks and rendered visual review: pending on the PR. A headless pass cannot confirm the silhouette quality at in-game zoom.
+  
 ## 4 December 2026 — Large-battle simulation hot-loop pass (#36, PR pending)
 
 Baseline captured on main commit `2756715b4bb5fbccc85a6e53854cb4aa83c0e12b`, Godot 4.7.2 CI benchmark: p95 was 1.179 ms (12 ships), 3.154 ms (32 ships), and 5.262 ms (48 ships). At 48 ships, formation assignment averaged 236.7 µs/call, target acquisition 8.30 µs/call, steering 10.96 µs/call, and inclusive unit update 72.42 µs/call. The prior fixture omitted strategic AI because it used a campaign-only workload.
