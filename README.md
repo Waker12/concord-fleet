@@ -17,7 +17,7 @@ All coding and QA agents must read `DEVELOPMENT_HISTORY.md` before starting. Upd
 
 ## Contributing and parallel development
 
-See [the agent workflow](.github/AGENT_WORKFLOW.md) and [task template](.github/AGENT_TASK_TEMPLATE.md) before splitting work across coding agents. Keep tasks on separate branches/worktrees with explicit file ownership.
+See [the agent workflow](.github/AGENT_WORKFLOW.md) and [task template](.github/AGENT_TASK_TEMPLATE.md) before splitting work across coding agents. ChatGPT's role and current priorities are in [docs/CHATGPT_JOB_DESCRIPTION.md](docs/CHATGPT_JOB_DESCRIPTION.md). Keep tasks on separate branches/worktrees with explicit file ownership.
 
 ## Run and test
 
