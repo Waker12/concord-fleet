@@ -29,7 +29,8 @@ See [the agent workflow](.github/AGENT_WORKFLOW.md) and [task template](.github/
   - `./godot/dev.sh test strategic` — run live campaign and strategic-war tests.
   - `./godot/dev.sh test prologue` — run the complete prologue flow test.
   - `./godot/dev.sh test bestiary` — run Bestiary UI and roster smoke tests.
-  - `./godot/dev.sh test all` — checks plus all five QA suites.
+  - `./godot/dev.sh test audio` — audio voice limits, priority stealing, coalescing and impact cooldown regression.
+  - `./godot/dev.sh test all` — checks plus all seven QA suites.
   - `./godot/dev.sh qa` — same complete QA suite, with concise failure diagnostics.
   - `./godot/dev.sh bench` — headless 6/16/24-ship-per-side simulation benchmark; measures simulation CPU time only.
   - `./godot/dev.sh bench-render` — visible rendered stress test at 12/32/48 ships with real ship artwork and impact VFX; records frame-time percentiles, draw calls, render objects and available texture/video memory monitors to JSON. For the exported Web build, append `?renderbench=1` to the game URL; tap the Download JSON Report button when the run completes to save the report. Run on the target phone/browser for representative results; do not use headless mode for device-performance conclusions.
