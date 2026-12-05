@@ -266,9 +266,11 @@ func lance(fget: Callable, aget: Callable, length: float, dur: float, o := {}) -
 		ring(muzzle, 7.0, 38.0, Color("#8dbbff"), 0.28, 2.2)
 		spark(muzzle, 7, Color("#cde5ff"), 230.0, 0.28)
 		kick(4.8)
+		snd("wave_fire", muzzle, 2.0)
+		snd("beam_long", muzzle, 1.4)
 	else:
 		kick(3.0)
-	snd("beam_long", fget.call(), 2.0)
+		snd("beam_long", fget.call(), 2.0)
 
 ## A bounded, pooled-looking impact signature for the positron beam. The main damage
 ## path handles shield/hull impacts; this adds one readable energy disruption pulse.
@@ -277,6 +279,7 @@ func positron_impact(p: Vector2, from: Vector2) -> void:
 		return
 	var incoming: Vector2 = (p - from).normalized()
 	var col := Color("#a9d7ff")
+	_impact_trace(p, incoming, col, 24.0, 2.2)
 	flash(p, 15.0, col, 0.14)
 	flash(p, 4.5, Color.WHITE, 0.055)
 	ring(p, 3.0, 28.0, col, 0.24, 1.8)
