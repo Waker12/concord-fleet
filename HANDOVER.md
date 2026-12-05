@@ -879,3 +879,9 @@ Next: node variety (siege / defend / assist / intercept framing, missions like B
 
 ### Web: cap phone pixel ratio at 2 (2026-12-05)
 - `godot/export_presets.cfg` `html/head_include` overrides `window.devicePixelRatio` to at most 2 on phones/tablets before Godot starts; desktops unchanged. Reason: user-reported "WebGL context lost" on iPhone 15 / vivo V27; the canvas rendered at full DPR 3. Check `window.__cfPixelRatioCap` in a phone's console to confirm it applied. Physical-device confirmation still needed.
+
+
+### Heimdall bow positron refinement (2026-12-05, PR #105)
+- The bow no longer uses four small glowing ports. It now has one recessed central aperture with layered dark/metal collars and a bright wave core; this should read as a single spinal positron cannon at normal battle zoom.
+- Updated `art/ships.js` and `godot/data/ships.json` plus the Bestiary smoke assertions. Runtime geometry count is now 131 parts (still above the 130-part floor); bounds, engines, turrets, missile points and combat values are unchanged.
+- Verify the latest browser screenshot at normal battle zoom before merge. The code-level regression checks emitter position/count/size, but does not replace visual sign-off.
