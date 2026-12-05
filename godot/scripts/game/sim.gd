@@ -1405,57 +1405,23 @@ func warp_group(team: String, ships: Array, mode := "", tag := -1) -> String:
 			c = Vector2(DB.CX + randf_range(-0.2, 0.2) * DB.W, DB.H - 110.0 if fw < 0.0 else 110.0)
 		_:
 			c = Vector2(DB.CX + randf_range(-0.15, 0.15) * DB.W, mine.ay - fw * 70.0)
+	c.x = clampf(c.x, 80.0, DB.W - 80.0)
 	c.y = clampf(c.y, 70.0, DB.H - 70.0)
+	var valid: Array = ships.filter(func(ship): return DB.U.has(str(ship.get("id", ""))))
+	if valid.is_empty():
+		return mode
+	# Every tactical warp group now owns a persistent, local battle line.
+	# The line's anchor is the actual deployment point, not the faction's map-edge anchor.
+	var line_id: int = new_line(team, 0.0, 0.0, c.y, c.x)
+	warp_line(line_id, valid, false, 0.25, tag)
 	var col: Color = DB.TEAMS[team].e
-	var big := 0
-	var k := 0
-	var placed: Array = []   # [pos, radius] of this group's drop points
-	var row_y := 0.0
-	var row_w := 0.0
-	var row_n := 0
-	var row_depth := 0.0
-	for i in ships.size():
-		var sid: String = ships[i].id
-		if not DB.U.has(sid):
-			continue
-		var cl: String = DB.ship_class(sid)
-		var sc: float = float(DB.U[sid].sc)
-		var rr: float = DB.ships[sid].bounds.hw * sc + 14.0
-		var ll: float = (DB.ships[sid].bounds.bot - DB.ships[sid].bounds.top) * sc
-		if row_n >= 3:
-			row_y += row_depth + 24.0
-			row_w = 0.0
-			row_n = 0
-			row_depth = 0.0
-		var p := c + Vector2(row_w + rr - 1.5 * rr * (1 if row_n == 0 else 0), -fw * row_y)
-		if row_n > 0:
-			p.x = c.x + (row_w + rr) * (1.0 if row_n % 2 == 1 else -1.0)
-		row_w += rr * 2.0 if row_n > 0 else rr
-		row_n += 1
-		row_depth = maxf(row_depth, ll)
-		p = Vector2(clampf(p.x, 30.0, DB.W - 30.0), clampf(p.y, 50.0, DB.H - 50.0))
-		p = _safe_spawn_position(p, rr, null, placed, true)
-		if p == Vector2.INF:
-			continue
-		placed.append([p, rr])
-		var rot: float = 0.0 if team == "blue" else PI
-		var dur: float = WARP_T[cl] + k * 0.25
-		var ln: float = (DB.ships[sid].bounds.bot - DB.ships[sid].bounds.top) * float(DB.U[sid].sc)
-		fx.warp_in(p, rot, ln, col, dur)
-		pending_warps.append({"team": team, "ship": ships[i], "pos": p, "rot": rot, "t": dur, "cls": cl, "tag": tag})
-		big = maxi(big, {"light": 0, "medium": 1, "large": 2, "capital": 3}[cl])
-		k += 1
-	if k > 0:
-		# detection: everyone hears it coming
-		fx.snd("horn_ally" if team == "blue" else "horn_foe", c)
-		if team != "blue":
-			Audio.play("klaxon")
-		else:
-			Audio.play("alert")
-		if big >= 2:
-			Audio.play("warp_in")
-			cinematic.emit(c)
-		callout(c, col)
+	var largest := 0
+	for ship in valid:
+		var cl: String = DB.ship_class(str(ship.id))
+		largest = maxi(largest, {"light": 0, "medium": 1, "large": 2, "capital": 3}[cl])
+	if largest >= 2:
+		cinematic.emit(c)
+	callout(c, col)
 	return mode
 
 # ------------------------------------------------------------------ battle lines
@@ -1465,11 +1431,11 @@ var lines := {}
 var _line_n := 0
 
 ## Create a battle line for `team` at its own map edge. `depth` = how many px of rows it will need behind its front.
-func new_line(team: String, hold: float, depth: float, at_y := INF) -> int:
+func new_line(team: String, hold: float, depth: float, at_y := INF, at_x := DB.CX) -> int:
 	var fw := fwd_of(team)
 	var edge: float = DB.H - 90.0 if fw < 0.0 else 90.0
 	_line_n += 1
-	lines[_line_n] = {"team": team, "y": edge + fw * depth if at_y == INF else at_y, "hold": hold, "units": [], "pending": 0, "rows": 0.0}
+	lines[_line_n] = {"team": team, "x": at_x, "y": edge + fw * depth if at_y == INF else at_y, "hold": hold, "units": [], "pending": 0, "rows": 0.0}
 	return _line_n
 
 ## Warp `ships` into line `id` as new rows behind the ones already there.
@@ -1489,7 +1455,7 @@ func _squad_slot_width(squad: Array) -> float:
 
 ## Warp `items` into line `id` as new rows behind the ones already there. An item is a ship dict, or
 ## {"squad": [ship dicts]} for a group that flies as a wedge in one place in the line (leader first).
-func warp_line(id: int, items: Array, instant := false, stagger_interval := 0.1) -> void:
+func warp_line(id: int, items: Array, instant := false, stagger_interval := 0.1, fleet_tag := -1) -> void:
 	if not lines.has(id):
 		return
 	var L: Dictionary = lines[id]
@@ -1536,7 +1502,7 @@ func warp_line(id: int, items: Array, instant := false, stagger_interval := 0.1)
 			var squad_width: float = _squad_slot_width(sq)
 			widths.append(squad_width)
 			row_width += squad_width
-		var cursor: float = DB.CX - row_width * 0.5
+		var cursor: float = float(L.get("x", DB.CX)) - row_width * 0.5
 		for i in n:
 			var sq: Array = row[i]
 			var x: float = cursor + float(widths[i]) * 0.5
@@ -1568,7 +1534,7 @@ func warp_line(id: int, items: Array, instant := false, stagger_interval := 0.1)
 						L.units.append(u)
 				else:
 					fx.warp_in(p, rot, ln, col, dur)
-					pending_warps.append({"team": team, "ship": ship, "pos": p, "rot": rot, "t": dur, "cls": cl, "tag": -1, "line": id, "lo": lo})
+					pending_warps.append({"team": team, "ship": ship, "pos": p, "rot": rot, "t": dur, "cls": cl, "tag": fleet_tag, "line": id, "lo": lo})
 					L.pending += 1
 				big = maxi(big, {"light": 0, "medium": 1, "large": 2, "capital": 3}[cl])
 				k += 1
