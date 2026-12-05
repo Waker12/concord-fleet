@@ -1274,7 +1274,7 @@ func queue_tutorial_warp_group(team: String, ships: Array, y: float, interval :=
 	var valid: Array = ships.filter(func(ship): return DB.U.has(str(ship.get("id", ""))))
 	if valid.is_empty():
 		return 0
-	var line_id := new_line(team, 0.0, 0.0, y, center.x)
+	var line_id := new_line(team, 0.0, 0.0, y, DB.CX)
 	warp_line(line_id, valid, false, interval)
 	return int(lines.get(line_id, {}).get("pending", 0))
 
