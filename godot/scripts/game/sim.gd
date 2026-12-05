@@ -2891,7 +2891,7 @@ func fire_weapon(u, w: Dictionary, tg) -> float:   # u: a ship, or a weapon stat
 						if fx.t - last_impact >= 0.18:
 							impact_last[impact_key] = fx.t
 							fx.positron_impact(e.pos, f)
-				previous_angle[0] = a
+					previous_angle[0] = a
 				fx.lance(
 					func(): return nose.call() if u.alive else u.pos,
 					func(): return u.rot - PI / 2.0,
