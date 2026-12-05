@@ -3407,13 +3407,18 @@ func _fleet_deployment_center(team: String) -> Vector2:
 	return Vector2(DB.CX, DB.H * (0.72 if team == "blue" else 0.28))
 
 func warp_in(team: String, id: String) -> Vector2:
+	if not DB.U.has(id):
+		return Vector2.INF
 	var order: Dictionary = DB.warp_of(id)
 	var def: Dictionary = DB.U[id]
 	var fw: float = fwd_of(team)
 	var center := _fleet_deployment_center(team)
 	var y: float = clampf(center.y - fw * (120.0 if def.get("cap", 0) else 80.0), 60.0, DB.H - 60.0)
+	# Most hulls do not have a dedicated WARP entry. They can still be deployed
+	# through a relay as a single ship; only authored orders override count/cooldown.
+	var count: int = maxi(1, int(order.get("n", 1)))
 	var items: Array = []
-	for i in int(order.n):
+	for i in count:
 		items.append({"id": id})
 	var line_id := _deployment_line_for(team, Vector2(center.x, y))
 	if line_id < 0:
@@ -3422,7 +3427,8 @@ func warp_in(team: String, id: String) -> Vector2:
 	if def.get("exp", 0):
 		pending[team] = true
 		fx.at(2.6, func(): pending[team] = false)
-	wcd[team][id] = order.cd
+	if not order.is_empty():
+		wcd[team][id] = float(order.get("cd", 0.0))
 	return Vector2(center.x, y)
 
 # ------------------------------------------------------------------ field of control & placement
