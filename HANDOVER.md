@@ -1,5 +1,13 @@
 # Handover:
 
+## 5 December 2026 — Phone pixel-ratio cap merged and deployed
+
+- PR #99 merged into main as daf47b45dda943cb1d9f6c59fdb772859eff0283. Production workflow 47499535200 completed successfully, including Web export, all QA suites, benchmark and GitHub Pages publish.
+- Production should now expose window.__cfPixelRatioCap after a full reload. Physical iPhone 15 and vivo V27 validation is still outstanding.
+- docs/PHONE_PLAYTEST_CHECKLIST.md was updated to reflect the merged/deployed state. Its ratio examples remain simulated UA checks, not device measurements.
+
+
+
 # 5 December 2026 — Phone playtest checklist added
 
 - Added docs/PHONE_PLAYTEST_CHECKLIST.md for manual production testing on iPhone 15 Safari and vivo V27 Chrome.
