@@ -1598,8 +1598,10 @@ func warp_line(id: int, items: Array, instant := false, stagger_interval := 0.1,
 		callout(Vector2(DB.CX, float(L.y)), col)
 
 ## Split a wide engaged deployment into two independently advancing wings.
-## Only split once, and only when hostile contacts occupy clearly separate sectors.
-func _split_engaged_line(id: int) -> bool:
+## Only split once, and only when hostile contacts occupy clearly separate sectors. Only contacts inside this
+## line's own engagement envelope count (ahead of it and within reach, the same rule `_update_lines` uses to
+## decide it is engaged): distant hostiles elsewhere in the sector must not fragment a line fighting one group.
+func _split_engaged_line(id: int, rng: float) -> bool:
 	if not lines.has(id):
 		return false
 	var L: Dictionary = lines[id]
@@ -1611,14 +1613,17 @@ func _split_engaged_line(id: int) -> bool:
 	var hostile_min_x: float = INF
 	var hostile_max_x: float = -INF
 	var hostile_count := 0
+	var fw_line: float = fwd_of(L.team)
+	var anchor := Vector2(float(L.get("x", DB.CX)), float(L.y))
+	var reach: float = maxf(rng * 1.35, 180.0)
 	for enemy in enemies_of(L.team):
-		if not enemy.alive:
+		if not enemy.alive or (enemy.pos.y - anchor.y) * fw_line <= -40.0 or anchor.distance_to(enemy.pos) >= reach:
 			continue
 		hostile_min_x = minf(hostile_min_x, enemy.pos.x)
 		hostile_max_x = maxf(hostile_max_x, enemy.pos.x)
 		hostile_count += 1
 	for station in stations:
-		if station.alive and hostile(L.team, station.team):
+		if station.alive and hostile(L.team, station.team) and (station.pos.y - anchor.y) * fw_line > -40.0 and anchor.distance_to(station.pos) < reach:
 			hostile_min_x = minf(hostile_min_x, station.pos.x)
 			hostile_max_x = maxf(hostile_max_x, station.pos.x)
 			hostile_count += 1
@@ -1698,7 +1703,7 @@ func _update_lines(dt: float) -> void:
 				engagement_x = e.pos.x
 				engagement_y = e.pos.y
 				engagement_distance = enemy_distance
-		if engaged and not lag and _split_engaged_line(int(id)):
+		if engaged and not lag and _split_engaged_line(int(id), rng):
 			continue   # the new wings establish independent anchors on the next simulation tick
 		if not engaged:
 			for station in stations:

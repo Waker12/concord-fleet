@@ -1,11 +1,15 @@
 # Concord Fleet — Development History
 
-Last updated: 3 December 2026  
+Last updated: 5 December 2026  
 Repository: [Waker12/concord-fleet](https://github.com/Waker12/concord-fleet)  
 Current engine: Godot 4.7.2, typed GDScript  
 Current default branch: `main`
 
 This document records the project's evolution from the original HTML prototype through the Godot port, the GitHub migration, the major feature and engineering milestones, and the current development direction. It combines the repository's commit/PR history with the project's maintained `HANDOVER.md` and recorded design decisions.
+
+## 5 December 2026 — Tactical battle-line subgroups (PR #95)
+
+Engaged persistent battle lines of eight or more ships can split once into two independently anchored wings (at least four ships each) when the hostile contacts they face are spread at least 320 px across the lane. Review found the first version measured that spread across every hostile ship and station in the sector, so a single distant contact could fragment a line fighting one nearby group; a headless probe reproduced it (one Paladin 216 px away plus one Wasp 1,157 px away split an 8-ship line). The split now counts only contacts inside the line's own engagement envelope (ahead of the anchor and within `max(rng * 1.35, 180)`, the same rule `_update_lines` uses to decide engagement). Regression: `_test_engaged_line_ignores_distant_contacts()` in `godot/tests/movement_trace_test.gd`; the original wide-front test still splits into two lines of four. Verified locally with Godot 4.7.2 (`movement_trace_test.tscn`, 27 checks, exit 0) before push; merge status and CI are recorded in the PR. No visual or device review yet.
 
 ## 4 December 2026 — Evidence-led simulation hot-loop optimization (#36, PR pending)
 
