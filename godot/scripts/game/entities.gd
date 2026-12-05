@@ -65,8 +65,9 @@ class Unit extends Body:
 	var cds: Array[float] = []
 	var jitter := 0.0
 	var cl := 0.0
-	var st := "form"
-	var st_t := 1.2
+	var ctl := 0               # ShipControl.State: the one explicit behaviour state of this hull
+	var tgt_t := 0.0           # seconds until the target may be re-evaluated (stable targeting)
+	var run_side := 0.0        # light hulls: committed lateral side of the current attack run
 	var shots := 0
 	var bwcd := 4.0
 	var siege_charge := 0.0
@@ -75,10 +76,13 @@ class Unit extends Body:
 	var siege_recoil := 0.0
 	var siege_target = null
 	var bubble_t := 0.0
-	var slot := Vector2.ZERO
-	var has_slot := false
-	var row_off := 0.0
-	var fall := false
+	var goal := Vector2.ZERO   # movement goal written by this ship's owner (its fleet, the player or a script)
+	var has_goal := false
+	var lane := Vector2.ZERO   # lane offset inside the owning fleet's frame (x lateral, y distance behind)
+	var fleet_id := -1         # BattleFleets fleet that owns this ship's goal (-1: none)
+	var scripted := false      # a director brain (pirates, old ones, convoy, derelicts) owns the goal
+	var regroup := false       # damaged: falling back behind the line to repair
+	var obj = null             # structural objective of a siege hull (its spinal weapon target)
 	var tgt: Body = null
 	var aim_tgt: Body = null
 	var dec_t := 0.0
@@ -99,7 +103,6 @@ class Unit extends Body:
 	var captain := false       # the player's own ship
 	var wing := false          # one of the captain's recruited wingmen (flies with the captain)
 	var od_t := 0.0            # Overdrive time left
-	var escort_of = null       # siege ship this unit is guarding
 	var tutorial_siege := false # scripted prologue siege hull; independent of temporary formation membership
 	var size := "m"
 	var ace := ""              # named commander / ace (gold tag, tougher, drops a bounty)
@@ -108,10 +111,6 @@ class Unit extends Body:
 	var sp_k := 1.0            # speed factor (crippled engines, immobile derelicts)
 	var wdis: Array = []       # weapon indices knocked out
 	var slow_t := 0.0          # harpooned: slowed while > 0
-	var hold_t := 0.0          # forming up: holds at hold_p while > 0 (director's clash, siege fleets)
-	var hold_p := Vector2.ZERO
-	var line := -1             # battle line this ship holds formation in (director set pieces)
-	var line_off := Vector2.ZERO   # x across the lane, y = rows back from the line's front
 	var fire_t := 0.0          # burning (plasma flamer): hull damage over time while > 0
 	var convoy := false        # escort-mission freighter (not part of any formation)
 	var wslot := -1            # wingman: its slot in your fleet formation (Sim.WING_SLOTS)

@@ -72,11 +72,10 @@ func _run_ai_profile() -> Dictionary:
 			var y := (875.0 + float(row) * 42.0) if side == "blue" else (785.0 - float(row) * 42.0)
 			sim.spawn(side, ship, Vector2(x, y), 0.0 if side == "blue" else PI)
 	# Exercise scheduled research, retool, expansion and base-growth branches once.
-	sim.ai_r = 0.01
-	sim.ai_t = 0.01
-	sim.ai_out = 0.01
-	sim.ai_build = 0.01
-	sim.ally_t = 0.01
+	sim.base_ai.research_t = 0.01
+	sim.base_ai.expand_t = 0.01
+	sim.base_ai.build_t = 0.01
+	sim.base_ai.retool_t = {"red": 0.01, "blue": 0.01}
 	var samples: Array[float] = []
 	samples.resize(SAMPLE_STEPS)
 	var total := 0.0

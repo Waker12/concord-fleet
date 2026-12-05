@@ -14,41 +14,6 @@ func _ready() -> void:
 	print("team membership cache: spawn invalidation and stable ordering=%s" % membership_cache_ok)
 	if not membership_cache_ok:
 		fails += 1
-	# Escort assignment keeps valid siege escorts, obeys the global budget and never returns duplicates.
-	var escort_probe := Sim.new("normal", false)
-	var siege_one: Ent.Unit = escort_probe.spawn("blue", "bombard", Vector2(420, 760), 0.0)[0]
-	var siege_two: Ent.Unit = escort_probe.spawn("blue", "breacher", Vector2(620, 760), 0.0)[0]
-	var escort_ships: Array = []
-	for i in range(6):
-		escort_ships.append(escort_probe.spawn("blue", "vanguard", Vector2(360.0 + float(i) * 35.0, 720.0), 0.0)[0])
-	escort_ships[0].escort_of = siege_two
-	var assigned_escorts: Array = escort_probe._assign_escorts([siege_one, siege_two], escort_ships, 1.0)
-	var assigned_ids: Dictionary = {}
-	var escort_duplicates := false
-	for e in assigned_escorts:
-		if assigned_ids.has(e.id):
-			escort_duplicates = true
-		assigned_ids[e.id] = true
-	var escort_assignment_ok: bool = assigned_escorts.size() == 3 and assigned_ids.size() == 3 \
-		and not escort_duplicates and escort_ships[0].escort_of == siege_two and assigned_escorts.has(escort_ships[0])
-	print("escort assignment: active assignment retained, budget respected, no duplicate escorts=%s" % escort_assignment_ok)
-	if not escort_assignment_ok:
-		fails += 1
-	# Escorts should acquire arriving reinforcements early and temporarily leave their
-	# battle-line slot to intercept them instead of passively orbiting the siege hull.
-	var escort_ai_probe := Sim.new("normal", false)
-	var enemy_siege: Ent.Unit = escort_ai_probe.spawn("red", "bombard", Vector2(DB.CX, 900.0), PI)[0]
-	var enemy_escort: Ent.Unit = escort_ai_probe.spawn("red", "vanguard", Vector2(DB.CX, 900.0), PI)[0]
-	var allied_arrival: Ent.Unit = escort_ai_probe.spawn("blue", "falchion", Vector2(DB.CX + 430.0, 900.0), 0.0)[0]
-	allied_arrival.warp_t = 2.0
-	enemy_escort.escort_of = enemy_siege
-	enemy_escort.line = 12
-	var escort_intercept_target: Ent.Body = escort_ai_probe.pick_target(enemy_escort)
-	var escort_intercept_ok: bool = escort_intercept_target == allied_arrival \
-		and escort_ai_probe._uses_combat_approach(enemy_escort, escort_intercept_target)
-	print("siege escort interception: warp-in arrival acquired beyond weapon range and escort breaks line to intercept=%s" % escort_intercept_ok)
-	if not escort_intercept_ok:
-		fails += 1
 	# Ordinary line ships should attack a base structure when it is in range, but
 	# switch back to a close hostile ship when their defensive screen is threatened.
 	var structure_ai_probe := Sim.new("normal", false)
@@ -59,14 +24,14 @@ func _ready() -> void:
 			other_structure.pos = regular_attacker.pos + Vector2(1800.0, 1800.0)
 	structure_ai_probe.flag.red.alive = false
 	enemy_structure.pos = regular_attacker.pos + Vector2(0.0, -180.0)
-	regular_attacker.line = 3
 	var screening_ship: Ent.Unit = structure_ai_probe.spawn("red", "vanguard", regular_attacker.pos + Vector2(180.0, 0.0), PI)[0]
-	var structure_assault_target: Ent.Body = structure_ai_probe._ordinary_combat_target(regular_attacker, screening_ship)
+	regular_attacker.tgt_t = 0.0
+	var structure_assault_target: Ent.Body = structure_ai_probe.targeting.select(regular_attacker, 0.1)
 	screening_ship.pos = regular_attacker.pos + Vector2(0.0, -80.0)
-	var close_defense_target: Ent.Body = structure_ai_probe._ordinary_combat_target(regular_attacker, screening_ship)
-	var regular_structure_ai_ok: bool = structure_assault_target == enemy_structure \
-		and structure_ai_probe._uses_combat_approach(regular_attacker, structure_assault_target) \
-		and close_defense_target == screening_ship
+	regular_attacker.tgt_t = 0.0
+	regular_attacker.tgt = null
+	var close_defense_target: Ent.Body = structure_ai_probe.targeting.select(regular_attacker, 0.1)
+	var regular_structure_ai_ok: bool = structure_assault_target == enemy_structure and close_defense_target == screening_ship
 	print("regular ship structure targeting: base assault=%s, close-range self-defence=%s" % [structure_assault_target == enemy_structure, close_defense_target == screening_ship])
 	if not regular_structure_ai_ok:
 		fails += 1
@@ -149,17 +114,17 @@ func _ready() -> void:
 	# Both factions hold when available force falls below 70% of hostile force.
 	# A side already holding needs 80% strength to resume, preventing threshold flicker.
 	var ratio_rules_ok: bool = (
-		Sim.should_hold_for_reinforcements(69.0, 100.0, false)
-		and not Sim.should_hold_for_reinforcements(70.0, 100.0, false)
-		and Sim.should_hold_for_reinforcements(75.0, 100.0, true)
-		and not Sim.should_hold_for_reinforcements(80.0, 100.0, true)
-		and not Sim.should_hold_for_reinforcements(0.0, 0.0, true)
+		BattleFleets.should_hold(69.0, 100.0, false)
+		and not BattleFleets.should_hold(70.0, 100.0, false)
+		and BattleFleets.should_hold(75.0, 100.0, true)
+		and not BattleFleets.should_hold(80.0, 100.0, true)
+		and not BattleFleets.should_hold(0.0, 0.0, true)
 	)
 	print("outgunned hold doctrine: 70 percent trigger / 80 percent resume / no-enemy release=%s" % ratio_rules_ok)
 	if not ratio_rules_ok:
 		fails += 1
-	# Campaign attackers must use the same doctrine; no home base is not a reason to charge
-	# an overwhelmingly stronger force. Arriving reinforcements restore their willingness to advance.
+	# Campaign attackers use the same doctrine: a side that is outgunned holds, and arriving
+	# reinforcements restore its willingness to advance (with hysteresis, both factions alike).
 	var doctrine_probe := Sim.new("normal", false, {"blue_flag": false, "red_flag": false,
 		"blue": [], "red": [], "lane": DB.H0, "width": DB.W0, "disable_director": true, "eng": {}})
 	var doctrine_blue: Ent.Unit = doctrine_probe.spawn("blue", "vanguard", Vector2(DB.CX, DB.H * 0.72), 0.0)[0]
@@ -168,18 +133,18 @@ func _ready() -> void:
 	doctrine_blue.sh = 0.0
 	doctrine_red.hp = 69.0
 	doctrine_red.sh = 0.0
-	doctrine_probe.formation("red", 0.0)
-	var red_holds_in_campaign: bool = doctrine_probe.F.red.out
+	doctrine_probe.fleets._refresh_hold()
+	var red_holds_in_campaign: bool = doctrine_probe.fleets.is_holding("red")
 	doctrine_red.hp = 75.0
-	doctrine_probe.formation("red", 0.0)
-	var red_waits_for_more_support: bool = doctrine_probe.F.red.out
+	doctrine_probe.fleets._refresh_hold()
+	var red_waits_for_more_support: bool = doctrine_probe.fleets.is_holding("red")
 	doctrine_red.hp = 80.0
-	doctrine_probe.formation("red", 0.0)
-	var red_rejoins_when_reinforced: bool = not doctrine_probe.F.red.out
+	doctrine_probe.fleets._refresh_hold()
+	var red_rejoins_when_reinforced: bool = not doctrine_probe.fleets.is_holding("red")
 	doctrine_red.hp = 100.0
 	doctrine_blue.hp = 69.0
-	doctrine_probe.formation("blue", 0.0)
-	var blue_holds_symmetrically: bool = doctrine_probe.F.blue.out
+	doctrine_probe.fleets._refresh_hold()
+	var blue_holds_symmetrically: bool = doctrine_probe.fleets.is_holding("blue")
 	print("symmetric battle doctrine: red attacker holds=%s, waits below resume margin=%s, resumes with reinforcements=%s, blue holds=%s" % [
 		red_holds_in_campaign, red_waits_for_more_support, red_rejoins_when_reinforced, blue_holds_symmetrically])
 	if not red_holds_in_campaign or not red_waits_for_more_support or not red_rejoins_when_reinforced or not blue_holds_symmetrically:
@@ -308,7 +273,9 @@ func _ready() -> void:
 	split_station.pos = Vector2(DB.CX, 800.0)
 	var split_ship: Ent.Unit = split_probe.spawn("red", "vanguard", Vector2(DB.CX + 80.0, 900.0), PI)[0]
 	split_ship.cl = 0.0
-	var split_targets: Dictionary = split_probe._siege_weapon_targets(split_bombard)
+	split_bombard.tgt_t = 0.0
+	var split_targets := {"weapons": split_probe.targeting.select(split_bombard, 0.1), "cannon": null}
+	split_targets.cannon = split_probe.targeting.cannon_target(split_bombard)
 	var split_ok: bool = split_targets.weapons == split_ship and split_targets.cannon == split_station
 	# A live hostile structure or flagship remains a valid structural objective;
 	# only fall back to ship-targeting after the entire hostile base is gone.
@@ -316,7 +283,10 @@ func _ready() -> void:
 		if structure.team == "red":
 			structure.alive = false
 	split_probe.flag.red.alive = false
-	var ship_fallback: Dictionary = split_probe._siege_weapon_targets(split_bombard)
+	split_bombard.tgt_t = 0.0
+	split_bombard.tgt = null
+	var ship_fallback := {"weapons": split_probe.targeting.select(split_bombard, 0.1), "cannon": null}
+	ship_fallback.cannon = split_probe.targeting.cannon_target(split_bombard)
 	var fallback_ok: bool = ship_fallback.weapons == split_ship and ship_fallback.cannon == split_ship
 	print("independent siege targeting: ordinary ship target=%s, cannon structure target=%s, ship fallback=%s" % [
 		split_targets.weapons == split_ship, split_targets.cannon == split_station, fallback_ok])
@@ -375,9 +345,13 @@ func _ready() -> void:
 		var st2: Ent.Station = ss2.stations.filter(func(s): return s.team == "red" and s.sid == "lightdock")[0]
 		su.pos = st2.pos + Vector2(0, su.def.rng * 0.8)
 		decoy.pos = su.pos + Vector2(0, -su.def.rng * 0.9)
-		var structure_priority: Ent.Body = ss2._siege_combat_target(su)
+		su.tgt_t = 0.0
+		var far_pick: Ent.Body = ss2.targeting.select(su, 0.1)
+		var structure_priority: Ent.Body = ss2.targeting.cannon_target(su) if su.def.has("siege_weapon") else far_pick
 		decoy.pos = su.pos + Vector2(0, -minf(80.0, su.def.rng * 0.35))
-		var close_target: Ent.Body = ss2._siege_combat_target(su)
+		su.tgt_t = 0.0
+		su.tgt = null
+		var close_target: Ent.Body = ss2.targeting.select(su, 0.1)
 		var near_ship_ok: bool = close_target == st2 if sid == "auger" else close_target == decoy
 		var target_rules_ok: bool = structure_priority == st2 and near_ship_ok
 		print("siege target check: %s structure-priority=%s close-defense=%s" % [sid, structure_priority == st2, near_ship_ok])
@@ -398,226 +372,6 @@ func _ready() -> void:
 	var dead_ends: bool = cs.over == "red" and cs.lost_by == "captain"
 	print("captain check: %.0f px from its order after 12 s, overdrive=%s, death ends the run=%s" % [moved, od_ok, dead_ends])
 	if moved > 40.0 or not od_ok or not dead_ends:
-		fails += 1
-	# A hull changing course through a full half-turn must keep way-on instead of stopping.
-	var turn_probe := Sim.new("normal", false, {"blue_flag": false, "red_flag": false, "blue": [], "red": [],
-		"lane": DB.H0, "width": DB.W0, "disable_director": true, "eng": {}})
-	var turn_units: Array = turn_probe.spawn_group("blue", [{"id": "vanguard"}], DB.H * 0.45, false, false)
-	var turn_ship: Ent.Unit = turn_units[0]
-	turn_ship.pos = Vector2(DB.CX, DB.H * 0.45)
-	turn_ship.slot = turn_ship.pos + Vector2(0, 500)
-	turn_ship.has_slot = true
-	turn_ship.vel = Vector2(0, -turn_ship.def.sp)
-	var turn_start_speed: float = turn_ship.vel.length()
-	var turn_min_speed: float = turn_start_speed
-	for tick in 60:
-		turn_probe.steer_ship(turn_ship, 1.0 / 30.0, null)
-		turn_min_speed = minf(turn_min_speed, turn_ship.vel.length())
-	var turn_ok: bool = turn_min_speed > turn_start_speed * 0.62 and absf(wrapf(turn_ship.rot, -PI, PI)) > 0.8
-	print("turn check: kept %.0f%% speed through a half-turn=%s" % [turn_min_speed / maxf(1.0, turn_start_speed) * 100.0, turn_ok])
-	if not turn_ok:
-		fails += 1
-	# Unassigned ships advance into a stable target-relative flank lane.
-	# This must create a purposeful attack run without timer-driven oscillation.
-	var attack_probe := Sim.new("normal", false, {"blue_flag": false, "red_flag": false, "blue": [], "red": [],
-		"lane": DB.H0, "width": DB.W0, "disable_director": true, "eng": {}})
-	var attacker: Ent.Unit = attack_probe.spawn("blue", "vanguard", Vector2(DB.CX, DB.H * 0.68), 0.0)[0]
-	var attack_target: Ent.Unit = attack_probe.spawn("red", "paladin", Vector2(DB.CX, DB.H * 0.68 - 360.0), PI)[0]
-	attacker.slot = attacker.pos
-	attacker.has_slot = true
-	attacker.vel = Vector2.ZERO
-	var attack_start: Vector2 = attacker.pos
-	var attack_start_distance: float = attacker.pos.distance_to(attack_target.pos)
-	var max_strafe_offset: float = 0.0
-	for tick in 360:
-		attack_probe.t += 1.0 / 30.0
-		attack_probe.steer_ship(attacker, 1.0 / 30.0, attack_target)
-		max_strafe_offset = maxf(max_strafe_offset, absf(attacker.pos.x - attack_start.x))
-	var attack_end_distance: float = attacker.pos.distance_to(attack_target.pos)
-	var attack_strafe: bool = max_strafe_offset > 4.0 and max_strafe_offset < 45.0
-	var attack_approach_ok: bool = attack_end_distance < attack_start_distance - 100.0 and attack_strafe
-	print("combat approach: closed %.1f px, stable flank-lane shift=%.1f px, purposeful movement=%s" % [
-		attack_start_distance - attack_end_distance, max_strafe_offset, attack_approach_ok])
-	if not attack_approach_ok:
-		fails += 1
-
-	# Unified deployment owns its slots independently of the faction formation anchor.
-	var deployment_probe := Sim.new("normal", false, {"blue_flag": false, "red_flag": false,
-		"blue": [], "red": [], "lane": DB.H0, "width": DB.W0, "disable_director": true, "eng": {}})
-	var deployment_group: Array = deployment_probe.warp_group_at("blue", [
-		{"id": "vanguard"}, {"id": "paladin"}, {"id": "anvil"}
-	], Vector2(DB.CX - 100.0, DB.H * 0.62), 17)
-	var deployment_line: int = deployment_group[0].line if not deployment_group.is_empty() else -1
-	var deployment_spacing_ok := deployment_group.size() == 3
-	for deployment_ship in deployment_group:
-		if deployment_ship.line != deployment_line or deployment_ship.fleet_tag != 17 or not deployment_ship.has_slot:
-			deployment_spacing_ok = false
-		for other_ship in deployment_group:
-			if deployment_ship != other_ship and deployment_ship.pos.distance_to(other_ship.pos) <= deployment_ship.rad + other_ship.rad + 20.0:
-				deployment_spacing_ok = false
-	var deployment_slots_before: Array = deployment_group.map(func(u): return u.slot)
-	deployment_probe.formation("blue", 0.0)
-	var deployment_ownership_ok := true
-	for deployment_index in deployment_group.size():
-		if deployment_group[deployment_index].slot.distance_to(deployment_slots_before[deployment_index]) > 0.01:
-			deployment_ownership_ok = false
-	var deployment_enemy: Ent.Unit = deployment_probe.spawn("red", "paladin", Vector2(DB.CX + 220.0, DB.H * 0.28), PI)[0]
-	var deployment_anchor_before: Vector2 = Vector2(deployment_probe.lines[deployment_line].x, deployment_probe.lines[deployment_line].y)
-	deployment_probe._update_lines(1.0)
-	var deployment_anchor_after: Vector2 = Vector2(deployment_probe.lines[deployment_line].x, deployment_probe.lines[deployment_line].y)
-	var deployment_advance_ok: bool = deployment_anchor_after.y < deployment_anchor_before.y 		and deployment_anchor_after.x > deployment_anchor_before.x
-	var deployment_cohesion_ok := true
-	for deployment_ship in deployment_group:
-		var expected_slot := Vector2(deployment_anchor_after.x + deployment_ship.line_off.x,
-			deployment_anchor_after.y - deployment_probe.fwd_of("blue") * deployment_ship.line_off.y)
-		if deployment_ship.slot.distance_to(expected_slot) > 0.1:
-			deployment_cohesion_ok = false
-	print("unified warp deployment: mixed hull spacing=%s, faction formation cannot overwrite slots=%s, local anchor advances and manoeuvres=%s, group cohesion=%s" % [
-		deployment_spacing_ok, deployment_ownership_ok, deployment_advance_ok, deployment_cohesion_ok])
-	if not deployment_spacing_ok or not deployment_ownership_ok or not deployment_advance_ok or not deployment_cohesion_ok:
-		fails += 1
-
-	# Scripted campaign warp spawns use the same safe, persistent formation controller.
-	var campaign_warp_probe := Sim.new("normal", false, {"blue_flag": false, "red_flag": false,
-		"blue": [], "red": [], "lane": DB.H0, "width": DB.W0, "disable_director": true, "eng": {}})
-	var campaign_warp_group: Array = campaign_warp_probe.spawn_group("blue",
-		[{"id": "vanguard"}, {"id": "paladin"}, {"id": "anvil"}], DB.H * 0.62, false, true)
-	var campaign_warp_line: int = campaign_warp_group[0].line if not campaign_warp_group.is_empty() else -1
-	var campaign_warp_ok: bool = campaign_warp_group.size() == 3 and campaign_warp_group.all(func(u): return u.line == campaign_warp_line and u.has_slot)
-	for campaign_ship in campaign_warp_group:
-		for other_campaign_ship in campaign_warp_group:
-			if campaign_ship != other_campaign_ship and campaign_ship.pos.distance_to(other_campaign_ship.pos) <= campaign_ship.rad + other_campaign_ship.rad + 20.0:
-				campaign_warp_ok = false
-	print("scripted campaign warp: mixed-class arrivals adopt safe persistent slots=%s" % campaign_warp_ok)
-	if not campaign_warp_ok:
-		fails += 1
-
-	# Nearby arrivals join the assembling group instead of being dragged to a faction anchor.
-	var joining_group: Array = deployment_probe.warp_group_at("blue", [{"id": "falchion"}, {"id": "vanguard"}],
-		Vector2(DB.CX - 90.0, DB.H * 0.62 + 70.0), 17)
-	var joined_line_ok: bool = joining_group.size() == 2 and joining_group.all(func(u): return u.line == deployment_line) 		and deployment_probe.lines[deployment_line].units.size() == 5
-	print("reinforcement integration: nearby arrival joins the active deployment group=%s" % joined_line_ok)
-	if not joined_line_ok:
-		fails += 1
-
-	# Under fire, a line strafes as one formation instead of orbiting or breaking its slots.
-	var strafe_probe := Sim.new("normal", false, {"blue_flag": false, "red_flag": false,
-		"blue": [], "red": [], "lane": DB.H0, "width": DB.W0, "disable_director": true, "eng": {}})
-	var strafe_group: Array = strafe_probe.warp_group_at("blue", [{"id": "vanguard"}, {"id": "paladin"}],
-		Vector2(DB.CX, DB.H * 0.58))
-	var strafe_line: int = strafe_group[0].line
-	strafe_probe.spawn("red", "vanguard", Vector2(DB.CX + 30.0, DB.H * 0.58 - 100.0), PI)
-	var strafe_x_before: float = strafe_probe.lines[strafe_line].x
-	strafe_probe._update_lines(1.0)
-	var strafe_x_after: float = strafe_probe.lines[strafe_line].x
-	var strafe_cohesion := strafe_group.all(func(u):
-		return absf(u.slot.x - (strafe_x_after + u.line_off.x)) < 0.1)
-	var purposeful_strafe_ok: bool = absf(strafe_x_after - strafe_x_before) > 1.0 and strafe_cohesion
-	print("combat formation manoeuvre: deterministic flank strafe preserves relative slots=%s" % purposeful_strafe_ok)
-	if not purposeful_strafe_ok:
-		fails += 1
-
-	# A single-ship arrival is still a valid persistent group; it must not be dissolved.
-	var solo_probe := Sim.new("normal", false, {"blue_flag": false, "red_flag": false,
-		"blue": [], "red": [], "lane": DB.H0, "width": DB.W0, "disable_director": true, "eng": {}})
-	var solo_group: Array = solo_probe.warp_group_at("blue", [{"id": "paladin"}], Vector2(DB.CX, DB.H * 0.62))
-	var solo_line: int = solo_group[0].line if not solo_group.is_empty() else -1
-	solo_probe._update_lines(0.5)
-	var solo_line_ok: bool = solo_group.size() == 1 and solo_probe.lines.has(solo_line) and solo_group[0].line == solo_line
-	print("single-ship formation lifecycle: persistent controller retained=%s" % solo_line_ok)
-	if not solo_line_ok:
-		fails += 1
-
-	# Relay deployment follows the active fleet's local position, not F[team].ay.
-	var relay_probe := Sim.new("normal", false, {"blue_flag": false, "red_flag": false,
-		"blue": [], "red": [], "lane": DB.H0, "width": DB.W0, "disable_director": true, "eng": {}})
-	relay_probe.spawn("blue", "vanguard", Vector2(240.0, DB.H * 0.70), 0.0)
-	relay_probe.spawn("blue", "paladin", Vector2(440.0, DB.H * 0.68), 0.0)
-	relay_probe.F.blue.ay = DB.H * 0.92
-	var relay_center := Vector2(340.0, DB.H * 0.69)
-	var relay_drop: Vector2 = relay_probe.warp_in("blue", "vanguard")
-	var relay_local_anchor_ok: bool = absf(relay_drop.x - relay_center.x) < 0.1 		and absf(relay_drop.y - (relay_center.y + 80.0)) < 0.1
-	print("warp relay local deployment anchor: follows fleet centroid rather than faction edge=%s" % relay_local_anchor_ok)
-	if not relay_local_anchor_ok:
-		fails += 1
-
-	# A seven-ship line must retain lateral separation while closing on the same target.
-	var lane_probe := Sim.new("normal", false, {"blue_flag": false, "red_flag": false, "blue": [], "red": [],
-		"lane": DB.H0, "width": DB.W0, "disable_director": true, "eng": {}})
-	var lane_units: Array[Ent.Unit] = []
-	for lane_index in 7:
-		var lane_unit: Ent.Unit = lane_probe.spawn("blue", "vanguard", Vector2(DB.CX - 240.0 + lane_index * 80.0, DB.H * 0.68), 0.0)[0]
-		lane_unit.slot = lane_unit.pos
-		lane_unit.has_slot = true
-		lane_units.append(lane_unit)
-	var lane_target: Ent.Unit = lane_probe.spawn("red", "paladin", Vector2(DB.CX, DB.H * 0.68 - 360.0), PI)[0]
-	var lane_start_span: float = lane_units[-1].pos.x - lane_units[0].pos.x
-	for tick in 360:
-		lane_probe.t += 1.0 / 30.0
-		for lane_unit in lane_units:
-			lane_probe.steer_ship(lane_unit, 1.0 / 30.0, lane_target)
-	var lane_end_span: float = lane_units[-1].pos.x - lane_units[0].pos.x
-	var lane_advance_ok: bool = lane_end_span > lane_start_span * 0.30 and lane_units[0].pos.distance_to(lane_target.pos) < lane_units[0].slot.distance_to(lane_target.pos)
-	print("formation-preserving attack lanes: span %.1f→%.1f, ships advance without shared-orbit convergence=%s" % [lane_start_span, lane_end_span, lane_advance_ok])
-	if not lane_advance_ok:
-		fails += 1
-
-	# The fleet controller moves every assigned slot by the same amount while
-	# already engaged, rather than sending ships on separate target orbits.
-	var advance_probe := Sim.new("normal", false, {"blue_flag": false, "red_flag": false, "blue": [], "red": [],
-		"lane": DB.H0, "width": DB.W0, "disable_director": true, "eng": {}})
-	var advance_a: Ent.Unit = advance_probe.spawn("blue", "vanguard", Vector2(DB.CX - 60.0, DB.H * 0.60), 0.0)[0]
-	var advance_b: Ent.Unit = advance_probe.spawn("blue", "paladin", Vector2(DB.CX + 60.0, DB.H * 0.60), 0.0)[0]
-	var _advance_enemy: Ent.Unit = advance_probe.spawn("red", "vanguard", Vector2(DB.CX, DB.H * 0.60 - 120.0), PI)[0]
-	advance_probe.F.blue.ay = DB.H * 0.60
-	advance_probe.F.red.ay = DB.H * 0.35
-	advance_probe.formation("blue", 0.0)
-	advance_a.pos = advance_a.slot
-	advance_b.pos = advance_b.slot
-	var advance_before: float = advance_probe.F.blue.ay
-	var slot_a_before: Vector2 = advance_a.slot
-	var slot_b_before: Vector2 = advance_b.slot
-	advance_probe.formation("blue", 1.0)
-	var fleet_delta: float = advance_probe.F.blue.ay - advance_before
-	var slot_a_delta: float = advance_a.slot.y - slot_a_before.y
-	var slot_b_delta: float = advance_b.slot.y - slot_b_before.y
-	var fleet_advance_ok: bool = fleet_delta < -1.0 and absf(slot_a_delta - fleet_delta) < 0.1 and absf(slot_b_delta - fleet_delta) < 0.1 and absf((advance_a.slot.x - advance_b.slot.x) - (slot_a_before.x - slot_b_before.x)) < 0.1
-	print("coordinated fleet advance: line %.1f px, slot deltas %.1f / %.1f, coherent=%s" % [
-		fleet_delta, slot_a_delta, slot_b_delta, fleet_advance_ok])
-	if not fleet_advance_ok:
-		fails += 1
-
-	# Ship hulls can overlap and pass through one another; there is no traffic steering
-	# or post-movement overlap correction.
-	var pass_probe := Sim.new("normal", false, {"blue_flag": false, "red_flag": false,
-		"blue": [], "red": [], "lane": DB.H0, "width": DB.W0, "disable_director": true, "eng": {}})
-	var pass_a: Ent.Unit = pass_probe.spawn("blue", "vanguard", Vector2(DB.CX - 160.0, DB.H * 0.5), PI / 2.0)[0]
-	var pass_b: Ent.Unit = pass_probe.spawn("red", "vanguard", Vector2(DB.CX + 160.0, DB.H * 0.5), -PI / 2.0)[0]
-	pass_a.rot = PI / 2.0
-	pass_b.rot = -PI / 2.0
-	pass_a.slot = Vector2(DB.CX + 220.0, DB.H * 0.5)
-	pass_b.slot = Vector2(DB.CX - 220.0, DB.H * 0.5)
-	pass_a.has_slot = true
-	pass_b.has_slot = true
-	pass_a.vel = Vector2.ZERO
-	pass_b.vel = Vector2.ZERO
-	var pass_required_gap: float = maxf(pass_a.rad, pass_a.length * 0.25) + maxf(pass_b.rad, pass_b.length * 0.25)
-	var pass_min_gap: float = INF
-	var passed_through := false
-	var overlap_seen := false
-	for tick in 600:
-		pass_probe.steer_ship(pass_a, 1.0 / 30.0, null)
-		pass_probe.steer_ship(pass_b, 1.0 / 30.0, null)
-		var live_gap: float = pass_a.pos.distance_to(pass_b.pos)
-		pass_min_gap = minf(pass_min_gap, live_gap)
-		if live_gap < pass_required_gap:
-			overlap_seen = true
-		if pass_a.pos.x > pass_b.pos.x:
-			passed_through = true
-	var pass_through_ok: bool = passed_through and overlap_seen and pass_min_gap < pass_required_gap
-	print("ship pass-through: minimum gap %.1f / hull envelope %.1f, crossed=%s, allowed=%s" % [
-		pass_min_gap, pass_required_gap, passed_through, pass_through_ok])
-	if not pass_through_ok:
 		fails += 1
 	# Hull impacts follow the incoming direction; bridge damage is a bounded one-shot event.
 	var impact_fx := FX.new()

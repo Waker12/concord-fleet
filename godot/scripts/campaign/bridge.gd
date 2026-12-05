@@ -30,34 +30,6 @@ static func make_cfg(camp: Campaign, peaceful_opening := false) -> Dictionary:
 		# Keep the director active after the tutorial, but delay its first event.
 		"director_delay": 105.0 if peaceful_opening else 30.0, "strategic_campaign": true}
 
-## Stable tactical drop zones for persistent campaign fleets; seed by sector and fleet ID so reloads preserve placement.
-static func _fleet_drop_point(sim: Sim, node_id: int, fleet: Dictionary, team: String, reserved_arrival := Vector2.INF) -> Vector2:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = (node_id + 1) * 65537 + int(fleet.get("id", 0)) * 8191 + (173 if team == "blue" else 379)
-	var best := Vector2(DB.CX, DB.H * 0.5)
-	var best_score := -INF
-	for attempt in 36:
-		var p := Vector2(rng.randf_range(DB.W * 0.16, DB.W * 0.84), rng.randf_range(DB.H * 0.16, DB.H * 0.84))
-		var score := INF
-		for st in sim.stations:
-			if st.alive:
-				score = minf(score, p.distance_to(st.pos) - sim.footprint(st.sid) - 180.0)
-		for side in ["blue", "red"]:
-			var flag: Ent.Flag = sim.flag[side]
-			if flag.alive:
-				score = minf(score, p.distance_to(flag.pos) - flag.rad - 180.0)
-		for u in sim.units:
-			if u.alive:
-				score = minf(score, p.distance_to(u.pos) - 260.0)
-		if reserved_arrival != Vector2.INF:
-			score = minf(score, p.distance_to(reserved_arrival) - 360.0)
-		if score > best_score:
-			best = p
-			best_score = score
-		if score >= 0.0:
-			return p
-	return best
-
 static func make_sim(camp: Campaign, diff: String, arrive := Vector2.INF, peaceful_opening := false) -> Sim:
 	camp.live = true
 	var n: Dictionary = camp.nodes[camp.player.node]
@@ -84,23 +56,16 @@ static func make_sim(camp: Campaign, diff: String, arrive := Vector2.INF, peacef
 		sim.cap.blue += 3
 	sim.ups.red = camp.enemy_ups.duplicate()
 	if arrive != Vector2.INF:
-		sim.warp_fleet_in(arrive, camp.player.wing)   # you jumped in: drop out of hyperspace at the chosen point
+		sim.deploy.arrive_captain(arrive, camp.player.wing)   # you jumped in: drop out of hyperspace at the chosen point
 	else:
-		sim.spawn_group("blue", camp.player.wing, 0.0, true, true)
+		sim.deploy.arrive("blue", camp.player.wing, {"wing": true, "instant": true, "stagger": 0.0})
 	for f in camp.ships_at(Campaign.TEAM_ALLY, camp.player.node):
 		if f.get("status", "") == "assembling":
 			continue
-		var us: Array
-		if f.get("reserve_deploy", false):
-			var drop: Vector2 = f.get("reserve_drop_at", Vector2(DB.CX, DB.H * 0.45))
-			us = sim.warp_group_at("blue", f.ships, drop, int(f.id))
-		else:
-			var blue_drop := _fleet_drop_point(sim, n.id, f, "blue", arrive)
-			us = sim.warp_group_at("blue", f.ships, blue_drop, int(f.id))
-		for u in us:
-			u.fleet_tag = f.id
-			if (f.get("mcv", false) or f.get("support", false) or f.has("req")) and Art.has("ship:%s:green" % u.ship):
-				u.key = "ship:%s:green" % u.ship
+		var drop: Vector2 = f.get("reserve_drop_at", sim.deploy.campaign_entry(n.id, int(f.id), "blue", arrive)) if f.get("reserve_deploy", false) \
+			else sim.deploy.campaign_entry(n.id, int(f.id), "blue", arrive)
+		var green: bool = f.get("mcv", false) or f.get("support", false) or f.has("req")
+		sim.deploy.arrive("blue", f.ships, {"at": drop, "instant": true, "tag": int(f.id), "green": green})
 		if f.get("mcv", false) and f.path.is_empty() and sim.director != null:
 			sim.director.mcv_here = true
 	# Enemy units are present only when their strategic fleet reaches this node.
@@ -108,10 +73,8 @@ static func make_sim(camp: Campaign, diff: String, arrive := Vector2.INF, peacef
 		for f in camp.ships_at(Campaign.TEAM_ENEMY, camp.player.node):
 			if f.get("status", "") == "assembling":
 				continue
-			var red_drop := _fleet_drop_point(sim, n.id, f, "red", arrive)
-			var us: Array = sim.warp_group_at("red", f.ships, red_drop, int(f.id))
-			for u in us:
-				u.fleet_tag = f.id
+			var red_drop: Vector2 = sim.deploy.campaign_entry(n.id, int(f.id), "red", arrive)
+			sim.deploy.arrive("red", f.ships, {"at": red_drop, "instant": true, "tag": int(f.id)})
 	if sim.director != null:
 		for f in camp.ships_at(Campaign.TEAM_PIRATE, camp.player.node):
 			if f.get("status", "") != "assembling":
@@ -165,7 +128,7 @@ static func write_back(camp: Campaign, sim: Sim) -> void:
 			camp.salvage = sim.salvage
 	sim.found = []
 	# routed ships regroup in a neighbouring sector (their own side's if possible)
-	for fe in sim.fled:
+	for fe in sim.deploy.departed:
 		if fe.team == "pirate":
 			continue
 		var side: String = Campaign.TEAM_ALLY if fe.team == "blue" else Campaign.TEAM_ENEMY
@@ -183,7 +146,7 @@ static func write_back(camp: Campaign, sim: Sim) -> void:
 		ff.ships = [se]
 		camp._stage_fleet(ff, dest, "retreat")
 		camp._log("%s retreats from %s toward %s." % [DB.ships[fe.id].name, n.name, camp.nodes[dest].name])
-	sim.fled = []
+	sim.deploy.departed = []
 	live_update(camp, sim)
 	if sim.captain != null and sim.captain.alive:
 		camp.player.hp = Campaign.CAPTAIN_HP * sim.captain.hp / maxf(1.0, sim.captain.maxhp)
@@ -219,18 +182,23 @@ static func write_back(camp: Campaign, sim: Sim) -> void:
 			ally.append(e)
 		else:
 			enemy.append(e)
-	for w in sim.pending_warps:
-		var we := {"id": w.ship.id, "dmg": float(w.ship.get("dmg", 0.0))}
-		if str(w.ship.get("vessel_name", "")) != "":
-			we["vessel_name"] = w.ship.vessel_name
-		var tag: int = int(w.get("tag", -1))
-		if tag >= 0:
-			if not tagged.has(tag):
-				tagged[tag] = []
-			tagged[tag].append(we)
-		elif w.team == "blue":
+	# Arrivals still in the tunnel (or that could not be placed) are ledgered: their ships must survive the write-back.
+	for pending in sim.deploy.ledger_entries():
+		var we := {"id": pending.ship.id, "dmg": float(pending.ship.get("dmg", 0.0))}
+		if str(pending.ship.get("vessel_name", "")) != "":
+			we["vessel_name"] = pending.ship.vessel_name
+		if str(pending.ship.get("ace", "")) != "":
+			we["ace"] = pending.ship.ace
+		if pending.wing:
+			we["slot"] = pending.slot
+			camp.player.wing.append(we)
+		elif int(pending.tag) >= 0:
+			if not tagged.has(pending.tag):
+				tagged[pending.tag] = []
+			tagged[pending.tag].append(we)
+		elif pending.team == "blue":
 			ally.append(we)
-		elif w.team == "red":
+		elif pending.team == "red":
 			enemy.append(we)
 	# Update the original fleet records in place. This preserves their objectives,
 	# routes, doctrines and intelligence while carrying actual battle losses forward.
@@ -350,88 +318,33 @@ static func sync(camp: Campaign, sim: Sim) -> void:
 	if sim.captain != null and sim.captain.alive:
 		sim.captain.hp = maxf(sim.captain.hp, sim.captain.maxhp * camp.player.hp / Campaign.CAPTAIN_HP)
 
-	# Reconcile player wingmen separately from independent strategic fleets.
-	var want_wing := _count(camp.player.wing)
-	var have_wing := {}
-	var wing_by_id := {}
-	for u in sim.units:
-		if u.alive and not u.captain and u.team == "blue" and u.wing:
-			have_wing[u.ship] = have_wing.get(u.ship, 0) + 1
-			if not wing_by_id.has(u.ship):
-				wing_by_id[u.ship] = []
-			wing_by_id[u.ship].append(u)
-	var add_wing: Array = []
-	for sid in want_wing.keys():
-		for i in maxi(0, want_wing[sid] - have_wing.get(sid, 0)):
-			add_wing.append({"id": sid, "dmg": 0.0})
-	if not add_wing.is_empty():
-		sim.spawn_group("blue", add_wing, 0.0, true, true)
-	for sid in have_wing.keys():
-		for i in maxi(0, have_wing[sid] - want_wing.get(sid, 0)):
-			sim.warp_out(wing_by_id[sid][i])
+	# Reconcile the player's wingmen separately from independent strategic fleets (idempotent: live and
+	# pending hulls are both counted, so repeating a sync never duplicates a ship).
+	sim.deploy.reconcile_wing(camp.player.wing)
 
-	# Any fleet that moved off this node is withdrawn from the live tactical sector.
+	# Any fleet that moved off this node is withdrawn from the live tactical sector, and its pending arrivals cancelled.
 	var local_ids: Array = []
 	for f in camp.fleets:
 		if f.node == n.id:
 			local_ids.append(f.id)
 	for u in sim.units:
 		if u.alive and not u.wing and u.fleet_tag >= 0 and not local_ids.has(u.fleet_tag):
-			sim.warp_out(u)
-	# A fleet may already have a pending warp animation when a strategic turn completes.
-	# Keep it if its fleet is still here, and count it below to avoid double-spawning it.
-	sim.pending_warps = sim.pending_warps.filter(func(w):
-		var tag: int = int(w.get("tag", -1))
-		return tag < 0 or local_ids.has(tag))
+			sim.deploy.withdraw(u, "dismissed")
+	sim.deploy.cancel_unless_local(local_ids)
 
 	# Match every fleet by its stable campaign ID; never merge armies just because
 	# they share a faction or happen to contain the same hull types.
 	for f in camp.fleets:
 		if f.node != n.id or f.get("status", "") == "assembling":
 			continue
-		var want := _count(f.ships)
-		var have := {}
-		var by_ship := {}
 		var side := "blue" if f.team == Campaign.TEAM_ALLY else ("red" if f.team == Campaign.TEAM_ENEMY else "")
+		var green: bool = f.get("mcv", false) or f.get("support", false) or f.has("req")
 		if side != "":
-			for u in sim.units:
-				if u.alive and not u.captain and not u.wing and u.team == side and u.fleet_tag == f.id:
-					have[u.ship] = have.get(u.ship, 0) + 1
-					if not by_ship.has(u.ship):
-						by_ship[u.ship] = []
-					by_ship[u.ship].append(u)
-		elif f.team == Campaign.TEAM_PIRATE:
-			for u in sim.units:
-				if u.alive and u.team == "pirate" and u.fleet_tag == f.id:
-					have[u.ship] = have.get(u.ship, 0) + 1
-					if not by_ship.has(u.ship):
-						by_ship[u.ship] = []
-					by_ship[u.ship].append(u)
-		elif f.team == Campaign.TEAM_OLD:
-			for u in sim.units:
-				if u.alive and u.team == "old" and u.fleet_tag == f.id:
-					have[u.ship] = have.get(u.ship, 0) + 1
-					if not by_ship.has(u.ship):
-						by_ship[u.ship] = []
-					by_ship[u.ship].append(u)
-		for w in sim.pending_warps:
-			if int(w.get("tag", -1)) == f.id:
-				var pending_id: String = w.ship.id
-				have[pending_id] = have.get(pending_id, 0) + 1
-		var additions: Array = []
-		for sid in want.keys():
-			for i in maxi(0, want[sid] - have.get(sid, 0)):
-				additions.append({"id": sid, "dmg": 0.0})
-		if not additions.is_empty():
-			if side != "":
-				sim.warp_group(side, additions, "", f.id)
-			elif f.team == Campaign.TEAM_PIRATE and sim.director != null:
-				sim.director.spawn_pirate_fleet(additions, f.id)
-			elif f.team == Campaign.TEAM_OLD and sim.director != null:
-				sim.director.spawn_old(additions, f.id)
-		for sid in have.keys():
-			for i in maxi(0, have[sid] - want.get(sid, 0)):
-				sim.warp_out(by_ship[sid][i])
+			sim.deploy.reconcile(side, int(f.id), f.ships, {"mode": "line", "green": green and side == "blue"})
+		elif f.team == Campaign.TEAM_PIRATE and sim.director != null:
+			sim.deploy.reconcile("pirate", int(f.id), f.ships, {"arrive": func(add: Array): sim.director.spawn_pirate_fleet(add, f.id)})
+		elif f.team == Campaign.TEAM_OLD and sim.director != null:
+			sim.deploy.reconcile("old", int(f.id), f.ships, {"arrive": func(add: Array): sim.director.spawn_old(add, f.id)})
 
 	# structures the campaign added here (e.g. allied fortification)
 	var team := "blue" if n.owner == Campaign.TEAM_ALLY else "red"

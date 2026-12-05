@@ -21,10 +21,10 @@ Concord Fleet developer toolkit
   ./godot/dev.sh test prologue     Complete prologue flow
   ./godot/dev.sh test bestiary     Bestiary UI and roster smoke test
   ./godot/dev.sh test refit        Refit UI and equipment smoke test
-  ./godot/dev.sh test all          Run all six QA suites
+  ./godot/dev.sh test all          Run all QA suites
   ./godot/dev.sh bench              Run controlled headless simulation performance benchmarks
   ./godot/dev.sh bench-render       Run visible renderer stress test on target device/browser
-  ./godot/dev.sh qa                Run checks followed by all six QA suites
+  ./godot/dev.sh qa                Run checks followed by all QA suites
   ./godot/dev.sh build [web]       Export the Web preset
 
 Environment:
@@ -80,10 +80,15 @@ run_suite() {
     combat) scene="sim_test.tscn"; label="Combat simulation regression"; seconds=600 ;;
     campaign) scene="campaign_test.tscn"; label="Campaign progression and seeded runs"; seconds=300 ;;
     strategic) scene="campaign_live_test.tscn"; label="Live campaign integration and strategic war"; seconds=240 ;;
+    movement) scene="movement_trace_test.tscn"; label="Frame-by-frame ship movement regression"; seconds=120 ;;
+    shipmove) scene="fleet_movement_test.tscn"; label="Ship controller: class handling, separation, siege"; seconds=120 ;;
+    formation) scene="fleet_formation_test.tscn"; label="Battle fleet formations, anchors and wings"; seconds=120 ;;
+    deployment) scene="deployment_test.tscn"; label="Deployment: reservations, arrivals, warp-out ledger"; seconds=120 ;;
+    strategicai) scene="strategic_ai_test.tscn"; label="Strategic fleet controller"; seconds=120 ;;
     prologue) scene="prologue_flow_test.tscn"; label="Complete prologue flow"; seconds=120 ;;
     bestiary) scene="bestiary_ui_smoke.tscn"; label="Bestiary UI and roster smoke test"; seconds=120 ;;
     refit) scene="refit_ui_smoke.tscn"; label="Refit UI and equipment smoke test"; seconds=120 ;;
-    *) die "Unknown test suite '$suite'. Choose combat, campaign, strategic, prologue, bestiary, refit or all." ;;
+    *) die "Unknown test suite '$suite'. Choose combat, movement, shipmove, formation, deployment, strategicai, campaign, strategic, prologue, bestiary, refit or all." ;;
   esac
   run_logged "$label" "$seconds" "$GODOT_BIN" --headless --path "$ROOT" "res://tests/$scene"
 }
@@ -108,7 +113,7 @@ case "$command" in
     [[ -n "$suite" ]] || die "Specify a test suite. Run ./godot/dev.sh help."
     if [[ "$suite" == "all" ]]; then
       check
-      test_suites combat campaign strategic prologue bestiary refit
+      test_suites combat movement shipmove formation deployment strategicai campaign strategic prologue bestiary refit
     else
       run_suite "$suite"
     fi
@@ -125,7 +130,7 @@ case "$command" in
     ;;
   qa)
     check
-    test_suites combat campaign strategic prologue bestiary refit
+    test_suites combat movement shipmove formation deployment strategicai campaign strategic prologue bestiary refit
     echo
     echo "ALL CONCORD FLEET QA CHECKS PASSED"
     ;;
