@@ -267,6 +267,11 @@ func _ready() -> void:
 	evacuation_escort.maxhp = 1000000.0
 	for tick in 600:
 		battle.update(0.1)
+	# A shell fired at the very end of the window is still in flight: let it land (max 10 s) before judging damage.
+	var settle_ticks := 0
+	while settle_ticks < 100 and int(battle.shots_by.get("siege_cannon", 0)) > 0 and float(battle.shots_by.get("siege_cannon_structural_damage", 0.0)) <= 0.0:
+		battle.update(0.1)
+		settle_ticks += 1
 	var blue_structure_integrity_after := 0.0
 	for structure in battle.stations:
 		if structure.team == "blue" and structure.alive:

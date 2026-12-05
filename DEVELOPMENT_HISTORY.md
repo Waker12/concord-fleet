@@ -474,3 +474,9 @@ Clean-slate replacement of the legacy tactical AI, strategic AI and warp/arrival
 - **Thresholds changed (disclosed)**: `prologue_flow_test` first/second wave depth bounds loosened (first 0.14 to 0.25, second 0.17/0.015 to 0.30/0.015 of arena depth) because class-aware clearances make formations deeper. Contact radius for wing splits is `max(engage_dist*1.35+260, 460)`. Pirate raiders now arrive instantly (resident raiders need to exist for hideout persistence).
 - **Save compatibility**: save schema unchanged; campaign `dmg` stays absolute hull damage; fleet tags unchanged.
 - **Not verified here**: visual/device/touch behaviour and a human browser playthrough (Ziva MCP was unreachable).
+
+
+### Heimdall redesign to the user's reference (2026-12-05)
+- At the user's explicit direction (overriding the "original designs only" note in CLAUDE.md for this ship), Heimdall was redrawn to match their top-down reference: long armored bow tower with a four-aperture block, broad angled shoulders, a disc command crown with aft fin, integrated turret seats, and twin aft engine pods. Trademark insignia and names were left out. The hull is about 95 wide by 173 long (was 64 by 167); collision still follows the unchanged `size: l` class, so balance is unaffected.
+- Guns (index order preserved), missile salvo points and engines were re-seated on the new hull. Only Heimdall's entry in `godot/data/ships.json` was regenerated: `export_data.js` currently fails on a stale `sower` geometry patch and a full regeneration would change many unrelated ships.
+- `prologue_flow_test` now lets the last siege shell land (up to 10 s) before checking structural damage; the damage threshold is unchanged.
