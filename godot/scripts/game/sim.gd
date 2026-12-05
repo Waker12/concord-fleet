@@ -1218,7 +1218,7 @@ func _safe_spawn_position(origin: Vector2, radius: float, exclude = null, reserv
 	return Vector2.INF
 
 ## Campaign: put ships into the node. `ships` = [{id, dmg}]; arriving ones warp in.
-func spawn_group(team: String, ships: Array, y: float, wing := false, warp := false) -> Array:
+func spawn_group(team: String, ships: Array, y: float, wing := false, warp := false, persistent_line := true) -> Array:
 	var out: Array = []
 	var n := ships.size()
 	for i in n:
@@ -1259,7 +1259,7 @@ func spawn_group(team: String, ships: Array, y: float, wing := false, warp := fa
 				u.warp_t = WARP_T[DB.ship_class(sid)]
 			out.append(u)
 	if not wing and not out.is_empty():
-		if warp:
+		if warp and persistent_line:
 			_adopt_warped_units(team, out)
 		else:
 			_place_in_formation(team, out)
@@ -3071,7 +3071,7 @@ func _formation_impl(team: String, dt: float) -> void:
 	var outgunned: bool = false if bool(cfg.get("tutorial_aggressive", false)) else should_hold_for_reinforcements(own_power, enemy_power, bool(Fm.out))
 	Fm.out = outgunned
 	var partition_started_usec: int = _profile_start()
-	var all: Array = team_units_of(team).filter(func(u): return not u.captain and not u.wing and not u.convoy and u.line < 0)
+	var all: Array = team_units_of(team).filter(func(u): return not u.captain and not u.wing and not u.convoy)
 	if campaign and not bool(cfg.get("tutorial", false)):
 		var fleet_groups: Dictionary = {}
 		var untagged: Array = []
@@ -3100,11 +3100,13 @@ func _formation_impl(team: String, dt: float) -> void:
 	_profile_end("formation_partition", partition_started_usec)
 	var siege_started_usec: int = _profile_start()
 	for i in siege_u.size():
-		_siege_slot(siege_u[i], i, siege_u.size(), Fm, fw)
+		if siege_u[i].line < 0:
+			_siege_slot(siege_u[i], i, siege_u.size(), Fm, fw)
 	_profile_end("formation_siege_slots", siege_started_usec)
 	var escort_started_usec: int = _profile_start()
 	var escorts := _assign_escorts(siege_u, ships, fw)
-	ships = ships.filter(func(u): return not escorts.has(u))
+	ships = ships.filter(func(u): return not escorts.has(u) and u.line < 0)
+	fighters = fighters.filter(func(u): return u.line < 0)
 	_profile_end("formation_escort_assignment", escort_started_usec)
 	if ships.is_empty() and fighters.is_empty() and siege_u.is_empty():
 		Fm.ay += (Lp.start - Fm.ay) * minf(1.0, dt * 0.4)
@@ -3984,7 +3986,7 @@ func _update_unit_impl(u: Ent.Unit, dt: float) -> void:
 		# Battle-line ships keep their assigned slot while firing; they do not peel
 		# out to chase targets and break the shared advance/hold order.
 		var ln: Dictionary = lines[u.line]
-		u.slot = Vector2(u.line_off.x, float(ln.y) - fwd_of(u.team) * u.line_off.y)
+		u.slot = Vector2(float(ln.get("x", DB.CX)) + u.line_off.x, float(ln.y) - fwd_of(u.team) * u.line_off.y)
 		u.has_slot = true
 		u.fall = false
 	if u.line < 0 and u.hold_t > 0.0:
