@@ -76,7 +76,10 @@ func _draw() -> void:
 		fx.boom(Vector2(1570, 690), "l")
 		# Heimdall's new spinal weapon: show the active beam, a late-stage charge
 		# aperture and the distinctive positron disruption on a real hull silhouette.
-		var positron_muzzle := Vector2(1120, 635)
+		draw_set_transform(Vector2(1120, 635), 0.0, Vector2.ONE)
+		Art.draw(self, "ship:heimdall:blue", 0.82)
+		draw_set_transform(Vector2.ZERO)
+		var positron_muzzle := Vector2(1120, 563)
 		fx.charges.append({
 			"get_pos": func(): return positron_muzzle,
 			"dir_get": func(): return Vector2.UP,
