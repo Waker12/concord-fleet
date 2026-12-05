@@ -98,7 +98,7 @@ func _run_ai_profile() -> Dictionary:
 		peak_units = maxi(peak_units, sim.units.size())
 		peak_fx = maxi(peak_fx, _fx_count(sim.fx))
 	samples.sort()
-	return {
+	var report := {
 		"name": "ai_full_skirmish", "ships_per_side": 24,
 		"start_units": 48, "end_units": sim.units.size(),
 		"peak_units": peak_units, "peak_fx": peak_fx,
@@ -111,6 +111,8 @@ func _run_ai_profile() -> Dictionary:
 		"sample_count": SAMPLE_STEPS,
 		"hotloop_profile": _profile_report(sim.hotloop_profile)
 	}
+	sim.dispose()   # release the battle (RefCounted cycles) so shutdown reports no leaked objects
+	return report
 
 func _run_profile(profile: Dictionary) -> Dictionary:
 	var ships_per_side := int(profile.ships_per_side)
@@ -150,7 +152,7 @@ func _run_profile(profile: Dictionary) -> Dictionary:
 		if elapsed_ms > THIRTY_FPS_BUDGET_MS:
 			over_30 += 1
 	samples.sort()
-	return {
+	var report := {
 		"name": str(profile.name), "ships_per_side": ships_per_side,
 		"start_units": start_units, "end_units": sim.units.size(),
 		"peak_units": peak_units, "peak_fx": peak_fx,
@@ -163,6 +165,8 @@ func _run_profile(profile: Dictionary) -> Dictionary:
 		"sample_count": SAMPLE_STEPS,
 		"hotloop_profile": _profile_report(sim.hotloop_profile)
 	}
+	sim.dispose()   # release the battle (RefCounted cycles) so shutdown reports no leaked objects
+	return report
 
 func _profile_report(raw: Dictionary) -> Dictionary:
 	var out := {}

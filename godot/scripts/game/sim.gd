@@ -136,6 +136,46 @@ var cap = {"blue": 8, "red": 8}
 var wcd = {"blue": {}, "red": {}}
 var pending = {"blue": false, "red": false}
 var over = ""
+## Release a finished battle. A Sim is RefCounted, and a battle forms reference cycles that keep it alive after
+## it is dropped: the director points back at the sim, queued FX callbacks / beams / missile homing capture the
+## sim and its ships, ships point at ships (targets, escorts), and signals hold lambdas. Call this when a battle
+## is replaced or a test/benchmark is done with it; the sim must not be updated afterwards.
+func dispose() -> void:
+	if director != null:
+		director.sim = null
+	fx.clear()
+	# Every entity drops its references to other objects (targets, escorts, drone owners, point-defense locks...).
+	for group in [units, drones, stations, miners, builders, mines]:
+		for e in group:
+			_drop_refs(e)
+	# Then the sim's own state: per-tick caches, lists of ships, the director, captain, focus, signals.
+	_drop_refs(self, ["fx"])
+	for sig in get_signal_list():
+		for c in get_signal_connection_list(sig.name):
+			disconnect(sig.name, c.callable)
+
+## Null an object's script variables that reference other objects or hold callbacks (lambdas capture objects),
+## and replace (not mutate, so shared DB data is never touched) containers that hold either, up to 3 levels down.
+static func _drop_refs(o: Object, keep: Array = []) -> void:
+	for prop in o.get_property_list():
+		if not (int(prop.usage) & PROPERTY_USAGE_SCRIPT_VARIABLE) or keep.has(prop.name):
+			continue
+		var v = o.get(prop.name)
+		if v is Object:
+			o.set(prop.name, null)
+		elif v is Callable:
+			o.set(prop.name, Callable())
+		elif (v is Array or v is Dictionary) and _holds_refs(v, 3):
+			o.set(prop.name, [] if v is Array else {})
+
+static func _holds_refs(c, depth: int) -> bool:
+	for x in (c if c is Array else c.values()):
+		if x is Object or x is Callable:
+			return true
+		if depth > 1 and (x is Array or x is Dictionary) and _holds_refs(x, depth - 1):
+			return true
+	return false
+
 var units: Array = []
 var drones: Array = []
 var stations: Array = []

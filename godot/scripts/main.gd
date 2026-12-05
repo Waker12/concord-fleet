@@ -215,10 +215,17 @@ func _fit() -> void:
 	var k: float = Settings.ui_scale * Settings.auto_scale()
 	win.content_scale_size = Vector2i(int(1280 / k), int(720 / k))
 
+## Free the previous battle before a new one replaces it (breaks its RefCounted cycles; see Sim.dispose).
+func _release_sim() -> void:
+	if sim != null:
+		sim.dispose()
+		sim = null
+
 ## A quiet AI-vs-AI battle runs behind the start menu.
 func _attract() -> void:
 	battle_speed = 1.0
 	Engine.time_scale = 1.0
+	_release_sim()
 	sim = Sim.new("normal", false)
 	sim.stance = "push"
 	world.start(sim)
@@ -260,6 +267,7 @@ func _start_prologue() -> void:
 	Audio.stop_all()
 	Audio.enabled = true
 	prologue = Prologue.new()
+	_release_sim()
 	sim = prologue.create_sim(Settings.difficulty)
 	sim.announce.connect(func(t, c): hud.banner(t, c))
 	sim.slowmo.connect(_slowmo)
@@ -416,6 +424,7 @@ func _enter_node(arrive := Vector2.INF, peaceful_opening := false) -> void:
 	Audio.enabled = true
 	reinf_t = 40.0
 	autosave_t = 60.0
+	_release_sim()
 	sim = CampaignBridge.make_sim(camp, Settings.difficulty, arrive, peaceful_opening)
 	sim.game_over.connect(_on_over)
 	sim.announce.connect(func(t, c): hud.banner(t, c))
@@ -649,6 +658,7 @@ func _on_start(diff: String) -> void:
 	hud.camp = null
 	Audio.stop_all()
 	Audio.enabled = true
+	_release_sim()
 	sim = Sim.new(diff)
 	sim.game_over.connect(_on_over)
 	world.set_backdrop(["Jupiter", "Saturn", "Neptune", "Uranus", "Mars"].pick_random())

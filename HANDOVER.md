@@ -861,3 +861,9 @@ Next: node variety (siege / defend / assist / intercept framing, missions like B
 ### Tactical subgroup split: engagement-envelope contacts only (2026-12-05, PR #95)
 - `_split_engaged_line(id, rng)` now counts only hostile ships/stations ahead of the line anchor and within `max(rng * 1.35, 180)` when measuring the 320 px front spread. Previously every hostile in the sector counted, so one distant contact could split a line engaged with a single group.
 - New regression `_test_engaged_line_ignores_distant_contacts()` (movement trace suite). Visual review of split wings in a real battle is still needed.
+
+
+### Release finished battles: `Sim.dispose()` (2026-12-05)
+- Root cause of the benchmark shutdown leaks (PR #97): RefCounted cycles kept every finished battle alive (director <-> sim, FX callbacks capturing the sim, ships/drones referencing each other, per-tick caches). `Sim.dispose()` breaks them; `main._release_sim()` calls it before any new battle replaces the old one; `tests/perf.gd` disposes each scenario.
+- Evidence: per discarded battle 12-58 objects -> 0; verbose benchmark exit 1,196 -> 184 leaked instances (remaining: audio streams + one-time static caches at engine teardown). Regression in `sim_test.gd` (two disposed campaign battles must leave 0 objects, after a warm-up battle for lazy caches).
+- A disposed sim must not be updated again. Anything new that stores Callables or Object references on the sim or entities is covered generically by `_drop_refs`.
