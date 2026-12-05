@@ -3110,7 +3110,7 @@ func _formation_impl(team: String, dt: float) -> void:
 	var outgunned: bool = false if bool(cfg.get("tutorial_aggressive", false)) else should_hold_for_reinforcements(own_power, enemy_power, bool(Fm.out))
 	Fm.out = outgunned
 	var partition_started_usec: int = _profile_start()
-	var all: Array = team_units_of(team).filter(func(u): return not u.captain and not u.wing and not u.convoy and (u.line < 0 or u.def.get("siege", 0) or u.def.has("siege_weapon")))
+	var all: Array = team_units_of(team).filter(func(u): return not u.captain and not u.wing and not u.convoy and (u.line < 0 or u.fleet_tag >= 0 or u.def.get("siege", 0) or u.def.has("siege_weapon")))
 	if campaign and not bool(cfg.get("tutorial", false)):
 		var fleet_groups: Dictionary = {}
 		var untagged: Array = []
@@ -3144,8 +3144,8 @@ func _formation_impl(team: String, dt: float) -> void:
 	_profile_end("formation_siege_slots", siege_started_usec)
 	var escort_started_usec: int = _profile_start()
 	var escort_candidates: Array = []
-	for u in all:
-		if not u.fall and not u.def.get("siege", 0) and not u.def.has("siege_weapon") and not u.def.get("fighter", 0):
+	for u in team_units_of(team):
+		if not u.fall and not u.captain and not u.wing and not u.convoy and not u.def.get("siege", 0) and not u.def.has("siege_weapon") and not u.def.get("fighter", 0):
 			escort_candidates.append(u)
 	var escorts := _assign_escorts(siege_u, escort_candidates, fw)
 	ships = ships.filter(func(u): return not escorts.has(u) and u.line < 0)
