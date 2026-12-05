@@ -271,24 +271,37 @@ func _reserve_category_voice(category: String, positional: bool, priority: int) 
 	var victim: Node = null
 	var victim_priority := 999
 	var victim_started := INF
+	var target_victim_priority := 999
+	var target_victim_started := INF
+	var target_victim: Node = null
 	for player in _all_players():
 		if not player.playing:
 			continue
 		var is_target: bool = (positional and player is AudioStreamPlayer2D) or (not positional and player is AudioStreamPlayer)
+		var meta: Dictionary = _voice_meta.get(player.get_instance_id(), {})
+		var voice_priority := int(meta.get("priority", 1))
+		var started := float(meta.get("started", 0.0))
+		if is_target and (voice_priority < target_victim_priority or (voice_priority == target_victim_priority and started < target_victim_started)):
+			target_victim = player
+			target_victim_priority = voice_priority
+			target_victim_started = started
 		if not free_target and not is_target:
 			continue
-		var meta: Dictionary = _voice_meta.get(player.get_instance_id(), {})
 		if str(meta.get("category", player.bus)) != category:
 			continue
-		var voice_priority := int(meta.get("priority", 1))
 		if priority < voice_priority:
 			continue
-		var started := float(meta.get("started", 0.0))
 		if voice_priority < victim_priority or (voice_priority == victim_priority and started < victim_started):
 			victim = player
 			victim_priority = voice_priority
 			victim_started = started
 	if victim == null:
+		return false
+	var victim_is_target: bool = (positional and victim is AudioStreamPlayer2D) or (not positional and victim is AudioStreamPlayer)
+	# Preflight the target pool before evicting a category voice. Otherwise a flat
+	# request can silence a positional UI cue and still fail because all flat voices
+	# are more important; the category reservation and player acquisition must be atomic.
+	if not free_target and not victim_is_target and (target_victim == null or priority < target_victim_priority):
 		return false
 	victim.stop()
 	_voice_meta.erase(victim.get_instance_id())
