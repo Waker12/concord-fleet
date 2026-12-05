@@ -1006,6 +1006,12 @@ func draw_over(g: CanvasItem) -> void:
 			var fwd: Vector2 = ch.dir_get.call() if ch.has("dir_get") else Vector2.UP
 			_dot(g, p, r * (3.2 + energy * 0.9), Color(ch.col, 0.10 + energy * 0.13))
 			_dot(g, p - fwd * 15.0, r * 1.8, Color(ch.col, 0.06 + energy * 0.08))
+			# Restrained reflected energy runs back along the bow plating; the charge
+			# itself remains localized to the recessed muzzle.
+			var hull_light_start: Vector2 = p - fwd * 12.0
+			var hull_light_end: Vector2 = p - fwd * 72.0
+			g.draw_line(hull_light_start, hull_light_end, Color(ch.col, 0.045 + energy * 0.085), maxf(2.0, r * 0.44), true)
+			g.draw_line(hull_light_start, hull_light_end, Color(0.9, 0.97, 1.0, 0.12 + energy * 0.12), maxf(1.0, r * 0.11), true)
 			g.draw_arc(p, r * (1.25 + energy * 0.3), phase, phase + TAU * 0.84, 36, Color(ch.col, 0.34 + energy * 0.48), 1.3 + energy * 0.9, true)
 			g.draw_arc(p, r * 0.82, -phase * 0.72, -phase * 0.72 + TAU * 0.66, 30, Color(0.92, 0.97, 1.0, 0.30 + energy * 0.52), 1.0 + energy * 0.8, true)
 			for arc_index in 4:
