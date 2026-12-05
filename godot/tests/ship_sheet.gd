@@ -99,13 +99,12 @@ func _draw() -> void:
 		draw_string(font, Vector2(650, 72), "PLASMA", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#c7d0dc"))
 		draw_string(font, Vector2(1150, 72), "STRUCTURAL SIEGE SLUG", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#c7d0dc"))
 		draw_string(font, Vector2(210, 385), "RAIL IMPACT", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#c7d0dc"))
-		draw_string(font, Vector2(760, 385), "DIRECTIONAL HULL IMPACT", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#c7d0dc"))
+		draw_string(font, Vector2(720, 385), "DIRECTIONAL / POSITRON IMPACT", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#c7d0dc"))
 		draw_string(font, Vector2(1100, 385), "BRIDGE HIT", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#c7d0dc"))
 		draw_string(font, Vector2(1490, 385), "HEAVY PLASMA IMPACT", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#c7d0dc"))
 		draw_string(font, Vector2(1490, 650), "CAPITAL DESTRUCTION", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#c7d0dc"))
 		draw_string(font, Vector2(190, 875), "POSITRON DISCHARGE", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#c7d0dc"))
 		draw_string(font, Vector2(1050, 875), "CHARGING MUZZLE", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#c7d0dc"))
-		draw_string(font, Vector2(760, 385), "POSITRON IMPACT", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#c7d0dc"))
 		return
 	if ids[0] == "@stations":
 		var sx := 60.0
