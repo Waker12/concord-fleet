@@ -1,5 +1,11 @@
 # Concord Fleet — Development History
 
+## 5 December 2026 — Audio voice management passed CI (#102)
+
+Final branch head `1f53739302e088bd1e4098f5ea7866b1fa9a087f` was validated in GitHub Actions run 47501478966. The final Git tree marks `godot/dev.sh` executable (mode 100755), and CI invoked `./godot/dev.sh check` and `./godot/dev.sh qa` directly from a fresh checkout without a chmod workaround. Check stages passed shell syntax, project import and GDScript parse smoke. All seven QA suites passed, including the audio burst test output `[AUDIO_VOICE] PASS: category caps, global cap, priority stealing, mobile budget, coalescing and impact cooldowns.` The dedicated audio scene still reports 115 ObjectDB instances and 20 resources in use at process exit; warnings are not suppressed and cleanup is not included in this PR. No local execution or human listening, browser-audio or device audio sign-off is claimed. Status: PR #102 open for Claude's integration review.
+
+
+
 ## 5 December 2026 — Audio voice management (PR pending)
 
 Extended the existing pooled Audio autoload with bus/category voice ceilings (desktop/mobile: Weapons 10/5, SFX 7/4, UI 4/3, Ambience 3/2), preserving the existing global 20/10 and per-sound 4/2 limits. Category-level arbitration uses the existing priority ordering and oldest eligible voice as the tie-breaker; lower-priority cues cannot displace higher-priority voices. Mobile low-priority tokens are spent only when playback is accepted. Repeated events are coalesced by sound and 48 px spatial cell (flat events by sound), with a 45 ms minimum coalescing window and longer impact cooldowns for hull/shield/death/large-impact sounds. A periodic two-second cache sweep prevents the event-key dictionary growing indefinitely. The existing MIX table (sound list, buses, volume dB and pitch values) and PRIORITY map are unchanged. Added a headless audio burst test and wired it into the developer check/QA command and GitHub Actions. Status: implementation and regression committed on feature branch; Godot 4.7.2 CI pending. No human listening, browser audio or physical-device audio verification is claimed.
