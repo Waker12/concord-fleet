@@ -1648,7 +1648,8 @@ func _update_lines(dt: float) -> void:
 				if u.def.has("siege_weapon") or float(u.def.get("siege", 0.0)) > 0.0:
 					siege_range = maxf(siege_range, float(u.def.get("rng", 0.0)))
 					var objective = _siege_objective_target(u)
-					if objective != null and (siege_objective == null or u.pos.distance_squared_to(objective.pos) < L.units[0].pos.distance_squared_to(siege_objective.pos)):
+					var line_anchor := Vector2(float(L.get("x", DB.CX)), float(L.y))
+					if objective != null and (siege_objective == null or line_anchor.distance_squared_to(objective.pos) < line_anchor.distance_squared_to(siege_objective.pos)):
 						siege_objective = objective
 			var advance_siege: bool = siege_objective != null and L.units.any(func(u): return u.def.has("siege_weapon")) \
 				and Vector2(float(L.get("x", DB.CX)), float(L.y)).distance_to(siege_objective.pos) > siege_range + 36.0
@@ -1679,7 +1680,10 @@ func _update_lines(dt: float) -> void:
 						objective_x = station.pos.x
 			L.x = move_toward(float(L.x), objective_x, 16.0 * dt)
 			for u in L.units:
-				u.slot = Vector2(clampf(float(L.x) + u.line_off.x, u.rad + 20.0, DB.W - u.rad - 20.0), clampf(float(L.y) - fw * u.line_off.y, u.rad + 20.0, DB.H - u.rad - 20.0))
+				if u.escort_of != null and u.escort_of.alive:
+					u.slot = u.escort_of.slot + u.line_off
+				else:
+					u.slot = Vector2(clampf(float(L.x) + u.line_off.x, u.rad + 20.0, DB.W - u.rad - 20.0), clampf(float(L.y) - fw * u.line_off.y, u.rad + 20.0, DB.H - u.rad - 20.0))
 				u.has_slot = true
 		# reached the far side with nothing left to fight: the line breaks up into the normal fleet
 		if float(L.y) < 140.0 or float(L.y) > DB.H - 140.0:
