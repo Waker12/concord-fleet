@@ -477,6 +477,21 @@ func _ready() -> void:
 	if not deployment_spacing_ok or not deployment_ownership_ok or not deployment_advance_ok or not deployment_cohesion_ok:
 		fails += 1
 
+	# Scripted campaign warp spawns use the same safe, persistent formation controller.
+	var campaign_warp_probe := Sim.new("normal", false, {"blue_flag": false, "red_flag": false,
+		"blue": [], "red": [], "lane": DB.H0, "width": DB.W0, "disable_director": true, "eng": {}})
+	var campaign_warp_group: Array = campaign_warp_probe.spawn_group("blue",
+		[{"id": "vanguard"}, {"id": "paladin"}, {"id": "anvil"}], DB.H * 0.62, false, true)
+	var campaign_warp_line: int = campaign_warp_group[0].line if not campaign_warp_group.is_empty() else -1
+	var campaign_warp_ok: bool = campaign_warp_group.size() == 3 and campaign_warp_group.all(func(u): return u.line == campaign_warp_line and u.has_slot)
+	for campaign_ship in campaign_warp_group:
+		for other_campaign_ship in campaign_warp_group:
+			if campaign_ship != other_campaign_ship and campaign_ship.pos.distance_to(other_campaign_ship.pos) <= campaign_ship.rad + other_campaign_ship.rad + 20.0:
+				campaign_warp_ok = false
+	print("scripted campaign warp: mixed-class arrivals adopt safe persistent slots=%s" % campaign_warp_ok)
+	if not campaign_warp_ok:
+		fails += 1
+
 	# Nearby arrivals join the assembling group instead of being dragged to a faction anchor.
 	var joining_group: Array = deployment_probe.warp_group_at("blue", [{"id": "falchion"}, {"id": "vanguard"}],
 		Vector2(DB.CX - 90.0, DB.H * 0.62 + 70.0), 17)
