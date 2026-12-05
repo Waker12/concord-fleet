@@ -856,3 +856,8 @@ Next: node variety (siege / defend / assist / intercept framing, missions like B
 - Consolidated predictive collision avoidance from one O(n²) scan per ship into one pairwise pass per simulation tick, stored on `Ent.Unit`. The traffic regression now calls `_prepare_avoidance()` once per tick and verifies pre-resolver clearance.
 - Skip a ship's active target pair while a safe combat approach is assigned, avoiding unnecessary detours around the intended firing target. A distance/reach broad phase reduces work on distant pairs.
 - Prior browser QA passed with no JS/network errors, but its SwiftShader 48-ship sample reported 27.94 ms average Sim.update. Validate the optimized head with fresh full CI and browser render evidence before merge.
+
+
+### Tactical subgroup split: engagement-envelope contacts only (2026-12-05, PR #95)
+- `_split_engaged_line(id, rng)` now counts only hostile ships/stations ahead of the line anchor and within `max(rng * 1.35, 180)` when measuring the 320 px front spread. Previously every hostile in the sector counted, so one distant contact could split a line engaged with a single group.
+- New regression `_test_engaged_line_ignores_distant_contacts()` (movement trace suite). Visual review of split wings in a real battle is still needed.

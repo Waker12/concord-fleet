@@ -10,6 +10,8 @@ var failures := 0
 func _ready() -> void:
 	_test_combat_approach()
 	_test_warped_line_engagement_advance()
+	_test_engaged_line_splits_wide_front()
+	_test_engaged_line_ignores_distant_contacts()
 	_test_siege_approach()
 	_test_formation_separation()
 	if failures == 0:
@@ -223,6 +225,61 @@ func _test_warped_line_engagement_advance() -> void:
 		moved_anchor, in_range, line_units.size()])
 	_check(moved_anchor > 25.0, "Warped battle line continues advancing after first contact.")
 	_check(in_range >= 3, "Multiple ships in the deployed line independently close into weapon range.")
+
+func _test_engaged_line_splits_wide_front() -> void:
+	var sim := Sim.new("normal", false, {"blue_flag": false, "red_flag": false,
+		"blue": [], "red": [], "lane": DB.H0, "width": DB.W0, "disable_director": true, "eng": {}})
+	var anchor_y: float = DB.H * 0.68
+	var line_id: int = sim.new_line("blue", 0.0, 0.0, anchor_y, DB.CX)
+	for i in 8:
+		var x: float = DB.CX + (float(i) - 3.5) * 90.0
+		var ship: Ent.Unit = sim.spawn("blue", "vanguard", Vector2(x, anchor_y), 0.0)[0]
+		ship.line = line_id
+		ship.line_off = Vector2(x - DB.CX, 0.0)
+		ship.slot = ship.pos
+		ship.has_slot = true
+		sim.lines[line_id].units.append(ship)
+	var fw: float = sim.fwd_of("blue")
+	sim.spawn("red", "paladin", Vector2(DB.CX - 240.0, anchor_y + fw * 100.0), PI)
+	sim.spawn("red", "paladin", Vector2(DB.CX + 240.0, anchor_y + fw * 100.0), PI)
+	sim._update_lines(DT)
+	var live_lines: Array = sim.lines.keys()
+	var group_sizes: Array[int] = []
+	for id in live_lines:
+		group_sizes.append(sim.lines[id].units.size())
+	group_sizes.sort()
+	print("[MOVEMENT_TRACE][SUBGROUP] lines=%d group_sizes=%s" % [live_lines.size(), group_sizes])
+	_check(live_lines.size() == 2, "A wide engaged line facing separated hostile contacts split into two tactical wings.")
+	_check(group_sizes.size() == 2 and group_sizes[0] >= 4 and group_sizes[1] >= 4,
+		"Both tactical wings retained at least four ships.")
+	for id in live_lines:
+		for ship in sim.lines[id].units:
+			_check(ship.line == int(id), "Every split ship retained exactly one owning battle line.")
+
+## Regression (PR #95 review): a line engaged with one nearby group must not split because some other hostile
+## sits far away across the sector. Only contacts inside the line's engagement envelope may widen its front.
+func _test_engaged_line_ignores_distant_contacts() -> void:
+	var sim := Sim.new("normal", false, {"blue_flag": false, "red_flag": false,
+		"blue": [], "red": [], "lane": DB.H0, "width": DB.W0, "disable_director": true, "eng": {}})
+	var anchor_y: float = DB.H * 0.68
+	var line_id: int = sim.new_line("blue", 0.0, 0.0, anchor_y, DB.CX)
+	for i in 8:
+		var x: float = DB.CX + (float(i) - 3.5) * 50.0
+		var ship: Ent.Unit = sim.spawn("blue", "vanguard", Vector2(x, anchor_y), 0.0)[0]
+		ship.line = line_id
+		ship.line_off = Vector2(x - DB.CX, 0.0)
+		ship.slot = ship.pos
+		ship.has_slot = true
+		sim.lines[line_id].units.append(ship)
+	var fw: float = sim.fwd_of("blue")
+	var near: Ent.Unit = sim.spawn("red", "paladin", Vector2(80.0, anchor_y + fw * 120.0), PI)[0]
+	var far: Ent.Unit = sim.spawn("red", "wasp", Vector2(DB.W - 30.0, DB.H * 0.05), PI)[0]
+	sim._update_lines(DT)
+	var anchor := Vector2(DB.CX, anchor_y)
+	print("[MOVEMENT_TRACE][SUBGROUP_DISTANT] lines=%d near=%.0f far=%.0f lateral_spread=%.0f" % [sim.lines.size(),
+		anchor.distance_to(near.pos), anchor.distance_to(far.pos), absf(far.pos.x - near.pos.x)])
+	_check(absf(far.pos.x - near.pos.x) >= 320.0, "Probe places the two contacts far enough apart to have triggered the old global-spread split.")
+	_check(sim.lines.size() == 1, "A line engaged with one nearby group ignores a distant hostile when deciding to split.")
 
 func _check(condition: bool, message: String) -> void:
 	if condition:

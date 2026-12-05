@@ -1597,6 +1597,72 @@ func warp_line(id: int, items: Array, instant := false, stagger_interval := 0.1,
 			Audio.play("warp_in")
 		callout(Vector2(DB.CX, float(L.y)), col)
 
+## Split a wide engaged deployment into two independently advancing wings.
+## Only split once, and only when hostile contacts occupy clearly separate sectors. Only contacts inside this
+## line's own engagement envelope count (ahead of it and within reach, the same rule `_update_lines` uses to
+## decide it is engaged): distant hostiles elsewhere in the sector must not fragment a line fighting one group.
+func _split_engaged_line(id: int, rng: float) -> bool:
+	if not lines.has(id):
+		return false
+	var L: Dictionary = lines[id]
+	if bool(L.get("split", false)):
+		return false
+	var members: Array = L.units.filter(func(u): return u.alive and u.line == id)
+	if members.size() < 8:
+		return false
+	var hostile_min_x: float = INF
+	var hostile_max_x: float = -INF
+	var hostile_count := 0
+	var fw_line: float = fwd_of(L.team)
+	var anchor := Vector2(float(L.get("x", DB.CX)), float(L.y))
+	var reach: float = maxf(rng * 1.35, 180.0)
+	for enemy in enemies_of(L.team):
+		if not enemy.alive or (enemy.pos.y - anchor.y) * fw_line <= -40.0 or anchor.distance_to(enemy.pos) >= reach:
+			continue
+		hostile_min_x = minf(hostile_min_x, enemy.pos.x)
+		hostile_max_x = maxf(hostile_max_x, enemy.pos.x)
+		hostile_count += 1
+	for station in stations:
+		if station.alive and hostile(L.team, station.team) and (station.pos.y - anchor.y) * fw_line > -40.0 and anchor.distance_to(station.pos) < reach:
+			hostile_min_x = minf(hostile_min_x, station.pos.x)
+			hostile_max_x = maxf(hostile_max_x, station.pos.x)
+			hostile_count += 1
+	if hostile_count < 2 or hostile_max_x - hostile_min_x < 320.0:
+		return false
+	members.sort_custom(func(a, b): return a.pos.x < b.pos.x)
+	var midpoint: int = int(members.size() / 2)
+	if midpoint < 4 or members.size() - midpoint < 4:
+		return false
+	var left: Array = members.slice(0, midpoint)
+	var right: Array = members.slice(midpoint)
+	var left_center := Vector2.ZERO
+	var right_center := Vector2.ZERO
+	for u in left:
+		left_center += u.pos
+	for u in right:
+		right_center += u.pos
+	left_center /= float(left.size())
+	right_center /= float(right.size())
+	var fw: float = fwd_of(L.team)
+	var right_id: int = new_line(L.team, float(L.hold), 0.0, right_center.y, right_center.x)
+	L.x = clampf(left_center.x, 50.0, DB.W - 50.0)
+	L.y = clampf(left_center.y, 50.0, DB.H - 50.0)
+	L.units = left
+	L.rows = 0.0
+	L.split = true
+	lines[right_id].split = true
+	for group in [[id, left], [right_id, right]]:
+		var group_id: int = int(group[0])
+		var group_line: Dictionary = lines[group_id]
+		group_line.units = group[1]
+		for u in group[1]:
+			u.line = group_id
+			u.line_off = Vector2(u.pos.x - float(group_line.x), (float(group_line.y) - u.pos.y) * fw)
+			u.slot = u.pos
+			u.has_slot = true
+			group_line.rows = maxf(float(group_line.rows), u.line_off.y + u.length + 54.0)
+	return true
+
 func _update_lines(dt: float) -> void:
 	for id in lines.keys():
 		var L: Dictionary = lines[id]
@@ -1637,6 +1703,8 @@ func _update_lines(dt: float) -> void:
 				engagement_x = e.pos.x
 				engagement_y = e.pos.y
 				engagement_distance = enemy_distance
+		if engaged and not lag and _split_engaged_line(int(id), rng):
+			continue   # the new wings establish independent anchors on the next simulation tick
 		if not engaged:
 			for station in stations:
 				if station.alive and hostile(L.team, station.team):
