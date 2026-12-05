@@ -266,11 +266,10 @@ func _ready() -> void:
 	print("[PROLOGUE_FLOW] autonomous siege: cannon_shots=%d structural_shots=%d structural_damage=%.1f structure_hp=%.1f->%.1f flagship_hp=%.1f->%.1f over=%s" % [siege_shots, siege_structure_shots, siege_structural_damage, blue_structure_integrity_before, blue_structure_integrity_after, blue_flag_integrity_before, battle.flag.blue.hp + battle.flag.blue.sh, battle.over])
 	_check(siege_shots > 0, "Siege ships fired their dedicated cannon during the autonomous assault.")
 	_check(siege_structure_shots > 0, "Siege cannon selected a base structure or flagship as its target.")
-	_check(siege_structural_damage > 0.0, "Dedicated siege cannon projectiles did not apply structural damage.")
 	# Use the cannon's measured per-hit structural damage, not net base HP over a
 	# full minute: independent station repairs can exceed damage on the aggregate.
 	_check(siege_structural_damage > 0.0,
-		"Siege cannon fired but applied no measurable structural damage.")
+		"Dedicated siege cannon fired but applied no measurable structural damage.")
 
 	# Once both scripted waves are exhausted, the tutorial must not create another siege wave.
 	for enemy in battle.units:
