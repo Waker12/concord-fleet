@@ -1,5 +1,11 @@
 # Concord Fleet
 
+## 5 December 2026 — Phone pixel-ratio cap shipped (#99)
+
+PR #99 is merged to main as daf47b45dda943cb1d9f6c59fdb772859eff0283. Production workflow 47499535200 passed Web export, the QA suites, performance benchmark and GitHub Pages publishing. The cap exposes window.__cfPixelRatioCap for browser-console inspection. The iPhone 15/vivo V27 ratio examples in the PR were simulated user-agent checks; physical-device stability and sharpness still require the phone playtest checklist. This corrects the earlier open-PR status recorded when the checklist was first drafted.
+
+
+
 ## 5 December 2026 — Phone playtest checklist (documentation)
 
 Added docs/PHONE_PLAYTEST_CHECKLIST.md, a repeatable manual checklist for the production Web build on iPhone 15 Safari and vivo V27 Chrome. It covers startup/loading, WebGL context-loss evidence, remote console inspection of window.__cfPixelRatioCap, touch controls, tactical pause, fleet combat movement and subgroup behaviour, audio quality, diagnostics/render benchmark and a per-device report form. PR #99 was still open when authored, so the pixel-ratio property may not yet exist on production. Documentation only; no physical-device test or listening/visual verification is claimed.
