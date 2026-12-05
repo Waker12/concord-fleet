@@ -821,9 +821,16 @@ func _ready() -> void:
 	ws.comms.connect(func(k, sd, sh, d): said.append(k))
 	var asked: Array = []
 	ws.assist.connect(func(tm): asked.append(tm))
+	var pre_war_line_ids: Dictionary = {}
+	for line_id in ws.lines.keys():
+		pre_war_line_ids[line_id] = true
 	ws.director._ev_warzone()
-	var wl: Array = ws.lines.values()
-	var war_ok: bool = wl.size() == 2 and wl.all(func(L): return L.units.size() >= 6) and ws.director.war_t > 0.0
+	var war_lines: Array = []
+	for line_id in ws.lines.keys():
+		if not pre_war_line_ids.has(line_id):
+			war_lines.append(ws.lines[line_id])
+	var war_line_counts: Array = war_lines.map(func(L): return L.units.size())
+	var war_ok: bool = war_lines.size() == 2 and war_lines.all(func(L): return L.units.size() >= 6) and ws.director.war_t > 0.0
 	var big_blue = null
 	for u in ws.units:
 		if u.alive and u.team == "blue" and u.size == "l" and u.ace == "" and not u.captain:
@@ -858,7 +865,7 @@ func _ready() -> void:
 			ws.update(1.0 / 30.0)
 		off_ok = not lone.alive or lone.pos.distance_to(st0.pos) >= ws.footprint(st0.sid) * 0.8
 	var face_ok: bool = Portrait.face("Commodore Mira Solenne", "blue") != null and Portrait.face("Lt. Rhee", "red") != null and Portrait.face("x", "old") != null
-	print("living war: war zone=%s, loss chatter=%s, enemy asked for help=%s, kept off structures=%s, faces=%s, lines said %s" % [war_ok, loss_said, asked.has("red"), off_ok, face_ok, said.slice(0, 8)])
+	print("living war: war zone=%s (event lines=%s, ship counts=%s, timer=%.1f), loss chatter=%s, enemy asked for help=%s, kept off structures=%s, faces=%s, lines said %s" % [war_ok, war_lines.size(), war_line_counts, ws.director.war_t, loss_said, asked.has("red"), off_ok, face_ok, said.slice(0, 8)])
 	if not (war_ok and loss_said and asked.has("red") and off_ok and face_ok):
 		fails += 1
 	# Salvage pickups remain manual during combat, then vacuum once the sector is truly clear.
