@@ -33,7 +33,7 @@ func create_sim(difficulty: String) -> Sim:
 	battle.stance = "hold"
 	battle.wing_free = false
 	battle.F.blue.ay = DB.H * 0.68
-	var opening_allies := battle.spawn_group("blue", [{"id": "vanguard"}, {"id": "aegis"}], DB.H * 0.68, false, true)
+	var opening_allies := battle.spawn_group("blue", [{"id": "vanguard"}, {"id": "aegis"}], DB.H * 0.68, false, true, false)
 	_set_tutorial_roles(battle, opening_allies)
 	return battle
 
