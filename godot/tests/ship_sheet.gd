@@ -76,7 +76,7 @@ func _draw() -> void:
 		fx.boom(Vector2(1570, 690), "l")
 		# Heimdall's new spinal weapon: show the active beam, a late-stage charge
 		# aperture and the distinctive positron disruption on a real hull silhouette.
-		var positron_muzzle := Vector2(1120, 790)
+		var positron_muzzle := Vector2(1120, 635)
 		fx.charges.append({
 			"get_pos": func(): return positron_muzzle,
 			"dir_get": func(): return Vector2.UP,
@@ -84,7 +84,7 @@ func _draw() -> void:
 			"r": 12.0, "grow": true, "style": "positron"
 		})
 		fx.lance(
-			func(): return Vector2(230, 820),
+			func(): return Vector2(230, 655),
 			func(): return -0.13,
 			520.0, 1.5,
 			{"style": "positron", "w": 18.0, "col": Color("#a9cfff")}
@@ -103,8 +103,8 @@ func _draw() -> void:
 		draw_string(font, Vector2(1100, 385), "BRIDGE HIT", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#c7d0dc"))
 		draw_string(font, Vector2(1490, 385), "HEAVY PLASMA IMPACT", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#c7d0dc"))
 		draw_string(font, Vector2(1490, 650), "CAPITAL DESTRUCTION", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#c7d0dc"))
-		draw_string(font, Vector2(190, 875), "POSITRON DISCHARGE", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#c7d0dc"))
-		draw_string(font, Vector2(1050, 875), "CHARGING MUZZLE", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#c7d0dc"))
+		draw_string(font, Vector2(190, 710), "POSITRON DISCHARGE", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#c7d0dc"))
+		draw_string(font, Vector2(1050, 710), "CHARGING MUZZLE", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#c7d0dc"))
 		return
 	if ids[0] == "@stations":
 		var sx := 60.0
