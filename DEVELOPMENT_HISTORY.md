@@ -1,4 +1,10 @@
-# Concord Fleet — Development History
+# Concord Fleet
+
+## 5 December 2026 — Phone playtest checklist (documentation)
+
+Added docs/PHONE_PLAYTEST_CHECKLIST.md, a repeatable manual checklist for the production Web build on iPhone 15 Safari and vivo V27 Chrome. It covers startup/loading, WebGL context-loss evidence, remote console inspection of window.__cfPixelRatioCap, touch controls, tactical pause, fleet combat movement and subgroup behaviour, audio quality, diagnostics/render benchmark and a per-device report form. PR #99 was still open when authored, so the pixel-ratio property may not yet exist on production. Documentation only; no physical-device test or listening/visual verification is claimed.
+
+ — Development History
 
 Last updated: 5 December 2026  
 Repository: [Waker12/concord-fleet](https://github.com/Waker12/concord-fleet)  
