@@ -782,7 +782,7 @@ func _ready() -> void:
 			max_slot_error = INF
 			worst_slot_ship = "missing line"
 			break
-		var expected_slot: Vector2 = Vector2(u.line_off.x, float(cs2.lines[u.line].y) - cs2.fwd_of(u.team) * u.line_off.y)
+		var expected_slot: Vector2 = Vector2(float(cs2.lines[u.line].get("x", DB.CX)) + u.line_off.x, float(cs2.lines[u.line].y) - cs2.fwd_of(u.team) * u.line_off.y)
 		var slot_error: float = u.pos.distance_to(expected_slot)
 		if slot_error > max_slot_error:
 			max_slot_error = slot_error
@@ -804,7 +804,7 @@ func _ready() -> void:
 		cs2.update(1.0 / 30.0)
 	var advanced: int = holders.filter(func(u): return u.alive and u.pos.distance_to(u.hold_p) > 80.0).size()
 	# formation kept while advancing: ships of each line stay near their slots
-	var kept: int = holders.filter(func(u): return u.alive and u.line >= 0 and cs2.lines.has(u.line) and u.pos.distance_to(Vector2(u.line_off.x, float(cs2.lines[u.line].y) - cs2.fwd_of(u.team) * u.line_off.y)) < 70.0).size()
+	var kept: int = holders.filter(func(u): return u.alive and u.line >= 0 and cs2.lines.has(u.line) and u.pos.distance_to(Vector2(float(cs2.lines[u.line].get("x", DB.CX)) + u.line_off.x, float(cs2.lines[u.line].y) - cs2.fwd_of(u.team) * u.line_off.y)) < 70.0).size()
 	var named_ally: bool = cs2.units.any(func(u): return u.team == "blue" and u.ace != "" and not u.captain)
 	print("set pieces: siege waves %s (commander %s, from the edge %s), clash lines blue %d / red %d (deployed blue %d / red %d; active blue %d / red %d), held=%s max slot error=%.1f spans lane=%s, advanced %d, in formation %d, named ally %s" % [counts, commander.map(func(u): return u.ace), edge_ok, hb, hr, blue_clash_deployed, red_clash_deployed, blue_force_count, red_force_count, held_still, max_slot_error, spans, advanced, kept, named_ally])
 	print("line-slot diagnostic: %s %s actual=%s expected=%s velocity=%s" % [worst_slot_team, worst_slot_ship, worst_slot_pos, worst_slot_expected, worst_slot_velocity])
