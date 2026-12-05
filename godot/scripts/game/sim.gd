@@ -1496,10 +1496,10 @@ func warp_line(id: int, items: Array, instant := false, stagger_interval := 0.1,
 			var squad_width: float = _squad_slot_width(sq)
 			widths.append(squad_width)
 			row_width += squad_width
-		var cursor: float = DB.CX - row_width * 0.5
+		var cursor: float = -row_width * 0.5
 		for i in n:
 			var sq: Array = row[i]
-			var x: float = float(L.get("x", DB.CX)) + cursor + float(widths[i]) * 0.5 - row_width * 0.5
+			var x: float = float(L.get("x", DB.CX)) + cursor + float(widths[i]) * 0.5
 			cursor += float(widths[i]) + 100.0
 			var lead_cl: String = DB.ship_class(sq[0].id)
 			var sk: float = 1.5 if lead_cl == "large" or lead_cl == "capital" else 1.0
@@ -1515,7 +1515,7 @@ func warp_line(id: int, items: Array, instant := false, stagger_interval := 0.1,
 					continue
 				placed.append([p, rr])
 				# Preserve the actual safe drop-out point as this ship's line slot.
-				lo = Vector2(p.x, (float(L.y) - p.y) * fw)
+				lo = Vector2(p.x - float(L.get("x", DB.CX)), (float(L.y) - p.y) * fw)
 				var cl: String = DB.ship_class(sid)
 				var dur: float = WARP_T[cl] + k * maxf(0.0, stagger_interval)
 				var ln: float = (DB.ships[sid].bounds.bot - DB.ships[sid].bounds.top) * float(DB.U[sid].sc)
@@ -1525,6 +1525,8 @@ func warp_line(id: int, items: Array, instant := false, stagger_interval := 0.1,
 						u.rot = rot
 						u.line = id
 						u.line_off = lo
+						u.slot = p
+						u.has_slot = true
 						L.units.append(u)
 				else:
 					fx.warp_in(p, rot, ln, col, dur)
@@ -1558,7 +1560,10 @@ func _update_lines(dt: float) -> void:
 		for u in L.units:
 			sp = minf(sp, float(u.def.sp))
 			rng = minf(rng, float(u.def.rng))
-			if u.pos.distance_to(Vector2(u.line_off.x, float(L.y) - fw * u.line_off.y)) > 90.0:
+			var assigned_slot := Vector2(float(L.get("x", DB.CX)) + u.line_off.x, float(L.y) - fw * u.line_off.y)
+			u.slot = assigned_slot
+			u.has_slot = true
+			if u.pos.distance_to(assigned_slot) > 90.0:
 				lag = true   # wait for stragglers: the line moves as one
 		var engaged := false
 		for e in enemies_of(L.team):
@@ -1571,7 +1576,24 @@ func _update_lines(dt: float) -> void:
 					engaged = true
 					break
 		if not engaged and not lag:
-			L.y = float(L.y) + fw * clampf(sp, 12.0, 18.0) * dt   # slowest ship sets the pace (a little help for the heaviest)
+			L.y = float(L.y) + fw * clampf(sp, 12.0, 18.0) * dt
+			var objective_x: float = DB.CX
+			var nearest: float = INF
+			for enemy in enemies_of(L.team):
+				var distance: float = enemy.pos.distance_to(Vector2(float(L.x), float(L.y)))
+				if distance < nearest:
+					nearest = distance
+					objective_x = enemy.pos.x
+			for station in stations:
+				if station.alive and hostile(L.team, station.team):
+					var distance: float = station.pos.distance_to(Vector2(float(L.x), float(L.y)))
+					if distance < nearest:
+						nearest = distance
+						objective_x = station.pos.x
+			L.x = move_toward(float(L.x), objective_x, 16.0 * dt)
+			for u in L.units:
+				u.slot = Vector2(clampf(float(L.x) + u.line_off.x, u.rad + 20.0, DB.W - u.rad - 20.0), clampf(float(L.y) - fw * u.line_off.y, u.rad + 20.0, DB.H - u.rad - 20.0))
+				u.has_slot = true
 		# reached the far side with nothing left to fight: the line breaks up into the normal fleet
 		if float(L.y) < 140.0 or float(L.y) > DB.H - 140.0:
 			for u in L.units:
@@ -3301,34 +3323,20 @@ func warp_state(team: String, o: Dictionary) -> String:
 	return ""
 
 func warp_in(team: String, id: String) -> Vector2:
-	var o = DB.warp_of(id)
+	var order: Dictionary = DB.warp_of(id)
 	var def: Dictionary = DB.U[id]
-	var Fm: Dictionary = F[team]
-	var fw = fwd_of(team)
-	var rot = 0.0 if team == "blue" else PI
-	var b: Dictionary = DB.ships[id].bounds
-	var ln: float = (b.bot - b.top) * def.sc
-	var first = Vector2.ZERO
-	for i in int(o.n):
-		var x = clampf(DB.CX + (randf_range(-30, 30) if def.get("cap", 0) else (i - (o.n - 1) / 2.0) * 60.0 + randf_range(-50, 50)), 50, DB.W - 50)
-		var y: float = Fm.ay - fw * (120.0 if def.get("cap", 0) else 60.0 + randf_range(0, 40))
-		if i == 0:
-			first = Vector2(x, y)
-		var dur = 2.6 if def.get("exp", 0) else 2.0
-		if def.get("exp", 0):
-			pending[team] = true
-		fx.warp_in(Vector2(x, y), rot, ln, Color("#8fb8ff") if team == "blue" else Color("#ffa08a"), dur)
-		fx.at(dur, func():
-			pending[team] = false
-			for u in spawn(team, id, Vector2(x, y), rot):
-				u.vel = Vector2(sin(rot), -cos(rot)) * maxf(50.0, def.sp * 4.0)
-				u.th = 2.2
-				u.warp_t = 1.4
-				u.arrive = 1.0
-			if def.get("cap", 0):
-				fx.snd("horn_ally" if team == "blue" else "horn_foe", Vector2(x, y)))
-	wcd[team][id] = o.cd
-	return first
+	var fw: float = fwd_of(team)
+	var y: float = clampf(float(F[team].ay) - fw * (120.0 if def.get("cap", 0) else 80.0), 60.0, DB.H - 60.0)
+	var items: Array = []
+	for i in int(order.n):
+		items.append({"id": id})
+	var line_id := new_line(team, 0.0, 0.0, y, DB.CX)
+	warp_line(line_id, items, false, 0.12)
+	if def.get("exp", 0):
+		pending[team] = true
+		fx.at(2.6, func(): pending[team] = false)
+	wcd[team][id] = order.cd
+	return Vector2(DB.CX, y)
 
 # ------------------------------------------------------------------ field of control & placement
 func field_circles(team: String, extra: Array = []) -> Array:
