@@ -385,8 +385,10 @@ func _ready() -> void:
 		enemy_slot_before += deployed.slot
 	ally_slot_before /= maxf(1.0, float(ally_drop.size()))
 	enemy_slot_before /= maxf(1.0, float(enemy_drop.size()))
-	deployment_sim.formation("blue", 1.0)
-	deployment_sim.formation("red", 1.0)
+	# Campaign-tagged hulls are owned by their persistent deployment lines;
+	# exercise that movement owner rather than expecting formation reassignment
+	# to move the same ships a second time.
+	deployment_sim._update_lines(1.0)
 	var ally_slot_after := Vector2.ZERO
 	var enemy_slot_after := Vector2.ZERO
 	for deployed in ally_drop:
