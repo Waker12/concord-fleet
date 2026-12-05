@@ -31,6 +31,7 @@ Turrets `T(type,x,y,r,wt)`: battery, quad, artillery, pod, ion, cannon, lance, r
 flak, pd, prism, heal, dish. Engines `[x,y,w]`. `salvo` = missile/drone launch points.
 
 ## Design decisions the user has made (don't regress)
+- **Sprites: never generate or draw a sprite yourself.** When asked for a sprite, write a vivid, detailed prompt for ChatGPT to create it (top-down, nose up, symmetric, team-color zones, original design). Tracing/integrating a sprite the user supplies is fine.
 - Ships are firm: no knockback, no sprite squish. Inertia movement; turrets aim, hulls don't.
 - Formations with gaps, no stacking, back rows still fire; support stays backline; smart
   fallback/repair; outgunned fleets hold.
