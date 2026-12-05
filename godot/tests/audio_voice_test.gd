@@ -9,6 +9,7 @@ func _ready() -> void:
 	_test_desktop_category_caps()
 	_test_priority_stealing()
 	_test_mobile_category_caps()
+	_test_mixed_global_caps()
 	_test_mobile_low_priority_budget()
 	_test_event_coalescing_and_impact_cooldowns()
 	Audio.stop_all()
@@ -44,16 +45,16 @@ func _burst(sounds: Array[String], count: int, category: String, flat: bool = fa
 func _test_desktop_category_caps() -> void:
 	_reset_audio(false)
 	_burst(["pew", "laser", "pd", "drone", "battery_charge", "battery_fire", "battery_fire_heavy", "flak_fire", "ion", "beam_long", "hammer_fire"], 24, "Weapons")
-	_check(Audio._count_category_voices("Weapons") == Audio.CATEGORY_VOICE_LIMITS.Weapons[0], "Desktop Weapons category did not fill exactly to its configured cap.")
+	_check(Audio._count_category_voices("Weapons") == Audio._category_voice_limit("Weapons"), "Desktop Weapons category did not fill exactly to its configured cap.")
 	_reset_audio(false)
 	_burst(["hit_l", "hit_m", "hit_hull", "pop", "boom", "death_s", "death_m", "death_l", "shield_break", "clunk", "warp_boom", "warp_in", "heal"], 28, "SFX")
-	_check(Audio._count_category_voices("SFX") == Audio.CATEGORY_VOICE_LIMITS.SFX[0], "Desktop SFX category did not fill exactly to its configured cap.")
+	_check(Audio._count_category_voices("SFX") == Audio._category_voice_limit("SFX"), "Desktop SFX category did not fill exactly to its configured cap.")
 	_reset_audio(false)
 	_burst(["tap", "error", "klaxon", "comms", "mission_ok", "mission_fail", "alert", "build"], 8, "UI", true)
-	_check(Audio._count_category_voices("UI") == Audio.CATEGORY_VOICE_LIMITS.UI[0], "Desktop UI category did not fill exactly to its configured cap.")
+	_check(Audio._count_category_voices("UI") == Audio._category_voice_limit("UI"), "Desktop UI category did not fill exactly to its configured cap.")
 	_reset_audio(false)
 	_burst(["horn_foe", "horn_ally", "raid_horn", "old_roar"], 4, "Ambience", true)
-	_check(Audio._count_category_voices("Ambience") == Audio.CATEGORY_VOICE_LIMITS.Ambience[0], "Desktop Ambience category did not fill exactly to its configured cap.")
+	_check(Audio._count_category_voices("Ambience") == Audio._category_voice_limit("Ambience"), "Desktop Ambience category did not fill exactly to its configured cap.")
 
 func _test_priority_stealing() -> void:
 	_reset_audio(false)
@@ -63,14 +64,14 @@ func _test_priority_stealing() -> void:
 		for i in 3:
 			Audio.play(snd, Vector2(2000.0 + float(index) * 96.0, 1500.0), 0.0, 0.0)
 			index += 1
-	_check(Audio._count_category_voices("Weapons") == Audio.CATEGORY_VOICE_LIMITS.Weapons[0],
+	_check(Audio._count_category_voices("Weapons") == Audio._category_voice_limit("Weapons"),
 		"Priority-steal fixture did not fill the Weapons category.")
 	var important := Audio.play("battery_fire_huge", Vector2(5000.0, 1500.0), 0.0, 0.0)
 	_check(important != null, "A priority-3 heavy weapon cue could not displace routine priority-0 weapon chatter.")
 	if important != null:
 		var meta: Dictionary = Audio._voice_meta.get(important.get_instance_id(), {})
 		_check(int(meta.get("priority", -1)) == 3, "The accepted heavy cue did not retain its priority metadata.")
-	_check(Audio._count_category_voices("Weapons") == Audio.CATEGORY_VOICE_LIMITS.Weapons[0],
+	_check(Audio._count_category_voices("Weapons") == Audio._category_voice_limit("Weapons"),
 		"Priority stealing broke the Weapons category ceiling.")
 
 	_reset_audio(false)
@@ -80,26 +81,43 @@ func _test_priority_stealing() -> void:
 		for i in 4:
 			Audio.play(snd, Vector2(6000.0 + float(index) * 96.0, 1600.0), 0.0, 0.0)
 			index += 1
-	_check(Audio._count_category_voices("Weapons") == Audio.CATEGORY_VOICE_LIMITS.Weapons[0],
+	_check(Audio._count_category_voices("Weapons") == Audio._category_voice_limit("Weapons"),
 		"High-priority fixture did not fill the Weapons category.")
 	var routine := Audio.play("pew", Vector2(10000.0, 1600.0), 0.0, 0.0)
 	_check(routine == null, "Routine priority-0 weapon chatter stole a higher-priority category voice.")
-	_check(Audio._count_category_voices("Weapons") == Audio.CATEGORY_VOICE_LIMITS.Weapons[0],
+	_check(Audio._count_category_voices("Weapons") == Audio._category_voice_limit("Weapons"),
 		"Rejected routine chatter changed the category voice count.")
 
 func _test_mobile_category_caps() -> void:
 	_reset_audio(true)
 	_burst(["battery_fire_heavy", "battery_fire_huge", "hammer_charge", "hammer_fire", "beam_long", "wave_fire"], 16, "Weapons")
-	_check(Audio._count_category_voices("Weapons") == Audio.CATEGORY_VOICE_LIMITS.Weapons[1], "Mobile Weapons category did not fill exactly to its configured cap.")
+	_check(Audio._count_category_voices("Weapons") == Audio._category_voice_limit("Weapons"), "Mobile Weapons category did not fill exactly to its configured cap.")
 	_reset_audio(true)
 	_burst(["hit_m", "hit_hull", "shield_break", "death_m", "death_l", "warp_boom", "boom"], 14, "SFX")
-	_check(Audio._count_category_voices("SFX") == Audio.CATEGORY_VOICE_LIMITS.SFX[1], "Mobile SFX category did not fill exactly to its configured cap.")
+	_check(Audio._count_category_voices("SFX") == Audio._category_voice_limit("SFX"), "Mobile SFX category did not fill exactly to its configured cap.")
 	_reset_audio(true)
 	_burst(["error", "alert", "comms", "mission_ok", "mission_fail", "klaxon"], 6, "UI", true)
-	_check(Audio._count_category_voices("UI") == Audio.CATEGORY_VOICE_LIMITS.UI[1], "Mobile UI category did not fill exactly to its configured cap.")
+	_check(Audio._count_category_voices("UI") == Audio._category_voice_limit("UI"), "Mobile UI category did not fill exactly to its configured cap.")
 	_reset_audio(true)
 	_burst(["horn_foe", "horn_ally", "raid_horn", "old_roar"], 4, "Ambience", true)
-	_check(Audio._count_category_voices("Ambience") == Audio.CATEGORY_VOICE_LIMITS.Ambience[1], "Mobile Ambience category did not fill exactly to its configured cap.")
+	_check(Audio._count_category_voices("Ambience") == Audio._category_voice_limit("Ambience"), "Mobile Ambience category did not fill exactly to its configured cap.")
+
+
+func _test_mixed_global_caps() -> void:
+	_reset_audio(false)
+	_burst(["pew", "laser", "pd", "drone", "battery_charge", "battery_fire", "battery_fire_heavy", "flak_fire", "ion", "beam_long", "hammer_fire"], 24, "Weapons")
+	_burst(["hit_l", "hit_m", "hit_hull", "pop", "boom", "death_s", "death_m", "death_l", "shield_break", "clunk", "warp_boom", "warp_in", "heal"], 28, "SFX")
+	_burst(["tap", "error", "klaxon", "comms", "mission_ok", "mission_fail", "alert", "build"], 8, "UI", true)
+	_burst(["horn_foe", "horn_ally", "raid_horn", "old_roar"], 4, "Ambience", true)
+	_check(Audio._count_active_voices() <= Audio.MAX_GLOBAL_VOICES, "Mixed desktop event burst exceeded the global voice ceiling.")
+
+	_reset_audio(true)
+	_burst(["battery_fire_heavy", "battery_fire_huge", "hammer_charge", "hammer_fire", "beam_long", "wave_fire"], 16, "Weapons")
+	_burst(["hit_m", "hit_hull", "shield_break", "death_m", "death_l", "warp_boom", "boom"], 14, "SFX")
+	_burst(["error", "alert", "comms", "mission_ok", "mission_fail", "klaxon"], 6, "UI", true)
+	_burst(["horn_foe", "horn_ally", "raid_horn", "old_roar"], 4, "Ambience", true)
+	_check(Audio._count_active_voices() <= Audio.MAX_GLOBAL_VOICES_MOBILE, "Mixed mobile event burst exceeded the global voice ceiling.")
+
 
 func _test_mobile_low_priority_budget() -> void:
 	_reset_audio(true)
