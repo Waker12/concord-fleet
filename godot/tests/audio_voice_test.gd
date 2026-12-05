@@ -30,7 +30,7 @@ func _reset_audio(mobile: bool) -> void:
 	Audio._mobile_audio_played = 0
 	Audio._event_coalesced = 0
 
-func _burst(sounds: Array[String], count: int, category: String, flat: bool = false) -> void:
+func _burst(sounds: Array, count: int, category: String, flat: bool = false) -> void:
 	for i in count:
 		var snd: String = sounds[i % sounds.size()]
 		var pos: Variant = null
