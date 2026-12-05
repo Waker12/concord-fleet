@@ -385,8 +385,10 @@ func _ready() -> void:
 		enemy_slot_before += deployed.slot
 	ally_slot_before /= maxf(1.0, float(ally_drop.size()))
 	enemy_slot_before /= maxf(1.0, float(enemy_drop.size()))
-	deployment_sim.formation("blue", 1.0)
-	deployment_sim.formation("red", 1.0)
+	# Campaign-tagged hulls are owned by their persistent deployment lines;
+	# exercise that movement owner rather than expecting formation reassignment
+	# to move the same ships a second time.
+	deployment_sim._update_lines(1.0)
 	var ally_slot_after := Vector2.ZERO
 	var enemy_slot_after := Vector2.ZERO
 	for deployed in ally_drop:
@@ -782,7 +784,7 @@ func _ready() -> void:
 			max_slot_error = INF
 			worst_slot_ship = "missing line"
 			break
-		var expected_slot: Vector2 = Vector2(u.line_off.x, float(cs2.lines[u.line].y) - cs2.fwd_of(u.team) * u.line_off.y)
+		var expected_slot: Vector2 = Vector2(float(cs2.lines[u.line].get("x", DB.CX)) + u.line_off.x, float(cs2.lines[u.line].y) - cs2.fwd_of(u.team) * u.line_off.y)
 		var slot_error: float = u.pos.distance_to(expected_slot)
 		if slot_error > max_slot_error:
 			max_slot_error = slot_error
@@ -804,7 +806,7 @@ func _ready() -> void:
 		cs2.update(1.0 / 30.0)
 	var advanced: int = holders.filter(func(u): return u.alive and u.pos.distance_to(u.hold_p) > 80.0).size()
 	# formation kept while advancing: ships of each line stay near their slots
-	var kept: int = holders.filter(func(u): return u.alive and u.line >= 0 and cs2.lines.has(u.line) and u.pos.distance_to(Vector2(u.line_off.x, float(cs2.lines[u.line].y) - cs2.fwd_of(u.team) * u.line_off.y)) < 70.0).size()
+	var kept: int = holders.filter(func(u): return u.alive and u.line >= 0 and cs2.lines.has(u.line) and u.pos.distance_to(Vector2(float(cs2.lines[u.line].get("x", DB.CX)) + u.line_off.x, float(cs2.lines[u.line].y) - cs2.fwd_of(u.team) * u.line_off.y)) < 70.0).size()
 	var named_ally: bool = cs2.units.any(func(u): return u.team == "blue" and u.ace != "" and not u.captain)
 	print("set pieces: siege waves %s (commander %s, from the edge %s), clash lines blue %d / red %d (deployed blue %d / red %d; active blue %d / red %d), held=%s max slot error=%.1f spans lane=%s, advanced %d, in formation %d, named ally %s" % [counts, commander.map(func(u): return u.ace), edge_ok, hb, hr, blue_clash_deployed, red_clash_deployed, blue_force_count, red_force_count, held_still, max_slot_error, spans, advanced, kept, named_ally])
 	print("line-slot diagnostic: %s %s actual=%s expected=%s velocity=%s" % [worst_slot_team, worst_slot_ship, worst_slot_pos, worst_slot_expected, worst_slot_velocity])
@@ -819,9 +821,16 @@ func _ready() -> void:
 	ws.comms.connect(func(k, sd, sh, d): said.append(k))
 	var asked: Array = []
 	ws.assist.connect(func(tm): asked.append(tm))
+	var pre_war_line_ids: Dictionary = {}
+	for existing_line_id in ws.lines.keys():
+		pre_war_line_ids[existing_line_id] = true
 	ws.director._ev_warzone()
-	var wl: Array = ws.lines.values()
-	var war_ok: bool = wl.size() == 2 and wl.all(func(L): return L.units.size() >= 6) and ws.director.war_t > 0.0
+	var war_lines: Array = []
+	for created_line_id in ws.lines.keys():
+		if not pre_war_line_ids.has(created_line_id):
+			war_lines.append(ws.lines[created_line_id])
+	var war_line_counts: Array = war_lines.map(func(L): return L.units.size())
+	var war_ok: bool = war_lines.size() == 2 and war_lines.all(func(L): return L.units.size() >= 6) and ws.director.war_t > 0.0
 	var big_blue = null
 	for u in ws.units:
 		if u.alive and u.team == "blue" and u.size == "l" and u.ace == "" and not u.captain:
@@ -856,7 +865,7 @@ func _ready() -> void:
 			ws.update(1.0 / 30.0)
 		off_ok = not lone.alive or lone.pos.distance_to(st0.pos) >= ws.footprint(st0.sid) * 0.8
 	var face_ok: bool = Portrait.face("Commodore Mira Solenne", "blue") != null and Portrait.face("Lt. Rhee", "red") != null and Portrait.face("x", "old") != null
-	print("living war: war zone=%s, loss chatter=%s, enemy asked for help=%s, kept off structures=%s, faces=%s, lines said %s" % [war_ok, loss_said, asked.has("red"), off_ok, face_ok, said.slice(0, 8)])
+	print("living war: war zone=%s (event lines=%s, ship counts=%s, timer=%.1f), loss chatter=%s, enemy asked for help=%s, kept off structures=%s, faces=%s, lines said %s" % [war_ok, war_lines.size(), war_line_counts, ws.director.war_t, loss_said, asked.has("red"), off_ok, face_ok, said.slice(0, 8)])
 	if not (war_ok and loss_said and asked.has("red") and off_ok and face_ok):
 		fails += 1
 	# Salvage pickups remain manual during combat, then vacuum once the sector is truly clear.

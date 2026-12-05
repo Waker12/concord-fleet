@@ -1218,7 +1218,7 @@ func _safe_spawn_position(origin: Vector2, radius: float, exclude = null, reserv
 	return Vector2.INF
 
 ## Campaign: put ships into the node. `ships` = [{id, dmg}]; arriving ones warp in.
-func spawn_group(team: String, ships: Array, y: float, wing := false, warp := false) -> Array:
+func spawn_group(team: String, ships: Array, y: float, wing := false, warp := false, persistent_line := true) -> Array:
 	var out: Array = []
 	var n := ships.size()
 	for i in n:
@@ -1259,7 +1259,10 @@ func spawn_group(team: String, ships: Array, y: float, wing := false, warp := fa
 				u.warp_t = WARP_T[DB.ship_class(sid)]
 			out.append(u)
 	if not wing and not out.is_empty():
-		_place_in_formation(team, out)
+		if warp and persistent_line:
+			_adopt_warped_units(team, out)
+		else:
+			_place_in_formation(team, out)
 	if warp:
 		for u in out:
 			if vis(u.pos):
@@ -1274,33 +1277,27 @@ func queue_tutorial_warp_group(team: String, ships: Array, y: float, interval :=
 	var valid: Array = ships.filter(func(ship): return DB.U.has(str(ship.get("id", ""))))
 	if valid.is_empty():
 		return 0
-	var line_id := new_line(team, 0.0, 0.0, y)
+	var line_id := new_line(team, 0.0, 0.0, y, DB.CX)
 	warp_line(line_id, valid, false, interval)
 	return int(lines.get(line_id, {}).get("pending", 0))
 
 func warp_group_at(team: String, ships: Array, at: Vector2, tag := -1) -> Array:
-	var out: Array = spawn_group(team, ships, at.y, false, false)
-	for u in out: u.pos = Vector2(-9999.0, -9999.0)
-	var placed: Array = []
-	for i in out.size():
-		var u: Ent.Unit = out[i]
-		var desired := at + Vector2((float(i) - float(out.size() - 1) * 0.5) * 56.0, float(i % 2) * 38.0)
-		var safe := _safe_spawn_position(desired, u.rad, u, placed, true)
-		if safe == Vector2.INF:
-			safe = _safe_spawn_position(Vector2(DB.CX, DB.H * 0.5), u.rad, u, placed, true)
-		if safe == Vector2.INF:
-			u.alive = false
-			continue
-		u.pos = safe
-		u.slot = safe
-		u.has_slot = true
+	var valid: Array = ships.filter(func(ship): return DB.U.has(str(ship.get("id", ""))))
+	if valid.is_empty():
+		return []
+	var line_id := _deployment_line_for(team, at)
+	if line_id < 0:
+		line_id = new_line(team, 0.0, 0.0, at.y, at.x)
+	var existing_count: int = lines[line_id].units.size()
+	warp_line(line_id, valid, true, 0.0, tag)
+	var out: Array = lines.get(line_id, {}).get("units", []).slice(existing_count)
+	for u in out:
 		u.vel = Vector2(0.0, -65.0 if team == "blue" else 65.0)
 		u.warp_t = 1.2
 		u.fleet_tag = tag
-		placed.append([safe, u.rad])
 		var length: float = (u.d.bounds.bot - u.d.bounds.top) * u.s
-		fx.warp_in(safe, 0.0 if team == "blue" else PI, length, DB.TEAMS[team].e, 1.2)
-	return out.filter(func(u): return u.alive)
+		fx.warp_in(u.pos, u.rot, length, DB.TEAMS[team].e, 1.2)
+	return out
 
 ## New arrivals take their formation slot directly (no time lost re-forming after a warp-in).
 func _place_in_formation(team: String, fresh: Array) -> void:
@@ -1406,56 +1403,27 @@ func warp_group(team: String, ships: Array, mode := "", tag := -1) -> String:
 		_:
 			c = Vector2(DB.CX + randf_range(-0.15, 0.15) * DB.W, mine.ay - fw * 70.0)
 	c.y = clampf(c.y, 70.0, DB.H - 70.0)
-	var col: Color = DB.TEAMS[team].e
+	var valid: Array = ships.filter(func(ship): return DB.U.has(str(ship.get("id", ""))))
+	if valid.is_empty():
+		return mode
+	var line_id := _deployment_line_for(team, c)
+	if line_id < 0:
+		line_id = new_line(team, 0.0, 0.0, c.y, c.x)
+	warp_line(line_id, valid, false, 0.25, tag)
 	var big := 0
-	var k := 0
-	var placed: Array = []   # [pos, radius] of this group's drop points
-	var row_y := 0.0
-	var row_w := 0.0
-	var row_n := 0
-	var row_depth := 0.0
-	for i in ships.size():
-		var sid: String = ships[i].id
-		if not DB.U.has(sid):
-			continue
-		var cl: String = DB.ship_class(sid)
-		var sc: float = float(DB.U[sid].sc)
-		var rr: float = DB.ships[sid].bounds.hw * sc + 14.0
-		var ll: float = (DB.ships[sid].bounds.bot - DB.ships[sid].bounds.top) * sc
-		if row_n >= 3:
-			row_y += row_depth + 24.0
-			row_w = 0.0
-			row_n = 0
-			row_depth = 0.0
-		var p := c + Vector2(row_w + rr - 1.5 * rr * (1 if row_n == 0 else 0), -fw * row_y)
-		if row_n > 0:
-			p.x = c.x + (row_w + rr) * (1.0 if row_n % 2 == 1 else -1.0)
-		row_w += rr * 2.0 if row_n > 0 else rr
-		row_n += 1
-		row_depth = maxf(row_depth, ll)
-		p = Vector2(clampf(p.x, 30.0, DB.W - 30.0), clampf(p.y, 50.0, DB.H - 50.0))
-		p = _safe_spawn_position(p, rr, null, placed, true)
-		if p == Vector2.INF:
-			continue
-		placed.append([p, rr])
-		var rot: float = 0.0 if team == "blue" else PI
-		var dur: float = WARP_T[cl] + k * 0.25
-		var ln: float = (DB.ships[sid].bounds.bot - DB.ships[sid].bounds.top) * float(DB.U[sid].sc)
-		fx.warp_in(p, rot, ln, col, dur)
-		pending_warps.append({"team": team, "ship": ships[i], "pos": p, "rot": rot, "t": dur, "cls": cl, "tag": tag})
+	for ship in valid:
+		var cl: String = DB.ship_class(str(ship.id))
 		big = maxi(big, {"light": 0, "medium": 1, "large": 2, "capital": 3}[cl])
-		k += 1
-	if k > 0:
-		# detection: everyone hears it coming
-		fx.snd("horn_ally" if team == "blue" else "horn_foe", c)
-		if team != "blue":
-			Audio.play("klaxon")
-		else:
-			Audio.play("alert")
-		if big >= 2:
-			Audio.play("warp_in")
-			cinematic.emit(c)
-		callout(c, col)
+	var col: Color = DB.TEAMS[team].e
+	fx.snd("horn_ally" if team == "blue" else "horn_foe", c)
+	if team != "blue":
+		Audio.play("klaxon")
+	else:
+		Audio.play("alert")
+	if big >= 2:
+		Audio.play("warp_in")
+		cinematic.emit(c)
+	callout(c, col)
 	return mode
 
 # ------------------------------------------------------------------ battle lines
@@ -1464,13 +1432,61 @@ func warp_group(team: String, ships: Array, mode := "", tag := -1) -> String:
 var lines := {}
 var _line_n := 0
 
-## Create a battle line for `team` at its own map edge. `depth` = how many px of rows it will need behind its front.
-func new_line(team: String, hold: float, depth: float, at_y := INF) -> int:
+## Create a persistent deployment line. Omitted coordinates retain the legacy faction-edge default.
+func new_line(team: String, hold: float, depth: float, at_y := INF, at_x := INF) -> int:
 	var fw := fwd_of(team)
 	var edge: float = DB.H - 90.0 if fw < 0.0 else 90.0
 	_line_n += 1
-	lines[_line_n] = {"team": team, "y": edge + fw * depth if at_y == INF else at_y, "hold": hold, "units": [], "pending": 0, "rows": 0.0}
+	lines[_line_n] = {"team": team, "x": DB.CX if at_x == INF else clampf(float(at_x), 40.0, DB.W - 40.0), "y": edge + fw * depth if at_y == INF else clampf(float(at_y), 50.0, DB.H - 50.0), "hold": hold, "units": [], "pending": 0, "rows": 0.0}
 	return _line_n
+
+## Adopt already-created campaign warp arrivals into the shared deployment controller.
+func _adopt_warped_units(team: String, group: Array) -> void:
+	var center := Vector2.ZERO
+	for u in group:
+		center += u.pos
+	center /= float(maxi(1, group.size()))
+	var line_id := _deployment_line_for(team, center)
+	if line_id < 0:
+		line_id = new_line(team, 0.0, 0.0, center.y, center.x)
+	var L: Dictionary = lines[line_id]
+	var fw: float = fwd_of(team)
+	var reserved: Array = []
+	for u in group:
+		u.pos = Vector2(-9999.0, -9999.0)
+	for i in group.size():
+		var u: Ent.Unit = group[i]
+		var column: int = i % 3
+		var row: int = int(i / 3)
+		var side: float = float(column - 1)
+		var desired := center + Vector2(side * (u.rad + 48.0), -fw * float(row) * (u.length + 54.0))
+		var safe := _safe_spawn_position(desired, u.rad + 12.0, u, reserved, true)
+		if safe == Vector2.INF:
+			u.alive = false
+			continue
+		u.pos = safe
+		u.vel = Vector2.ZERO
+		u.line = line_id
+		u.line_off = Vector2(safe.x - float(L.get("x", DB.CX)), (float(L.y) - safe.y) * fw)
+		u.slot = safe
+		u.has_slot = true
+		L.units.append(u)
+		L.rows = maxf(float(L.rows), u.line_off.y + u.length + 54.0)
+		reserved.append([safe, u.rad + 12.0])
+
+## Join a nearby friendly deployment when it is already assembling; otherwise keep a separate group.
+func _deployment_line_for(team: String, at: Vector2) -> int:
+	var best_id := -1
+	var best_distance := 220.0
+	for id in lines:
+		var line: Dictionary = lines[id]
+		if line.team != team or (line.units.is_empty() and int(line.pending) <= 0):
+			continue
+		var distance: float = Vector2(float(line.get("x", DB.CX)), float(line.y)).distance_to(at)
+		if distance < best_distance:
+			best_distance = distance
+			best_id = int(id)
+	return best_id
 
 ## Warp `ships` into line `id` as new rows behind the ones already there.
 ## Squad wedge: leader first, then wingmates beside and behind (x across, y rows back), scaled by the leader's size.
@@ -1489,7 +1505,7 @@ func _squad_slot_width(squad: Array) -> float:
 
 ## Warp `items` into line `id` as new rows behind the ones already there. An item is a ship dict, or
 ## {"squad": [ship dicts]} for a group that flies as a wedge in one place in the line (leader first).
-func warp_line(id: int, items: Array, instant := false, stagger_interval := 0.1) -> void:
+func warp_line(id: int, items: Array, instant := false, stagger_interval := 0.1, tag := -1) -> void:
 	if not lines.has(id):
 		return
 	var L: Dictionary = lines[id]
@@ -1536,10 +1552,10 @@ func warp_line(id: int, items: Array, instant := false, stagger_interval := 0.1)
 			var squad_width: float = _squad_slot_width(sq)
 			widths.append(squad_width)
 			row_width += squad_width
-		var cursor: float = DB.CX - row_width * 0.5
+		var cursor: float = -row_width * 0.5
 		for i in n:
 			var sq: Array = row[i]
-			var x: float = cursor + float(widths[i]) * 0.5
+			var x: float = float(L.get("x", DB.CX)) + cursor + float(widths[i]) * 0.5
 			cursor += float(widths[i]) + 100.0
 			var lead_cl: String = DB.ship_class(sq[0].id)
 			var sk: float = 1.5 if lead_cl == "large" or lead_cl == "capital" else 1.0
@@ -1555,7 +1571,7 @@ func warp_line(id: int, items: Array, instant := false, stagger_interval := 0.1)
 					continue
 				placed.append([p, rr])
 				# Preserve the actual safe drop-out point as this ship's line slot.
-				lo = Vector2(p.x, (float(L.y) - p.y) * fw)
+				lo = Vector2(p.x - float(L.get("x", DB.CX)), (float(L.y) - p.y) * fw)
 				var cl: String = DB.ship_class(sid)
 				var dur: float = WARP_T[cl] + k * maxf(0.0, stagger_interval)
 				var ln: float = (DB.ships[sid].bounds.bot - DB.ships[sid].bounds.top) * float(DB.U[sid].sc)
@@ -1565,10 +1581,12 @@ func warp_line(id: int, items: Array, instant := false, stagger_interval := 0.1)
 						u.rot = rot
 						u.line = id
 						u.line_off = lo
+						u.slot = p
+						u.has_slot = true
 						L.units.append(u)
 				else:
 					fx.warp_in(p, rot, ln, col, dur)
-					pending_warps.append({"team": team, "ship": ship, "pos": p, "rot": rot, "t": dur, "cls": cl, "tag": -1, "line": id, "lo": lo})
+					pending_warps.append({"team": team, "ship": ship, "pos": p, "rot": rot, "t": dur, "cls": cl, "tag": tag, "line": id, "lo": lo})
 					L.pending += 1
 				big = maxi(big, {"light": 0, "medium": 1, "large": 2, "capital": 3}[cl])
 				k += 1
@@ -1588,9 +1606,7 @@ func _update_lines(dt: float) -> void:
 			continue
 		if L.pending > 0:
 			continue   # waves still warping in: the line waits for them
-		if L.units.size() < 2:
-			for u in L.units:
-				u.line = -1
+		if L.units.is_empty():
 			lines.erase(id)
 			continue
 		var fw := fwd_of(L.team)
@@ -1600,20 +1616,85 @@ func _update_lines(dt: float) -> void:
 		for u in L.units:
 			sp = minf(sp, float(u.def.sp))
 			rng = minf(rng, float(u.def.rng))
-			if u.pos.distance_to(Vector2(u.line_off.x, float(L.y) - fw * u.line_off.y)) > 90.0:
+			var assigned_slot: Vector2
+			if u.escort_of != null and u.escort_of.alive:
+				assigned_slot = u.escort_of.slot + u.line_off
+			else:
+				assigned_slot = Vector2(float(L.get("x", DB.CX)) + u.line_off.x, float(L.y) - fw * u.line_off.y)
+			u.slot = assigned_slot
+			u.has_slot = true
+			if u.pos.distance_to(assigned_slot) > 90.0:
 				lag = true   # wait for stragglers: the line moves as one
 		var engaged := false
+		var engagement_x: float = float(L.get("x", DB.CX))
 		for e in enemies_of(L.team):
 			if (e.pos.y - float(L.y)) * fw > -40.0 and absf(e.pos.y - float(L.y)) < rng * 0.85:
 				engaged = true
+				engagement_x = e.pos.x
 				break
 		if not engaged:
 			for s in stations:
 				if s.alive and hostile(L.team, s.team) and absf(s.pos.y - float(L.y)) < rng * 0.85:
 					engaged = true
+					engagement_x = s.pos.x
 					break
+		# Siege deployment lines own their approach vector until the spinal weapon
+		# reaches structural range. This must not depend on the escort lag flag:
+		# a late escort must not freeze the entire heavy assault outside firing range.
+		var siege_range: float = 0.0
+		var siege_objective = null
+		var line_anchor := Vector2(float(L.get("x", DB.CX)), float(L.y))
+		for u in L.units:
+			if u.def.has("siege_weapon"):
+				siege_range = maxf(siege_range, float(u.def.get("rng", 0.0)))
+				var objective = _siege_objective_target(u)
+				if objective != null and (siege_objective == null or line_anchor.distance_squared_to(objective.pos) < line_anchor.distance_squared_to(siege_objective.pos)):
+					siege_objective = objective
+		var advance_siege: bool = siege_objective != null and L.units.any(func(u): return u.def.has("siege_weapon")) \
+			and line_anchor.distance_to(siege_objective.pos) > siege_range + 36.0
+		if advance_siege:
+			var approach: Vector2 = (siege_objective.pos - line_anchor).normalized()
+			var advance_speed: float = clampf(sp, 12.0, 18.0)
+			L.x = clampf(float(L.x) + approach.x * advance_speed * dt, 50.0, DB.W - 50.0)
+			L.y = clampf(float(L.y) + approach.y * advance_speed * dt, 50.0, DB.H - 50.0)
+			for u in L.units:
+				if u.escort_of != null and u.escort_of.alive:
+					u.slot = u.escort_of.slot + u.line_off
+				else:
+					u.slot = Vector2(clampf(float(L.x) + u.line_off.x, u.rad + 20.0, DB.W - u.rad - 20.0), clampf(float(L.y) - fw * u.line_off.y, u.rad + 20.0, DB.H - u.rad - 20.0))
+				u.has_slot = true
+		if engaged and not lag and not advance_siege:
+			# Non-siege lines perform a coherent flank while preserving their slots.
+			var flank_side: float = -1.0 if int(id) % 2 == 0 else 1.0
+			L.x = move_toward(float(L.x), clampf(engagement_x + flank_side * 84.0, 50.0, DB.W - 50.0), minf(14.0, sp * 0.5) * dt)
+			for u in L.units:
+				if u.escort_of != null and u.escort_of.alive:
+					u.slot = u.escort_of.slot + u.line_off
+				else:
+					u.slot = Vector2(clampf(float(L.x) + u.line_off.x, u.rad + 20.0, DB.W - u.rad - 20.0), clampf(float(L.y) - fw * u.line_off.y, u.rad + 20.0, DB.H - u.rad - 20.0))
+				u.has_slot = true
 		if not engaged and not lag:
-			L.y = float(L.y) + fw * clampf(sp, 12.0, 18.0) * dt   # slowest ship sets the pace (a little help for the heaviest)
+			L.y = float(L.y) + fw * clampf(sp, 12.0, 18.0) * dt
+			var objective_x: float = DB.CX
+			var nearest: float = INF
+			for enemy in enemies_of(L.team):
+				var distance: float = enemy.pos.distance_to(Vector2(float(L.x), float(L.y)))
+				if distance < nearest:
+					nearest = distance
+					objective_x = enemy.pos.x
+			for station in stations:
+				if station.alive and hostile(L.team, station.team):
+					var distance: float = station.pos.distance_to(Vector2(float(L.x), float(L.y)))
+					if distance < nearest:
+						nearest = distance
+						objective_x = station.pos.x
+			L.x = move_toward(float(L.x), objective_x, 16.0 * dt)
+			for u in L.units:
+				if u.escort_of != null and u.escort_of.alive:
+					u.slot = u.escort_of.slot + u.line_off
+				else:
+					u.slot = Vector2(clampf(float(L.x) + u.line_off.x, u.rad + 20.0, DB.W - u.rad - 20.0), clampf(float(L.y) - fw * u.line_off.y, u.rad + 20.0, DB.H - u.rad - 20.0))
+				u.has_slot = true
 		# reached the far side with nothing left to fight: the line breaks up into the normal fleet
 		if float(L.y) < 140.0 or float(L.y) > DB.H - 140.0:
 			for u in L.units:
@@ -1644,6 +1725,8 @@ func _update_warps(dt: float) -> void:
 			# the generic 60 px/s emergence drift through the formation and overshoot it.
 			if w.has("line") and lines.has(int(w.line)):
 				u.vel = Vector2.ZERO
+				u.slot = Vector2(float(lines[int(w.line)].get("x", DB.CX)) + w.lo.x, float(lines[int(w.line)].y) - fwd_of(w.team) * w.lo.y)
+				u.has_slot = true
 			else:
 				u.vel = Vector2(0, -60) if w.team == "blue" else Vector2(0, 60)
 			if (w.cls == "large" or w.cls == "capital") and w.team != "civ" and w.team != "old" and randf() < 0.75:
@@ -2014,7 +2097,8 @@ func _assign_escorts(siege_u: Array, ships: Array, fw: float) -> Array:
 			e.escort_of = sg
 			var o: Vector2 = offs[k % offs.size()]
 			var r: float = sg.rad + e.rad + 18.0
-			e.slot = sg.slot + Vector2(o.x * r, -fw * o.y * r * 0.8)
+			e.line_off = Vector2(o.x * r, -fw * o.y * r * 0.8)
+			e.slot = sg.slot + e.line_off
 			e.has_slot = true
 			taken.append(e)
 			taken_ids[e.id] = true
@@ -2970,7 +3054,10 @@ func aimed(e, i: int, tg) -> bool:
 # ------------------------------------------------------------------ formations & movement
 ## Campaign fleets keep their seeded interior deployment and advance without returning to edge lanes.
 func _campaign_formation_group(team: String, group: Array, dt: float) -> void:
-	var active: Array = group.filter(func(u): return u.alive and u.leave_t < 0.0 and u.warp_t <= 0.0)
+	# Persistent deployment lines are advanced exclusively by _update_lines().
+	# Moving their anchors here as well double-counts campaign approach speed and
+	# lets ships fall hundreds of pixels behind their owned slots.
+	var active: Array = group.filter(func(u): return u.alive and u.leave_t < 0.0 and u.warp_t <= 0.0 and u.line < 0)
 	if active.is_empty(): return
 	var center := Vector2.ZERO
 	for u in active:
@@ -2999,10 +3086,23 @@ func _campaign_formation_group(team: String, group: Array, dt: float) -> void:
 	var stand_off: float = float(target.rad) + clampf(shortest_range * 0.72, 150.0, 250.0)
 	if best_distance <= stand_off + 36.0: return
 	var advance: Vector2 = (target.pos - center).normalized() * minf(58.0 * dt, best_distance - stand_off)
+	var moved_lines: Dictionary = {}
 	for u in active:
-		if u.line >= 0 or u.fall: continue
-		u.slot = Vector2(clampf(u.slot.x + advance.x, u.rad + 24.0, DB.W - u.rad - 24.0),
-			clampf(u.slot.y + advance.y, u.rad + 24.0, DB.H - u.rad - 24.0))
+		if u.fall: continue
+		if u.line >= 0 and lines.has(u.line):
+			if moved_lines.has(u.line):
+				continue
+			moved_lines[u.line] = true
+			var line: Dictionary = lines[u.line]
+			line.x = clampf(float(line.get("x", DB.CX)) + advance.x, 50.0, DB.W - 50.0)
+			line.y = clampf(float(line.y) + advance.y, 50.0, DB.H - 50.0)
+			for member in line.units:
+				member.slot = Vector2(clampf(float(line.x) + member.line_off.x, member.rad + 20.0, DB.W - member.rad - 20.0),
+					clampf(float(line.y) - fwd_of(team) * member.line_off.y, member.rad + 20.0, DB.H - member.rad - 20.0))
+				member.has_slot = true
+		else:
+			u.slot = Vector2(clampf(u.slot.x + advance.x, u.rad + 24.0, DB.W - u.rad - 24.0),
+				clampf(u.slot.y + advance.y, u.rad + 24.0, DB.H - u.rad - 24.0))
 
 func formation(team: String, dt: float) -> void:
 	var started_usec: int = _profile_start()
@@ -3023,7 +3123,7 @@ func _formation_impl(team: String, dt: float) -> void:
 	var outgunned: bool = false if bool(cfg.get("tutorial_aggressive", false)) else should_hold_for_reinforcements(own_power, enemy_power, bool(Fm.out))
 	Fm.out = outgunned
 	var partition_started_usec: int = _profile_start()
-	var all: Array = team_units_of(team).filter(func(u): return not u.captain and not u.wing and not u.convoy)
+	var all: Array = team_units_of(team).filter(func(u): return not u.captain and not u.wing and not u.convoy and (u.line < 0 or u.fleet_tag >= 0 or u.def.get("siege", 0) or u.def.has("siege_weapon")))
 	if campaign and not bool(cfg.get("tutorial", false)):
 		var fleet_groups: Dictionary = {}
 		var untagged: Array = []
@@ -3052,11 +3152,17 @@ func _formation_impl(team: String, dt: float) -> void:
 	_profile_end("formation_partition", partition_started_usec)
 	var siege_started_usec: int = _profile_start()
 	for i in siege_u.size():
-		_siege_slot(siege_u[i], i, siege_u.size(), Fm, fw)
+		if siege_u[i].line < 0:
+			_siege_slot(siege_u[i], i, siege_u.size(), Fm, fw)
 	_profile_end("formation_siege_slots", siege_started_usec)
 	var escort_started_usec: int = _profile_start()
-	var escorts := _assign_escorts(siege_u, ships, fw)
-	ships = ships.filter(func(u): return not escorts.has(u))
+	var escort_candidates: Array = []
+	for u in team_units_of(team):
+		if not u.fall and not u.captain and not u.wing and not u.convoy and not u.def.get("siege", 0) and not u.def.has("siege_weapon") and not u.def.get("fighter", 0):
+			escort_candidates.append(u)
+	var escorts := _assign_escorts(siege_u, escort_candidates, fw)
+	ships = ships.filter(func(u): return not escorts.has(u) and u.line < 0)
+	fighters = fighters.filter(func(u): return u.line < 0)
 	_profile_end("formation_escort_assignment", escort_started_usec)
 	if ships.is_empty() and fighters.is_empty() and siege_u.is_empty():
 		Fm.ay += (Lp.start - Fm.ay) * minf(1.0, dt * 0.4)
@@ -3342,35 +3448,46 @@ func warp_state(team: String, o: Dictionary) -> String:
 		return "Fleet full"
 	return ""
 
+func _fleet_deployment_center(team: String) -> Vector2:
+	var center := Vector2.ZERO
+	var count := 0
+	for u in units:
+		if u.alive and u.team == team and not u.captain and not u.wing and not u.convoy and u.leave_t < 0.0:
+			center += u.pos
+			count += 1
+	if count > 0:
+		return center / float(count)
+	if flag.has(team) and flag[team].alive:
+		return flag[team].pos
+	for station in stations:
+		if station.alive and station.team == team:
+			return station.pos
+	return Vector2(DB.CX, DB.H * (0.72 if team == "blue" else 0.28))
+
 func warp_in(team: String, id: String) -> Vector2:
-	var o = DB.warp_of(id)
+	if not DB.U.has(id):
+		return Vector2.INF
+	var order: Dictionary = DB.warp_of(id)
 	var def: Dictionary = DB.U[id]
-	var Fm: Dictionary = F[team]
-	var fw = fwd_of(team)
-	var rot = 0.0 if team == "blue" else PI
-	var b: Dictionary = DB.ships[id].bounds
-	var ln: float = (b.bot - b.top) * def.sc
-	var first = Vector2.ZERO
-	for i in int(o.n):
-		var x = clampf(DB.CX + (randf_range(-30, 30) if def.get("cap", 0) else (i - (o.n - 1) / 2.0) * 60.0 + randf_range(-50, 50)), 50, DB.W - 50)
-		var y: float = Fm.ay - fw * (120.0 if def.get("cap", 0) else 60.0 + randf_range(0, 40))
-		if i == 0:
-			first = Vector2(x, y)
-		var dur = 2.6 if def.get("exp", 0) else 2.0
-		if def.get("exp", 0):
-			pending[team] = true
-		fx.warp_in(Vector2(x, y), rot, ln, Color("#8fb8ff") if team == "blue" else Color("#ffa08a"), dur)
-		fx.at(dur, func():
-			pending[team] = false
-			for u in spawn(team, id, Vector2(x, y), rot):
-				u.vel = Vector2(sin(rot), -cos(rot)) * maxf(50.0, def.sp * 4.0)
-				u.th = 2.2
-				u.warp_t = 1.4
-				u.arrive = 1.0
-			if def.get("cap", 0):
-				fx.snd("horn_ally" if team == "blue" else "horn_foe", Vector2(x, y)))
-	wcd[team][id] = o.cd
-	return first
+	var fw: float = fwd_of(team)
+	var center := _fleet_deployment_center(team)
+	var y: float = clampf(center.y - fw * (120.0 if def.get("cap", 0) else 80.0), 60.0, DB.H - 60.0)
+	# Most hulls do not have a dedicated WARP entry. They can still be deployed
+	# through a relay as a single ship; only authored orders override count/cooldown.
+	var count: int = maxi(1, int(order.get("n", 1)))
+	var items: Array = []
+	for i in count:
+		items.append({"id": id})
+	var line_id := _deployment_line_for(team, Vector2(center.x, y))
+	if line_id < 0:
+		line_id = new_line(team, 0.0, 0.0, y, center.x)
+	warp_line(line_id, items, false, 0.12)
+	if def.get("exp", 0):
+		pending[team] = true
+		fx.at(2.6, func(): pending[team] = false)
+	if not order.is_empty():
+		wcd[team][id] = float(order.get("cd", 0.0))
+	return Vector2(center.x, y)
 
 # ------------------------------------------------------------------ field of control & placement
 func field_circles(team: String, extra: Array = []) -> Array:
@@ -3925,7 +4042,7 @@ func _update_unit_impl(u: Ent.Unit, dt: float) -> void:
 		# Battle-line ships keep their assigned slot while firing; they do not peel
 		# out to chase targets and break the shared advance/hold order.
 		var ln: Dictionary = lines[u.line]
-		u.slot = Vector2(u.line_off.x, float(ln.y) - fwd_of(u.team) * u.line_off.y)
+		u.slot = Vector2(float(ln.get("x", DB.CX)) + u.line_off.x, float(ln.y) - fwd_of(u.team) * u.line_off.y)
 		u.has_slot = true
 		u.fall = false
 	if u.line < 0 and u.hold_t > 0.0:
