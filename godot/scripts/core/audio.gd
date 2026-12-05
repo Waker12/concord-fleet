@@ -1,11 +1,28 @@
 extends Node
 ## Sound playback. Every sound has several pre-rendered takes (tools/gen_sfx.py) played through
 ## an AudioStreamRandomizer with slight pitch drift, so repeated fire never sounds identical.
-## Positional voices come from a fixed pool (oldest voice is stolen); a per-sound gap stops
-## a 40-gun volley from stacking into noise.
+## Pooled voices are bounded globally, by bus/category and by sound. Repeated local events
+## are coalesced so a dense impact burst cannot turn into one continuous wall of noise.
 
 const POOL := 28
 const GAP := 0.09
+const EVENT_CELL_SIZE := 48.0
+const EVENT_COALESCE_WINDOW := 0.045
+const EVENT_CACHE_LIFETIME := 2.0
+## Category limits are [desktop, mobile]; global limits remain the final shared ceiling.
+const CATEGORY_VOICE_LIMITS := {
+	"Weapons": [10, 5],
+	"SFX": [7, 4],
+	"UI": [4, 3],
+	"Ambience": [3, 2]
+}
+## Hull/shield impacts get a longer per-cell cooldown than ordinary repeated fire.
+const IMPACT_COOLDOWNS := {
+	"hit_l": 0.08, "hit_m": 0.10, "hit_hull": 0.12,
+	"shield_break": 0.18, "pop": 0.055, "clunk": 0.075,
+	"boom": 0.14, "death_s": 0.12, "death_m": 0.16,
+	"death_l": 0.20, "warp_boom": 0.18
+}
 const MAX_VOICES_PER_SOUND := 4
 const MAX_VOICES_PER_SOUND_MOBILE := 2
 const MAX_GLOBAL_VOICES := 20
@@ -56,6 +73,8 @@ var _last: Dictionary = {}
 var _next := 0
 var _next_flat := 0
 var _clock := 0.0
+var _event_cache_elapsed := 0.0
+var _event_coalesced := 0
 var _compressor_added := false
 var _voice_meta: Dictionary = {}
 var _mobile_low_audio_tokens := MOBILE_LOW_AUDIO_BURST
@@ -83,6 +102,10 @@ func _ready() -> void:
 func _process(dt: float) -> void:
 	_clock += dt
 	_mobile_low_audio_tokens = minf(MOBILE_LOW_AUDIO_BURST, _mobile_low_audio_tokens + dt * MOBILE_LOW_AUDIO_REFILL_PER_SECOND)
+	_event_cache_elapsed += dt
+	if _event_cache_elapsed >= 1.0:
+		_event_cache_elapsed = 0.0
+		_prune_event_cache()
 
 func _add_master_compressor() -> void:
 	if _compressor_added:
@@ -93,8 +116,9 @@ func _add_master_compressor() -> void:
 	AudioServer.add_bus_effect(0, effect)
 	_compressor_added = true
 
-## Play a positional sound in the world. A per-sound cap prevents a single weapon volley
-## from consuming the whole shared pool; the global pool still steals the oldest voice.
+## Play a sound in the world. Voice limits are enforced in this order: per-sound,
+## category, then the shared global pool. Higher-priority sounds may steal lower-priority
+## voices; equal priorities replace the oldest voice only when a relevant cap is full.
 func _stream_for(snd: String) -> AudioStreamRandomizer:
 	if _streams.has(snd):
 		return _streams[snd]
@@ -120,19 +144,27 @@ func play(snd: String, pos: Variant = null, vol_db := 0.0, gap := GAP) -> Node:
 	var sound_stream := _stream_for(snd)
 	if sound_stream == null:
 		return null
-	if gap > 0.0 and _clock - float(_last.get(snd, -9.0)) < gap:
-		return null
 	var mobile := _mobile_runtime_cached
 	var priority := int(PRIORITY.get(snd, 1))
+	var category := str(MIX[snd][0])
+	var event_key := _event_key(snd, pos)
+	var cooldown := maxf(float(gap), float(IMPACT_COOLDOWNS.get(snd, 0.0)))
+	cooldown = maxf(cooldown, EVENT_COALESCE_WINDOW)
+	if _clock - float(_last.get(event_key, -9.0)) < cooldown:
+		_event_coalesced += 1
+		return null
 	if mobile and priority <= 1:
-		# One shared budget across all routine SFX; alternating weapon names cannot evade it.
+		# A shared token and active-voice budget prevent alternating weapon names
+		# from bypassing mobile chatter limits. Tokens are spent only on accepted playback.
 		if _mobile_low_audio_tokens < 1.0 or _count_mobile_low_voices() >= MOBILE_LOW_ACTIVE_LIMIT:
 			_mobile_audio_dropped += 1
 			return null
-		_mobile_low_audio_tokens -= 1.0
 	var per_sound_limit := MAX_VOICES_PER_SOUND_MOBILE if mobile else MAX_VOICES_PER_SOUND
-	var active := _count_sound_voices(snd)
-	if active >= per_sound_limit:
+	if _count_sound_voices(snd) >= per_sound_limit:
+		if mobile and priority <= 1:
+			_mobile_audio_dropped += 1
+		return null
+	if not _reserve_category_voice(category, pos != null, priority):
 		if mobile and priority <= 1:
 			_mobile_audio_dropped += 1
 		return null
@@ -141,9 +173,11 @@ func play(snd: String, pos: Variant = null, vol_db := 0.0, gap := GAP) -> Node:
 		if mobile and priority <= 1:
 			_mobile_audio_dropped += 1
 		return null
-	_last[snd] = _clock
+	_last[event_key] = _clock
 	if mobile:
 		_mobile_audio_played += 1
+		if priority <= 1:
+			_mobile_low_audio_tokens = maxf(0.0, _mobile_low_audio_tokens - 1.0)
 	var m: Array = MIX[snd]
 	if pos == null:
 		var f := player as AudioStreamPlayer
@@ -152,7 +186,7 @@ func play(snd: String, pos: Variant = null, vol_db := 0.0, gap := GAP) -> Node:
 		f.volume_db = m[1] + vol_db
 		f.pitch_scale = randf_range(0.92, 1.08)
 		f.play()
-		_track_voice(f, snd, priority)
+		_track_voice(f, snd, priority, category)
 		return f
 	var p := player as AudioStreamPlayer2D
 	p.stream = sound_stream
@@ -161,7 +195,7 @@ func play(snd: String, pos: Variant = null, vol_db := 0.0, gap := GAP) -> Node:
 	p.pitch_scale = randf_range(0.92, 1.08)
 	p.global_position = pos
 	p.play()
-	_track_voice(p, snd, priority)
+	_track_voice(p, snd, priority, category)
 	return p
 
 func _is_mobile_runtime() -> bool:
@@ -180,6 +214,17 @@ func _all_players() -> Array:
 	return players
 
 
+func _event_key(snd: String, pos: Variant) -> String:
+	if pos is Vector2:
+		var point: Vector2 = pos
+		return "%s:%d:%d" % [snd, floori(point.x / EVENT_CELL_SIZE), floori(point.y / EVENT_CELL_SIZE)]
+	return "%s:flat" % snd
+
+func _prune_event_cache() -> void:
+	for key in _last.keys():
+		if _clock - float(_last[key]) > EVENT_CACHE_LIFETIME:
+			_last.erase(key)
+
 func _count_sound_voices(snd: String) -> int:
 	var stream: AudioStream = _streams[snd]
 	var count := 0
@@ -190,6 +235,64 @@ func _count_sound_voices(snd: String) -> int:
 		if player.playing and player.stream == stream:
 			count += 1
 	return count
+
+func _count_category_voices(category: String) -> int:
+	var count := 0
+	for player in _all_players():
+		if not player.playing:
+			continue
+		var meta: Dictionary = _voice_meta.get(player.get_instance_id(), {})
+		if str(meta.get("category", player.bus)) == category:
+			count += 1
+	return count
+
+func _count_active_voices() -> int:
+	var count := 0
+	for player in _all_players():
+		if player.playing:
+			count += 1
+	return count
+
+func _category_voice_limit(category: String) -> int:
+	var limits: Array = CATEGORY_VOICE_LIMITS.get(category, [MAX_VOICES_PER_SOUND, MAX_VOICES_PER_SOUND_MOBILE])
+	return int(limits[1] if _mobile_runtime_cached else limits[0])
+
+## Make room within the bus/category before acquiring a global pooled player.
+## If no free player of the requested type exists, the victim must be that type too.
+func _reserve_category_voice(category: String, positional: bool, priority: int) -> bool:
+	if _count_category_voices(category) < _category_voice_limit(category):
+		return true
+	var free_target := false
+	var target_pool: Array = _pool if positional else _flat
+	for player in target_pool:
+		if not player.playing:
+			free_target = true
+			break
+	var victim: Node = null
+	var victim_priority := 999
+	var victim_started := INF
+	for player in _all_players():
+		if not player.playing:
+			continue
+		var is_target: bool = (positional and player is AudioStreamPlayer2D) or (not positional and player is AudioStreamPlayer)
+		if not free_target and not is_target:
+			continue
+		var meta: Dictionary = _voice_meta.get(player.get_instance_id(), {})
+		if str(meta.get("category", player.bus)) != category:
+			continue
+		var voice_priority := int(meta.get("priority", 1))
+		if priority < voice_priority:
+			continue
+		var started := float(meta.get("started", 0.0))
+		if voice_priority < victim_priority or (voice_priority == victim_priority and started < victim_started):
+			victim = player
+			victim_priority = voice_priority
+			victim_started = started
+	if victim == null:
+		return false
+	victim.stop()
+	_voice_meta.erase(victim.get_instance_id())
+	return true
 
 ## Count routine voices only; important cues remain outside the mobile chatter budget.
 func _count_mobile_low_voices() -> int:
@@ -209,17 +312,19 @@ func _count_mobile_low_voices() -> int:
 ## Counters are exposed for the real-device audio stress report.
 func mobile_audio_stats() -> Dictionary:
 	return {"played": _mobile_audio_played, "dropped": _mobile_audio_dropped,
-		"active_low_priority": _count_mobile_low_voices(), "tokens": _mobile_low_audio_tokens}
+		"coalesced": _event_coalesced, "active_low_priority": _count_mobile_low_voices(),
+		"tokens": _mobile_low_audio_tokens}
 
-func _track_voice(player: Node, snd: String, priority: int) -> void:
+func _track_voice(player: Node, snd: String, priority: int, category: String) -> void:
 	_voice_meta[player.get_instance_id()] = {
 		"priority": priority,
 		"started": _clock,
-		"snd": snd
+		"snd": snd,
+		"category": category
 	}
 
 func _acquire_voice(positional: bool, priority: int) -> Node:
-	var mobile := _is_mobile_runtime()
+	var mobile := _mobile_runtime_cached
 	var limit := MAX_GLOBAL_VOICES_MOBILE if mobile else MAX_GLOBAL_VOICES
 	var all := _all_players()
 	var active: Array = []
