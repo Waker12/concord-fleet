@@ -604,6 +604,10 @@ func update(dt: float) -> void:
 	while i >= 0:
 		var b: Dictionary = beams[i]
 		b.life -= dt
+		if b.has("alive") and not b.alive.call():
+			beams.remove_at(i)
+			i -= 1
+			continue
 		if b.life <= 0:
 			beams.remove_at(i)
 			i -= 1
@@ -688,6 +692,10 @@ func update(dt: float) -> void:
 	i = charges.size() - 1
 	while i >= 0:
 		var ch: Dictionary = charges[i]
+		if ch.has("alive") and not ch.alive.call():
+			charges.remove_at(i)
+			i -= 1
+			continue
 		ch.life -= dt
 		var charge_spark_chance: float = 0.24 if ch.get("style", "") == "positron" else 0.7
 		if ch.get("grow", false) and randf() < charge_spark_chance:
