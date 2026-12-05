@@ -207,7 +207,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          timeout 600s godot --headless --path godot res://tests/perf.tscn 2>&1 | tee "$RUNNER_TEMP/perf.log"
+          timeout 600s godot --headless --verbose --path godot res://tests/perf.tscn 2>&1 | tee "$RUNNER_TEMP/perf.log"
           test -s "$PERF_REPORT_PATH"
 
       - name: Upload benchmark report
