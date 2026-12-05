@@ -1457,7 +1457,7 @@ func _adopt_warped_units(team: String, group: Array) -> void:
 	for i in group.size():
 		var u: Ent.Unit = group[i]
 		var column: int = i % 3
-		var row: int = i / 3
+		var row: int = int(i / 3)
 		var side: float = float(column - 1)
 		var desired := center + Vector2(side * (u.rad + 48.0), -fw * float(row) * (u.length + 54.0))
 		var safe := _safe_spawn_position(desired, u.rad + 12.0, u, reserved, true)
