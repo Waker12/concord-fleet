@@ -1285,8 +1285,9 @@ func warp_group_at(team: String, ships: Array, at: Vector2, tag := -1) -> Array:
 	var line_id := _deployment_line_for(team, at)
 	if line_id < 0:
 		line_id = new_line(team, 0.0, 0.0, at.y, at.x)
+	var existing_count: int = lines[line_id].units.size()
 	warp_line(line_id, valid, true, 0.0, tag)
-	var out: Array = lines.get(line_id, {}).get("units", []).duplicate()
+	var out: Array = lines.get(line_id, {}).get("units", []).slice(existing_count)
 	for u in out:
 		u.vel = Vector2(0.0, -65.0 if team == "blue" else 65.0)
 		u.warp_t = 1.2
