@@ -7,11 +7,15 @@ Current default branch: `main`
 
 This document records the project's evolution from the original HTML prototype through the Godot port, the GitHub migration, the major feature and engineering milestones, and the current development direction. It combines the repository's commit/PR history with the project's maintained `HANDOVER.md` and recorded design decisions.
 
-## 5 December 2026 — Heimdall rebuilt to match the canonical concept model (standalone PR pending)
+## 5 December 2026 — Heimdall supercapital hull and positron upgrade (PR #105 open)
 
-Replaced the narrow, undersized Heimdall top-down hull with the user's supplied concept silhouette. The new polygon model has a long central armoured spine, broad swept shoulder decks, a four-aperture bow block, paired aft engine pods and a stepped stern. It uses the game's existing layered steel palette, panel / vent detailing and emissive cyan/white elements; it remains polygon artwork baked by the normal in-game Painter / Art atlas pipeline, not a separate screenshot sprite. The model contains 134 hull-detail parts, four engine nozzles, twelve existing weapon hardpoints and twelve paired rocket launch positions. The source definition is `art/ships.js`; `godot/data/ships.json` contains the matching exported runtime data. Gameplay stats, weapons, weapon order, class, balance and save schema are unchanged.
+Expanded Heimdall's authored and runtime hull laterally around its central spinal core. Its half-width is now 58.02 units versus Dominion's 66 (87.9%); length remains 173.2 units. The center spine and single recessed muzzle remain unchanged while shoulder decks, outer armor, side plating, engine placement, side hardpoints and missile launch points are proportionally moved outward. Runtime geometry retains 131 detail parts, four engines, twelve hardpoints and twelve missile positions.
 
-Added Bestiary smoke assertions for the new silhouette extents, four glowing bow apertures, four engines, twelve turret mounts and twelve missile positions. Status: implementation committed on `chatgpt/heimdall-concept-model`; automated validation and visual/browser preview are pending. Do not treat the appearance as visually signed off until the rendered Bestiary/game preview is inspected.
+Upgraded the spinal positron cannon from 520 base damage / 17s cooldown / 9-unit beam / 380 range to 1,800 base damage / 24s cooldown / 18-unit visual beam / 12-unit damage corridor / 440 range. The 2.6s charge and 2.4s firing cycle remain. Its damage type now uses the wave profile (1.2 shield and 1.2 hull multipliers); target armor still applies per damage tick and structures retain a 0.6 structure multiplier. Nominal base payload per cooldown rises from 30.6 to 75 damage per second before sweep coverage, armor and target modifiers (2.45x), while the longer cooldown and charge preserve counterplay.
+
+The sweep now interpolates the angular path between damage ticks and uses a private target list, avoiding dropped coverage on quick turns and preventing mutation of the simulation's cached enemy list. Beam ticks catch up on delayed frames; effects use limited particle emission, bounded per-target impact cadence and owner/target lifecycle guards. Charge arcs and core illumination build progressively; the firing beam has a bright core, energy envelope, contained filaments and throttled impact disruption.
+
+Added regression checks for the Dominion capital, three large ships swept across the beam, a tight formation and target/owner interruption cleanup, plus Bestiary width-ratio and length assertions. Godot QA, platform builds, performance measurements and fresh in-game visual evidence remain to be run on this final PR head; do not merge until those checks and visual review are complete.
 
 ## 5 December 2026 — Finished battles released from memory (benchmark leak root cause)
 
@@ -468,7 +472,7 @@ Update this document when a meaningful feature is merged, a major design decisio
 - Re-run all six Godot suites, browser playthrough, Web export, Android export and performance benchmark on the optimized head before merge. The prior browser result does not validate this optimization.
 
 
-### Heimdall bow positron aperture refinement (2026-12-05, PR #105)
-- Replaced the four small bow ports with one centered, recessed positron muzzle. Concentric dark/metal collars frame a single cool-white energy aperture, giving the spinal weapon a clear focal point instead of a four-light cluster.
-- Updated both the HTML source hull and the Godot runtime ship data. The Bestiary smoke test now checks for one centered muzzle with a minimum readable aperture size and a bright core.
-- Ship statistics, turret hardpoints, missile launch positions, engines and weapon behavior remain unchanged.
+### Heimdall supercapital follow-through (2026-12-05, PR #105)
+- Hull width is 87.9% of Dominion with approximately equal length; 131 detail parts, four engines, twelve hardpoints and twelve missile locations remain.
+- Positron tuning is 1,800 base / 24s cooldown / 2.6s charge / 2.4s fire / 18-unit rendered width / 12-unit damage corridor / 440 range, using the wave damage profile.
+- Combat tests now exercise a capital target, three-large-ship sweep, clustered formation and interrupted effect cleanup. Final CI, Web/Android validation and current-head screenshots/video are still required before merge.
