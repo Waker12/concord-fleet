@@ -2861,7 +2861,9 @@ func fire_weapon(u, w: Dictionary, tg) -> float:   # u: a ship, or a weapon stat
 							# fixed 60ms damage tick, preventing fast-turn/frame-rate gaps.
 							var angle_delta: float = wrapf(a - float(previous_angle[0]), -PI, PI)
 							var angle_steps: int = clampi(int(ceil(absf(angle_delta) / 0.035)), 1, 6)
-							var targets: Array = enemies_of(u.team)
+							# Work on a private list: enemies_of() returns the per-tick cached array.
+						# Appending structures to it would duplicate them on every beam tick.
+						var targets: Array = enemies_of(u.team).duplicate()
 							for s in stations:
 								if hostile(u.team, s.team) and s.alive:
 									targets.append(s)
