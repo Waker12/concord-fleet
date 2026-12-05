@@ -38,7 +38,7 @@ Mark each item **PASS**, **ISSUE**, or **NOT TESTED**. An issue needs a short de
 
 ## B. Pixel-ratio cap and browser console (where possible)
 
-The phone pixel-ratio safeguard is tracked in [PR #99](https://github.com/Waker12/concord-fleet/pull/99). At checklist creation, PR #99 is still open and is **not yet part of production main**. Therefore, the diagnostic property may currently be undefined on production. That alone is not a failure until the PR is merged and deployed.
+The phone pixel-ratio safeguard was delivered in [PR #99](https://github.com/Waker12/concord-fleet/pull/99), which has now been merged to main as commit daf47b45dda943cb1d9f6c59fdb772859eff0283. Its production deployment workflow (run 47499535200) completed successfully. The production build should therefore expose the diagnostic property after a full reload. If it is undefined, record that as an issue and capture the page URL/build context. The PR's iPhone and vivo ratio examples were simulated UA checks, not physical-device measurements.
 
 When the cap is deployed, inspect the production page and run these expressions in the page's JavaScript console:
 
