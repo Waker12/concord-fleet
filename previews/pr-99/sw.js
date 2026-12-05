@@ -1,5 +1,5 @@
 /* Versioned offline cache for the exported Godot web build. */
-const CACHE_NAME = "concord-fleet-ef0fe0180d96";
+const CACHE_NAME = "concord-fleet-54dbb8ed2027";
 const PRECACHE_URLS = ["./index.apple-touch-icon.png", "./index.audio.position.worklet.js", "./index.audio.worklet.js", "./index.icon.png", "./index.js", "./index.pck", "./index.png", "./index.wasm"];
 
 self.addEventListener("install", event => {
