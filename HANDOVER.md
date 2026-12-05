@@ -1,5 +1,15 @@
 # Handover: Concord Fleet (for the local Claude Code session)
 
+## 5 December 2026 — Current support-engineering handover
+
+- Production baseline is main commit `daf47b45dda943cb1d9f6c59fdb772859eff0283`. PR #95 (tactical battle-line wings), #98 (finished-battle disposal) and #99 (mobile pixel-ratio cap) are merged; PR #99 production workflow 47499535200 passed. Physical iPhone 15/vivo V27 validation remains outstanding.
+- PR #101 adds `docs/PHONE_PLAYTEST_CHECKLIST.md` for the requested iPhone 15 Safari and vivo V27 Chrome playtest. Documentation only; no phone, touch, visual, audio or device-performance checks were performed.
+- PR #102 contains audio voice limits/coalescing and the new headless regression. The dedicated test and the CI-run `./godot/dev.sh check` + `./godot/dev.sh qa` passed after CI grants the non-executable script its execute bit. No local execution or human listening/device audio check is claimed. Headless audio teardown still logs 93 ObjectDB and 20 resource references at exit; these warnings are recorded, not suppressed.
+- Branch `agent/art/ship-readability-proposals` adds `docs/SHIP_READABILITY_PROPOSALS.md`, a no-code polygon proposal for the Light/Medium/Large/Capital classes under issues #37/#38 consolidated into #57. No `art/ships.js` or generated data is changed; no before/after rendering has been validated.
+- All three PRs are independent and remain subject to Claude's integration review. Do not merge from the support-engineering role.
+
+
+
 ## 4 December 2026 — Large-battle simulation hot-loop pass (#36, PR pending)
 
 Baseline captured on main commit `2756715b4bb5fbccc85a6e53854cb4aa83c0e12b`, Godot 4.7.2 CI benchmark: p95 was 1.179 ms (12 ships), 3.154 ms (32 ships), and 5.262 ms (48 ships). At 48 ships, formation assignment averaged 236.7 µs/call, target acquisition 8.30 µs/call, steering 10.96 µs/call, and inclusive unit update 72.42 µs/call. The prior fixture omitted strategic AI because it used a campaign-only workload.
