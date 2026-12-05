@@ -2819,38 +2819,85 @@ func fire_weapon(u, w: Dictionary, tg) -> float:   # u: a ship, or a weapon stat
 			if not aimed_at_hull(u, tg, 0.16):
 				return 0.5
 			var nose = func(): return l2w(u, 0, -88)
-			var dur = 2.4
-			var ln = 380.0
-			fx.charges.append({"get_pos": nose, "life": w.ch, "max": w.ch, "col": DB.WC.wave, "r": 11.0, "grow": true})
+			var charge_time: float = float(w.get("ch", 2.6))
+			var dur: float = float(w.get("dur", 2.4))
+			var ln: float = float(w.get("length", 440.0))
+			var beam_width: float = float(w.get("bw", 18.0))
+			var hit_width: float = float(w.get("hitw", 12.0))
+			fx.charges.append({
+				"get_pos": nose,
+				"dir_get": func(): return Vector2(sin(u.rot), -cos(u.rot)) if u.alive else Vector2.UP,
+				"life": charge_time, "max": charge_time, "col": Color("#a9cfff"),
+				"r": 12.0, "grow": true, "style": "positron"
+			})
 			fx.snd("wave_charge", u.pos)
-			fx.at(w.ch, func():
+			# A second, heavier reactor harmonic near full charge sells the energy build-up.
+			fx.at(charge_time * 0.68, func():
+				if u.alive:
+					fx.snd("hammer_charge", nose.call(), 1.0))
+			fx.at(charge_time, func():
 				if not u.alive:
 					u.aim_tgt = null
 					return
-				fx.kick(2.5)
-				var n = [0]
-				fx.lance(func(): return nose.call() if u.alive else u.pos, func(): return u.rot - PI / 2, ln, dur, {"w": 9.0, "col": Color("#9cb8ff"), "on_tick": func(f: Vector2, a: float):
-					if not u.alive:
-						return
-					n[0] += 1
-					if tg.alive:
-						u.aim_tgt = tg
-					var dir = Vector2(cos(a), sin(a))
-					var targets: Array = enemies_of(u.team)
-					for s in stations:
-						if s.team != u.team:
-							targets.append(s)
-					targets.append(flag[other(u.team)])
-					for e in targets:
-						if not e.alive:
-							continue
-						var vv: Vector2 = e.pos - f
-						var al = vv.dot(dir)
-						var pp = absf(vv.cross(dir))
-						var r: float = e.rad
-						if al > -r and al < ln + r and pp < r + 6:
-							damage_w(w, e, w.dmg * 0.06 / dur * (0.6 if e.kind == Ent.FLAG or e.kind == Ent.STATION else 1.0), "beam", f, "" if n[0] % 5 else "m", u)})
-				fx.at(dur, func(): u.aim_tgt = null))
+				fx.kick(4.0)
+				var n := [0]
+				var previous_angle := [u.rot - PI / 2.0]
+				var impact_last: Dictionary = {}
+				fx.lance(
+					func(): return nose.call() if u.alive else u.pos,
+					func(): return u.rot - PI / 2.0,
+					ln, dur,
+					{
+						"style": "positron", "w": beam_width, "col": Color("#a9cfff"),
+						"on_tick": func(f: Vector2, a: float):
+							if not u.alive:
+								return
+							n[0] += 1
+							if tg.alive:
+								u.aim_tgt = tg
+							# Sweep sampling spans the full angle travelled since the previous
+							# fixed 60ms damage tick, preventing fast-turn/frame-rate gaps.
+							var angle_delta: float = wrapf(a - float(previous_angle[0]), -PI, PI)
+							var angle_steps: int = clampi(int(ceil(absf(angle_delta) / 0.035)), 1, 6)
+							var targets: Array = enemies_of(u.team)
+							for s in stations:
+								if hostile(u.team, s.team) and s.alive:
+									targets.append(s)
+							var enemy_flag = flag[other(u.team)]
+							if enemy_flag.alive:
+								targets.append(enemy_flag)
+							for e in targets:
+								if not e.alive:
+									continue
+								var vv: Vector2 = e.pos - f
+								var radius: float = float(e.rad)
+								var max_reach: float = ln + radius + hit_width
+								if vv.length_squared() > max_reach * max_reach:
+									continue
+								var beam_hit := false
+								for sample_index in range(angle_steps + 1):
+									var sample_angle: float = float(previous_angle[0]) + angle_delta * float(sample_index) / float(angle_steps)
+									var sample_dir := Vector2(cos(sample_angle), sin(sample_angle))
+									var along: float = vv.dot(sample_dir)
+									var across: float = absf(vv.cross(sample_dir))
+									if along > -radius and along < ln + radius and across < radius + hit_width:
+										beam_hit = true
+										break
+								if not beam_hit:
+									continue
+								var structure_mult: float = 0.6 if e.kind == Ent.FLAG or e.kind == Ent.STATION else 1.0
+							damage_w(w, e, float(w.dmg) * 0.06 / dur * structure_mult, str(w.get("dtype", "wave")), f, "m" if n[0] % 5 == 0 else "", u)
+								# Impact flashes are throttled per target; damage remains continuous.
+								var impact_key: int = e.get_instance_id()
+								var last_impact: float = float(impact_last.get(impact_key, -999.0))
+								if fx.t - last_impact >= 0.18:
+									impact_last[impact_key] = fx.t
+									fx.positron_impact(e.pos, f)
+						previous_angle[0] = a
+					}
+				)
+				fx.at(dur, func(): u.aim_tgt = null)
+			)
 			return w.cd
 		"driver", "storm":
 			u.aim_tgt = tg
