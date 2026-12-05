@@ -1279,28 +1279,13 @@ func queue_tutorial_warp_group(team: String, ships: Array, y: float, interval :=
 	return int(lines.get(line_id, {}).get("pending", 0))
 
 func warp_group_at(team: String, ships: Array, at: Vector2, tag := -1) -> Array:
-	var out: Array = spawn_group(team, ships, at.y, false, false)
-	for u in out: u.pos = Vector2(-9999.0, -9999.0)
-	var placed: Array = []
-	for i in out.size():
-		var u: Ent.Unit = out[i]
-		var desired := at + Vector2((float(i) - float(out.size() - 1) * 0.5) * 56.0, float(i % 2) * 38.0)
-		var safe := _safe_spawn_position(desired, u.rad, u, placed, true)
-		if safe == Vector2.INF:
-			safe = _safe_spawn_position(Vector2(DB.CX, DB.H * 0.5), u.rad, u, placed, true)
-		if safe == Vector2.INF:
-			u.alive = false
-			continue
-		u.pos = safe
-		u.slot = safe
-		u.has_slot = true
-		u.vel = Vector2(0.0, -65.0 if team == "blue" else 65.0)
-		u.warp_t = 1.2
-		u.fleet_tag = tag
-		placed.append([safe, u.rad])
-		var length: float = (u.d.bounds.bot - u.d.bounds.top) * u.s
-		fx.warp_in(safe, 0.0 if team == "blue" else PI, length, DB.TEAMS[team].e, 1.2)
-	return out.filter(func(u): return u.alive)
+	var valid: Array = ships.filter(func(ship): return DB.U.has(str(ship.get("id", ""))))
+	if valid.is_empty():
+		return []
+	# Campaign and scripted arrivals use the same local line lifecycle as tactical reinforcements.
+	var line_id: int = new_line(team, 0.0, 0.0, clampf(at.y, 70.0, DB.H - 70.0), clampf(at.x, 80.0, DB.W - 80.0))
+	warp_line(line_id, valid, true, 0.0, tag)
+	return Array(lines.get(line_id, {}).get("units", []))
 
 ## New arrivals take their formation slot directly (no time lost re-forming after a warp-in).
 func _place_in_formation(team: String, fresh: Array) -> void:
