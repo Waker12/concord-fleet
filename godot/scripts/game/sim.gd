@@ -1429,7 +1429,7 @@ func warp_group(team: String, ships: Array, mode := "", tag := -1) -> String:
 var lines := {}
 var _line_n := 0
 
-## Create a battle line for `team` at its own map edge. `depth` = how many px of rows it will need behind its front.
+## Create a persistent deployment line. Omitted coordinates retain the legacy faction-edge default.
 func new_line(team: String, hold: float, depth: float, at_y := INF, at_x := INF) -> int:
 	var fw := fwd_of(team)
 	var edge: float = DB.H - 90.0 if fw < 0.0 else 90.0
