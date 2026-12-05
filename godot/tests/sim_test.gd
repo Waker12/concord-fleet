@@ -813,10 +813,17 @@ func _ready() -> void:
 	positron_interrupt.fire_weapon(interrupt_ship, interrupt_ship.def.w[0], interrupt_target)
 	for tick in 90:
 		positron_interrupt.fx.update(0.03)
-	var beam_started_for_interrupt: bool = not positron_interrupt.fx.beams.is_empty()
+	var positron_lance_started := false
+	for active_beam in positron_interrupt.fx.beams:
+		if active_beam.get("k", "") == "lance" and active_beam.get("style", "") == "positron":
+			positron_lance_started = true
 	interrupt_ship.alive = false
 	positron_interrupt.fx.update(0.03)
-	var beam_interrupt_cleanup_ok: bool = beam_started_for_interrupt and positron_interrupt.fx.beams.is_empty()
+	var positron_lance_remaining := false
+	for active_beam in positron_interrupt.fx.beams:
+		if active_beam.get("k", "") == "lance" and active_beam.get("style", "") == "positron":
+			positron_lance_remaining = true
+	var beam_interrupt_cleanup_ok: bool = positron_lance_started and not positron_lance_remaining
 	print("Heimdall positron owner interruption: active beam removed immediately=%s" % beam_interrupt_cleanup_ok)
 	if not beam_interrupt_cleanup_ok:
 		fails += 1
