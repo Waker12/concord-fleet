@@ -21,10 +21,11 @@ Concord Fleet developer toolkit
   ./godot/dev.sh test prologue     Complete prologue flow
   ./godot/dev.sh test bestiary     Bestiary UI and roster smoke test
   ./godot/dev.sh test refit        Refit UI and equipment smoke test
-  ./godot/dev.sh test all          Run all six QA suites
+  ./godot/dev.sh test audio        Audio voice budget and priority regression
+  ./godot/dev.sh test all          Run all seven QA suites
   ./godot/dev.sh bench              Run controlled headless simulation performance benchmarks
   ./godot/dev.sh bench-render       Run visible renderer stress test on target device/browser
-  ./godot/dev.sh qa                Run checks followed by all six QA suites
+  ./godot/dev.sh qa                Run checks followed by all seven QA suites
   ./godot/dev.sh build [web]       Export the Web preset
 
 Environment:
@@ -83,7 +84,8 @@ run_suite() {
     prologue) scene="prologue_flow_test.tscn"; label="Complete prologue flow"; seconds=120 ;;
     bestiary) scene="bestiary_ui_smoke.tscn"; label="Bestiary UI and roster smoke test"; seconds=120 ;;
     refit) scene="refit_ui_smoke.tscn"; label="Refit UI and equipment smoke test"; seconds=120 ;;
-    *) die "Unknown test suite '$suite'. Choose combat, campaign, strategic, prologue, bestiary, refit or all." ;;
+    audio) scene="audio_voice_test.tscn"; label="Audio voice management regression"; seconds=120 ;;
+    *) die "Unknown test suite '$suite'. Choose combat, campaign, strategic, prologue, bestiary, refit, audio or all." ;;
   esac
   run_logged "$label" "$seconds" "$GODOT_BIN" --headless --path "$ROOT" "res://tests/$scene"
 }
@@ -108,7 +110,7 @@ case "$command" in
     [[ -n "$suite" ]] || die "Specify a test suite. Run ./godot/dev.sh help."
     if [[ "$suite" == "all" ]]; then
       check
-      test_suites combat campaign strategic prologue bestiary refit
+      test_suites combat campaign strategic prologue bestiary refit audio
     else
       run_suite "$suite"
     fi
