@@ -1638,25 +1638,35 @@ func _update_lines(dt: float) -> void:
 					engaged = true
 					engagement_x = s.pos.x
 					break
-		if engaged and not lag:
-			# Siege formations keep advancing while their spinal weapons are still
-			# outside structural range. Their escorts screen contacts without freezing
-			# the entire assault line at the first enemy interception.
-			var siege_range: float = 0.0
-			var siege_objective = null
+		# Siege deployment lines own their approach vector until the spinal weapon
+		# reaches structural range. This must not depend on the escort lag flag:
+		# a late escort must not freeze the entire heavy assault outside firing range.
+		var siege_range: float = 0.0
+		var siege_objective = null
+		var line_anchor := Vector2(float(L.get("x", DB.CX)), float(L.y))
+		for u in L.units:
+			if u.def.has("siege_weapon"):
+				siege_range = maxf(siege_range, float(u.def.get("rng", 0.0)))
+				var objective = _siege_objective_target(u)
+				if objective != null and (siege_objective == null or line_anchor.distance_squared_to(objective.pos) < line_anchor.distance_squared_to(siege_objective.pos)):
+					siege_objective = objective
+		var advance_siege: bool = siege_objective != null and L.units.any(func(u): return u.def.has("siege_weapon")) \
+			and line_anchor.distance_to(siege_objective.pos) > siege_range + 36.0
+		if advance_siege:
+			var approach: Vector2 = (siege_objective.pos - line_anchor).normalized()
+			var advance_speed: float = clampf(sp, 12.0, 18.0)
+			L.x = clampf(float(L.x) + approach.x * advance_speed * dt, 50.0, DB.W - 50.0)
+			L.y = clampf(float(L.y) + approach.y * advance_speed * dt, 50.0, DB.H - 50.0)
 			for u in L.units:
-				if u.def.has("siege_weapon") or float(u.def.get("siege", 0.0)) > 0.0:
-					siege_range = maxf(siege_range, float(u.def.get("rng", 0.0)))
-					var objective = _siege_objective_target(u)
-					var line_anchor := Vector2(float(L.get("x", DB.CX)), float(L.y))
-					if objective != null and (siege_objective == null or line_anchor.distance_squared_to(objective.pos) < line_anchor.distance_squared_to(siege_objective.pos)):
-						siege_objective = objective
-			var advance_siege: bool = siege_objective != null and L.units.any(func(u): return u.def.has("siege_weapon")) \
-				and Vector2(float(L.get("x", DB.CX)), float(L.y)).distance_to(siege_objective.pos) > siege_range + 36.0
+				if u.escort_of != null and u.escort_of.alive:
+					u.slot = u.escort_of.slot + u.line_off
+				else:
+					u.slot = Vector2(clampf(float(L.x) + u.line_off.x, u.rad + 20.0, DB.W - u.rad - 20.0), clampf(float(L.y) - fw * u.line_off.y, u.rad + 20.0, DB.H - u.rad - 20.0))
+				u.has_slot = true
+		if engaged and not lag and not advance_siege:
+			# Non-siege lines perform a coherent flank while preserving their slots.
 			var flank_side: float = -1.0 if int(id) % 2 == 0 else 1.0
-			L.x = move_toward(float(L.x), clampf((siege_objective.pos.x if advance_siege else engagement_x) + flank_side * 84.0, 50.0, DB.W - 50.0), minf(14.0, sp * 0.5) * dt)
-			if advance_siege:
-				L.y = float(L.y) + fw * clampf(sp, 12.0, 18.0) * dt
+			L.x = move_toward(float(L.x), clampf(engagement_x + flank_side * 84.0, 50.0, DB.W - 50.0), minf(14.0, sp * 0.5) * dt)
 			for u in L.units:
 				if u.escort_of != null and u.escort_of.alive:
 					u.slot = u.escort_of.slot + u.line_off
@@ -3044,7 +3054,10 @@ func aimed(e, i: int, tg) -> bool:
 # ------------------------------------------------------------------ formations & movement
 ## Campaign fleets keep their seeded interior deployment and advance without returning to edge lanes.
 func _campaign_formation_group(team: String, group: Array, dt: float) -> void:
-	var active: Array = group.filter(func(u): return u.alive and u.leave_t < 0.0 and u.warp_t <= 0.0)
+	# Persistent deployment lines are advanced exclusively by _update_lines().
+	# Moving their anchors here as well double-counts campaign approach speed and
+	# lets ships fall hundreds of pixels behind their owned slots.
+	var active: Array = group.filter(func(u): return u.alive and u.leave_t < 0.0 and u.warp_t <= 0.0 and u.line < 0)
 	if active.is_empty(): return
 	var center := Vector2.ZERO
 	for u in active:
