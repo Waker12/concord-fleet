@@ -702,5 +702,125 @@ func _ready() -> void:
 	if leak_left > 0:
 		printerr("disposed battles leaked %d objects" % leak_left)
 		fails += 1
+	# Heimdall's positron cannon: verify data balance, actual capital damage, sweep coverage,
+	# clustered multi-target damage, and cleanup when charge/fire is interrupted.
+	var positron_def: Dictionary = DB.U["heimdall"]["w"][0]
+	var positron_config_ok: bool = (
+		str(positron_def.get("t", "")) == "positron"
+		and int(positron_def.get("cd", 0)) == 24
+		and int(positron_def.get("dmg", 0)) == 1800
+		and is_equal_approx(float(positron_def.get("ch", 0.0)), 2.6)
+		and is_equal_approx(float(positron_def.get("dur", 0.0)), 2.4)
+		and float(positron_def.get("bw", 0.0)) >= 18.0
+		and float(positron_def.get("hitw", 0.0)) >= 12.0
+		and float(positron_def.get("length", 0.0)) >= 440.0
+		and str(positron_def.get("dtype", "")) == "wave"
+	)
+	print("Heimdall positron tuning: 1800 base, 24s cooldown, 2.6s charge, 2.4s beam, 18px width=%s" % positron_config_ok)
+	if not positron_config_ok:
+		fails += 1
+
+	var positron_single := Sim.new("normal", false, {"campaign": true, "blue_flag": false, "red_flag": false})
+	var positron_single_ship: Ent.Unit = positron_single.spawn("blue", "heimdall", Vector2(DB.CX, 1100.0), 0.0)[0]
+	var positron_capital: Ent.Unit = positron_single.spawn("red", "dominion", Vector2(DB.CX, 700.0), PI)[0]
+	positron_single_ship.vel = Vector2.ZERO
+	positron_capital.vel = Vector2.ZERO
+	positron_single.fx.view = Rect2(0.0, 0.0, DB.W, DB.H)
+	var capital_total_before: float = positron_capital.hp + positron_capital.sh
+	positron_single.fire_weapon(positron_single_ship, positron_single_ship.def.w[0], positron_capital)
+	for tick in 87:
+		positron_single.fx.update(0.03)
+	for tick in 80:
+		positron_single.fx.update(0.03)
+	var capital_damage: float = capital_total_before - positron_capital.hp - positron_capital.sh
+	var capital_positron_ok: bool = capital_damage > 900.0 and positron_capital.sh <= 0.0 and positron_capital.hp < positron_capital.maxhp
+	print("Heimdall positron vs Dominion: total health+shield damage=%.1f, shield broken=%s, pass=%s" % [capital_damage, positron_capital.sh <= 0.0, capital_positron_ok])
+	if not capital_positron_ok:
+		fails += 1
+	positron_single.dispose()
+
+	var positron_sweep := Sim.new("normal", false, {"campaign": true, "blue_flag": false, "red_flag": false})
+	var positron_sweep_ship: Ent.Unit = positron_sweep.spawn("blue", "heimdall", Vector2(DB.CX, 1100.0), -0.14)[0]
+	positron_sweep_ship.vel = Vector2.ZERO
+	var sweep_targets: Array = []
+	for x_offset in [-42.0, 0.0, 42.0]:
+		var large_target: Ent.Unit = positron_sweep.spawn("red", "bastion", Vector2(DB.CX + x_offset, 700.0), PI)[0]
+		large_target.vel = Vector2.ZERO
+		sweep_targets.append(large_target)
+	positron_sweep.fx.view = Rect2(0.0, 0.0, DB.W, DB.H)
+	var sweep_before: Array = sweep_targets.map(func(e): return float(e.hp) + float(e.sh))
+	positron_sweep.fire_weapon(positron_sweep_ship, positron_sweep_ship.def.w[0], sweep_targets[1])
+	for tick in 87:
+		positron_sweep.fx.update(0.03)
+	for tick in 80:
+		positron_sweep_ship.rot = lerpf(-0.14, 0.14, float(tick) / 79.0)
+		positron_sweep.fx.update(0.03)
+	var sweep_hit_count := 0
+	var sweep_damage_total := 0.0
+	for target_index in sweep_targets.size():
+		var dealt: float = sweep_before[target_index] - float(sweep_targets[target_index].hp) - float(sweep_targets[target_index].sh)
+		if dealt > 20.0:
+			sweep_hit_count += 1
+		sweep_damage_total += dealt
+	var multi_large_positron_ok: bool = sweep_hit_count == 3 and sweep_damage_total > 300.0
+	print("Heimdall sweeping positron vs 3 large ships: hit=%d/3, total damage=%.1f, pass=%s" % [sweep_hit_count, sweep_damage_total, multi_large_positron_ok])
+	if not multi_large_positron_ok:
+		fails += 1
+	positron_sweep.dispose()
+
+	var positron_cluster := Sim.new("normal", false, {"campaign": true, "blue_flag": false, "red_flag": false})
+	var positron_cluster_ship: Ent.Unit = positron_cluster.spawn("blue", "heimdall", Vector2(DB.CX, 1100.0), 0.0)[0]
+	positron_cluster_ship.vel = Vector2.ZERO
+	var clustered_targets: Array = []
+	for x_offset in [-20.0, 0.0, 20.0]:
+		var clustered: Ent.Unit = positron_cluster.spawn("red", "bastion", Vector2(DB.CX + x_offset, 700.0), PI)[0]
+		clustered.vel = Vector2.ZERO
+		clustered_targets.append(clustered)
+	positron_cluster.fx.view = Rect2(0.0, 0.0, DB.W, DB.H)
+	var cluster_before: Array = clustered_targets.map(func(e): return float(e.hp) + float(e.sh))
+	positron_cluster.fire_weapon(positron_cluster_ship, positron_cluster_ship.def.w[0], clustered_targets[1])
+	for tick in 87:
+		positron_cluster.fx.update(0.03)
+	for tick in 80:
+		positron_cluster.fx.update(0.03)
+	var cluster_hit_count := 0
+	for target_index in clustered_targets.size():
+		var dealt: float = cluster_before[target_index] - float(clustered_targets[target_index].hp) - float(clustered_targets[target_index].sh)
+		if dealt > 100.0:
+			cluster_hit_count += 1
+	var cluster_positron_ok: bool = cluster_hit_count == 3
+	print("Heimdall positron vs tight formation: hit=%d/3, pass=%s" % [cluster_hit_count, cluster_positron_ok])
+	if not cluster_positron_ok:
+		fails += 1
+	positron_cluster.dispose()
+
+	var positron_abort := Sim.new("normal", false, {"campaign": true, "blue_flag": false, "red_flag": false})
+	var abort_ship: Ent.Unit = positron_abort.spawn("blue", "heimdall", Vector2(DB.CX, 1100.0), 0.0)[0]
+	var abort_target: Ent.Unit = positron_abort.spawn("red", "dominion", Vector2(DB.CX, 700.0), PI)[0]
+	positron_abort.fire_weapon(abort_ship, abort_ship.def.w[0], abort_target)
+	abort_target.alive = false
+	for tick in 90:
+		positron_abort.fx.update(0.03)
+	var target_loss_cleanup_ok: bool = positron_abort.fx.charges.is_empty() and positron_abort.fx.beams.is_empty()
+	print("Heimdall positron target-loss cancellation: charge and beam cleaned=%s" % target_loss_cleanup_ok)
+	if not target_loss_cleanup_ok:
+		fails += 1
+	positron_abort.dispose()
+
+	var positron_interrupt := Sim.new("normal", false, {"campaign": true, "blue_flag": false, "red_flag": false})
+	var interrupt_ship: Ent.Unit = positron_interrupt.spawn("blue", "heimdall", Vector2(DB.CX, 1100.0), 0.0)[0]
+	var interrupt_target: Ent.Unit = positron_interrupt.spawn("red", "dominion", Vector2(DB.CX, 700.0), PI)[0]
+	positron_interrupt.fire_weapon(interrupt_ship, interrupt_ship.def.w[0], interrupt_target)
+	for tick in 90:
+		positron_interrupt.fx.update(0.03)
+	var beam_started_for_interrupt: bool = not positron_interrupt.fx.beams.is_empty()
+	interrupt_ship.alive = false
+	positron_interrupt.fx.update(0.03)
+	var beam_interrupt_cleanup_ok: bool = beam_started_for_interrupt and positron_interrupt.fx.beams.is_empty()
+	print("Heimdall positron owner interruption: active beam removed immediately=%s" % beam_interrupt_cleanup_ok)
+	if not beam_interrupt_cleanup_ok:
+		fails += 1
+	positron_interrupt.dispose()
+	
 	print("RESULT ", "FAIL" if fails else "PASS")
 	get_tree().quit(1 if fails else 0)
