@@ -1,5 +1,17 @@
 # Handover: Concord Fleet (for the local Claude Code session)
 
+## 5 December 2026 — Audio voice management verified on CI (PR #102)
+
+- Final tested feature head: `1f53739302e088bd1e4098f5ea7866b1fa9a087f` (branch `agent/audio/voice-management`, PR #102). The workflow merged-checkout SHA was `79719e3b54725ca51191518cf4bd61a82cea0f91` (PR head merged with the stated main base for CI only).
+- Confirmed in Git tree: `godot/dev.sh` mode is `100755`; no CI chmod workaround is used. A fresh checkout can invoke `./godot/dev.sh` directly.
+- GitHub Actions job `Run local developer check and full QA` (job 145616289911, workflow run 47501478966) executed the exact commands `./godot/dev.sh check` and `./godot/dev.sh qa` under Godot 4.7.2. Check substeps passed: shell script syntax, project resource import and GDScript parse smoke. QA ended with `ALL CONCORD FLEET QA CHECKS PASSED`; all seven suites passed.
+- Dedicated `QA · Audio voice management regression` job 145616289925 passed with: `[AUDIO_VOICE] PASS: category caps, global cap, priority stealing, mobile budget, coalescing and impact cooldowns.`
+- The wider run also passed the simulation benchmark, Web export and the existing campaign, movement, prologue, refit and Bestiary regression jobs. PR preview/browser workflow completion is checked separately; no production deployment is expected from a PR.
+- **Known headless teardown warnings remain:** the audio-only test process reported 115 ObjectDB instances and 20 resources still in use at exit. These warnings were not hidden or fixed by this task. Other QA scenes also report their existing shutdown warnings. Record them separately for an Audio/autoload lifecycle investigation.
+- Local execution was not performed in this workspace. The commands were run on the GitHub Actions Ubuntu 24.04 runner with Godot 4.7.2. No human listening, browser audio, touch, visual or physical-device audio validation was performed.
+
+
+
 ## 5 December 2026 — Audio voice management (PR under review)
 
 - Branch: agent/audio/voice-management. The current pass extends the existing pooled Audio autoload with explicit bus/category voice ceilings (Weapons 10/5, SFX 7/4, UI 4/3, Ambience 3/2 for desktop/mobile), while preserving the existing global 20/10 limits and per-sound 4/2 limits.
