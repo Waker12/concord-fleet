@@ -13,9 +13,9 @@ Class labels below follow `DB.CLASS`, not the historic T1/T2/T3 production tiers
 
 | Gameplay class | Representative hulls |
 |---|---|
-| Light | Wasp, Lancer, Aegis, Warden, Wraith; also Gnat and Jackal |
-| Medium | Hornet, Prism, Mender, Falchion, Tempest, Cinder, Pike, Harrier, Auger, Bombard; also Vanguard and Herald |
-| Large | Bastion, Hive, Leviathan, Paladin, Anvil, Condor, Concordia |
+| Light | Wasp, Lancer, Aegis, Warden, Wraith; also Gnat, Jackal and Brood |
+| Medium | Hornet, Prism, Mender, Falchion, Tempest, Cinder, Pike, Harrier, Auger, Bombard; also Vanguard and Herald, Magpie and Torch |
+| Large | Bastion, Hive, Leviathan, Paladin, Anvil, Condor, Concordia and Scrap Mother |
 | Capital | Tyrant, Halo, Heimdall, Minotaur, Dominion; also Maw and Kraken |
 
 The proposals focus on representative hulls, not a wholesale redraw of every entry. Constructor/mining support craft and carrier-launched fighter/bomber sprites are outside this pass because they do not represent the four main fleet combat silhouettes in the class map.
@@ -157,16 +157,22 @@ Medium ships should have a recognisable mission-specific deck: missile cassette,
 
 **Before:** The Prism already has a distinctive crystal prow, side radiator fins and central crystal/beam core. Its central primary turret receives the painter's generic hardpoint, but the surrounding core circles and turret seat share the same centre and may read as one undifferentiated disc at small scale.
 
-**Proposed polygon addition:** Place these circles immediately before the existing `C('P', 0, 4, 5.3)` core rings.
+**Proposed polygon addition:** Add a pair of mirrored support cheeks alongside the current core, outside the existing primary hardpoint (the painter already supplies that turret's socket).
 
 ```js
-C('D', 0, 4, 6.2),
-C('P', 0, 4, 5.3),
+...M('D', [
+  [5.4, -1.5], [7.8, 0.0], [8.0, 7.5], [6.0, 8.6]
+]),
+...M('P', [
+  [5.8, 0.0], [7.2, 1.0], [7.3, 6.8], [6.1, 7.2]
+]),
 ```
 
-**After / reasoning:** The dark ring creates physical separation between the deck and the existing crystal cradle. The present core circles and live primary turret remain the focal point; no weapon colour or emitter size changes.
+Place these in `parts` after the existing core deck polygon and before the bridge/vent detail. Keep them clear of the central turret footprint; do not add another circular socket.
 
-**Material proposal:** Retain the current crystal glow and P radiator shoulder plates. Do not add emissive strips along the flank. Desired hierarchy: dark hull → light steel cradle → existing crystal focal point.
+**After / reasoning:** The dark cheeks read as structural supports holding the crystal cradle, while the original central circles and live primary turret remain the focal point. No duplicate hardpoint, weapon colour or emitter-size change is introduced.
+
+**Material proposal:** Retain the current crystal glow and P radiator shoulder plates. Do not add emissive strips along the flank. Desired hierarchy: dark hull → light steel supports → existing crystal focal point.
 
 ## 5. Large class
 
@@ -273,15 +279,22 @@ Keep pads beneath the turret artwork; do not change flak radii or the spinal emi
 **Proposed material treatment:** Keep the main outline exactly as authored. Add one mirrored P armour cheek on each of the five existing stepped flank terraces, with D backing beneath it. This is a pattern to apply to existing terrace coordinate pairs, not five new silhouette protrusions:
 
 ```js
-// For each existing flank step [x0, y0] -> [x1, y1], inset the plate
-// 1.5–2.0 units from the outer edge and retain the existing T edge strip.
-M('D', [
-  [x0, y0 + 1.0], [x1 - 1.0, y1 + 1.0],
-  [x1 - 1.0, y1 + 8.0], [x0, y0 + 7.0]
-]),
-M('P', [
-  [x0 + 1.0, y0 + 1.8], [x1 - 2.0, y1 + 1.8],
-  [x1 - 2.0, y1 + 6.8], [x0 + 1.0, y0 + 6.0]
+// Existing outer-edge steps in Dominion's D half-profile.
+...[
+  [14, -60, 18, -56],
+  [24, -38, 28, -34],
+  [34, -16, 38, -12],
+  [44, 6, 48, 10],
+  [54, 28, 58, 32]
+].flatMap(([x0, y0, x1, y1]) => [
+  M('D', [
+    [x0, y0 + 1.0], [x1 - 1.0, y1 + 1.0],
+    [x1 - 1.0, y1 + 8.0], [x0, y0 + 7.0]
+  ]),
+  M('P', [
+    [x0 + 1.0, y0 + 1.8], [x1 - 2.0, y1 + 1.8],
+    [x1 - 2.0, y1 + 6.8], [x0 + 1.0, y0 + 6.0]
+  ])
 ])
 ```
 
