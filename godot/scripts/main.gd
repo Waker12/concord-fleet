@@ -283,7 +283,14 @@ func _start_prologue() -> void:
 func _qa_show_heimdall_arrival() -> void:
 	if prologue == null or sim == null:
 		return
-	JavaScriptBridge.eval("window.__cfTutorialHeimdallComplete = false; window.__cfTutorialAnvilDeaths = 0;", true)
+	JavaScriptBridge.eval("window.__cfTutorialHeimdallComplete = false; window.__cfTutorialAnvilDeaths = 0; window.__cfTutorialQaMode = true;", true)
+	# This is a visual-proof shortcut, not a playable tutorial checkpoint. Remove
+	# the initial refit prompt created by Prologue.begin() before jumping to siege;
+	# otherwise the screenshot misleadingly shows an unrelated tutorial task.
+	if hud.ev_card != null:
+		hud.ev_card.queue_free()
+		hud.ev_card = null
+	hud.world.clear_tutorial_waypoint()
 	prologue.stage = Prologue.Stage.SIEGE
 	prologue._siege_wave_two = true
 	prologue._spawn(["anvil", "anvil"], 200.0, false, true)
