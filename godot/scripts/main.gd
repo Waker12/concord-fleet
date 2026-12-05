@@ -290,6 +290,7 @@ func _qa_show_heimdall_arrival() -> void:
 	if hud.ev_card != null:
 		hud.ev_card.queue_free()
 		hud.ev_card = null
+	JavaScriptBridge.eval("window.__cfTutorialQaRefitPromptCleared = true;", true)
 	hud.world.clear_tutorial_waypoint()
 	prologue.stage = Prologue.Stage.SIEGE
 	prologue._siege_wave_two = true
