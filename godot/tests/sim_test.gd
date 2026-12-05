@@ -477,6 +477,31 @@ func _ready() -> void:
 	if not deployment_spacing_ok or not deployment_ownership_ok or not deployment_advance_ok or not deployment_cohesion_ok:
 		fails += 1
 
+	# Nearby arrivals join the assembling group instead of being dragged to a faction anchor.
+	var joining_group: Array = deployment_probe.warp_group_at("blue", [{"id": "falchion"}, {"id": "vanguard"}],
+		Vector2(DB.CX - 90.0, DB.H * 0.62 + 70.0), 17)
+	var joined_line_ok: bool = joining_group.size() == 2 and joining_group.all(func(u): return u.line == deployment_line) 		and deployment_probe.lines[deployment_line].units.size() == 5
+	print("reinforcement integration: nearby arrival joins the active deployment group=%s" % joined_line_ok)
+	if not joined_line_ok:
+		fails += 1
+
+	# Under fire, a line strafes as one formation instead of orbiting or breaking its slots.
+	var strafe_probe := Sim.new("normal", false, {"blue_flag": false, "red_flag": false,
+		"blue": [], "red": [], "lane": DB.H0, "width": DB.W0, "disable_director": true, "eng": {}})
+	var strafe_group: Array = strafe_probe.warp_group_at("blue", [{"id": "vanguard"}, {"id": "paladin"}],
+		Vector2(DB.CX, DB.H * 0.58))
+	var strafe_line: int = strafe_group[0].line
+	strafe_probe.spawn("red", "vanguard", Vector2(DB.CX + 30.0, DB.H * 0.58 - 100.0), PI)
+	var strafe_x_before: float = strafe_probe.lines[strafe_line].x
+	strafe_probe._update_lines(1.0)
+	var strafe_x_after: float = strafe_probe.lines[strafe_line].x
+	var strafe_cohesion := strafe_group.all(func(u):
+		return absf(u.slot.x - (strafe_x_after + u.line_off.x)) < 0.1)
+	var purposeful_strafe_ok: bool = absf(strafe_x_after - strafe_x_before) > 1.0 and strafe_cohesion
+	print("combat formation manoeuvre: deterministic flank strafe preserves relative slots=%s" % purposeful_strafe_ok)
+	if not purposeful_strafe_ok:
+		fails += 1
+
 	# A single-ship arrival is still a valid persistent group; it must not be dissolved.
 	var solo_probe := Sim.new("normal", false, {"blue_flag": false, "red_flag": false,
 		"blue": [], "red": [], "lane": DB.H0, "width": DB.W0, "disable_director": true, "eng": {}})
