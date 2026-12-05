@@ -469,7 +469,7 @@ func _ready() -> void:
 	var deployment_cohesion_ok := true
 	for deployment_ship in deployment_group:
 		var expected_slot := Vector2(deployment_anchor_after.x + deployment_ship.line_off.x,
-			deployment_anchor_after.y + deployment_ship.line_off.y)
+			deployment_anchor_after.y - deployment_ship.line_off.y)
 		if deployment_ship.slot.distance_to(expected_slot) > 0.1:
 			deployment_cohesion_ok = false
 	print("unified warp deployment: mixed hull spacing=%s, faction formation cannot overwrite slots=%s, local anchor advances and manoeuvres=%s, group cohesion=%s" % [
