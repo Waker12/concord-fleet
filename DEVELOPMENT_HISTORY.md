@@ -18,6 +18,18 @@ Added `docs/SHIP_READABILITY_PROPOSALS.md` as a proposal for the visual scope of
 
 
 
+## 5 December 2026 — Audio voice management passed CI (#102)
+
+Final branch head `1f53739302e088bd1e4098f5ea7866b1fa9a087f` was validated in GitHub Actions run 47501478966. The final Git tree marks `godot/dev.sh` executable (mode 100755), and CI invoked `./godot/dev.sh check` and `./godot/dev.sh qa` directly from a fresh checkout without a chmod workaround. Check stages passed shell syntax, project import and GDScript parse smoke. All seven QA suites passed, including the audio burst test output `[AUDIO_VOICE] PASS: category caps, global cap, priority stealing, mobile budget, coalescing and impact cooldowns.` The dedicated audio scene still reports 115 ObjectDB instances and 20 resources in use at process exit; warnings are not suppressed and cleanup is not included in this PR. No local execution or human listening, browser-audio or device audio sign-off is claimed. Status: PR #102 open for Claude's integration review.
+
+
+
+## 5 December 2026 — Audio voice management (PR pending)
+
+Extended the existing pooled Audio autoload with bus/category voice ceilings (desktop/mobile: Weapons 10/5, SFX 7/4, UI 4/3, Ambience 3/2), preserving the existing global 20/10 and per-sound 4/2 limits. Category-level arbitration uses the existing priority ordering and oldest eligible voice as the tie-breaker; lower-priority cues cannot displace higher-priority voices. Mobile low-priority tokens are spent only when playback is accepted. Repeated events are coalesced by sound and 48 px spatial cell (flat events by sound), with a 45 ms minimum coalescing window and longer impact cooldowns for hull/shield/death/large-impact sounds. A periodic two-second cache sweep prevents the event-key dictionary growing indefinitely. The existing MIX table (sound list, buses, volume dB and pitch values) and PRIORITY map are unchanged. Added a headless audio burst test and wired it into the developer check/QA command and GitHub Actions. Status: implementation and regression committed on feature branch; Godot 4.7.2 CI pending. No human listening, browser audio or physical-device audio verification is claimed.
+
+
+
 Last updated: 5 December 2026  
 Repository: [Waker12/concord-fleet](https://github.com/Waker12/concord-fleet)  
 Current engine: Godot 4.7.2, typed GDScript  
@@ -46,6 +58,12 @@ PR #97's verbose benchmark (1,196 ObjectDB instances leaked at exit) was traced 
 ## 5 December 2026 — Mobile pixel-ratio cap for the Web build
 
 The user reported "WebGL context lost, please reload page" on their phone (iPhone 15 / vivo V27). Nothing limited the Web canvas's device pixel ratio, so an iPhone 15 (DPR 3) rendered at its full 2556×1179 backing resolution. The Web export's `html/head_include` now caps `window.devicePixelRatio` at 2 on phones and tablets before the engine starts (about 2.25× fewer framebuffer pixels at DPR 3); desktops keep their native ratio, and `window.__cfPixelRatioCap` records the real and used values. Verified locally: the exported page carries the script and boots to the menu; the cap logic, run with simulated values, maps iPhone 15 3→2, vivo V27 2.75→2, and leaves a 2.5 DPR desktop and a 2.0 iPad unchanged. Not verified on a physical phone; whether this alone stops the context loss is unknown (memory retained across battles, fixed separately by `Sim.dispose()`, is the other suspect). Status: merged via PR #99 into main as daf47b45dda943cb1d9f6c59fdb772859eff0283; production deployment workflow 47499535200 passed. Physical-device validation remains outstanding.
+
+PR #97's verbose benchmark (1,196 ObjectDB instances leaked at exit) was traced to reference cycles that keep a finished battle alive: the director points back at its `Sim`, queued FX callbacks / beams / missile homing capture the sim and its ships, ships point at ships (targets, escorts, point-defense locks) and drones at their owners, and per-tick caches hold ship lists. Measured with `Performance.OBJECT_COUNT`: one discarded full-AI skirmish stranded 12 objects and each campaign battle 42–58, so the shipped game kept every previous battle in memory. New `Sim.dispose()` breaks those cycles generically (drops object/callback references on entities and the sim, replacing rather than mutating containers so shared DB data is untouched); `main.gd` calls it via `_release_sim()` whenever a battle is replaced, and the benchmark disposes each scenario. After the fix: 0 objects left per disposed battle; repeat benchmark scenarios show no growth once deferred frees run; verbose benchmark shutdown 184 leaked instances (was 1,196; RefCounted 830 → 54), timings unchanged. The remaining 184 are audio streams and one-time static caches released by engine teardown, not per-battle growth; an attempted audio `_exit_tree` cleanup had no effect and was not kept. Regression: `sim_test.gd` fails if two disposed campaign battles leave any object behind. Status: merged via PR #98 into main on 5 December 2026; device memory impact remains unmeasured on a physical device.
+
+## 5 December 2026 — Mobile pixel-ratio cap for the Web build
+
+The user reported "WebGL context lost, please reload page" on their phone (iPhone 15 / vivo V27). Nothing limited the Web canvas's device pixel ratio, so an iPhone 15 (DPR 3) rendered at its full 2556×1179 backing resolution. The Web export's `html/head_include` now caps `window.devicePixelRatio` at 2 on phones and tablets before the engine starts (about 2.25× fewer framebuffer pixels at DPR 3); desktops keep their native ratio, and `window.__cfPixelRatioCap` records the real and used values. Verified locally: the exported page carries the script and boots to the menu; the cap logic, run with simulated values, maps iPhone 15 3→2, vivo V27 2.75→2, and leaves a 2.5 DPR desktop and a 2.0 iPad unchanged. Not verified on a physical phone; whether this alone stops the context loss is unknown (memory retained across battles, fixed separately by `Sim.dispose()`, is the other suspect). Status: merged via PR #99 into main as daf47b45dda943cb1d9f6c59fdb772859eff0283; production workflow 47499535200 passed. Physical-device validation remains outstanding.
 
 ## 5 December 2026 — Tactical battle-line subgroups (PR #95)
 

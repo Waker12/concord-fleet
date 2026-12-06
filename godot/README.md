@@ -30,7 +30,7 @@ scripts/core/  DB (data + palettes), Settings (user://settings.cfg), Audio (pool
 scripts/art/   Painter + Art: bakes every hull, turret and rock into one atlas page at startup, plus the nebula
 scripts/game/  Ent (data classes), Sim (the battle, a port of game.js), FX (effects, a port of fx.js), World (draw + camera + input)
 scripts/ui/    UI (theme), Hud, Minimap, Menus
-tests/         headless sim test, perf test, screenshot test
+tests/         headless sim, audio voice, performance and screenshot tests
 ```
 
 ### How it renders
@@ -44,6 +44,7 @@ root. Re-render sounds with `python3 tools/gen_sfx.py` (needs numpy and scipy).
 
 ## Tests
 ```
+./dev.sh test audio                                  # voice caps, priority, coalescing, cooldowns
 godot --headless --path . tests/sim_test.tscn     # three full 10-minute battles, all difficulties
 godot --headless --path . tests/perf.tscn         # ms per simulation step in a busy battle
 godot --path . --resolution 1600x900 tests/shot.tscn -- pc      # screenshots to tests/out/

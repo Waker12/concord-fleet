@@ -75,6 +75,10 @@ jobs:
             scene: res://tests/refit_ui_smoke.tscn
             timeout: 120
             parse_smoke: false
+          - name: Audio voice management regression
+            scene: res://tests/audio_voice_test.tscn
+            timeout: 120
+            parse_smoke: false
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -133,6 +137,23 @@ jobs:
           path: ${{ runner.temp }}/godot-qa.log
           if-no-files-found: ignore
           retention-days: 7
+
+  toolkit-qa:
+    name: Run local developer check and full QA
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Godot 4.7.2
+        uses: ./.github/actions/setup-godot
+
+      - name: Run requested developer checks
+        env:
+          GODOT_SILENCE_ROOT_WARNING: "1"
+        run: |
+          ./godot/dev.sh check
+          ./godot/dev.sh qa
 
   build:
     name: Export Godot Web build
@@ -238,7 +259,7 @@ jobs:
           retention-days: 14
   deploy:
     name: Publish production build to GitHub Pages
-    needs: [qa, build, benchmark]
+    needs: [qa, toolkit-qa, build, benchmark]
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-24.04
     concurrency:
@@ -266,7 +287,7 @@ jobs:
 
   preview:
     name: Publish PR preview to GitHub Pages
-    needs: [qa, build, benchmark]
+    needs: [qa, toolkit-qa, build, benchmark]
     if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     concurrency:
