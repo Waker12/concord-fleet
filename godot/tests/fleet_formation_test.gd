@@ -7,6 +7,7 @@ const TEN := ["vanguard", "vanguard", "vanguard", "falchion", "falchion", "prism
 func _ready() -> void:
 	_slots_and_anchor()
 	_reinforcements()
+	_hold_doctrine_stability()
 	_independent_fleets()
 	_wings()
 	_cleanup()
@@ -66,6 +67,59 @@ func _reinforcements() -> void:
 			if a != b and a.pos.distance_to(b.pos) < (a.rad + b.rad) * 0.55:
 				spread += 1.0
 	check("reinforcement: the merged group stays collision-free", spread == 0.0)
+
+func _hold_doctrine_stability() -> void:
+	var sim := bare()
+	var own: Array = ships(sim, "blue", ["vanguard"], Vector2(DB.CX, DB.H * 0.85), 61)
+	var foe: Array = ships(sim, "red", ["vanguard"], Vector2(DB.CX, DB.H * 0.15), 61)
+	own[0].hp = 69.0
+	own[0].sh = 0.0
+	foe[0].hp = 100.0
+	foe[0].sh = 0.0
+	sim.fleets._refresh_hold()
+	check("hold doctrine: enters hold below the 70% threshold", sim.fleets.is_holding("blue"))
+
+	# Staged arrivals move the observed ratio above and below both hysteresis
+	# thresholds. Short-lived jumps must not repeatedly change the doctrine.
+	var blue_wave_1: Array = ships(sim, "blue", ["vanguard"], Vector2(DB.CX - 120.0, DB.H * 0.85), 61)
+	blue_wave_1[0].hp = 12.0
+	blue_wave_1[0].sh = 0.0
+	sim.fleets._refresh_hold()
+	var red_wave_1: Array = ships(sim, "red", ["vanguard"], Vector2(DB.CX + 120.0, DB.H * 0.15), 61)
+	red_wave_1[0].hp = 19.0
+	red_wave_1[0].sh = 0.0
+	sim.fleets._refresh_hold()
+	var blue_wave_2: Array = ships(sim, "blue", ["vanguard"], Vector2(DB.CX - 160.0, DB.H * 0.85), 61)
+	blue_wave_2[0].hp = 17.0
+	blue_wave_2[0].sh = 0.0
+	sim.fleets._refresh_hold()
+	var red_wave_2: Array = ships(sim, "red", ["vanguard"], Vector2(DB.CX + 160.0, DB.H * 0.15), 61)
+	red_wave_2[0].hp = 23.0
+	red_wave_2[0].sh = 0.0
+	sim.fleets._refresh_hold()
+	check("hold doctrine: staged arrivals around the threshold do not release hold", sim.fleets.is_holding("blue"))
+
+	var blue_breakthrough: Array = ships(sim, "blue", ["vanguard"], Vector2(DB.CX - 200.0, DB.H * 0.85), 61)
+	blue_breakthrough[0].hp = 60.0
+	blue_breakthrough[0].sh = 0.0
+	for i in 4:
+		sim.fleets._refresh_hold()
+	check("hold doctrine: a sustained reinforcement advantage releases hold", not sim.fleets.is_holding("blue"))
+
+	var red_pulse: Array = ships(sim, "red", ["vanguard"], Vector2(DB.CX + 200.0, DB.H * 0.15), 61)
+	red_pulse[0].hp = 100.0
+	red_pulse[0].sh = 0.0
+	sim.fleets._refresh_hold()
+	check("hold doctrine: one temporary outnumbered sample does not re-enter hold", not sim.fleets.is_holding("blue"))
+	red_pulse[0].warp_t = 1.0
+	sim.fleets._refresh_hold()
+	check("hold doctrine: recovering frontline power does not flicker doctrine", not sim.fleets.is_holding("blue"))
+
+	blue_breakthrough[0].warp_t = 1.0
+	for i in 8:
+		sim.fleets._refresh_hold()
+	check("hold doctrine: sustained outnumbered strength re-enters hold", sim.fleets.is_holding("blue"))
+
 
 func _independent_fleets() -> void:
 	var sim := bare()
