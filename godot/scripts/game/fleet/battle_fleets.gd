@@ -16,6 +16,7 @@ const MODE_NAMES := ["forming", "advancing", "engaging", "holding", "guarding", 
 const OUTGUNNED_HOLD_RATIO := 0.70       # hold if our available force is below 70% of hostile force
 const OUTGUNNED_RESUME_RATIO := 0.80     # require an 80% ratio to resume, preventing stance flicker
 const REFRESH_S := 0.5
+const HOLD_RATIO_RESPONSE := 0.4 # filter sudden frontline-power jumps from staged arrivals
 const SPLIT_GAP := 320.0                 # hostile groups must be this far apart across the line
 const SPLIT_MIN_MEMBERS := 8
 const WING_MIN_MEMBERS := 3
@@ -75,6 +76,7 @@ var _next_id := 1
 var hold := {"blue": false, "red": false}
 var _hold_t := 0.0
 var _hold_ratio := {"blue": 1.0, "red": 1.0}
+var _hold_ratio_ready := {"blue": false, "red": false}
 var _dead_ids: Array = []
 
 func _init(s) -> void:
@@ -323,11 +325,24 @@ func _refresh_hold() -> void:
 	for team in ["blue", "red"]:
 		if bool(sim.cfg.get("tutorial_aggressive", false)):
 			hold[team] = false
+			_hold_ratio[team] = 1.0
+			_hold_ratio_ready[team] = false
 			continue
 		var own: float = sim.power(team)
 		var foe: float = sim.power(sim.other(team))
-		_hold_ratio[team] = own / maxf(1.0, foe)
-		hold[team] = should_hold(own, foe, bool(hold[team]))
+		if foe <= 0.0:
+			hold[team] = false
+			_hold_ratio[team] = 1.0
+			_hold_ratio_ready[team] = false
+			continue
+		var observed_ratio: float = maxf(0.0, own) / foe
+		if not bool(_hold_ratio_ready[team]):
+			# Preserve the immediate opening decision; smooth only later power swings.
+			_hold_ratio[team] = observed_ratio
+			_hold_ratio_ready[team] = true
+		else:
+			_hold_ratio[team] = lerpf(float(_hold_ratio[team]), observed_ratio, HOLD_RATIO_RESPONSE)
+		hold[team] = should_hold(float(_hold_ratio[team]), 1.0, bool(hold[team]))
 
 # ------------------------------------------------------------------ the player's wing
 func _update_wing(f: Fleet) -> void:
