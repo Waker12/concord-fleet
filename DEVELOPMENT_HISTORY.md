@@ -1,4 +1,22 @@
-# Concord Fleet — Development History
+# Concord Fleet
+
+## 5 December 2026 — Phone pixel-ratio cap shipped (#99)
+
+PR #99 is merged to main as daf47b45dda943cb1d9f6c59fdb772859eff0283. Production workflow 47499535200 passed Web export, the QA suites, performance benchmark and GitHub Pages publishing. The cap exposes window.__cfPixelRatioCap for browser-console inspection. The iPhone 15/vivo V27 ratio examples in the PR were simulated user-agent checks; physical-device stability and sharpness still require the phone playtest checklist. This corrects the earlier open-PR status recorded when the checklist was first drafted.
+
+
+
+## 5 December 2026 — Phone playtest checklist (documentation)
+
+Added docs/PHONE_PLAYTEST_CHECKLIST.md, a repeatable manual checklist for the production Web build on iPhone 15 Safari and vivo V27 Chrome. It covers startup/loading, WebGL context-loss evidence, remote console inspection of window.__cfPixelRatioCap, touch controls, tactical pause, fleet combat movement and subgroup behaviour, audio quality, diagnostics/render benchmark and a per-device report form. PR #99 was still open when authored, so the pixel-ratio property may not yet exist on production. Documentation only; no physical-device test or listening/visual verification is claimed.
+
+ — Development History
+
+## 5 December 2026 — Ship readability proposals (documentation only)
+
+Added `docs/SHIP_READABILITY_PROPOSALS.md` as a proposal for the visual scope of issues #37 and #38, whose work is consolidated under #57. It follows the authoritative `DB.CLASS` map (Light, Medium, Large, Capital), describes concrete candidate polygon edits in `art/ships.js` with before/after reasoning for representative hulls, and preserves IDs, stats, bounds, turret coordinates, engine data, faction colours, weapon-emitter colours and the current bake approach. The examples use existing D/H/P/T/V materials and existing polygon helpers. No source art, exported game data or painter code was changed. No before/after render or visual/device sign-off was performed. Status: proposal PR only; implementation requires approval.
+
+
 
 ## 5 December 2026 — Audio voice management passed CI (#102)
 
@@ -19,7 +37,27 @@ Current default branch: `main`
 
 This document records the project's evolution from the original HTML prototype through the Godot port, the GitHub migration, the major feature and engineering milestones, and the current development direction. It combines the repository's commit/PR history with the project's maintained `HANDOVER.md` and recorded design decisions.
 
+## 5 December 2026 — Heimdall supercapital hull and positron upgrade (PR #105 open)
+
+Expanded Heimdall's authored and runtime hull laterally around its central spinal core. Its half-width is now 58.02 units versus Dominion's 66 (87.9%); length remains 173.2 units. The center spine and single recessed muzzle remain unchanged while shoulder decks, outer armor, side plating, engine placement, side hardpoints and missile launch points are proportionally moved outward. Runtime geometry retains 131 detail parts, four engines, twelve hardpoints and twelve missile positions.
+
+Upgraded the spinal positron cannon from 520 base damage / 17s cooldown / 9-unit beam / 380 range to 1,800 base damage / 24s cooldown / 18-unit visual beam / 12-unit damage corridor / 440 range. The 2.6s charge and 2.4s firing cycle remain. Its damage type now uses the wave profile (1.2 shield and 1.2 hull multipliers); target armor still applies per damage tick and structures retain a 0.6 structure multiplier. Nominal base payload per cooldown rises from 30.6 to 75 damage per second before sweep coverage, armor and target modifiers (2.45x), while the longer cooldown and charge preserve counterplay.
+
+The sweep now interpolates the angular path between damage ticks and uses a private target list, avoiding dropped coverage on quick turns and preventing mutation of the simulation's cached enemy list. Beam ticks catch up on delayed frames; effects use limited particle emission, bounded per-target impact cadence and owner/target lifecycle guards. Charge arcs and core illumination build progressively; the firing beam has a bright core, energy envelope, contained filaments and throttled impact disruption.
+
+Added regression checks for the Dominion capital, three large ships swept across the beam, a tight formation and target/owner interruption cleanup, plus Bestiary width-ratio and length assertions. On PR head 053e0a5, all nine Godot/Web QA jobs passed, including combat, campaign progression, live strategic war, prologue, Bestiary, refit, movement, Web export and the simulation benchmark. The deterministic visual review gallery also passed and produced current-hull and combat-FX screenshots.
+
+Latest simulation benchmark (Godot 4.7.2, CI Linux runner): 64-unit engagement p95 9.975ms / p99 10.403ms / max 11.319ms; 48-unit AI skirmish p95 10.037ms / max 14.013ms. Both recorded zero frames above 16.67ms. The combat test verified 2,080 total health+shield damage to a Dominion, 3,466 total damage across three large ships, all three large targets hit, all three clustered targets hit, and both target-loss and owner-death cleanup. The test process still emits ObjectDB/resource teardown warnings after RESULT PASS; track those separately and do not describe teardown as warning-free.
+
+The Android APK build/sign/export and emulator launch workflow and the full browser playthrough were enabled for this PR and were still running when this history entry was written. Do not merge until those finish successfully and the latest gallery is reviewed at normal battle zoom and close-up.
+
 ## 5 December 2026 — Finished battles released from memory (benchmark leak root cause)
+
+PR #97's verbose benchmark (1,196 ObjectDB instances leaked at exit) was traced to reference cycles that keep a finished battle alive: the director points back at its `Sim`, queued FX callbacks / beams / missile homing capture the sim and its ships, ships point at ships (targets, escorts, point-defense locks) and drones at their owners, and per-tick caches hold ship lists. Measured with `Performance.OBJECT_COUNT`: one discarded full-AI skirmish stranded 12 objects and each campaign battle 42–58, so the shipped game kept every previous battle in memory. New `Sim.dispose()` breaks those cycles generically (drops object/callback references on entities and the sim, replacing rather than mutating containers so shared DB data is untouched); `main.gd` calls it via `_release_sim()` whenever a battle is replaced, and the benchmark disposes each scenario. After the fix: 0 objects left per disposed battle; repeat benchmark scenarios show no growth once deferred frees run; verbose benchmark shutdown 184 leaked instances (was 1,196; RefCounted 830 → 54), timings unchanged. The remaining 184 are audio streams and one-time static caches released by engine teardown, not per-battle growth; an attempted audio `_exit_tree` cleanup had no effect and was not kept. Regression: `sim_test.gd` fails if two disposed campaign battles leave any object behind. Status: merged via PR #98 into main on 5 December 2026; physical-device memory impact remains unmeasured.
+
+## 5 December 2026 — Mobile pixel-ratio cap for the Web build
+
+The user reported "WebGL context lost, please reload page" on their phone (iPhone 15 / vivo V27). Nothing limited the Web canvas's device pixel ratio, so an iPhone 15 (DPR 3) rendered at its full 2556×1179 backing resolution. The Web export's `html/head_include` now caps `window.devicePixelRatio` at 2 on phones and tablets before the engine starts (about 2.25× fewer framebuffer pixels at DPR 3); desktops keep their native ratio, and `window.__cfPixelRatioCap` records the real and used values. Verified locally: the exported page carries the script and boots to the menu; the cap logic, run with simulated values, maps iPhone 15 3→2, vivo V27 2.75→2, and leaves a 2.5 DPR desktop and a 2.0 iPad unchanged. Not verified on a physical phone; whether this alone stops the context loss is unknown (memory retained across battles, fixed separately by `Sim.dispose()`, is the other suspect). Status: merged via PR #99 into main as daf47b45dda943cb1d9f6c59fdb772859eff0283; production deployment workflow 47499535200 passed. Physical-device validation remains outstanding.
 
 PR #97's verbose benchmark (1,196 ObjectDB instances leaked at exit) was traced to reference cycles that keep a finished battle alive: the director points back at its `Sim`, queued FX callbacks / beams / missile homing capture the sim and its ships, ships point at ships (targets, escorts, point-defense locks) and drones at their owners, and per-tick caches hold ship lists. Measured with `Performance.OBJECT_COUNT`: one discarded full-AI skirmish stranded 12 objects and each campaign battle 42–58, so the shipped game kept every previous battle in memory. New `Sim.dispose()` breaks those cycles generically (drops object/callback references on entities and the sim, replacing rather than mutating containers so shared DB data is untouched); `main.gd` calls it via `_release_sim()` whenever a battle is replaced, and the benchmark disposes each scenario. After the fix: 0 objects left per disposed battle; repeat benchmark scenarios show no growth once deferred frees run; verbose benchmark shutdown 184 leaked instances (was 1,196; RefCounted 830 → 54), timings unchanged. The remaining 184 are audio streams and one-time static caches released by engine teardown, not per-battle growth; an attempted audio `_exit_tree` cleanup had no effect and was not kept. Regression: `sim_test.gd` fails if two disposed campaign battles leave any object behind. Status: merged via PR #98 into main on 5 December 2026; device memory impact remains unmeasured on a physical device.
 
@@ -472,3 +510,35 @@ Update this document when a meaningful feature is merged, a major design decisio
 - Browser Playwright QA passed on the prior head with no console/page errors or failed requests. Its 48-ship SwiftShader render sample showed 27.94 ms average simulation update, revealing that per-ship repeated all-unit avoidance scans were too costly in the Web runtime.
 - Consolidated closest-approach prediction into one pairwise pass per simulation tick. Each unit now consumes an accumulated avoidance vector; direct target pairs are excluded when a safe firing approach is active. Added a broad-phase reach check and replaced repeated ship-class lookups with cached unit size/role fields.
 - Re-run all six Godot suites, browser playthrough, Web export, Android export and performance benchmark on the optimized head before merge. The prior browser result does not validate this optimization.
+
+
+### Heimdall supercapital follow-through (2026-12-05, PR #105)
+- Hull width is 87.9% of Dominion with approximately equal length; 131 detail parts, four engines, twelve hardpoints and twelve missile locations remain.
+- Positron tuning is 1,800 base / 24s cooldown / 2.6s charge / 2.4s fire / 18-unit rendered width / 12-unit damage corridor / 440 range, using the wave damage profile.
+- Combat tests now exercise a capital target, three-large-ship sweep, clustered formation and interrupted effect cleanup. Final CI, Web/Android validation and current-head screenshots/video are still required before merge.
+
+### Complete AI and warp system rewrite (2026-12-05)
+Clean-slate replacement of the legacy tactical AI, strategic AI and warp/arrival code (not a tuning pass). Four controllers, one owner per concern; no compatibility wrappers remain.
+- **Strategic Fleet Controller** (`scripts/campaign/strategic_ai.gd`): stateless `StrategicAI.plan(campaign)`, symmetric for the invasion force and the allied offensive (faction table, doctrine offsets). Objective selection, assembly at a staging node then departure the next turn, one-hop-per-turn travel on the campaign graph, defence/reinforcement of threatened nodes, retreat when badly outgunned, Nemesis hunter, Old Ones and pirate raids. Uses the campaign RNG only (same seed, same war); never flips the campaign into live play.
+- **Battle Fleet Controller** (`scripts/game/fleet/battle_fleets.gd`, `fleet_geometry.gd`): persistent fleets keyed by campaign fleet tag, lane/slot formations, a single writer for each fleet anchor and every `Unit.goal`, wing splits for separated hostile clusters (with merge-back, no churn), siege fleets that are structure-first, outgunned-hold doctrine with hysteresis (`should_hold`, `is_holding`).
+- **Ship Controller** (`ship_control.gd`, `targeting.gd`): the only mover of fighting hulls. Explicit per-ship states, class handling profiles (acceleration, braking, lateral, turn rate), braking envelopes, priority-based separation through a spatial grid, targeting with hysteresis, siege-aware cannon/structure targeting. Director "scripted" hulls steer via `sim.ships.set_goal`.
+- **Deployment/Transit Controller** (`deployment.gd`): every arrival reserves a clear position before any effect starts; staggered per-class arrival times; bounds-clamped; fleet identity (tag), damage, named vessels and commanders preserved; cancel/interrupt/fail ledgers; warp-out ledgers each departing hull exactly once with damage and tag; `reconcile`/`reconcile_wing` are idempotent. `campaign/bridge.gd` talks to it via `arrive`, `reconcile`, `departed`, `ledger_entries`, `campaign_entry`.
+- `BaseAI` (`base_ai.gd`) holds skirmish base automation (research, retool, expansion, docks, relay reinforcements), separated from the director's hazards/morale/missions/tutorial.
+- **Removed**: `_ai`, `_ally_ai`, `_pick_target_impl`, `_ordinary_combat_target`, `_siege_*target*`, `_campaign_formation_group`, `_formation_impl`, `_update_lines`, `_split_engaged_line`, `_uses_combat_approach`, `_steer_ship_impl`, escort assignment, `warp_fleet_in`, `spawn_group`, `_safe_spawn_position`, `queue_tutorial_warp_group`, `warp_group_at`, `_adopt_warped_units`, `warp_group`, `warp_line`, `_update_warps`, `warp_in`, `warp_out`, `pending_warps`, `lines`, and campaign `_ai_orders`, `_nemesis`, `_old_ones_orders`, `_hunt`, `_pirate_raids`, `_reinforce_borders`, `_invasion_composition`.
+- **Tests**: new `fleet_movement_test`, `fleet_formation_test`, `deployment_test`, `strategic_ai_test` (+ `FleetTestBase`); `sim_test`, `movement_trace_test`, `campaign_live_test`, `prologue_flow_test`, `perf`, `bestiary_art_export`, `stall_probe` ported to the new API. Added to `dev.sh` (`test movement|shipmove|formation|deployment|strategicai`, included in `qa`) and the Web workflow matrix.
+- **Thresholds changed (disclosed)**: `prologue_flow_test` first/second wave depth bounds loosened (first 0.14 to 0.25, second 0.17/0.015 to 0.30/0.015 of arena depth) because class-aware clearances make formations deeper. Contact radius for wing splits is `max(engage_dist*1.35+260, 460)`. Pirate raiders now arrive instantly (resident raiders need to exist for hideout persistence).
+- **Save compatibility**: save schema unchanged; campaign `dmg` stays absolute hull damage; fleet tags unchanged.
+- **Not verified here**: visual/device/touch behaviour and a human browser playthrough (Ziva MCP was unreachable).
+
+
+### Heimdall redesign to the user's reference (2026-12-05) — superseded
+- Superseded on merge by the ChatGPT Heimdall model and positron cannon (PR 105); the hull below was not kept.
+- At the user's explicit direction (overriding the "original designs only" note in CLAUDE.md for this ship), Heimdall was redrawn to match their top-down reference: long armored bow tower with a four-aperture block, broad angled shoulders, a disc command crown with aft fin, integrated turret seats, and twin aft engine pods. Trademark insignia and names were left out. The hull is about 95 wide by 173 long (was 64 by 167); collision still follows the unchanged `size: l` class, so balance is unaffected.
+- Guns (index order preserved), missile salvo points and engines were re-seated on the new hull. Only Heimdall's entry in `godot/data/ships.json` was regenerated: `export_data.js` currently fails on a stale `sower` geometry patch and a full regeneration would change many unrelated ships.
+- `prologue_flow_test` now lets the last siege shell land (up to 10 s) before checking structural damage; the damage threshold is unchanged.
+
+
+### AI rewrite + ChatGPT Heimdall integration (2026-12-06)
+- PR 104 (four-controller AI and warp rewrite) merged into the Heimdall branch (PR 105). For `art/ships.js` and `godot/data/ships.json`, PR 105's Heimdall hull and positron cannon replace the PR 104 Heimdall redesign. The positron sweep only damages hostiles and runs unchanged on the new controllers.
+- `prologue_flow_test`: the stronger Heimdall changes how the battle plays out, so the lone Bombard could die before firing. The autonomous siege window now pins the siege hulls' HP (as it already did for the evacuation escort) because it measures siege-cannon behaviour; the shot and damage assertions are unchanged.
+- Verified locally on the combined tree: `dev.sh check` and all twelve suites pass (combat, movement, shipmove, formation, deployment, strategicai, campaign, strategic, prologue, bestiary, refit).

@@ -1,4 +1,49 @@
-# Handover: Concord Fleet (for the local Claude Code session)
+# Handover:
+
+## 5 December 2026 — Phone pixel-ratio cap merged and deployed
+
+- PR #99 merged into main as daf47b45dda943cb1d9f6c59fdb772859eff0283. Production workflow 47499535200 completed successfully, including Web export, all QA suites, benchmark and GitHub Pages publish.
+- Production should now expose window.__cfPixelRatioCap after a full reload. Physical iPhone 15 and vivo V27 validation is still outstanding.
+- docs/PHONE_PLAYTEST_CHECKLIST.md was updated to reflect the merged/deployed state. Its ratio examples remain simulated UA checks, not device measurements.
+
+
+
+# 5 December 2026 — Phone playtest checklist added
+
+- Added docs/PHONE_PLAYTEST_CHECKLIST.md for manual production testing on iPhone 15 Safari and vivo V27 Chrome.
+- Covers loading, WebGL context-loss capture, the window.__cfPixelRatioCap console check, touch controls, tactical pause, combat movement, tactical wings, audio listening and performance.
+- PR #99 (perf/mobile-pixel-ratio-cap) was open when this checklist was prepared; the production build on current main may therefore return undefined for window.__cfPixelRatioCap until that PR is merged and deployed.
+- No physical-device, visual, touch, audio or device-performance verification was performed as part of writing this checklist.
+
+ Concord Fleet (for the local Claude Code session)
+
+## 5 December 2026 — Heimdall supercapital hull and positron upgrade (PR #105 open)
+
+- Branch: `chatgpt/heimdall-concept-model`; PR #105 remains open and unmerged.
+- Source of truth: `art/ships.js` and `art/game.js`; Godot runtime mirrors are `godot/data/ships.json` and `godot/data/game.json`.
+- Hull: 58.02 half-width versus Dominion 66 (87.9%); 173.2 length; single recessed spinal muzzle; 131 detail parts, four engines, twelve weapon mounts and twelve missile launch points. Side structures/hardpoints are widened around the retained central spine.
+- Positron: 1,800 base damage, 24s cooldown, 2.6s charge, 2.4s sweep, 18-unit visual width, 12-unit damage corridor and 440 range; wave damage profile. Armor and the 0.6 structure modifier still apply. The deliberate charge keeps the attack telegraphed.
+- Sweep interpolates the previous-to-current beam angle between 60ms damage slices; structures and flagships are included from a private target list. FX includes progressive charge illumination/arcs, a layered energy beam, bounded particles, per-target impact throttling and interruption cleanup.
+- Regression coverage added in `godot/tests/sim_test.gd` and `godot/tests/bestiary_ui_smoke.gd`: capital, three large hulls in a sweep, clustered formation, lost target/owner cleanup and hull scale.
+- Verification on PR head 053e0a5: all nine Godot/Web QA jobs passed, Web export and visual gallery passed. Combat regression: 2,080 health+shield damage vs Dominion; 3,466 damage across three large ships; 3/3 large targets hit and 3/3 clustered targets hit; target/owner interruption cleanup passed.
+- Performance: 64-unit p95 9.975ms / p99 10.403ms / max 11.319ms, zero frames over 16.67ms; 48-unit AI p95 10.037ms / max 14.013ms, zero over 16.67ms. CI benchmark PASS.
+- Current PR visual gallery: `ship_sheet_allships.png` and `ship_sheet_combatfx.png`; the latter shows the charge effect on an actual Heimdall hull, beam and impact VFX. This is a deterministic renderer/effects sheet, not a recorded live battle sweep video.
+- The combat QA process prints RESULT PASS but still reports ObjectDB/resource teardown warnings at exit; retain this as a cleanup warning for review.
+- Final gates at time of writing: Android APK export/signing passed; emulator installation/launch still running. Web export passed; full Playwright browser playthrough still running. Wait for those outcomes and review the screenshots before merge. Do not merge PR #105.
+- Nominal base payload/cooldown increased from 520/17s (30.6/s) to 1,800/24s (75/s), 2.45x before armor/sweep/target modifiers. This is per-target beam payload; clustered coverage increases total fleet damage, so review against other supercapital weapons during playtest.
+
+## 5 December 2026 — AI and warp system rewrite (PR pending)
+Legacy tactical AI, strategic AI and warp code were replaced by four controllers: `StrategicAI` (campaign), `BattleFleets` (formations/anchors/wings, sole writer of fleet anchors and `Unit.goal`), `ShipControl` + `Targeting` (sole mover of fighting hulls), `Deployment` (reserved, staggered arrivals; warp-out ledger). See the 2026-12-05 entry in `DEVELOPMENT_HISTORY.md` for the removed API list and disclosed threshold changes. Entry points: `sim.fleets`, `sim.ships`, `sim.targeting`, `sim.deploy`, `sim.base_ai`. Director hulls that must not join a fleet use `sim.ships.set_goal(u, pos)`. New suites: `./godot/dev.sh test movement|shipmove|formation|deployment|strategicai` (all included in `qa`). Gotcha: new `class_name` scripts need `godot --headless --path godot --import` before tests see them; bare test sims with a non-empty config run as campaign (no BaseAI) and default to a 520 px wide arena (pass `width`).
+
+## 5 December 2026 — Current support-engineering handover
+
+- Production baseline is main commit `daf47b45dda943cb1d9f6c59fdb772859eff0283`. PR #95 (tactical battle-line wings), #98 (finished-battle disposal) and #99 (mobile pixel-ratio cap) are merged; PR #99 production workflow 47499535200 passed. Physical iPhone 15/vivo V27 validation remains outstanding.
+- PR #101 adds `docs/PHONE_PLAYTEST_CHECKLIST.md` for the requested iPhone 15 Safari and vivo V27 Chrome playtest. Documentation only; no phone, touch, visual, audio or device-performance checks were performed.
+- PR #102 contains audio voice limits/coalescing and the new headless regression. The dedicated test and the CI-run `./godot/dev.sh check` + `./godot/dev.sh qa` passed after CI grants the non-executable script its execute bit. No local execution or human listening/device audio check is claimed. Headless audio teardown still logs 93 ObjectDB and 20 resource references at exit; these warnings are recorded, not suppressed.
+- Branch `agent/art/ship-readability-proposals` adds `docs/SHIP_READABILITY_PROPOSALS.md`, a no-code polygon proposal for the Light/Medium/Large/Capital classes under issues #37/#38 consolidated into #57. No `art/ships.js` or generated data is changed; no before/after rendering has been validated.
+- All three PRs are independent and remain subject to Claude's integration review. Do not merge from the support-engineering role.
+
+
 
 ## 5 December 2026 — Audio voice management verified on CI (PR #102)
 
@@ -893,3 +938,9 @@ Next: node variety (siege / defend / assist / intercept framing, missions like B
 
 ### Web: cap phone pixel ratio at 2 (2026-12-05)
 - `godot/export_presets.cfg` `html/head_include` overrides `window.devicePixelRatio` to at most 2 on phones/tablets before Godot starts; desktops unchanged. Reason: user-reported "WebGL context lost" on iPhone 15 / vivo V27; the canvas rendered at full DPR 3. Check `window.__cfPixelRatioCap` in a phone's console to confirm it applied. Physical-device confirmation still needed.
+
+
+### Heimdall supercapital follow-through (2026-12-05, PR #105)
+- Hull width is 87.9% of Dominion while length remains approximately equal; the single recessed positron muzzle and all twelve weapon/missile positions are retained.
+- Positron is now 1,800 base / 24s cooldown with a 2.6s charge, 2.4s sweep and broader beam/damage corridor. FX and regression tests were extended for sweep coverage and cleanup.
+- Final QA/platform verification and fresh in-game visual sign-off remain mandatory. The PR is not to be merged before those checks.

@@ -39,6 +39,22 @@ jobs:
             scene: res://tests/movement_trace_test.tscn
             timeout: 120
             parse_smoke: false
+          - name: "Ship controller: class handling, separation, siege"
+            scene: res://tests/fleet_movement_test.tscn
+            timeout: 120
+            parse_smoke: false
+          - name: Battle fleet formations, anchors and wings
+            scene: res://tests/fleet_formation_test.tscn
+            timeout: 120
+            parse_smoke: false
+          - name: "Deployment: reservations, arrivals, warp-out ledger"
+            scene: res://tests/deployment_test.tscn
+            timeout: 120
+            parse_smoke: false
+          - name: Strategic fleet controller
+            scene: res://tests/strategic_ai_test.tscn
+            timeout: 120
+            parse_smoke: false
           - name: Campaign progression and seeded runs
             scene: res://tests/campaign_test.tscn
             timeout: 300

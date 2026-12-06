@@ -341,7 +341,7 @@ static func _reward(camp, m: Dictionary, sim) -> void:
 		else:
 			camp.player.wing.append({"id": r.ship, "dmg": 0.0})
 			if sim != null:
-				sim.spawn_group("blue", [{"id": r.ship, "dmg": 0.0}], sim.captain.pos.y if sim.captain != null else DB.H * 0.7, true, true)
+				sim.deploy.arrive("blue", [{"id": r.ship, "dmg": 0.0}], {"wing": true, "announce": false})
 		camp.fleets = camp.fleets.filter(func(f): return not f.ships.is_empty())
 	camp.rp += int(r.get("rp", 0))
 	match r.special:

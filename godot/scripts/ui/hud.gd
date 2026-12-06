@@ -812,10 +812,7 @@ func _reinforce_ship(ship_id: String, cost: int) -> void:
 	if camp != null:
 		camp.credits = int(sim.credits)
 		camp.player.wing.append(entry)
-	var created: Array = sim.spawn_group("blue", [entry], spawn_at.y, true, true)
-	for unit in created:
-		unit.pos = spawn_at
-		sim.fx.warp_in(spawn_at, unit.rot, unit.length, DB.TEAMS.blue.e, 1.0)
+	sim.deploy.arrive("blue", [entry], {"wing": true, "stagger": 0.0, "announce": false})
 	Audio.ui("build")
 	open_sheet("fleet")
 
@@ -871,7 +868,7 @@ func _launch_live(m: Dictionary) -> void:
 		return
 	for f in camp.fleets:
 		if f.id == m.fleet and f.node == camp.player.node:
-			sim.warp_group("blue", f.ships, "line", f.id)
+			sim.deploy.arrive("blue", f.ships, {"mode": "line", "tag": f.id, "green": true})
 			banner("CONCORDIA TASK GROUP WARPING IN", Color("#5be08a"))
 			comms_box.say("ally_warp", "blue", "concordia")
 			return
@@ -913,7 +910,7 @@ func _colony_card() -> void:
 		var sid: String = ["lancer", "aegis", "wasp"][randi() % 3]
 		camp.player.wing.append({"id": sid, "dmg": 0.0})
 		if sim.captain != null:
-			sim.spawn_group("blue", [{"id": sid, "dmg": 0.0}], sim.captain.pos.y, true, true)
+			sim.deploy.arrive("blue", [{"id": sid, "dmg": 0.0}], {"wing": true, "announce": false})
 		banner("COLONY VOLUNTEER: %s JOINS YOU" % DB.ships[sid].name.to_upper(), DB.TEAMS.civ.t)
 	show_event("Colony of %s" % n.name, "Civilian habitats and miners. Raiders, pirates and Old Ones prey on them; keep them safe and they'll help you.",
 		[["Trade 60 salvage for 120 minerals", trade], ["Ask for a volunteer", ask], ["Leave", func(): pass]])
@@ -1699,7 +1696,7 @@ func _build_warpin() -> void:
 			sim.salvage -= c
 			camp.salvage = sim.salvage
 			var f: Dictionary = camp.request_support(ii)
-			sim.warp_group("blue", f.ships, "", f.id)
+			sim.deploy.arrive("blue", f.ships, {"mode": "line", "tag": f.id, "green": true})
 			support_ready_t = sim.t + 45.0
 			comms_box.say("ally_warp", "blue", f.ships[0].id)
 			close_sheet(), 40)

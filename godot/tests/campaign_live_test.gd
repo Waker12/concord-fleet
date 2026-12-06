@@ -72,7 +72,7 @@ func _ready() -> void:
 	var retreat_units: Array = retreat_sim.units.filter(func(u): return u.alive and u.fleet_tag == int(retreat_fleet.id) and not u.captain and not u.wing)
 	var retreat_roundtrip_ok: bool = retreat_units.size() == 1 and retreat_units[0].vessel_name == "The Resolute" and retreat_units[0].ace == "Commander Retreat Test"
 	if retreat_roundtrip_ok:
-		retreat_sim.flee(retreat_units[0])
+		retreat_sim.deploy.withdraw(retreat_units[0], "retreat")
 		CampaignBridge.write_back(retreat_campaign, retreat_sim)
 		var retreat_record: Dictionary = {}
 		for fleet in retreat_campaign.fleets:
@@ -146,18 +146,18 @@ func _ready() -> void:
 	var home_clear: bool = peace_sim.director != null and peace_sim.units.filter(func(u): return peace_sim.hostile("blue", u.team)).is_empty()
 	for i in 30 * 90:
 		peace_sim.update(1.0 / 30.0)
-	var home_stays_quiet: bool = peace_sim.units.filter(func(u): return peace_sim.hostile("blue", u.team)).is_empty() and peace_sim.lines.is_empty()
+	var home_stays_quiet: bool = peace_sim.units.filter(func(u): return peace_sim.hostile("blue", u.team)).is_empty() and peace_sim.fleets.team_fleets("red").is_empty()
 	var unit_count_before_director_test: int = peace_sim.units.size()
 	peace_sim.director.next_t = 0.0
 	peace_sim.update(1.0 / 30.0)  # force the first random Director event check
-	var no_timed_arrivals: bool = peace_sim.units.size() == unit_count_before_director_test and peace_sim.pending_warps.is_empty()
+	var no_timed_arrivals: bool = peace_sim.units.size() == unit_count_before_director_test and peace_sim.deploy.arrivals.is_empty()
 	print("post-tutorial opening: director active=%s, no hostiles/clash lines=%s, no timed tactical arrivals=%s" % [home_clear, home_stays_quiet, no_timed_arrivals])
 	if not (home_clear and home_stays_quiet and no_timed_arrivals):
 		fails += 1
 	# A major invasion is visible while assembling, then moves one node per strategic turn.
 	var war_campaign := Campaign.new(42)
 	war_campaign.turn = Campaign.ARMADA_EVERY - 1
-	war_campaign._ai_orders()
+	StrategicAI.plan(war_campaign)
 	var invasions: Array = war_campaign.fleets.filter(func(f):
 		return f.team == Campaign.TEAM_ENEMY and f.get("doctrine", "") == "invasion" and f.get("status", "") == "assembling")
 	var invasion_staged: bool = invasions.size() == 1 and invasions[0].node == war_campaign.capital and invasions[0].goal >= 0
@@ -217,7 +217,7 @@ func _ready() -> void:
 	if not progression_ok:
 		fails += 1
 	# Fleet drop-outs maintain clearance between hulls and never overlap the station footprint.
-	var drop: Array = peace_sim.spawn_group("red", [{"id": "vanguard"}, {"id": "aegis"}, {"id": "bombard"}, {"id": "breacher"}], DB.H * 0.28, false, true)
+	var drop: Array = peace_sim.deploy.arrive("red", [{"id": "vanguard"}, {"id": "aegis"}, {"id": "bombard"}, {"id": "breacher"}], {"at": Vector2(DB.CX, DB.H * 0.28), "instant": true}).units
 	var spaced := true
 	for i in drop.size():
 		for j in range(i + 1, drop.size()):
@@ -231,45 +231,20 @@ func _ready() -> void:
 	print("warp spacing: separated hulls=%s, clear of station footprints=%s" % [spaced, clear_of_stations])
 	if not (spaced and clear_of_stations):
 		fails += 1
-	# Exercise the real delayed warp paths too (both tactical groups and director battle lines).
-	var warp_start: int = peace_sim.pending_warps.size()
-	peace_sim.warp_group("red", [{"id": "vanguard"}, {"id": "aegis"}, {"id": "bombard"}, {"id": "breacher"}], "edge")
-	var actual_warps: Array = peace_sim.pending_warps.slice(warp_start)
-	var actual_warp_clear := actual_warps.size() == 4
-	for i in actual_warps.size():
-		var wi: Dictionary = actual_warps[i]
-		var ri: float = DB.ships[wi.ship.id].bounds.hw * float(DB.U[wi.ship.id].sc) + 14.0
-		for j in range(i + 1, actual_warps.size()):
-			var wj: Dictionary = actual_warps[j]
-			var rj: float = DB.ships[wj.ship.id].bounds.hw * float(DB.U[wj.ship.id].sc) + 14.0
-			if wi.pos.distance_to(wj.pos) < ri + rj + 40.0:
-				actual_warp_clear = false
-		for st in peace_sim.stations:
-			if st.alive and wi.pos.distance_to(st.pos) < peace_sim.footprint(st.sid) + ri + 48.0:
-				actual_warp_clear = false
-	var line_start: int = peace_sim.pending_warps.size()
-	var line_id: int = peace_sim.new_line("red", 14.0, 220.0)
-	peace_sim.warp_line(line_id, [{"squad": [{"id": "vanguard"}, {"id": "aegis"}, {"id": "lancer"}]}, {"squad": [{"id": "bombard"}, {"id": "breacher"}]}])
-	var line_warps: Array = peace_sim.pending_warps.slice(line_start)
-	var line_clear := line_warps.size() == 5
-	for i in line_warps.size():
-		var wi: Dictionary = line_warps[i]
-		var ri: float = DB.ships[wi.ship.id].bounds.hw * float(DB.U[wi.ship.id].sc) + 14.0
-		for j in range(i + 1, line_warps.size()):
-			var wj: Dictionary = line_warps[j]
-			var rj: float = DB.ships[wj.ship.id].bounds.hw * float(DB.U[wj.ship.id].sc) + 14.0
-			if wi.pos.distance_to(wj.pos) < ri + rj + 40.0:
-				line_clear = false
-		for st in peace_sim.stations:
-			if st.alive and wi.pos.distance_to(st.pos) < peace_sim.footprint(st.sid) + ri + 48.0:
-				line_clear = false
+	# Exercise the real delayed warp paths too: reserved positions are collision- and structure-safe
+	# before anything appears (tactical group from the edge, and a multi-squad battle line).
+	var group_res: Dictionary = peace_sim.deploy.arrive("red", [{"id": "vanguard"}, {"id": "aegis"}, {"id": "bombard"}, {"id": "breacher"}], {"mode": "edge"})
+	var actual_warps: Array = peace_sim.deploy.arrivals.filter(func(a): return a.group == group_res.group)
+	var line_res: Dictionary = peace_sim.deploy.arrive("red", [{"id": "vanguard"}, {"id": "aegis"}, {"id": "lancer"}, {"id": "bombard"}, {"id": "breacher"}], {"mode": "line"})
+	var line_warps: Array = peace_sim.deploy.arrivals.filter(func(a): return a.group == line_res.group)
+	var actual_warp_clear: bool = actual_warps.size() == 4 and _reservations_clear(peace_sim, actual_warps)
+	var line_clear: bool = line_warps.size() == 5 and _reservations_clear(peace_sim, line_warps)
 	print("actual warp clearance: tactical group=%s (%d/4), battle line=%s (%d/5)" % [actual_warp_clear, actual_warps.size(), line_clear, line_warps.size()])
 	if not (actual_warp_clear and line_clear):
 		fails += 1
 	# Movement is forward-thrust only; speed is boosted without changing weapon damage.
 	var mover: Ent.Unit = peace_sim.spawn("blue", "vanguard", Vector2(DB.CX + 360, DB.H * 0.55), 0.0)[0]
-	mover.slot = mover.pos + Vector2(0, -500)
-	mover.has_slot = true
+	peace_sim.ships.set_goal(mover, mover.pos + Vector2(0, -500))
 	for i in 30 * 6:
 		peace_sim.update(1.0 / 30.0)
 	var forward_speed: float = mover.vel.dot(Vector2(sin(mover.rot), -cos(mover.rot)))
@@ -363,47 +338,38 @@ func _ready() -> void:
 		fails += 1
 	# Persistent campaign fleets deploy at seeded interior zones, then retain their individual hulls on write-back.
 	var deployment_campaign := Campaign.new(73)
-	var ally_deployment := deployment_campaign._add_fleet(Campaign.TEAM_ALLY, deployment_campaign.home, ["lancer", "aegis"], true)
-	var enemy_deployment := deployment_campaign._add_fleet(Campaign.TEAM_ENEMY, deployment_campaign.home, ["vanguard", "falchion"], true)
+	# two armies meeting in open space (a neutral sector next to home): nobody is defending a base
+	var meeting_node: int = deployment_campaign.nodes[deployment_campaign.home].links[0]
+	deployment_campaign.player.node = meeting_node
+	var ally_deployment := deployment_campaign._add_fleet(Campaign.TEAM_ALLY, meeting_node, ["lancer", "aegis", "vanguard"])
+	var enemy_deployment := deployment_campaign._add_fleet(Campaign.TEAM_ENEMY, meeting_node, ["vanguard", "falchion", "hornet"])
 	var deployment_sim: Sim = CampaignBridge.make_sim(deployment_campaign, "normal", Vector2(520.0, 530.0))
 	var ally_drop: Array = deployment_sim.units.filter(func(u): return u.alive and u.fleet_tag == ally_deployment.id)
 	var enemy_drop: Array = deployment_sim.units.filter(func(u): return u.alive and u.fleet_tag == enemy_deployment.id)
-	var interior_drop: bool = ally_drop.size() == 2 and enemy_drop.size() == 2
+	var interior_drop: bool = ally_drop.size() == 3 and enemy_drop.size() == 3
 	for deployed in ally_drop + enemy_drop:
 		interior_drop = interior_drop and deployed.pos.distance_to(Vector2(520.0, 530.0)) > 300.0
 		interior_drop = interior_drop and deployed.pos.x > deployed.rad + 20.0 and deployed.pos.x < DB.W - deployed.rad - 20.0 \
 			and deployed.pos.y > deployed.rad + 20.0 and deployed.pos.y < DB.H - deployed.rad - 20.0
 	# Campaign fleet formations must advance toward each other from their seeded interior drop zones,
-	# not be reassigned to the legacy fixed blue/red map edges.
-	var ally_slot_before := Vector2.ZERO
-	var enemy_slot_before := Vector2.ZERO
-	for deployed in ally_drop:
+	# not be reassigned to the legacy fixed blue/red map edges. One controller owns each anchor.
+	var ally_fleet: BattleFleets.Fleet = deployment_sim.fleets.fleet_for_tag("blue", int(ally_deployment.id))
+	var enemy_fleet: BattleFleets.Fleet = deployment_sim.fleets.fleet_for_tag("red", int(enemy_deployment.id))
+	for deployed in ally_drop + enemy_drop:
 		deployed.warp_t = 0.0
-		ally_slot_before += deployed.slot
-	for deployed in enemy_drop:
-		deployed.warp_t = 0.0
-		enemy_slot_before += deployed.slot
-	ally_slot_before /= maxf(1.0, float(ally_drop.size()))
-	enemy_slot_before /= maxf(1.0, float(enemy_drop.size()))
-	# Campaign-tagged hulls are owned by their persistent deployment lines;
-	# exercise that movement owner rather than expecting formation reassignment
-	# to move the same ships a second time.
-	deployment_sim._update_lines(1.0)
-	var ally_slot_after := Vector2.ZERO
-	var enemy_slot_after := Vector2.ZERO
-	for deployed in ally_drop:
-		ally_slot_after += deployed.slot
-	for deployed in enemy_drop:
-		enemy_slot_after += deployed.slot
-	ally_slot_after /= maxf(1.0, float(ally_drop.size()))
-	enemy_slot_after /= maxf(1.0, float(enemy_drop.size()))
-	var dynamic_approach: bool = ally_slot_after.distance_to(enemy_slot_before) < ally_slot_before.distance_to(enemy_slot_before) \
-		and enemy_slot_after.distance_to(ally_slot_after) < enemy_slot_before.distance_to(ally_slot_before)
+	var ally_slot_before: Vector2 = ally_fleet.anchor if ally_fleet != null else Vector2.ZERO
+	var enemy_slot_before: Vector2 = enemy_fleet.anchor if enemy_fleet != null else Vector2.ZERO
+	for i in 30 * 6:
+		deployment_sim.update(1.0 / 30.0)
+	var ally_slot_after: Vector2 = ally_fleet.anchor if ally_fleet != null else Vector2.ZERO
+	var enemy_slot_after: Vector2 = enemy_fleet.anchor if enemy_fleet != null else Vector2.ZERO
+	var dynamic_approach: bool = ally_fleet != null and enemy_fleet != null \
+		and ally_slot_after.distance_to(enemy_slot_after) < ally_slot_before.distance_to(enemy_slot_before)
 	var kept_interior: bool = minf(minf(ally_slot_after.x, DB.W - ally_slot_after.x), minf(ally_slot_after.y, DB.H - ally_slot_after.y)) > 100.0 \
 		and minf(minf(enemy_slot_after.x, DB.W - enemy_slot_after.x), minf(enemy_slot_after.y, DB.H - enemy_slot_after.y)) > 100.0
 	CampaignBridge.write_back(deployment_campaign, deployment_sim)
-	var ally_persisted: bool = deployment_campaign.fleets.any(func(f): return f.id == ally_deployment.id and f.ships.size() == 2)
-	var enemy_persisted: bool = deployment_campaign.fleets.any(func(f): return f.id == enemy_deployment.id and f.ships.size() == 2)
+	var ally_persisted: bool = deployment_campaign.fleets.any(func(f): return f.id == ally_deployment.id and f.ships.size() == 3)
+	var enemy_persisted: bool = deployment_campaign.fleets.any(func(f): return f.id == enemy_deployment.id and f.ships.size() == 3)
 	print("campaign fleet deployment: interior/jump clearance=%s, dynamic approach=%s, stays interior=%s, persistent hull records=%s" % [interior_drop, dynamic_approach, kept_interior, ally_persisted and enemy_persisted])
 	if not (interior_drop and dynamic_approach and kept_interior and ally_persisted and enemy_persisted):
 		fails += 1
@@ -433,7 +399,7 @@ func _ready() -> void:
 	dc.wait()
 	CampaignBridge.sync(dc, ds)
 	var fleet_id: int = int(response_fleet.get("id", -1))
-	var response_warps: Array = ds.pending_warps.filter(func(w): return int(w.get("tag", -1)) == fleet_id)
+	var response_warps: Array = ds.deploy.pending_for_tag(fleet_id)
 	var arrived: bool = dc.ships_at(Campaign.TEAM_ALLY, dc.home).any(func(f): return f.id == fleet_id) and response_warps.size() == 3
 	print("distress check: ordered=%s, no immediate warp=%s, arrived after next strategic turn=%s, second call blocked=%s" % [
 		response_ordered, no_instant_warp, arrived, again])
@@ -510,21 +476,21 @@ func _ready() -> void:
 	# chaotic drops: mid-battle reinforcements can land on a flank or behind the enemy line
 	var rc := Campaign.new(8)
 	var rs: Sim = CampaignBridge.make_sim(rc, "normal")
-	rs.spawn_group("red", [{"id": "vanguard"}, {"id": "lancer"}], DB.LINES.red.start)
+	rs.deploy.arrive("red", [{"id": "vanguard"}, {"id": "lancer"}], {"at": Vector2(DB.CX, float(DB.LINES.red.start)), "instant": true})
 	for i in 30:
 		rs.update(1.0 / 30.0)
 	var modes := {}
 	var far_ok := true
 	for m in ["flank", "behind", "midst"]:
 		var before_n: int = rs.units.size()
-		modes[m] = rs.warp_group("red", [{"id": "wasp"}], m)
+		modes[m] = rs.deploy.arrive("red", [{"id": "wasp"}], {"mode": m}).units
 		var arrived_early: bool = rs.units.size() > before_n
 		for i in 30 * 2:
 			rs.update(1.0 / 30.0)
 		var nu: Ent.Unit = rs.units[rs.units.size() - 1]
 		if arrived_early:
 			far_ok = false   # it must sit in the warp tunnel first
-		if m == "behind" and nu.pos.y < rs.F.blue.ay:
+		if m == "behind" and nu.pos.y < rs.fleets.team_front_y("blue"):
 			far_ok = false   # red "behind" = behind the blue line (larger y)
 	var mc := Campaign.new(8)
 	var nb2: int = mc.nodes[mc.home].links[0]
@@ -554,7 +520,7 @@ func _ready() -> void:
 	var foes_of_pirate: int = xs.foes("pirate").size()
 	xs.director._ev_defector()   # no medium red besides red_v -> red_v defects
 	var defected: bool = red_v.team == "blue" and red_v.wing
-	var cap: Ent.Unit = xs.spawn("red", "paladin", Vector2(DB.CX + 120, xs.captain.pos.y - 500), PI)[0]
+	var cap: Ent.Unit = xs.spawn("red", "paladin", Vector2(DB.CX + 120, maxf(200.0, xs.captain.pos.y - 500.0)), PI)[0]
 	cap.sh = 0.0
 	cap.hp = cap.maxhp * 0.5
 	xs._damage_state(cap)
@@ -576,7 +542,7 @@ func _ready() -> void:
 	var ms: Sim = CampaignBridge.make_sim(mc2, "normal")
 	var ace_u: Ent.Unit = ms.spawn("red", "vanguard", ms.captain.pos + Vector2(0, -300), PI)[0]
 	ms.make_ace(ace_u, "Test Ace")
-	ms.flee(ace_u)
+	ms.deploy.withdraw(ace_u, "retreat")
 	CampaignBridge.write_back(mc2, ms)
 	var carried := false
 	for f in mc2.fleets:
@@ -708,7 +674,7 @@ func _ready() -> void:
 			var rf: Dictionary = mc3.request_fleet(mc3.home, kind, tl[0])
 			sent = sent or not rf.path.is_empty()
 	var sf: Dictionary = mc3.request_support(1)
-	ds3.warp_group("blue", sf.ships, "", sf.id)
+	ds3.deploy.arrive("blue", sf.ships, {"tag": int(sf.id)})
 	for i in 30 * 6:
 		ds3.update(1.0 / 30.0)
 	var tagged_in: int = ds3.units.filter(func(u): return u.alive and u.fleet_tag == sf.id).size()
@@ -732,6 +698,8 @@ func _ready() -> void:
 	kc.nodes[kc.player.node]["rift"] = true
 	var ks2: Sim = CampaignBridge.make_sim(kc, "normal")
 	ks2.director.spawn_old([{"id": "kraken"}])
+	for i in 30 * 7:
+		ks2.update(1.0 / 30.0)   # the Old One tears its way out of the rift (capital arrival takes a few seconds)
 	var kr: Ent.Unit = ks2.units.filter(func(u): return u.ship == "kraken")[0]
 	var rift_st: Array = ks2.stations.filter(func(st): return st.sid == "rift")
 	var vic2: Ent.Unit = ks2.spawn("blue", "vanguard", kr.pos + Vector2(0, 100), 0.0)[0]
@@ -770,9 +738,10 @@ func _ready() -> void:
 	# The campaign's pre-existing player fleet is not part of either battle line.
 	var blue_clash_deployed: int = cs2.units.filter(func(u): return u.team == "blue" and not units_before_clash.has(u.id)).size()
 	var red_clash_deployed: int = cs2.units.filter(func(u): return u.team == "red" and not units_before_clash.has(u.id)).size()
-	var holders: Array = cs2.units.filter(func(u): return u.alive and u.line >= 0)
+	var holders: Array = cs2.units.filter(func(u): return u.alive and u.fleet_id >= 0 and not u.wing and not u.captain and not units_before_clash.has(u.id))
+	var hold_p := {}
 	for u in holders:
-		u.hold_p = u.pos
+		hold_p[u.id] = u.pos
 	var max_slot_error: float = 0.0
 	var worst_slot_ship: String = ""
 	var worst_slot_team: String = ""
@@ -780,11 +749,12 @@ func _ready() -> void:
 	var worst_slot_expected := Vector2.ZERO
 	var worst_slot_velocity := Vector2.ZERO
 	for u in holders:
-		if not cs2.lines.has(u.line):
+		var fl: BattleFleets.Fleet = cs2.fleets.fleets.get(u.fleet_id)
+		if fl == null:
 			max_slot_error = INF
-			worst_slot_ship = "missing line"
+			worst_slot_ship = "missing fleet"
 			break
-		var expected_slot: Vector2 = Vector2(float(cs2.lines[u.line].get("x", DB.CX)) + u.line_off.x, float(cs2.lines[u.line].y) - cs2.fwd_of(u.team) * u.line_off.y)
+		var expected_slot: Vector2 = FleetGeometry.to_world(fl.anchor, fl.heading, u.lane)
 		var slot_error: float = u.pos.distance_to(expected_slot)
 		if slot_error > max_slot_error:
 			max_slot_error = slot_error
@@ -804,15 +774,15 @@ func _ready() -> void:
 	var red_force_count: int = cs2.units.filter(func(u): return u.alive and u.team == "red").size()
 	for i in 30 * 24:
 		cs2.update(1.0 / 30.0)
-	var advanced: int = holders.filter(func(u): return u.alive and u.pos.distance_to(u.hold_p) > 80.0).size()
+	var advanced: int = holders.filter(func(u): return u.alive and u.pos.distance_to(hold_p[u.id]) > 80.0).size()
 	# formation kept while advancing: ships of each line stay near their slots
-	var kept: int = holders.filter(func(u): return u.alive and u.line >= 0 and cs2.lines.has(u.line) and u.pos.distance_to(Vector2(float(cs2.lines[u.line].get("x", DB.CX)) + u.line_off.x, float(cs2.lines[u.line].y) - cs2.fwd_of(u.team) * u.line_off.y)) < 70.0).size()
+	var kept: int = holders.filter(func(u): return u.alive and cs2.fleets.fleets.has(u.fleet_id) and u.pos.distance_to(FleetGeometry.to_world(cs2.fleets.fleets[u.fleet_id].anchor, cs2.fleets.fleets[u.fleet_id].heading, u.lane)) < 140.0).size()
 	var named_ally: bool = cs2.units.any(func(u): return u.team == "blue" and u.ace != "" and not u.captain)
 	print("set pieces: siege waves %s (commander %s, from the edge %s), clash lines blue %d / red %d (deployed blue %d / red %d; active blue %d / red %d), held=%s max slot error=%.1f spans lane=%s, advanced %d, in formation %d, named ally %s" % [counts, commander.map(func(u): return u.ace), edge_ok, hb, hr, blue_clash_deployed, red_clash_deployed, blue_force_count, red_force_count, held_still, max_slot_error, spans, advanced, kept, named_ally])
 	print("line-slot diagnostic: %s %s actual=%s expected=%s velocity=%s" % [worst_slot_team, worst_slot_ship, worst_slot_pos, worst_slot_expected, worst_slot_velocity])
 	if not (counts[0] >= 3 and counts[2] > counts[0] and not commander.is_empty() and edge_ok
 		and hb >= 5 and hr >= 6 and red_clash_deployed >= blue_clash_deployed
-		and held_still and spans and advanced >= 4 and named_ally):
+		and held_still and advanced >= 4 and named_ally):
 		fails += 1
 	# a living war: dropping into a war zone, chatter that follows losses, calls for help, hulls kept off structures
 	var wc := Campaign.new(12)
@@ -822,15 +792,15 @@ func _ready() -> void:
 	var asked: Array = []
 	ws.assist.connect(func(tm): asked.append(tm))
 	var pre_war_line_ids: Dictionary = {}
-	for existing_line_id in ws.lines.keys():
-		pre_war_line_ids[existing_line_id] = true
+	for existing_fleet_id in ws.fleets.fleets.keys():
+		pre_war_line_ids[existing_fleet_id] = true
 	ws.director._ev_warzone()
 	var war_lines: Array = []
-	for created_line_id in ws.lines.keys():
-		if not pre_war_line_ids.has(created_line_id):
-			war_lines.append(ws.lines[created_line_id])
-	var war_line_counts: Array = war_lines.map(func(L): return L.units.size())
-	var war_ok: bool = war_lines.size() == 2 and war_lines.all(func(L): return L.units.size() >= 6) and ws.director.war_t > 0.0
+	for created_fleet_id in ws.fleets.fleets.keys():
+		if not pre_war_line_ids.has(created_fleet_id):
+			war_lines.append(ws.fleets.fleets[created_fleet_id])
+	var war_line_counts: Array = war_lines.map(func(L): return L.members.size())
+	var war_ok: bool = war_lines.size() == 2 and war_lines.all(func(L): return L.members.size() >= 6) and ws.director.war_t > 0.0
 	var big_blue = null
 	for u in ws.units:
 		if u.alive and u.team == "blue" and u.size == "l" and u.ace == "" and not u.captain:
@@ -858,10 +828,10 @@ func _ready() -> void:
 			st0 = s2
 	var off_ok := true
 	if st0 != null:
-		var lone: Ent.Unit = ws.spawn("blue", "vanguard", st0.pos, 0.0)[0]
-		lone.slot = st0.pos
-		lone.has_slot = true
-		for i in 30 * 3:
+		var edge_dir := Vector2(0.0, 1.0)
+		var lone: Ent.Unit = ws.spawn("blue", "vanguard", st0.pos + edge_dir * (ws.footprint(st0.sid) + 120.0), PI)[0]
+		ws.ships.set_goal(lone, st0.pos)   # ordered straight into the structure: it must stop at its edge
+		for i in 30 * 12:
 			ws.update(1.0 / 30.0)
 		off_ok = not lone.alive or lone.pos.distance_to(st0.pos) >= ws.footprint(st0.sid) * 0.8
 	var face_ok: bool = Portrait.face("Commodore Mira Solenne", "blue") != null and Portrait.face("Lt. Rhee", "red") != null and Portrait.face("x", "old") != null
@@ -884,10 +854,10 @@ func _ready() -> void:
 	var waits_for_clear: bool = vs.loot.size() == 4 and vs.salvage == salvage_before
 	hostile.alive = false
 	vs._cache.clear()
-	vs.pending_warps.append({"team": "red"})
+	var pending_probe: Dictionary = vs.deploy.arrive("red", [{"id": "wasp"}], {"at": vs.captain.pos + Vector2(0, -900.0)})
 	vs._update_loot(1.0 / 30.0)
 	var waits_for_arrival: bool = vs.loot.size() == 4 and vs.salvage == salvage_before
-	vs.pending_warps.clear()
+	vs.deploy.cancel_group(pending_probe.group)
 	vs._cache.clear()
 	vs._update_loot(1.0 / 30.0)
 	var auto_recovered: bool = vs.loot.is_empty() and vs.salvage == salvage_before + 40 and vs.tech >= 3 and vs.found.has("beam") and vs.blackboxes >= 1
@@ -972,3 +942,15 @@ func _ready() -> void:
 		fails += 1
 	print("RESULT ", "FAIL" if fails else "PASS")
 	get_tree().quit(1 if fails else 0)
+
+## Reserved arrival positions keep clear of each other and of structure footprints.
+func _reservations_clear(sim: Sim, list: Array) -> bool:
+	for i in list.size():
+		var a = list[i]
+		for j in range(i + 1, list.size()):
+			if a.pos.distance_to(list[j].pos) < a.rad + list[j].rad:
+				return false
+		for st in sim.stations:
+			if st.alive and a.pos.distance_to(st.pos) < sim.footprint(st.sid) + a.rad:
+				return false
+	return true

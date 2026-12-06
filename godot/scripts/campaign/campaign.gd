@@ -793,16 +793,10 @@ func build(sid: String) -> String:
 func end_turn() -> void:
 	if over != "":
 		return
-	_ai_orders()
-	_launch_ready_fleets()
-	_nemesis()
-	_old_ones_orders()
-	_hunt()
-	_pirate_raids()
+	StrategicAI.plan(self)
 	_mcvs()
 	_grow_bases()
 	_enemy_research()
-	_reinforce_borders()
 	_move_fleets()
 	_battles()
 	_pirate_fights()
@@ -836,72 +830,6 @@ func _detach_garrison(f: Dictionary, min_mobile := 2) -> Array:
 		return []
 	f.ships = reserved
 	return mobile
-
-func _invasion_composition() -> Array:
-	# A deliberate doctrine: one capital, two large hulls, and a varied escort screen.
-	var capitals := ["heimdall", "minotaur", "dominion", "tyrant", "halo"]
-	var larges := ["bastion", "hive", "leviathan", "paladin", "anvil", "condor"]
-	var escorts := ["vanguard", "falchion", "hornet", "prism", "aegis", "lancer", "wasp", "pike", "tempest", "cinder", "harrier"]
-	var ships: Array = [capitals[rng.randi_range(0, capitals.size() - 1)]]
-	for i in 2:
-		var pick: int = rng.randi_range(0, larges.size() - 1)
-		ships.append(larges[pick])
-		larges.remove_at(pick)
-	for i in 4 + phase() * 2:
-		ships.append(escorts[rng.randi_range(0, escorts.size() - 1)])
-	return ships
-
-func _ai_orders() -> void:
-	# Major fleets form up at a known staging node before they depart.
-	if turn % ARMADA_EVERY == ARMADA_EVERY - 1 and nodes[capital].owner == TEAM_ENEMY:
-		if armada_skip > 0:
-			armada_skip -= 1
-			_log("Sabotage disrupts the enemy invasion assembly at the capital.")
-		else:
-			var has_active_invasion := false
-			for existing in fleets:
-				if existing.team == TEAM_ENEMY and existing.get("doctrine", "") == "invasion" and not existing.ships.is_empty() and ["assembling", "travelling", "engaged"].has(existing.get("status", "")):
-					has_active_invasion = true
-					break
-			if not has_active_invasion:
-				var target: int = home if turn >= FINAL_PUSH else _nearest(capital, TEAM_ALLY)
-				if target >= 0:
-					var invasion := _add_fleet(TEAM_ENEMY, capital, _invasion_composition())
-					_stage_fleet(invasion, target, "invasion", true)
-					known[capital] = true
-					news.append(["HOSTILE INVASION FORCE ASSEMBLING AT %s" % nodes[capital].name.to_upper(), Color("#d8323c")])
-					_log("Sensors detect an enemy invasion fleet assembling at %s. Destination: %s. Departure in one turn." % [nodes[capital].name, nodes[target].name])
-	# Allied forces also assemble before beginning a counter-offensive.
-	if turn % ARMADA_EVERY == 3 and nodes[home].owner == TEAM_ALLY:
-		var has_active_offensive := false
-		for existing in fleets:
-			if existing.team == TEAM_ALLY and existing.get("doctrine", "") == "offensive" and not existing.ships.is_empty() and ["assembling", "travelling", "engaged"].has(existing.get("status", "")):
-				has_active_offensive = true
-				break
-		var target_ally: int = capital if turn >= FINAL_PUSH else _nearest(home, TEAM_ENEMY)
-		if not has_active_offensive and target_ally >= 0:
-			var allied_tier := "Patrol Squad" if turn < 8 else ("Small Fleet" if turn < 14 else ("Medium Fleet" if turn < 22 else "Large Fleet"))
-			var ships: Array = generate_doctrine_fleet(allied_tier)
-			var offensive := _add_fleet(TEAM_ALLY, home, ships)
-			_stage_fleet(offensive, target_ally, "offensive")
-			_log("An allied %s (%d ships / %d FP) assembles at %s for an advance on %s." % [
-				allied_tier.to_lower(), ships.size(), fleet_points(ships), nodes[home].name, nodes[target_ally].name])
-	# Strong garrisons detach escorts to form independent formations.
-	for f in fleets.duplicate():
-		if turn < 3 or not f.garrison or f.ships.size() < 4:
-			continue
-		var foe := TEAM_ALLY if f.team == TEAM_ENEMY else TEAM_ENEMY
-		var target: int = _nearest(f.node, foe)
-		if target < 0:
-			continue
-		var detached: Array = _detach_garrison(f, 2)
-		if detached.is_empty():
-			continue
-		var go := _add_fleet(f.team, f.node, [])
-		go.ships = detached
-		_stage_fleet(go, target, "invasion" if f.team == TEAM_ENEMY else "offensive")
-		_log("%s fleet (%d ships) assembles at %s for %s." % [
-			"Enemy" if f.team == TEAM_ENEMY else "Allied", go.ships.size(), nodes[f.node].name, nodes[target].name])
 
 ## Concordia MCVs: how sectors are conquered. Each side's core turns one out every 8 turns; the enemy sends
 ## its own to the nearest open sector with an escort, the alliance's waits at home for you to escort it
@@ -1128,92 +1056,11 @@ func intent_text(f: Dictionary) -> String:
 func phase() -> int:
 	return 0 if turn < 6 else (1 if turn < 14 else 2)
 
-## Mid game: an enemy commander on a capital ship starts hunting you, sector by sector.
-func _nemesis() -> void:
-	if nemesis == "" and turn >= 10 and nodes[capital].owner == TEAM_ENEMY:
-		nemesis = NEMESIS_NAMES[rng.randi() % NEMESIS_NAMES.size()]
-		var f := _add_fleet(TEAM_ENEMY, capital, ["vanguard", "falchion", "aegis"])
-		f.ships.push_front({"id": "dominion", "dmg": 0.0, "ace": nemesis})
-		f["nemesis"] = true
-		_stage_fleet(f, player.node, "hunt", true)
-		news.append(["NEMESIS: %s ASSEMBLING AT THE CAPITAL" % nemesis.to_upper(), Color("#d8323c")])
-		_log("Sensors track %s assembling a hunter group at the capital. It is preparing to hunt you." % nemesis)
-	if nemesis != "" and not nemesis_dead and aces_killed.has(nemesis):
-		nemesis_dead = true
-		salvage += 300
-		tech += 3
-		news.append(["NEMESIS DESTROYED: %s" % nemesis.to_upper(), Color("#2fa86a")])
-	for f in fleets:
-		if f.get("nemesis", false) and f.node != player.node and not ["assembling", "engaged"].has(f.get("status", "")) and f.goal != player.node:
-			_stage_fleet(f, player.node, "hunt", true)
-
 func nemesis_fleet():
 	for f in fleets:
 		if f.get("nemesis", false) and not f.ships.is_empty():
 			return f
 	return null
-
-## Old Ones: a terror rift opens in mid game; every 8 turns an Old One crawls out (one at a time) and drifts
-## to the nearest sector with structures, friend or foe, to tear it apart.
-func _old_ones_orders() -> void:
-	var maxc: int = 0
-	for n in nodes:
-		maxc = maxi(maxc, n.col)
-	if not rift_opened and rift_plan < 0 and turn >= 10:
-		# rifts tear open mostly in the middle of the system
-		var cands: Array = nodes.filter(func(n): return n.owner == "neutral" and not n.get("hideout", false) and not n.get("colony", false) and n.id != home and n.id != capital and n.col >= 2 and n.col <= maxc - 2)
-		if cands.is_empty():
-			cands = nodes.filter(func(n): return n.owner == "neutral" and n.id != home and n.id != capital)
-		if not cands.is_empty():
-			rift_plan = cands[rng.randi() % cands.size()].id
-			known[rift_plan] = true
-			news.append(["TERROR RIFT FORMING AT %s: OPENS IN 2 TURNS" % nodes[rift_plan].name.to_upper(), Color("#d070ff")])
-			_log("Sensors detect a terror rift forming at %s." % nodes[rift_plan].name)
-	if not rift_opened and rift_plan >= 0 and turn >= 12:
-		if true:
-			var rn: Dictionary = nodes[rift_plan]
-			rift_opened = true
-			rn["rift"] = true
-			rn.kind = "rift"
-			known[rn.id] = true
-			news.append(["TERROR RIFT OPENED AT %s" % rn.name.to_upper(), Color("#d070ff")])
-			_log("A terror rift tears open at %s." % rn.name)
-			var m := Missions.make(self, "rift", rn.id)
-			if not m.is_empty():
-				missions.append(m)
-	var rift := -1
-	for n in nodes:
-		if n.get("rift", false):
-			rift = n.id
-	if rift >= 0 and ships_at(TEAM_OLD, -1).is_empty() and fleets.filter(func(f): return f.team == TEAM_OLD).is_empty() and turn - old_spawn_turn >= 8:
-		old_spawn_turn = turn
-		_add_fleet(TEAM_OLD, rift, ["kraken"])
-		news.append(["AN OLD ONE EMERGES FROM THE RIFT", Color("#d070ff")])
-		_log("An Old One crawls out of the rift at %s." % nodes[rift].name)
-	for f in fleets:
-		if f.team != TEAM_OLD or f.ships.is_empty():
-			continue
-		var here: Dictionary = nodes[f.node]
-		if not here.structs.is_empty() and not here.get("rift", false):
-			f.path = []
-			f.status = "engaged"
-			continue
-		if f.path.is_empty():
-			var best := -1
-			var bl := 99
-			for n in nodes:
-				if n.structs.is_empty() or n.get("rift", false) or n.id == home or n.id == capital:
-					continue
-				var dd := _path(f.node, n.id).size()
-				if dd > 0 and dd < bl:
-					bl = dd
-					best = n.id
-			if best >= 0:
-				_stage_fleet(f, best, "old_one")
-				if f.get("warned", -1) != best:
-					f["warned"] = best
-					news.append(["OLD ONE WILL STRIKE %s IN %d TURN%s" % [nodes[best].name.to_upper(), f.path.size(), "" if f.path.size() == 1 else "S"], Color("#d070ff")])
-					_log("The Old One turns toward %s; it arrives in %d turns." % [nodes[best].name, f.path.size()])
 
 func _old_ones_siege() -> void:
 	for f in fleets.duplicate():
@@ -1240,65 +1087,6 @@ func _old_ones_siege() -> void:
 			_log("%s is torn apart and corrupted by an Old One." % n.name)
 	fleets = fleets.filter(func(f): return not f.ships.is_empty())
 
-## Hunting: idle fleets that spot a foe within two jumps go after it (the enemy also hunts your ship).
-func _hunt() -> void:
-	for f in fleets:
-		if f.ships.is_empty() or f.team == TEAM_PIRATE or f.team == TEAM_OLD or f.has("rescue") or f.has("nemesis") or not f.path.is_empty():
-			continue
-		var here: Dictionary = nodes[f.node]
-		if f.garrison and here.owner == f.team and not side_structs(here, f.team).is_empty():
-			continue   # base garrisons stay home
-		var foe := TEAM_ALLY if f.team == TEAM_ENEMY else TEAM_ENEMY
-		var best := -1
-		var bd := 3
-		for n in nodes:
-			var seen: bool = not ships_at(foe, n.id).is_empty() or (f.team == TEAM_ENEMY and player.node == n.id)
-			if not seen or n.id == f.node:
-				continue
-			var d := _path(f.node, n.id).size()
-			if d > 0 and d < bd:
-				bd = d
-				best = n.id
-		if best >= 0:
-			_stage_fleet(f, best, "intercept")
-
-## Rust Clans: every few turns each hideout sends a raid that travels the map; raiders that found nothing
-## head back home.
-func _pirate_raids() -> void:
-	for n in nodes:
-		if not n.get("hideout", false) or (turn % 5) != 2:
-			continue
-		var cands: Array = []
-		for m in nodes:
-			var d := _path(n.id, m.id).size()
-			if d >= 1 and d <= 3 and m.id != capital and m.id != home:
-				cands.append(m.id)
-		if cands.is_empty():
-			continue
-		var ships: Array = ["gnat", "gnat", "jackal", ["magpie", "torch"][rng.randi() % 2]]
-		if rng.randf() < 0.3:
-			ships.append("scrapmother")
-		var f := _add_fleet(TEAM_PIRATE, n.id, ships)
-		var tgt: int = cands[rng.randi() % cands.size()]
-		_stage_fleet(f, tgt, "raid")
-		_log("A Rust Clan raid assembles at %s for %s." % [n.name, nodes[tgt].name])
-	for f in fleets:
-		if f.team != TEAM_PIRATE or not f.path.is_empty() or nodes[f.node].get("hideout", false):
-			continue
-		f["wait"] = int(f.get("wait", 0)) + 1
-		if f.wait >= 2:
-			var back := -1
-			var bl := 99
-			for n in nodes:
-				if n.get("hideout", false):
-					var d := _path(f.node, n.id).size()
-					if d > 0 and d < bl:
-						bl = d
-						back = n.id
-			if back >= 0:
-				_send(f, back)
-				f.wait = 0
-
 ## Pirates fight whoever they find (both sides), a couple of exchanges per turn.
 func _pirate_fights() -> void:
 	for n in nodes:
@@ -1321,50 +1109,6 @@ func _pirate_fights() -> void:
 				_deal(a * rng.randf_range(0.85, 1.15), sf, st, false, [])
 			n.structs = n.structs.filter(func(s): return s.hp > 0.0)
 			n.siege = 2
-
-## Border reinforcement: each side finds its most threatened node (an enemy fleet headed there, or bordering
-## enemy ground) and every other turn fortifies it with a defense platform and sends spare garrison ships.
-func _reinforce_borders() -> void:
-	for team in [TEAM_ALLY, TEAM_ENEMY]:
-		var foe := TEAM_ENEMY if team == TEAM_ALLY else TEAM_ALLY
-		var best := -1
-		var bs := 0.0
-		for n in nodes:
-			if n.owner != team:
-				continue
-			var threat := 0.0
-			for f in fleets:
-				if f.team == foe and (f.goal == n.id or (not f.path.is_empty() and f.path[0] == n.id)):
-					threat += fleet_power(f) * 2.0
-			if threat > bs:
-				bs = threat
-				best = n.id
-		if best < 0:
-			continue
-		var b: Dictionary = nodes[best]
-		if turn % 3 == 0 and b.structs.size() < 4:
-			b.structs.append({"id": "defense", "hp": float(S_HP.defense)})
-			if team == TEAM_ALLY:
-				_log("Allies fortify %s with a defense platform." % b.name)
-		# spare garrison ships from safe nodes move to the threatened border
-		for f in fleets:
-			if f.team != team or not f.garrison or f.node == best or f.ships.size() < 4:
-				continue
-			var safe := true
-			for l in nodes[f.node].links:
-				if nodes[l].owner == foe:
-					safe = false
-			if not safe:
-				continue
-			var detached: Array = _detach_garrison(f, 2)
-			if detached.is_empty():
-				continue
-			var go := _add_fleet(team, f.node, [])
-			go.ships = detached
-			_stage_fleet(go, best, "reinforcement")
-			if team == TEAM_ALLY:
-				_log("Allied reinforcements (%d ships) head for %s." % [go.ships.size(), b.name])
-			break
 
 func _nearest(from: int, owner: String) -> int:
 	var best := -1

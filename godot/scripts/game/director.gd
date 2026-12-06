@@ -41,8 +41,8 @@ func _init(s, hz := "") -> void:
 	next_t = float(sim.cfg.get("director_delay", 30.0))
 	if hazard == "mines":
 		for i in 12:
-			var p := Vector2(randf_range(50.0, DB.W - 50.0), randf_range(DB.H * 0.3, DB.H * 0.7))
-			sim.mines.append({"pos": p, "team": "pirate", "life": 9999.0, "arm": 0.0, "ph": randf() * 6.0, "dmg": 110.0, "owner": null})
+			var p := Vector2(sim.rng.randf_range(50.0, DB.W - 50.0), sim.rng.randf_range(DB.H * 0.3, DB.H * 0.7))
+			sim.mines.append({"pos": p, "team": "pirate", "life": 9999.0, "arm": 0.0, "ph": sim.rng.randf() * 6.0, "dmg": 110.0, "owner": null})
 	if hazard == "nebula":
 		sim.range_k = 0.82
 
@@ -73,7 +73,7 @@ func announce_campaign_engagement(kind: String, blue_points: int, red_points: in
 func activate_derelict(wreck: Dictionary) -> bool:
 	if wreck.get("investigated", false):
 		return false
-	var ship_id: String = ["paladin", "bastion"][randi() % 2]
+	var ship_id: String = ["paladin", "bastion"][sim.rng.randi() % 2]
 	var spawned: Array = sim.spawn("red", ship_id, wreck.pos, PI)
 	if spawned.is_empty():
 		push_error("Could not activate dormant derelict at %s." % str(wreck.pos))
@@ -85,8 +85,7 @@ func activate_derelict(wreck: Dictionary) -> bool:
 	unit.hp = unit.maxhp * 0.48
 	unit.sh = 0.0
 	unit.tgt = sim.captain
-	unit.slot = sim.captain.pos if sim.captain != null else wreck.pos + Vector2(-180.0, 0.0)
-	unit.has_slot = true
+	sim.ships.set_goal(unit, sim.captain.pos if sim.captain != null else wreck.pos + Vector2(-180.0, 0.0))
 	sim.cinematic.emit(wreck.pos)
 	sim.announce.emit("DERELICT REACTOR IGNITION · HOSTILE CAPITAL ONLINE", Color("#d8323c"))
 	sim.comms.emit("derelict_activated", "red", ship_id, {"ace": unit.ace})
@@ -125,7 +124,7 @@ func update(dt: float) -> void:
 	next_t -= dt
 	if next_t > 0.0 or sim.t < 15.0:
 		return
-	next_t = [randf_range(45.0, 70.0), randf_range(32.0, 48.0), randf_range(24.0, 38.0)][phase]
+	next_t = [sim.rng.randf_range(45.0, 70.0), sim.rng.randf_range(32.0, 48.0), sim.rng.randf_range(24.0, 38.0)][phase]
 	_event()
 
 # ------------------------------------------------------------------ surprises
@@ -165,7 +164,7 @@ func _event() -> void:
 	var tot := 0.0
 	for o in opts:
 		tot += o[1]
-	var r := randf() * tot
+	var r: float = sim.rng.randf() * tot
 	for o in opts:
 		r -= o[1]
 		if r <= 0.0:
@@ -183,12 +182,12 @@ func mixed(team: String, n: int) -> Array:
 	var caps := ["minotaur", "dominion", "tyrant", "halo", "heimdall"]
 	var out: Array = []
 	for i in n:
-		var pool: Array = mid if randf() < [0.35, 0.5, 0.6][phase] else small
-		out.append({"id": pool[randi() % pool.size()]})
-	if randf() < [0.3, 0.6, 0.75][phase]:
-		out.append({"id": big[randi() % big.size()]})
-	if phase >= 1 and randf() < [0.0, 0.2, 0.4][phase]:
-		out.append({"id": caps[randi() % caps.size()]})
+		var pool: Array = mid if sim.rng.randf() < [0.35, 0.5, 0.6][phase] else small
+		out.append({"id": pool[sim.rng.randi() % pool.size()]})
+	if sim.rng.randf() < [0.3, 0.6, 0.75][phase]:
+		out.append({"id": big[sim.rng.randi() % big.size()]})
+	if phase >= 1 and sim.rng.randf() < [0.0, 0.2, 0.4][phase]:
+		out.append({"id": caps[sim.rng.randi() % caps.size()]})
 	return out
 
 ## A battle-line army for this phase of the war. Early wars are thin lines of single ships; later wars field
@@ -199,13 +198,13 @@ func army(team: String, lead: String, extra := 0) -> Array:
 	var meds := ["vanguard", "falchion", "tempest", "cinder", "pike", "harrier", "prism", "warden"]
 	var bigs := ["paladin", "bastion", "leviathan", "condor"]
 	var caps := ["minotaur", "dominion", "tyrant", "halo", "heimdall"]
-	var pick := func(a: Array) -> Dictionary: return {"id": a[randi() % a.size()]}
+	var pick := func(a: Array) -> Dictionary: return {"id": a[sim.rng.randi() % a.size()]}
 	var out: Array = []
 	var n: int = [6, 7, 8][phase] + extra
 	for i in n:
-		var r := randf()
+		var r: float = sim.rng.randf()
 		if phase == 0 and r < 0.55:
-			out.append(pick.call(lights if randf() < 0.6 else meds))        # early war: a thin line of single ships
+			out.append(pick.call(lights if sim.rng.randf() < 0.6 else meds))        # early war: a thin line of single ships
 		elif r < 0.45:
 			out.append({"squad": [pick.call(meds), pick.call(lights), pick.call(lights)]})   # medium lead + escorts
 		elif r < 0.75:
@@ -213,12 +212,12 @@ func army(team: String, lead: String, extra := 0) -> Array:
 		else:
 			out.append({"squad": [pick.call(meds), pick.call(meds)] + ([{"id": "aegis"}] if phase >= 1 else [])})
 	for i in [1, 2, 3][phase]:
-		var sq: Array = [{"id": bigs[randi() % bigs.size()]}, {"id": "aegis"}, {"id": "aegis"}]
+		var sq: Array = [{"id": bigs[sim.rng.randi() % bigs.size()]}, {"id": "aegis"}, {"id": "aegis"}]
 		if phase >= 2:
 			sq.append(pick.call(meds))
 		out.append({"squad": sq})
-	if phase >= 2 or (phase == 1 and randf() < 0.3):
-		out.append({"squad": [{"id": caps[randi() % caps.size()]}, {"id": "aegis"}, {"id": "aegis"}, pick.call(meds)]})
+	if phase >= 2 or (phase == 1 and sim.rng.randf() < 0.3):
+		out.append({"squad": [{"id": caps[sim.rng.randi() % caps.size()]}, {"id": "aegis"}, {"id": "aegis"}, pick.call(meds)]})
 	# the named officer leads from the biggest ship
 	for it in out:
 		if it.has("squad") and DB.ship_class(it.squad[0].id) != "light" and DB.ship_class(it.squad[0].id) != "medium":
@@ -227,9 +226,9 @@ func army(team: String, lead: String, extra := 0) -> Array:
 	return out
 
 func _ev_enemy_wave() -> void:
-	var ships: Array = mixed("red", 3 + phase + randi() % 2)
-	var mode: String = ["behind", "behind", "midst", "flank"][randi() % 4]
-	sim.warp_group("red", ships, mode)
+	var ships: Array = mixed("red", 3 + phase + sim.rng.randi() % 2)
+	var mode: String = ["behind", "behind", "midst", "flank"][sim.rng.randi() % 4]
+	sim.deploy.arrive("red", ships, {"mode": mode})
 	Audio.play("klaxon")
 	sim.comms.emit("ambush" if mode == "behind" else "enemy_reinforce", "red", ships[0].id, {})
 	sim.announce.emit({"behind": "WARP SIGNATURES: ENEMIES DROPPING INTO YOUR BACK LINE!", "midst": "WARP SIGNATURES: ENEMIES DROPPING INTO THE FIGHT!", "flank": "WARP SIGNATURES ON THE FLANK!"}[mode], Color("#d8323c"))
@@ -237,16 +236,16 @@ func _ev_enemy_wave() -> void:
 ## Friendly reinforcements: a squad, or a large or capital ship dropping in to turn the tide.
 func _ev_ally_squad() -> void:
 	var ships: Array = mixed("blue", 3 + phase)
-	if randf() < 0.5:
+	if sim.rng.randf() < 0.5:
 		ships[0]["ace"] = Sim.ally_name(0)   # a named squadron leader
-	var mode: String = ["midst", "line", "flank"][randi() % 3]
-	sim.warp_group("blue", ships, mode)
+	var mode: String = ["midst", "line", "flank"][sim.rng.randi() % 3]
+	sim.deploy.arrive("blue", ships, {"mode": mode})
 	sim.comms.emit("ally_warp", "blue", ships[0].id, {})
 	sim.announce.emit("FRIENDLY WARP SIGNATURES: SQUADRON INBOUND", Color("#1fd4c8"))
 
 func _ev_ally_capital() -> void:
-	var big: String = ["paladin", "bastion", "leviathan", "hive"][randi() % 4] if randf() < 0.8 else ["minotaur", "halo", "dominion"][randi() % 3]
-	sim.warp_group("blue", [{"id": big, "ace": Sim.ally_name(2 if DB.ship_class(big) == "capital" else 1)}, {"id": "aegis"}], ["midst", "line"][randi() % 2])
+	var big: String = ["paladin", "bastion", "leviathan", "hive"][sim.rng.randi() % 4] if sim.rng.randf() < 0.8 else ["minotaur", "halo", "dominion"][sim.rng.randi() % 3]
+	sim.deploy.arrive("blue", [{"id": big, "ace": Sim.ally_name(2 if DB.ship_class(big) == "capital" else 1)}, {"id": "aegis"}], {"mode": ["midst", "line"][sim.rng.randi() % 2]})
 	sim.announce.emit("FRIENDLY CAPITAL SIGNATURE: %s INBOUND" % DB.ships[big].name.to_upper(), Color("#1fd4c8"))
 	sim.comms.emit("ally_capital", "blue", big, {"ship": DB.ships[big].name})
 	Audio.play("warp_heavy")
@@ -264,11 +263,11 @@ func _siege_waves(dt: float) -> void:
 	siege_t -= dt
 	if siege_t > 0.0:
 		return
-	siege_t = randf_range(18.0, 26.0) / phase
+	siege_t = sim.rng.randf_range(18.0, 26.0) / phase
 	siege_side = "blue" if siege_side == "red" else "red"
 	var ships := mixed(siege_side, 2 + phase)
-	var mode: String = ["line", "midst", "flank", "behind"][randi() % 4]
-	sim.warp_group(siege_side, ships, mode)
+	var mode: String = ["line", "midst", "flank", "behind"][sim.rng.randi() % 4]
+	sim.deploy.arrive(siege_side, ships, {"mode": mode})
 	sim.announce.emit(("ALLIED SIEGE WAVE INBOUND" if siege_side == "blue" else "ENEMY SIEGE WAVE INBOUND"), Color("#1fd4c8") if siege_side == "blue" else Color("#d8323c"))
 	sim.comms.emit("ally_warp" if siege_side == "blue" else "enemy_reinforce", siege_side, ships[0].id, {})
 
@@ -279,11 +278,11 @@ func _chatter(dt: float) -> void:
 	chat_t -= dt
 	if chat_t > 0.0:
 		return
-	chat_t = randf_range(6.0, 10.0)
-	var side: String = "blue" if randf() < 0.6 else "red"
+	chat_t = sim.rng.randf_range(6.0, 10.0)
+	var side: String = "blue" if sim.rng.randf() < 0.6 else "red"
 	var us: Array = sim.units.filter(func(u): return u.alive and u.team == side and not u.captain)
 	if not us.is_empty():
-		sim.comms.emit("chatter_ally" if side == "blue" else "chatter_enemy", side, us[randi() % us.size()].ship, {})
+		sim.comms.emit("chatter_ally" if side == "blue" else "chatter_enemy", side, us[sim.rng.randi() % us.size()].ship, {})
 
 ## A civilian colony: habitats and a mining station with a couple of freighters. Friendly to you, prey to the rest.
 var colony_threat := false
@@ -300,15 +299,14 @@ func setup_colony(state: Dictionary = {}) -> void:
 				u.hp = u.maxhp * clampf(float(item.get("hp", 1.0)), 0.0, 1.0)
 				u.sh = u.maxsh * clampf(float(item.get("sh", 1.0)), 0.0, 1.0)
 		return
-	var c := Vector2(DB.CX + randf_range(-0.2, 0.2) * DB.W, DB.H * 0.5)
+	var c := Vector2(DB.CX + sim.rng.randf_range(-0.2, 0.2) * DB.W, DB.H * 0.5)
 	sim.add_station("civ", "hab1", "outpost", "", 1.0, c + Vector2(-90, -40))
 	sim.add_station("civ", "hab2", "outpost", "", 1.0, c + Vector2(90, 30))
 	sim.add_station("civ", "mine", "miningdock", "", 1.0, c + Vector2(0, 90))
 	for i in 2:
 		var us: Array = sim.spawn("civ", "mender", c + Vector2((i - 0.5) * 120.0, -110.0), 0.0)
 		for u in us:
-			u.has_slot = true
-			u.slot = u.pos
+			sim.ships.set_goal(u, u.pos)
 
 func _colony() -> void:
 	if colony_threat and not sim.colony_saved:
@@ -323,22 +321,13 @@ func _colony() -> void:
 
 ## The terror rift of this sector: a structure of the Old Ones.
 func setup_rift() -> void:
-	sim.add_station("old", "rift", "rift", "", 1.0, Vector2(DB.CX + randf_range(-80, 80), DB.H * 0.28))
+	sim.add_station("old", "rift", "rift", "", 1.0, Vector2(DB.CX + sim.rng.randf_range(-80, 80), DB.H * 0.28))
 
 ## An Old One drifts in out of the dark.
 func spawn_old(ships: Array, fleet_tag := -1) -> void:
-	for e in ships:
-		if not DB.U.has(e.id):
-			continue
-		var p := Vector2(DB.CX + randf_range(-0.3, 0.3) * DB.W, DB.H * randf_range(0.2, 0.4))
-		sim.cinematic.emit(p)
-		var us: Array = sim.spawn("old", e.id, p, PI)
-		for u in us:
-			u.hp = maxf(u.maxhp * 0.1, u.maxhp - float(e.get("dmg", 0.0)))
-			u.fleet_tag = fleet_tag
-			u.arrive = 1.0
-			u.warp_t = 2.0
-			sim.fx.warp_in(p, PI, u.length, DB.TEAMS.old.e, 3.0)
+	var p := Vector2(DB.CX + sim.rng.randf_range(-0.3, 0.3) * DB.W, DB.H * sim.rng.randf_range(0.2, 0.4))
+	sim.cinematic.emit(p)
+	sim.deploy.arrive("old", ships, {"at": p, "scripted": true, "tag": fleet_tag, "rot": PI, "stagger": 0.0, "announce": false})
 	sim.callout(Vector2(DB.CX, DB.H * 0.2), DB.TEAMS.old.e)
 	sim.announce.emit("AN OLD ONE IS IN THE SECTOR", Color("#d070ff"))
 	sim.comms.emit("old_one", "old", "kraken", {})
@@ -350,7 +339,6 @@ func _old_ai() -> void:
 	for u in sim.units:
 		if not u.alive or u.team != "old":
 			continue
-		u.has_slot = true
 		var best = null
 		var bd := 1e9
 		for st in sim.stations:
@@ -366,7 +354,7 @@ func _old_ai() -> void:
 				if e.pos.distance_to(u.pos) < bd:
 					bd = e.pos.distance_to(u.pos)
 					best = e
-		u.slot = u.pos if best == null else best.pos + (u.pos - best.pos).normalized() * u.def.rng * 0.6
+		sim.ships.set_goal(u, u.pos if best == null else best.pos + (u.pos - best.pos).normalized() * u.def.rng * 0.6)
 		if best != null and (best is Ent.Station or best is Ent.Flag) and u.pos.distance_to(best.pos) < u.def.rng + 40.0:
 			u.aim_tgt = best
 
@@ -378,7 +366,7 @@ func _dock_squads(dt: float) -> void:
 		squad_t[team] -= dt
 		if squad_t[team] > 0.0:
 			continue
-		squad_t[team] = randf_range(45.0, 60.0)
+		squad_t[team] = sim.rng.randf_range(45.0, 60.0)
 		var builds: Array = []
 		for st in sim.stations:
 			if st.alive and st.team == team and st.build >= 1.0 and ["lightdock", "heavydock", "capyard"].has(st.sid):
@@ -392,46 +380,40 @@ func _dock_squads(dt: float) -> void:
 		squads[team] += 1
 		var ships: Array = []
 		for i in 2:
-			ships.append({"id": builds[randi() % builds.size()]})
-		sim.warp_group(team, ships, "line")
+			ships.append({"id": builds[sim.rng.randi() % builds.size()]})
+		sim.deploy.arrive(team, ships, {"mode": "line"})
 		sim.comms.emit("ally_warp" if team == "blue" else "enemy_reinforce", team, ships[0].id, {})
 		sim.announce.emit("SHIPYARD SQUAD LAUNCHES" if team == "blue" else "ENEMY SHIPYARD SENDS REINFORCEMENTS", Color("#1fd4c8") if team == "blue" else Color("#d8323c"))
 
 func _ev_pirates() -> void:
-	var side := 1.0 if randf() < 0.5 else -1.0
-	var c := Vector2(DB.CX + side * DB.W * 0.42, randf_range(DB.H * 0.35, DB.H * 0.65))
-	var n := 3 + randi() % 2
+	var side := 1.0 if sim.rng.randf() < 0.5 else -1.0
+	var c := Vector2(DB.CX + side * DB.W * 0.42, sim.rng.randf_range(DB.H * 0.35, DB.H * 0.65))
+	var n: int = 3 + sim.rng.randi() % 2
 	for i in n:
-		var sid: String = PIRATE_SHIPS[randi() % PIRATE_SHIPS.size()]
+		var sid: String = PIRATE_SHIPS[sim.rng.randi() % PIRATE_SHIPS.size()]
 		var p := c + Vector2(-side * (i % 2) * 30.0, (i - n / 2.0) * 36.0)
 		_spawn_pirate(sid, p, 1.0)
-	if randf() < 0.25:
+	if sim.rng.randf() < 0.25:
 		_spawn_pirate("scrapmother", c + Vector2(side * 30.0, 0.0), 1.0)
 	sim.callout(c, DB.TEAMS.pirate.e)
 	sim.announce.emit("SCAVENGERS WARP IN: THEY ATTACK EVERYONE", DB.TEAMS.pirate.t)
 
 ## A raid that travelled here on the starmap: it drops out of warp at one edge of the lane.
 func spawn_pirate_fleet(ships: Array, fleet_tag := -1) -> void:
-	var side := 1.0 if randf() < 0.5 else -1.0
-	var c := Vector2(DB.CX + side * DB.W * randf_range(0.3, 0.42), randf_range(DB.H * 0.3, DB.H * 0.65))
+	var side := 1.0 if sim.rng.randf() < 0.5 else -1.0
+	var c := Vector2(DB.CX + side * DB.W * sim.rng.randf_range(0.3, 0.42), sim.rng.randf_range(DB.H * 0.3, DB.H * 0.65))
 	sim.cinematic.emit(c)
-	for i in ships.size():
-		var sid: String = ships[i].id
-		if not DB.U.has(sid):
-			continue
-		var u: Ent.Unit = _spawn_pirate(sid, c + Vector2(-side * (i % 2) * 34.0, (i - ships.size() / 2.0) * 38.0), 1.0)
-		if u != null:
-			u.fleet_tag = fleet_tag
-			u.hp = maxf(u.maxhp * 0.1, u.maxhp - float(ships[i].get("dmg", 0.0)))
-			u.ace = str(ships[i].get("ace", ""))
+	# raiders already in the sector are present at once (their saved hull damage is applied on materialising)
+	sim.deploy.arrive("pirate", ships, {"at": c, "instant": true, "scripted": true, "tag": fleet_tag, "rot": PI / 2.0 if c.x < DB.CX else -PI / 2.0,
+		"stagger": 0.0, "announce": false})
 	sim.callout(c, DB.TEAMS.pirate.e)
 	sim.announce.emit("RUST CLAN RAIDERS IN THE SECTOR", DB.TEAMS.pirate.t)
 	sim.comms.emit("pirate", "pirate", str(ships[0].id) if not ships.is_empty() else "gnat", {})
 	Audio.play("raid_horn")
 
 func _ev_derelict() -> void:
-	var p := Vector2(randf_range(90.0, DB.W - 90.0), sim.front + randf_range(-160.0, 160.0))
-	var sid: String = ["paladin", "bastion"][randi() % 2]
+	var p := Vector2(sim.rng.randf_range(90.0, DB.W - 90.0), sim.front + sim.rng.randf_range(-160.0, 160.0))
+	var sid: String = ["paladin", "bastion"][sim.rng.randi() % 2]
 	var u: Ent.Unit = _spawn_pirate(sid, p, 0.45)
 	if u != null:
 		u.ace = "Derelict"
@@ -443,14 +425,14 @@ func _ev_defector() -> void:
 	var cands: Array = sim.units.filter(func(x): return x.alive and x.team == "red" and x.size == "m" and x.ace == "")
 	if cands.is_empty():
 		return
-	var u: Ent.Unit = cands[randi() % cands.size()]
+	var u: Ent.Unit = cands[sim.rng.randi() % cands.size()]
 	sim.defect(u)
 	sim.comms.emit("defector", "blue", u.ship, {})
 	sim.announce.emit("ENEMY %s DEFECTS TO YOUR FLEET!" % DB.ships[u.ship].name.to_upper(), Color("#1fd4c8"))
 
 func _ev_capital() -> void:
-	var cap_id: String = ["leviathan", "paladin", "bastion"][randi() % 3]
-	var mode: String = sim.warp_group("red", [{"id": cap_id}, {"id": "aegis"}], "flank")
+	var cap_id: String = ["leviathan", "paladin", "bastion"][sim.rng.randi() % 3]
+	var mode: String = str(sim.deploy.arrive("red", [{"id": cap_id}, {"id": "aegis"}], {"mode": "flank"}).mode)
 	sim.comms.emit("enemy_capital", "red", cap_id, {})
 	Audio.play("klaxon")
 	Audio.play("warp_heavy")
@@ -459,15 +441,16 @@ func _ev_capital() -> void:
 ## A huge siege fleet warps in at the enemy's map edge in back-to-back waves, led by a named commander.
 func _ev_siege_fleet() -> void:
 	big_t = sim.t
-	var nm: String = "%s %s" % [COMMANDER_RANKS[randi() % COMMANDER_RANKS.size()], Sim.ACE_NAMES[randi() % Sim.ACE_NAMES.size()]]
-	var flag_id: String = ["leviathan", "paladin", "bastion"][randi() % 3] if phase < 2 or randf() < 0.6 else ["minotaur", "dominion", "tyrant"][randi() % 3]
+	var nm: String = "%s %s" % [COMMANDER_RANKS[sim.rng.randi() % COMMANDER_RANKS.size()], Sim.ACE_NAMES[sim.rng.randi() % Sim.ACE_NAMES.size()]]
+	var flag_id: String = ["leviathan", "paladin", "bastion"][sim.rng.randi() % 3] if phase < 2 or sim.rng.randf() < 0.6 else ["minotaur", "dominion", "tyrant"][sim.rng.randi() % 3]
 	Audio.play("klaxon")
 	Audio.play("warp_heavy")
 	sim.announce.emit("MASSIVE WARP SIGNATURE AT THE MAP EDGE: %s'S SIEGE FLEET" % nm.to_upper(), Color("#d8323c"))
 	# one battle line: the commander's flagship and guard first, siege waves fill in the rows behind
-	var lid: int = sim.new_line("red", 20.0, 470.0)
-	sim.warp_line(lid, [{"squad": [{"id": flag_id, "ace": nm}, {"id": "aegis"}, {"id": "aegis"}, {"id": "vanguard"}]},
-		{"squad": [{"id": "pike"}, {"id": "lancer"}, {"id": "lancer"}]}, {"squad": [{"id": "vanguard"}, {"id": "wasp"}, {"id": "wasp"}]}])
+	var first: Dictionary = sim.deploy.arrive("red", [{"squad": [{"id": flag_id, "ace": nm}, {"id": "aegis"}, {"id": "aegis"}, {"id": "vanguard"}]},
+		{"squad": [{"id": "pike"}, {"id": "lancer"}, {"id": "lancer"}]}, {"squad": [{"id": "vanguard"}, {"id": "wasp"}, {"id": "wasp"}]}],
+		{"mode": "edge", "hold": 20.0})
+	var lid: int = int(first.fleet)
 	sim.comms.emit("enemy_capital", "red", flag_id, {})
 	# waves 2 and 3: siege ships and escorts, back to back
 	var siege := ["bombard", "breacher", "bombard"] + (["anvil"] if phase >= 1 else [])
@@ -478,9 +461,9 @@ func _ev_siege_fleet() -> void:
 				return
 			var wave: Array = []
 			for i in 2 + kk + phase:
-				wave.append({"squad": [{"id": siege[randi() % siege.size()]}, {"id": siege[randi() % siege.size()]}, {"id": "aegis"}]})
+				wave.append({"squad": [{"id": siege[sim.rng.randi() % siege.size()]}, {"id": siege[sim.rng.randi() % siege.size()]}, {"id": "aegis"}]})
 			wave.append({"squad": [{"id": "falchion"}, {"id": "lancer"}, {"id": "lancer"}]})
-			sim.warp_line(lid, wave)
+			sim.deploy.arrive("red", wave, {"fleet": lid})
 			Audio.play("klaxon")
 			sim.announce.emit("SIEGE WAVE %d WARPING IN BEHIND %s" % [kk + 2, nm.to_upper()], Color("#d8323c")))
 
@@ -495,14 +478,14 @@ func _army_ship_count(items: Array) -> int:
 func _ev_clash() -> void:
 	big_t = sim.t
 	var blue_army: Array = army("blue", Sim.ally_name(2 + (1 if phase >= 2 else 0)))
-	var red_army: Array = army("red", "%s %s" % [COMMANDER_RANKS[randi() % COMMANDER_RANKS.size()], Sim.ACE_NAMES[randi() % Sim.ACE_NAMES.size()]], 2)
+	var red_army: Array = army("red", "%s %s" % [COMMANDER_RANKS[sim.rng.randi() % COMMANDER_RANKS.size()], Sim.ACE_NAMES[sim.rng.randi() % Sim.ACE_NAMES.size()]], 2)
 	# Squad composition varies; enforce the intended numerical advantage after generation.
 	while _army_ship_count(red_army) <= _army_ship_count(blue_army):
 		red_army.append({"squad": [{"id": "vanguard"}, {"id": "aegis"}]})
 	var hold := 14.0
 	# two battle lines spanning the lane, edge to edge
-	sim.warp_line(sim.new_line("blue", hold, 220.0 + 60.0 * phase), blue_army)
-	sim.warp_line(sim.new_line("red", hold, 220.0 + 60.0 * phase), red_army)
+	sim.deploy.arrive("blue", blue_army, {"mode": "edge", "hold": hold})
+	sim.deploy.arrive("red", red_army, {"mode": "edge", "hold": hold})
 	Audio.play("warp_heavy")
 	Audio.play("alert")
 	sim.cinematic.emit(Vector2(DB.CX, DB.H * 0.5))
@@ -524,14 +507,14 @@ func _ev_warzone() -> void:
 	war_t = 120.0
 	var mid: float = DB.H * 0.5
 	var ba: Array = army("blue", Sim.ally_name(2))
-	var ra: Array = army("red", "%s %s" % [COMMANDER_RANKS[randi() % COMMANDER_RANKS.size()], Sim.ACE_NAMES[randi() % Sim.ACE_NAMES.size()]], 1)
-	sim.warp_line(sim.new_line("blue", 0.0, 0.0, mid + 150.0), ba, true)
-	sim.warp_line(sim.new_line("red", 0.0, 0.0, mid - 150.0), ra, true)
+	var ra: Array = army("red", "%s %s" % [COMMANDER_RANKS[sim.rng.randi() % COMMANDER_RANKS.size()], Sim.ACE_NAMES[sim.rng.randi() % Sim.ACE_NAMES.size()]], 1)
+	sim.deploy.arrive("blue", ba, {"at": Vector2(DB.CX, mid + 150.0), "instant": true})
+	sim.deploy.arrive("red", ra, {"at": Vector2(DB.CX, mid - 150.0), "instant": true})
 	# both sides are already bloodied
 	for u in sim.units:
-		if u.line >= 0 and u.alive:
-			u.hp *= randf_range(0.55, 0.95)
-			u.sh *= randf_range(0.0, 0.6)
+		if u.fleet_id >= 0 and u.alive:
+			u.hp *= sim.rng.randf_range(0.55, 0.95)
+			u.sh *= sim.rng.randf_range(0.0, 0.6)
 	sim.cinematic.emit(Vector2(DB.CX, mid))
 	Audio.play("klaxon")
 	sim.announce.emit("YOU'VE DROPPED INTO A WAR ZONE", Color("#ffc861"))
@@ -542,20 +525,20 @@ func _war_ambience(dt: float) -> void:
 	if war_t <= 0.0:
 		return
 	war_t -= dt
-	if randf() > dt * 3.0:
+	if sim.rng.randf() > dt * 3.0:
 		return
-	var side := -1.0 if randf() < 0.5 else 1.0
-	var x: float = DB.CX + side * (DB.W * 0.5 + randf_range(60.0, 260.0))
-	var y: float = randf_range(DB.H * 0.15, DB.H * 0.85)
+	var side := -1.0 if sim.rng.randf() < 0.5 else 1.0
+	var x: float = DB.CX + side * (DB.W * 0.5 + sim.rng.randf_range(60.0, 260.0))
+	var y: float = sim.rng.randf_range(DB.H * 0.15, DB.H * 0.85)
 	var p := Vector2(x, y)
-	match randi() % 3:
+	match sim.rng.randi() % 3:
 		0:
-			sim.fx.boom(p, ["s", "m", "l"][randi() % 3])
+			sim.fx.boom(p, ["s", "m", "l"][sim.rng.randi() % 3])
 		1:
-			var q: Vector2 = p + Vector2(randf_range(-40.0, 40.0), randf_range(-160.0, 160.0))
-			sim.fx.slug(p, q, {"col": DB.WC.kinetic if randf() < 0.6 else DB.WC.laser, "sp": 260.0, "w": 1.6, "len": 10.0, "mr": 3.0, "on_hit": func(): sim.fx.flash(q, 5, DB.WC.kinetic, 0.1)})
+			var q: Vector2 = p + Vector2(sim.rng.randf_range(-40.0, 40.0), sim.rng.randf_range(-160.0, 160.0))
+			sim.fx.slug(p, q, {"col": DB.WC.kinetic if sim.rng.randf() < 0.6 else DB.WC.laser, "sp": 260.0, "w": 1.6, "len": 10.0, "mr": 3.0, "on_hit": func(): sim.fx.flash(q, 5, DB.WC.kinetic, 0.1)})
 		_:
-			sim.fx.flash(p, randf_range(10.0, 30.0), Color("#ffd9a0"), 0.25)
+			sim.fx.flash(p, sim.rng.randf_range(10.0, 30.0), Color("#ffd9a0"), 0.25)
 
 ## War chatter from what actually happens: losses, kills, aces, squadrons wiped out, your ship in trouble,
 ## and enemy commanders taunting your officers by name.
@@ -582,7 +565,7 @@ func _war_chatter(dt: float) -> void:
 				_recent = _recent.filter(func(x): return x.team != "blue")
 			elif d.size == "l":
 				_say("loss_big", "command", d.ship, {"ship": nm, "pos": d.pos})
-			elif randf() < 0.3:
+			elif sim.rng.randf() < 0.3:
 				_say("loss_ship", "blue", d.ship, {"ship": nm, "pilot": true})
 		elif d.team == "red":
 			var rburst: int = _recent.filter(func(x): return x.team == "red").size()
@@ -601,15 +584,15 @@ func _war_chatter(dt: float) -> void:
 		hurt_said = false
 	# enemy commanders taunt your officers, and sometimes get an answer
 	if taunt_t <= 0.0 and talk_t <= 0.0:
-		taunt_t = randf_range(28.0, 45.0)
+		taunt_t = sim.rng.randf_range(28.0, 45.0)
 		var officers: Array = sim.units.filter(func(u): return u.alive and u.team == "blue" and u.ace != "" and not u.captain)
 		var reds: Array = sim.units.filter(func(u): return u.alive and u.team == "red")
 		if not officers.is_empty() and not reds.is_empty():
-			var o = officers[randi() % officers.size()]
+			var o = officers[sim.rng.randi() % officers.size()]
 			var r = reds.filter(func(x): return x.ace != "")
-			var speaker = r[0] if not r.is_empty() else reds[randi() % reds.size()]
+			var speaker = r[0] if not r.is_empty() else reds[sim.rng.randi() % reds.size()]
 			_say("taunt_ally", "red", speaker.ship, {"name": o.ace, "ace": speaker.ace} if speaker.ace != "" else {"name": o.ace})
-			if randf() < 0.6:
+			if sim.rng.randf() < 0.6:
 				var oo = o
 				sim.fx.at(3.0, func():
 					if oo.alive:
@@ -646,8 +629,8 @@ func _assist(dt: float) -> void:
 				sim.assist.emit(tm))
 
 func _ev_dogfight() -> void:
-	sim.warp_group("blue", [{"id": "wasp"}, {"id": "wasp"}, {"id": "wasp"}], "midst")
-	sim.warp_group("red", [{"id": "wasp"}, {"id": "wasp"}, {"id": "wasp"}], "midst")
+	sim.deploy.arrive("blue", [{"id": "wasp"}, {"id": "wasp"}, {"id": "wasp"}], {"mode": "midst"})
+	sim.deploy.arrive("red", [{"id": "wasp"}, {"id": "wasp"}, {"id": "wasp"}], {"mode": "midst"})
 	sim.announce.emit("FIGHTER SQUADRONS ENGAGE", Color("#ffc861"))
 	sim.comms.emit("ally_warp", "blue", "wasp", {})
 
@@ -658,23 +641,17 @@ func schedule_ambush(delay := 4.0) -> void:
 func _ambush() -> void:
 	var ships: Array = []
 	for i in 3:
-		ships.append({"id": ["wasp", "lancer", "vanguard", "hornet", "falchion"][randi() % 5]})
-	sim.warp_group("red", ships, "behind")
+		ships.append({"id": ["wasp", "lancer", "vanguard", "hornet", "falchion"][sim.rng.randi() % 5]})
+	sim.deploy.arrive("red", ships, {"mode": "behind"})
 	Audio.play("klaxon")
 	sim.comms.emit("ambush", "red", ships[0].id, {})
 	sim.announce.emit("AMBUSH! WARP SIGNATURES BEHIND YOU", Color("#d8323c"))
 	_mark()
 
 func _spawn_pirate(sid: String, p: Vector2, hpk: float, rot := INF) -> Ent.Unit:
-	var us: Array = sim.spawn("pirate", sid, p, (PI / 2.0 if p.x < DB.CX else -PI / 2.0) if rot == INF else rot)
-	if us.is_empty():
-		return null
-	var u: Ent.Unit = us[0]
-	u.hp = u.maxhp * hpk
-	u.arrive = 1.0
-	u.warp_t = 1.2
-	sim.fx.warp_in(p, u.rot, u.length, DB.TEAMS.pirate.e, 1.0)
-	return u
+	var heading_rot: float = (PI / 2.0 if p.x < DB.CX else -PI / 2.0) if rot == INF else rot
+	var r: Dictionary = sim.deploy.arrive("pirate", [{"id": sid, "hpk": hpk}], {"at": p, "instant": true, "scripted": true, "rot": heading_rot})
+	return r.units[0] if not r.units.is_empty() else null
 
 ## A clan hideout: the Maw and its guard wait at the far end of the sector.
 func setup_hideout() -> void:
@@ -694,7 +671,6 @@ func setup_convoy() -> void:
 		var u: Ent.Unit = us[0]
 		u.convoy = true
 		u.sp_k = 0.6
-		u.has_slot = true
 		for k in u.def.w.size():
 			u.wdis.append(k)
 		convoy.append(u)
@@ -706,10 +682,10 @@ func _convoy() -> void:
 	for u in convoy:
 		if not u.alive:
 			continue
-		u.slot = Vector2(u.pos.x, u.pos.y - 80.0)
+		sim.ships.set_goal(u, Vector2(u.pos.x, u.pos.y - 80.0))
 		if u.pos.y < 110.0:
 			sim.convoy_in += 1
-			sim.warp_out(u)
+			sim.deploy.withdraw(u)
 			sim.announce.emit("FREIGHTER MADE IT ACROSS", Color("#2fa86a"))
 	convoy = convoy.filter(func(x): return x.alive)
 
@@ -724,7 +700,6 @@ func _pirates(dt: float) -> void:
 	for u in sim.units:
 		if not u.alive or u.team != "pirate":
 			continue
-		u.has_slot = true
 		var d: Dictionary = u.def
 		for k in ["horn", "mine", "grind"]:
 			_set_t(u, k, _t(u, k) - dt)
@@ -737,7 +712,7 @@ func _pirates(dt: float) -> void:
 					o.hp = minf(o.maxhp, o.hp + o.maxhp * 0.02 * dt)
 			if _t(u, "mine") <= 0.0:
 				_set_t(u, "mine", 8.0)
-				sim.mines.append({"pos": u.pos + Vector2(randf_range(-20, 20), randf_range(-20, 20)), "team": "pirate", "life": 60.0, "arm": 1.5, "ph": 0.0, "dmg": 90.0, "owner": u})
+				sim.mines.append({"pos": u.pos + Vector2(sim.rng.randf_range(-20, 20), sim.rng.randf_range(-20, 20)), "team": "pirate", "life": 60.0, "arm": 1.5, "ph": 0.0, "dmg": 90.0, "owner": u})
 		if d.get("horn", 0) and _t(u, "horn") <= 0.0:
 			_set_t(u, "horn", 40.0)
 			# In a campaign the horn is a strategic call for pirate ships, never a local
@@ -748,7 +723,7 @@ func _pirates(dt: float) -> void:
 				sim.announce.emit("CLAN HORN: MORE RAIDERS", DB.TEAMS.pirate.t)
 				Audio.play("raid_horn")
 		if u.sp_k <= 0.0:
-			u.slot = u.pos
+			sim.ships.set_goal(u, u.pos)
 			continue
 		# salvage first: the Magpie claws wrecks, the Maw grinds them to heal
 		var eat_r := 260.0 if d.get("scavenge", 0) else (140.0 if d.get("grinder", 0) else 0.0)
@@ -761,7 +736,7 @@ func _pirates(dt: float) -> void:
 					wd = dd
 					wk = w
 			if wk != null:
-				u.slot = wk.pos
+				sim.ships.set_goal(u, wk.pos)
 				if wd < (30.0 if d.get("scavenge", 0) else 80.0):
 					wk.t = 0.0
 					sim.fx.spark(wk.pos, 12, Color("#ffb060"), 160, 0.5)
@@ -784,9 +759,9 @@ func _pirates(dt: float) -> void:
 				best = e
 		if best != null:
 			var keep: float = 55.0 if u.ship == "gnat" else d.rng * 0.7
-			u.slot = best.pos + (u.pos - best.pos).normalized() * keep
+			sim.ships.set_goal(u, best.pos + (u.pos - best.pos).normalized() * keep)
 		else:
-			u.slot = u.pos
+			sim.ships.set_goal(u, u.pos)
 
 # ------------------------------------------------------------------ morale: a broken fleet warps out
 func _morale() -> void:
@@ -804,7 +779,7 @@ func _morale() -> void:
 			if team == "red":
 				sim.comms.emit("routed", "red", flee[0].ship, {})
 			for u in flee:
-				sim.flee(u)
+				sim.deploy.withdraw(u, "retreat")
 			sim.announce.emit("ENEMY FLEET ROUTED: WARPING OUT" if team == "red" else "ALLIED SHIPS FALL BACK", Color("#2fa86a") if team == "red" else Color("#8a94a3"))
 
 # ------------------------------------------------------------------ sector hazards
@@ -841,19 +816,19 @@ func _flare(dt: float) -> void:
 			u.last_hit = sim.t
 	if flare_y < -60.0:
 		flare_y = -1.0
-		flare_t = randf_range(26.0, 34.0)
+		flare_t = sim.rng.randf_range(26.0, 34.0)
 
 func _rocks(dt: float) -> void:
 	rock_t -= dt
 	if rock_t <= 0.0:
-		rock_t = randf_range(3.0, 6.0)
-		var from_left := randf() < 0.5
-		var fl: Dictionary = DB.FIELDS[randi() % DB.FIELDS.size()]
-		var src: Dictionary = fl.rocks[randi() % fl.rocks.size()]
+		rock_t = sim.rng.randf_range(3.0, 6.0)
+		var from_left: bool = sim.rng.randf() < 0.5
+		var fl: Dictionary = DB.FIELDS[sim.rng.randi() % DB.FIELDS.size()]
+		var src: Dictionary = fl.rocks[sim.rng.randi() % fl.rocks.size()]
 		var rr: float = float(src.r)
-		rocks.append({"pos": Vector2(-40.0 if from_left else DB.W + 40.0, randf_range(120.0, DB.H - 120.0)),
-			"vel": Vector2(randf_range(45.0, 80.0) * (1.0 if from_left else -1.0), randf_range(-12.0, 12.0)),
-			"r": rr, "rot": randf() * TAU, "vr": randf_range(-1.5, 1.5), "hp": 1.0, "seed": int(src.seed)})
+		rocks.append({"pos": Vector2(-40.0 if from_left else DB.W + 40.0, sim.rng.randf_range(120.0, DB.H - 120.0)),
+			"vel": Vector2(sim.rng.randf_range(45.0, 80.0) * (1.0 if from_left else -1.0), sim.rng.randf_range(-12.0, 12.0)),
+			"r": rr, "rot": sim.rng.randf() * TAU, "vr": sim.rng.randf_range(-1.5, 1.5), "hp": 1.0, "seed": int(src.seed)})
 	for r in rocks:
 		for u in sim.units:
 			if u.alive and u.pos.distance_to(r.pos) < u.rad * 0.8 + r.r:
@@ -871,7 +846,7 @@ func _ion(dt: float) -> void:
 				u.sh = 0.0
 		if ion_on <= 0.0:
 			sim.range_k = 1.0
-			ion_t = randf_range(20.0, 28.0)
+			ion_t = sim.rng.randf_range(20.0, 28.0)
 		return
 	ion_t -= dt
 	if ion_t <= 0.0:

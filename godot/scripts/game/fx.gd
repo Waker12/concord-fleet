@@ -95,7 +95,7 @@ func impact(p: Vector2, cal := "m", from := Vector2.INF, weapon_type := "kinetic
 	var side := Vector2(-incoming.y, incoming.x)
 	var col := Color("#ffc078")
 	match weapon_type:
-		"laser", "ion", "beam":
+		"laser", "ion", "beam", "wave":
 			col = Color("#8feaff")
 		"plasma", "photon":
 			col = Color("#aaa0ff")
@@ -257,9 +257,37 @@ func beam(from: Callable, to: Callable, dur: float, o := {}) -> void:
 		snd("beam", p)
 
 func lance(fget: Callable, aget: Callable, length: float, dur: float, o := {}) -> void:
-	beams.append({"k": "lance", "fget": fget, "aget": aget, "len": length, "life": dur, "max": dur, "w": o.get("w", 9.0), "col": o.get("col", Color("#8fb0ff")), "tick": 0.0, "on_tick": o.get("on_tick")})
-	kick(3)
-	snd("beam_long", fget.call(), 2.0)
+	var style: String = str(o.get("style", ""))
+	var beam := {"k": "lance", "fget": fget, "aget": aget, "len": length, "life": dur, "max": dur, "w": o.get("w", 9.0), "col": o.get("col", Color("#8fb0ff")), "tick": 0.0, "style": style, "fx_ticks": 0, "on_tick": o.get("on_tick")}
+	if o.get("alive") is Callable:
+		beam["alive"] = o.get("alive")
+	beams.append(beam)
+	if style == "positron":
+		var muzzle: Vector2 = fget.call()
+		flash(muzzle, 28.0, Color("#a9cfff"), 0.16)
+		flash(muzzle, 11.0, Color.WHITE, 0.08)
+		ring(muzzle, 7.0, 38.0, Color("#8dbbff"), 0.28, 2.2)
+		spark(muzzle, 7, Color("#cde5ff"), 230.0, 0.28)
+		kick(4.8)
+		snd("wave_fire", muzzle, 2.0)
+		snd("beam_long", muzzle, 1.4)
+	else:
+		kick(3.0)
+		snd("beam_long", fget.call(), 2.0)
+
+## A bounded, pooled-looking impact signature for the positron beam. The main damage
+## path handles shield/hull impacts; this adds one readable energy disruption pulse.
+func positron_impact(p: Vector2, from: Vector2) -> void:
+	if not visible(p):
+		return
+	var incoming: Vector2 = (p - from).normalized()
+	var col := Color("#a9d7ff")
+	_impact_trace(p, incoming, col, 24.0, 2.2)
+	flash(p, 15.0, col, 0.14)
+	flash(p, 4.5, Color.WHITE, 0.055)
+	ring(p, 3.0, 28.0, col, 0.24, 1.8)
+	ring(p, 1.5, 15.0, Color("#eaf6ff"), 0.16, 1.1)
+	spark(p, 4, col, 125.0, 0.22)
 
 func rail_shot(f: Vector2, to: Vector2, o := {}) -> void:
 	var a = (to - f).angle()
@@ -582,20 +610,34 @@ func update(dt: float) -> void:
 	while i >= 0:
 		var b: Dictionary = beams[i]
 		b.life -= dt
+		if b.has("alive") and not b.alive.call():
+			beams.remove_at(i)
+			i -= 1
+			continue
 		if b.life <= 0:
 			beams.remove_at(i)
 			i -= 1
 			continue
 		if b.k == "lance":
 			b.tick -= dt
-			if b.tick <= 0:
-				b.tick = 0.06
+			# Keep beam damage on a fixed 60ms clock and catch up a few missed slices
+			# after a slow frame instead of silently losing damage at low frame rates.
+			var lance_ticks: int = 0
+			while b.tick <= 0.0 and lance_ticks < 4:
+				b.tick += 0.06
 				var f: Vector2 = b.fget.call()
 				var a: float = b.aget.call()
-				for n in 3:
-					spark(f + Vector2(cos(a), sin(a)) * rnd(20, b.len), 1, Color("#cfe0ff"), 90, 0.3)
+				if b.get("style", "") == "positron":
+					b.fx_ticks = int(b.get("fx_ticks", 0)) + 1
+					if int(b.fx_ticks) % 3 == 0:
+						var spark_pos: Vector2 = f + Vector2(cos(a), sin(a)) * rnd(24.0, b.len * 0.92)
+						spark(spark_pos, 1, Color("#cfe7ff"), 82.0, 0.2)
+				else:
+					for n in 3:
+						spark(f + Vector2(cos(a), sin(a)) * rnd(20, b.len), 1, Color("#cfe0ff"), 90, 0.3)
 				if b.on_tick != null:
 					b.on_tick.call(f, a)
+				lance_ticks += 1
 		elif b.has("fget"):
 			b.tick -= dt
 			if b.tick <= 0:
@@ -656,8 +698,13 @@ func update(dt: float) -> void:
 	i = charges.size() - 1
 	while i >= 0:
 		var ch: Dictionary = charges[i]
+		if ch.has("alive") and not ch.alive.call():
+			charges.remove_at(i)
+			i -= 1
+			continue
 		ch.life -= dt
-		if ch.get("grow", false) and randf() < 0.7:
+		var charge_spark_chance: float = 0.24 if ch.get("style", "") == "positron" else 0.7
+		if ch.get("grow", false) and randf() < charge_spark_chance:
 			var p: Vector2 = ch.get_pos.call()
 			if visible(p):
 				var a = rnd(0, TAU)
@@ -914,13 +961,33 @@ func draw_over(g: CanvasItem) -> void:
 			"lance":
 				var f: Vector2 = b.fget.call()
 				var a: float = b.aget.call()
-				var e = f + Vector2(cos(a), sin(a)) * b.len
-				var fade = minf(1.0, minf(b.life * 4.0, (b.max - b.life) * 8.0))
-				var W: float = b.w * (0.85 + sin(t * 70.0) * 0.1 + randf() * 0.08)
-				g.draw_line(f, e, Color(b.col, 0.16 * fade), W * 2.6, true)
-				g.draw_line(f, e, Color(b.col, 0.75 * fade), W, true)
-				g.draw_line(f, e, Color(0.96, 0.97, 1, 0.95 * fade), W * 0.38, true)
-				_dot(g, f, W * 2.4, Color(1, 1, 1, fade))
+				var e: Vector2 = f + Vector2(cos(a), sin(a)) * b.len
+				var fade: float = minf(1.0, minf(b.life * 4.0, (b.max - b.life) * 8.0))
+				var W: float = float(b.w) * (0.96 + sin(t * 34.0) * 0.045)
+				if b.get("style", "") == "positron":
+					var normal := Vector2(-sin(a), cos(a))
+					# Wide but restrained energy envelope, bright sheath and a narrow white core.
+					g.draw_line(f, e, Color(b.col, 0.13 * fade), W * 3.2, true)
+					g.draw_line(f, e, Color(0.42, 0.62, 1.0, 0.34 * fade), W * 2.1, true)
+					g.draw_line(f, e, Color(b.col, 0.88 * fade), W * 1.1, true)
+					g.draw_line(f, e, Color(0.9, 0.96, 1.0, 0.96 * fade), W * 0.42, true)
+					g.draw_line(f, e, Color.WHITE, maxf(1.0, W * 0.12) * fade, true)
+					# Three travelling contained filaments add energy texture without particles.
+					for filament in 3:
+						var along0: float = 0.18 + float(filament) * 0.25
+						var along1: float = along0 + 0.11
+						var phase: float = t * 18.0 + float(filament) * 1.8
+						var p0: Vector2 = f.lerp(e, along0) + normal * sin(phase) * W * 0.28
+						var p1: Vector2 = f.lerp(e, along1) + normal * sin(phase + 1.1) * W * 0.28
+						g.draw_line(p0, p1, Color(0.9, 0.97, 1.0, 0.62 * fade), 1.6, true)
+					_dot(g, f, W * 2.8, Color(0.78, 0.88, 1.0, 0.72 * fade))
+					_dot(g, f, W * 1.0, Color(1, 1, 1, fade))
+					g.draw_arc(f, W * 1.35, t * 2.2, t * 2.2 + TAU * 0.72, 28, Color(b.col, 0.52 * fade), 1.7, true)
+				else:
+					g.draw_line(f, e, Color(b.col, 0.16 * fade), W * 2.6, true)
+					g.draw_line(f, e, Color(b.col, 0.75 * fade), W, true)
+					g.draw_line(f, e, Color(0.96, 0.97, 1, 0.95 * fade), W * 0.38, true)
+					_dot(g, f, W * 2.4, Color(1, 1, 1, fade))
 			_:
 				var f: Vector2 = b.fget.call()
 				var t0: Vector2 = b.tget.call()
@@ -933,8 +1000,27 @@ func draw_over(g: CanvasItem) -> void:
 		var p: Vector2 = ch.get_pos.call()
 		var k: float = 1.0 - ch.life / ch.max
 		var r: float = ch.r * (0.3 + k * 0.9 if ch.get("grow", false) else 1.0 - k * 0.3)
-		_dot(g, p, r * 2.0, ch.col)
-		_dot(g, p, r * 0.8, Color.WHITE)
+		if ch.get("style", "") == "positron":
+			var energy: float = clampf(k, 0.0, 1.0)
+			var phase: float = t * (2.0 + energy * 4.0)
+			var fwd: Vector2 = ch.dir_get.call() if ch.has("dir_get") else Vector2.UP
+			_dot(g, p, r * (3.2 + energy * 0.9), Color(ch.col, 0.10 + energy * 0.13))
+			_dot(g, p - fwd * 15.0, r * 1.8, Color(ch.col, 0.06 + energy * 0.08))
+			# Restrained reflected energy runs back along the bow plating; the charge
+			# itself remains localized to the recessed muzzle.
+			var hull_light_start: Vector2 = p - fwd * 12.0
+			var hull_light_end: Vector2 = p - fwd * 72.0
+			g.draw_line(hull_light_start, hull_light_end, Color(ch.col, 0.045 + energy * 0.085), maxf(2.0, r * 0.44), true)
+			g.draw_line(hull_light_start, hull_light_end, Color(0.9, 0.97, 1.0, 0.12 + energy * 0.12), maxf(1.0, r * 0.11), true)
+			g.draw_arc(p, r * (1.25 + energy * 0.3), phase, phase + TAU * 0.84, 36, Color(ch.col, 0.34 + energy * 0.48), 1.3 + energy * 0.9, true)
+			g.draw_arc(p, r * 0.82, -phase * 0.72, -phase * 0.72 + TAU * 0.66, 30, Color(0.92, 0.97, 1.0, 0.30 + energy * 0.52), 1.0 + energy * 0.8, true)
+			for arc_index in 4:
+				var arc_start: float = phase + float(arc_index) * PI * 0.5
+				g.draw_arc(p, r * (1.72 + energy * 0.12), arc_start, arc_start + 0.42 + energy * 0.16, 10, Color(ch.col, 0.34 + energy * 0.44), 1.5, true)
+			_dot(g, p, r * (0.55 + energy * 0.58), Color(1.0, 1.0, 1.0, 0.62 + energy * 0.32))
+		else:
+			_dot(g, p, r * 2.0, ch.col)
+			_dot(g, p, r * 0.8, Color.WHITE)
 	for f in flashes:
 		var k: float = f.life / f.max
 		match f.k:
