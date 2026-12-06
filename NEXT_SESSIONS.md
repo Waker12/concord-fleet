@@ -26,7 +26,7 @@ Ship a finished, stable Concord Fleet on **Web, Android and Windows**:
 - The Gemini/ChatGPT image references were close to a trademarked design; keep new ships original.
 - The data exporter (`export_data.js`) is broken, so ship data had to be spliced by hand.
 
-## Known issues (open)
+## Known issues (open, not scheduled)
 | Issue | Impact |
 |---|---|
 | Hold-doctrine flicker when reinforcements change the power ratio | AI looks indecisive |
@@ -45,41 +45,17 @@ Ship a finished, stable Concord Fleet on **Web, Android and Windows**:
 ### 1. Roadmap audit (docs only, cheap)
 > Compare the HANDOVER.md roadmap (items 1–7) and NEXT_SESSIONS.md against the code with `rg` only. Mark each item done / partial / missing with file references. Update NEXT_SESSIONS.md. No code changes, no tests.
 
-### 2. Hold-flicker fix
-> Fix hold-doctrine flicker in `godot/scripts/game/fleet/battle_fleets.gd` (`should_hold`, `_refresh_hold`, `is_holding`) when arrivals shift power near the threshold. Keep the hysteresis design; don't weaken the doctrine. Add a regression to `fleet_formation_test` with reinforcements arriving around the threshold. Run only `test formation` and `test shipmove`.
-
-### 3. Repair the data exporter
-> `node godot/tools/export_data.js` fails on a stale `sower` geometry patch in `art/ships.js`. Fix it, regenerate, then show me a per-ship summary of the JSON drift (ships, upgrades, game) BEFORE committing. Don't change stats without my approval. Run `test combat` and `test bestiary`.
-
-### 4. Android emulator CI
-> `.github/workflows/android-apk.yml` exports and signs the APK, but the emulator times out (`emulator-5554 not found`). Make boot, install and launch actually run on GitHub (e.g. KVM, API level, arch). PR builds must not publish releases. Report export / boot / install / launch / crash separately.
-
-### 5. Match pacing (design) — strongest model
-> Research how Nexus Wars, Mechabellum and Battlevoid end matches, then propose 2–3 options for ending stalls (waves + flagship damage, etc.) with numbers. Design doc only; I'll pick one.
-
-### 6. Match pacing (implementation)
-> Implement the chosen anti-stall design from NEXT_SESSIONS.md in Godot. Add a sim test proving an idle-player match ends within N minutes. Run `test combat` and `test strategic`.
-
-### 7. Mid-lane objectives
-> Add capturable mid-lane objectives (roadmap #2): income or bonus while held, visible capture state. Research first. Run `test combat`.
-
-### 8. Unit roles on cards
-> Show role tags and "beats / loses to" on build and retool cards (roadmap #5). UI only. Run `test bestiary` and `test refit`.
-
-### 9. Shutdown warnings
-> Investigate the ObjectDB/resource warnings at test exit. Find what our code retains (callbacks, cycles); fix ours, document engine-level ones. Don't suppress diagnostics.
-
-### 10. Music
+### 2. Music
 > Add a Music bus with menu, battle and capital-arrival tracks plus crossfades. I'll supply tracks or approve sources.
 
-### 11. Device verification (you)
+### 3. Device verification (you)
 Play on your phone and PC; note touch feel, audio levels, FPS and bugs. Then a session to fix the list.
 
-### 12. Release pass
+### 4. Release pass
 > Full QA, bench, Web, Android and Windows exports; update DEVELOPMENT_HISTORY.md and HANDOVER.md; tag a release.
 
 ## Rules for every session
 - Start a new session per item; one PR each; merge before the next.
 - Name the files and the one test suite in the prompt.
-- Use a cheaper model for 0–4 and 9; the strongest for 5–8.
+- Use a cheaper model for 0, 1 and 4.
 - Sprites: Claude writes ChatGPT prompts and never draws them.
