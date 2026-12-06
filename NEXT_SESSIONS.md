@@ -37,7 +37,7 @@ Ship a finished, stable Concord Fleet on **Web, Android and Windows**:
 | No music | Polish |
 | Touch, audio and performance unverified on real devices | Release risk |
 
-## Session plan (in order) — paste one prompt per new session
+## Session plan (in order) — each prompt also has its own file in `sessions/`
 
 ### 0. Merge usage rules (5 min)
 > Merge branch `claude/sleepy-cannon-cns5pq` into main via a PR (token-saver skill, CLAUDE.md usage rules, NEXT_SESSIONS.md). Docs only; no tests.
