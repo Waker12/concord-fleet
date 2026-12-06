@@ -32,9 +32,9 @@ func create_sim(difficulty: String) -> Sim:
 	var battle := Sim.new(difficulty, true, cfg)
 	battle.stance = "hold"
 	battle.wing_free = false
-	battle.F.blue.ay = DB.H * 0.68
-	var opening_allies := battle.spawn_group("blue", [{"id": "vanguard"}, {"id": "aegis"}], DB.H * 0.68, false, true, false)
-	_set_tutorial_roles(battle, opening_allies)
+	var opening: Dictionary = battle.deploy.arrive("blue", [{"id": "vanguard"}, {"id": "aegis"}],
+		{"at": Vector2(DB.CX, DB.H * 0.68), "instant": true, "join": "main"})
+	_set_tutorial_roles(battle, opening.units)
 	return battle
 
 
@@ -45,7 +45,8 @@ func _set_tutorial_roles(battle: Sim, group: Array) -> void:
 			ally.role = "front"
 		elif ally.ship == "vanguard":
 			ally.role = "mid"
-	battle.formation("blue", 0.0)
+	if not group.is_empty():
+		battle.fleets.repack(battle.fleets.fleet_of(group[0]))
 
 func begin(battle: Sim, interface: Hud) -> void:
 	sim = battle
@@ -55,7 +56,7 @@ func begin(battle: Sim, interface: Hud) -> void:
 	relay = sim.relays.back().pos if not sim.relays.is_empty() else Vector2(DB.CX + 150.0, DB.H * 0.52)
 	if sim.captain != null:
 		var captain := sim.captain
-		var warp_duration: float = Sim.WARP_T[DB.ship_class(captain.ship)]
+		var warp_duration: float = Deployment.ARRIVE_T[DB.ship_class(captain.ship)]
 		captain.arrive = 1.0
 		captain.warp_t = warp_duration
 		sim.fx.warp_in(captain.pos, captain.rot, captain.length, DB.TEAMS.blue.e, warp_duration)
@@ -92,14 +93,14 @@ func update(dt: float) -> void:
 				hud.comms_box.say("opening_return", "home", "")
 				hud.comms_box.say("opening_contact", "command", "")
 				hud.comms_box.say("opening_patrol", "home", "")
-				sim.F.blue.ay = DB.H * 0.67
-				var patrol_allies := sim.spawn_group("blue", [{"id": "aegis", "ace": "Commander Mira Solenne"}, {"id": "vanguard"}], DB.H * 0.67, false, true)
-				_set_tutorial_roles(sim, patrol_allies)
+				var patrol: Dictionary = sim.deploy.arrive("blue", [{"id": "aegis", "ace": "Commander Mira Solenne"}, {"id": "vanguard"}],
+					{"at": Vector2(DB.CX, DB.H * 0.67), "instant": true, "join": "main"})
+				_set_tutorial_roles(sim, patrol.units)
 				_spawn(["wasp", "vanguard", "hornet"], DB.H * 0.31)
 				hud.world.focus_brief(Vector2(DB.CX, DB.H * 0.31), 5.5)
 				hud.banner("PATROL CONTACT · HOSTILES DROPPING IN", Color("#1fd4c8"), 6.0)
 		Stage.PATROL:
-			if sim.units.filter(func(u): return u.alive and u.team == "red").is_empty() and sim.pending_warps.filter(func(w): return w.team == "red").is_empty():
+			if sim.units.filter(func(u): return u.alive and u.team == "red").is_empty() and not sim.deploy.has_pending("red"):
 				stage = Stage.FALSE_ALARM
 				stage_t = 0.0
 				hud.comms_box.say("opening_false_alarm", "home", "")
@@ -133,7 +134,7 @@ func update(dt: float) -> void:
 					{"id": "vanguard"}, {"id": "vanguard"},
 					{"id": "bastion", "ace": BASTION_COMMANDER, "vessel_name": "Resolute"}
 				]
-				sim.queue_tutorial_warp_group("blue", support_group, friendly_entry_y, 0.42)
+				sim.deploy.arrive("blue", support_group, {"at": Vector2(DB.CX, friendly_entry_y), "stagger": 0.42})
 				hud.comms_box.say("opening_emergency_allies", "home", "")
 				hud.comms_box.say("opening_bastion_arrival", "blue", "bastion", {"ace": BASTION_COMMANDER})
 				hud.banner("ALLIED BATTLE GROUP · BASTION CLASS SIGNATURE", Color("#1fd4c8"), 6.0)
@@ -148,7 +149,7 @@ func update(dt: float) -> void:
 					{"id": "heimdall", "ace": HEIMDALL_COMMANDER, "vessel_name": "Judgement"},
 					{"id": "hive"}, {"id": "hive"}
 				]
-				sim.queue_tutorial_warp_group("red", hostile_group, enemy_entry_y, 0.5)
+				sim.deploy.arrive("red", hostile_group, {"at": Vector2(DB.CX, enemy_entry_y), "stagger": 0.5})
 				hud.comms_box.say("opening_heimdall_taunt", "red", "heimdall", {"ace": HEIMDALL_COMMANDER, "bastion": BASTION_COMMANDER})
 				hud.banner("HOSTILE EXPERIMENTAL SIGNATURE · HEIMDALL + HIVE CARRIERS", Color("#d8323c"), 7.0)
 				_focus_siege_arrival(enemy_entry_y)
@@ -159,7 +160,7 @@ func update(dt: float) -> void:
 				hud.banner("EARTH STATION · STRUCTURAL FAILURE", Color("#d8323c"), 6.0)
 			if not _siege_charge_said:
 				for siege_ship in siege_ships:
-					var siege_target = sim._siege_target(siege_ship)
+					var siege_target = sim.targeting.cannon_target(siege_ship)
 					if siege_target != null and siege_target.team == "blue" and siege_ship.pos.distance_to(siege_target.pos) <= siege_ship.def.rng + 35.0:
 						_siege_charge_said = true
 						sim.cinematic.emit(siege_target.pos)
@@ -183,7 +184,7 @@ func update(dt: float) -> void:
 							sim.station_down(structure)
 					for ally in sim.units:
 						if ally.alive and ally.team == "blue" and not ally.captain:
-							sim.warp_out(ally)
+							sim.deploy.withdraw(ally)
 					hud.comms_box.say("opening_station_fall", "home", "")
 					hud.comms_box.say("opening_evac", "blue", "falchion")
 					hud.banner("EARTH STATION DESTROYED · EVACUATE", Color("#d8323c"), 8.0)
@@ -270,20 +271,9 @@ func _spawn(ids: Array, y: float, name_nemesis := false, tutorial_siege := false
 		var b_rank: int = int(size_rank.get(DB.ship_class(str(b.get("id", ""))), 3))
 		return a_rank < b_rank
 	)
-	var red_active: bool = sim.units.any(func(u): return u.alive and u.team == "red")
-	var red_warping: bool = sim.pending_warps.any(func(w): return w.team == "red")
-	var spawn_y: float = y
-	if not red_active and not red_warping:
-		sim.F.red.ay = spawn_y
-	var line_id: int = sim.new_line("red", 0.0, float(ships.size()) * 72.0, spawn_y)
-	sim.warp_line(line_id, ships)
-	if tutorial_siege:
-		# Formation lines can dissolve when escorts are destroyed. Mark each queued
-		# hull so the scripted Anvil kill trigger survives that formation cleanup.
-		for pending in sim.pending_warps:
-			if int(pending.get("line", -1)) == line_id:
-				pending["tutorial_siege"] = true
-	return line_id
+	# The wave arrives as one coherent group: every slot reserved before the first ship appears.
+	var arrival: Dictionary = sim.deploy.arrive("red", ships, {"at": Vector2(DB.CX, y), "stagger": 0.1, "tutorial_siege": tutorial_siege})
+	return int(arrival.group)
 
 func dispose() -> void:
 	_disposed = true

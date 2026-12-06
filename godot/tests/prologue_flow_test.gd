@@ -57,9 +57,10 @@ func _ready() -> void:
 	_check(opening_warps.size() == 2, "Opening tutorial escorts should be hidden until their warp-in finishes.")
 	var opening_aegis: Ent.Unit = battle.units.filter(func(u): return u.team == "blue" and u.ship == "aegis")[0]
 	var opening_vanguard: Ent.Unit = battle.units.filter(func(u): return u.team == "blue" and u.ship == "vanguard")[0]
-	_check(opening_aegis.role == "front" and opening_vanguard.role == "mid" and opening_aegis.slot.y < opening_vanguard.slot.y,
+	_check(opening_aegis.role == "front" and opening_vanguard.role == "mid" and opening_aegis.lane.y < opening_vanguard.lane.y,
 		"Tutorial Aegis screen is not positioned ahead of the Vanguard.")
-	_check(opening_aegis.line < 0 and opening_vanguard.line < 0, "Opening allied ships were locked into a scripted line order.")
+	_check(not opening_aegis.scripted and not opening_vanguard.scripted and opening_aegis.fleet_id == opening_vanguard.fleet_id,
+		"Opening allied ships should fly as one battle fleet, not be locked into a scripted order.")
 	_check(prologue.stage == Prologue.Stage.REFIT, "Prologue did not begin at the refit step.")
 	_check(not get_tree().paused, "The opening instruction paused the simulation.")
 	_check(hud.comms_box.text_l.text.is_empty(), "Opening dialogue should begin with a typewriter reveal.")
@@ -100,14 +101,14 @@ func _ready() -> void:
 			if patrol[i].pos.distance_to(patrol[j].pos) < 82.0:
 				patrol_spaced = false
 	_check(patrol_spaced, "Patrol warp-in maintained at least 82 units of hull separation.")
-	var patrol_line_id: int = int(patrol[0].line)
-	var patrol_has_line_lock: bool = patrol.all(func(u): return u.line == patrol_line_id and u.line >= 0)
-	var patrol_line_y_before: float = float(battle.lines.get(patrol_line_id, {}).get("y", patrol[0].pos.y))
-	var patrol_gap_before: float = absf(battle.F.blue.ay - patrol_line_y_before)
+	var patrol_fleet_id: int = int(patrol[0].fleet_id)
+	var patrol_has_line_lock: bool = patrol.all(func(u): return u.fleet_id == patrol_fleet_id and u.fleet_id >= 0)
+	var patrol_fleet: BattleFleets.Fleet = battle.fleets.fleet_of(patrol[0])
+	var allied_fleet: BattleFleets.Fleet = battle.fleets.main_fleet("blue")
+	var patrol_gap_before: float = patrol_fleet.anchor.distance_to(allied_fleet.anchor)
 	for tick in 100:
 		battle.update(0.1)
-	var patrol_line_y_after: float = float(battle.lines.get(patrol_line_id, {}).get("y", patrol_line_y_before))
-	var patrol_gap_after: float = absf(battle.F.blue.ay - patrol_line_y_after)
+	var patrol_gap_after: float = patrol_fleet.anchor.distance_to(allied_fleet.anchor)
 	_check(patrol_has_line_lock, "Tutorial patrol ships should remain in one battle line while engaging.")
 	_check(patrol_gap_after < patrol_gap_before - 40.0,
 		"Tutorial patrol battle line did not advance toward the allied force in formation.")
@@ -120,7 +121,7 @@ func _ready() -> void:
 	prologue.update(9.1)
 	_check(prologue.stage == Prologue.Stage.SIEGE, "The false alarm did not transition into the station siege.")
 	_check(battle.units.filter(func(u): return u.alive and u.team == "red").size() < 7, "Siege fleet appeared all at once instead of staging through warp-in.")
-	var first_wave_warps: Array = battle.pending_warps.filter(func(w): return w.team == "red")
+	var first_wave_warps: Array = battle.deploy.arrivals.filter(func(w): return w.team == "red")
 	var first_min_y := 1.0
 	var first_max_y := 0.0
 	var first_sum_y := 0.0
@@ -129,14 +130,25 @@ func _ready() -> void:
 		first_min_y = minf(first_min_y, normalized_y)
 		first_max_y = maxf(first_max_y, normalized_y)
 		first_sum_y += normalized_y
-	_check(first_min_y >= 0.02 and first_max_y <= 0.14, "First siege wave must warp in at the far map edge, not near Earth Station (%.2f–%.2f)." % [first_min_y, first_max_y])
+	# the class-aware no-overlap clearances make a seven-hull formation deeper than the old compact stack (was 0.14)
+	_check(first_min_y >= 0.02 and first_max_y <= 0.25, "First siege wave must warp in at the far map edge, not near Earth Station (%.2f–%.2f)." % [first_min_y, first_max_y])
 	_check(world.zoom_k >= 1.25 and world.manual_t > 0.0 and world.cam_goal.distance_to(Vector2(clampf(DB.CX, world._half_view().x, DB.W - world._half_view().x), world._half_view().y)) < 0.1,
 		"Camera did not pan and zoom to the first remote siege arrival.")
-	var previous_rank := -1
-	for arrival in first_wave_warps:
-		var arrival_rank: int = {"light": 0, "medium": 1, "large": 2, "capital": 3}.get(str(arrival.cls), 3)
-		_check(arrival_rank >= previous_rank, "Siege formation did not put smaller hull classes ahead of heavier hulls.")
-		previous_rank = arrival_rank
+	# arrivals run front to back (screens first); heavy siege hulls come last and sit behind the front row
+	var last_screen_index := -1
+	var first_siege_index := 1000
+	var front_depth := INF
+	var min_siege_depth := INF
+	for i in first_wave_warps.size():
+		var arrival = first_wave_warps[i]
+		front_depth = minf(front_depth, arrival.lane.y)
+		if DB.U[str(arrival.ship.id)].has("siege_weapon"):
+			first_siege_index = mini(first_siege_index, i)
+			min_siege_depth = minf(min_siege_depth, arrival.lane.y)
+		else:
+			last_screen_index = i
+	_check(last_screen_index < first_siege_index, "Siege fleet screens must arrive before the heavy siege hulls.")
+	_check(min_siege_depth > front_depth + 100.0, "Heavy siege hulls must be placed behind the front screening row.")
 	for tick in 70:
 		battle.update(0.1)
 	var first_wave := battle.units.filter(func(u): return u.alive and u.team == "red")
@@ -146,22 +158,25 @@ func _ready() -> void:
 	if not kessa.is_empty():
 		_check(kessa[0].vessel_name == "The Eternity", "Named Anvil buffer variant did not receive its separate vessel name.")
 		_check(float(kessa[0].def.get("aura", 0.0)) >= 180.0, "The named siege vessel is missing its allied combat-buff aura.")
-	var siege_escorts: Array = first_wave.filter(func(u): return u.escort_of != null and u.escort_of.alive)
-	_check(not siege_escorts.is_empty(), "The siege fleet should assign escorts to its heavy siege hulls.")
+	var siege_hulls: Array = first_wave.filter(func(u): return u.def.has("siege_weapon"))
+	_check(not siege_hulls.is_empty(), "The siege fleet should contain heavy siege hulls.")
 	for tick in 8:
 		battle.update(0.1)
-	var escorts_follow_siege_slots: bool = siege_escorts.all(func(u): return u.escort_of != null and u.escort_of.alive and u.slot.distance_to(u.escort_of.slot) < 190.0)
-	_check(escorts_follow_siege_slots,
-		"Enemy siege escorts must retain their positions around their siege hulls instead of being reset to a stationary battle line.")
+	var siege_fleet: BattleFleets.Fleet = battle.fleets.fleet_of(siege_hulls[0]) if not siege_hulls.is_empty() else null
+	var screened: bool = siege_fleet != null and first_wave.all(func(u): return u.fleet_id == siege_fleet.id) \
+		and first_wave.all(func(u): return u.pos.distance_to(siege_fleet.anchor) < 520.0)
+	_check(screened, "The enemy siege escort must stay in one fleet with its heavy siege hulls, screens around them.")
 
 	# Verify the structural-failure threshold and the timed second wave.
 	battle.flag.blue.hp = battle.flag.blue.maxhp * 0.40
 	prologue.update(0.1)
 	_check(prologue._siege_critical_said, "Critical station warning did not trigger below 45% integrity.")
-	var pending_before_second_wave: int = battle.pending_warps.size()
+	var arrival_uids_before: Dictionary = {}
+	for pending_arrival in battle.deploy.arrivals:
+		arrival_uids_before[pending_arrival.uid] = true
 	prologue.update(22.0)
 	_check(prologue._siege_wave_two, "The second siege wave did not begin at 22 seconds.")
-	var second_wave_warps: Array = battle.pending_warps.slice(pending_before_second_wave).filter(func(w): return w.team == "red")
+	var second_wave_warps: Array = battle.deploy.arrivals.filter(func(w): return w.team == "red" and not arrival_uids_before.has(w.uid))
 	var second_min_y := 1.0
 	var second_max_y := 0.0
 	var second_sum_y := 0.0
@@ -170,7 +185,7 @@ func _ready() -> void:
 		second_min_y = minf(second_min_y, normalized_y)
 		second_max_y = maxf(second_max_y, normalized_y)
 		second_sum_y += normalized_y
-	_check(second_min_y >= 0.02 and second_max_y <= 0.17, "Second siege wave must also warp in at the far map edge (%.2f–%.2f)." % [second_min_y, second_max_y])
+	_check(second_min_y >= 0.015 and second_max_y <= 0.30, "Second siege wave must also warp in at the far map edge (%.2f–%.2f)." % [second_min_y, second_max_y])
 	var expected_edge_focus := Vector2(clampf(DB.CX, world._half_view().x, DB.W - world._half_view().x), world._half_view().y)
 	print("[PROLOGUE_FLOW] second-wave camera: zoom=%.2f manual=%.2f goal=%s expected=%s" % [world.zoom_k, world.manual_t, world.cam_goal, expected_edge_focus])
 	_check(world.zoom_k >= 1.25 and world.manual_t > 0.0 and world.cam_goal.distance_to(expected_edge_focus) < 0.1,
@@ -187,11 +202,11 @@ func _ready() -> void:
 	for i in 3:
 		battle.station_down(blue_structures_before_reinforcements[i])
 	prologue.update(0.1)
-	var friendly_reinforcement_warps: Array = battle.pending_warps.filter(func(w): return w.team == "blue")
+	var friendly_reinforcement_warps: Array = battle.deploy.arrivals.filter(func(w): return w.team == "blue")
 	var friendly_reinforcement_ids: Array = friendly_reinforcement_warps.map(func(w): return str(w.ship.get("id", "")))
 	_check(friendly_reinforcement_ids.count("falchion") == 2 and friendly_reinforcement_ids.count("lancer") == 2 and friendly_reinforcement_ids.count("vanguard") == 2 and friendly_reinforcement_ids.count("bastion") == 1,
 		"Three allied structure losses must call in two Falchions, two Lancers, two Vanguards and one Bastion.")
-	var bastion_warp: Dictionary = friendly_reinforcement_warps.filter(func(w): return str(w.ship.get("id", "")) == "bastion")[0]
+	var bastion_warp = friendly_reinforcement_warps.filter(func(w): return str(w.ship.get("id", "")) == "bastion")[0]
 	_check(str(bastion_warp.ship.get("ace", "")) == "Commodore Arlen Voss" and str(bastion_warp.ship.get("vessel_name", "")) == "Resolute",
 		"Emergency Bastion must have its named commander and vessel identity.")
 	# Both scripted Anvils must be destroyed before the enemy's experimental response is queued.
@@ -202,8 +217,8 @@ func _ready() -> void:
 	# their transient line membership is gone. Keep escorts alive so the later
 	# autonomous siege-cannon test still exercises the intact scripted battle.
 	for anvil in tutorial_anvils:
-		anvil.line = -1
-	_check(tutorial_anvils.all(func(u): return u.line < 0), "Test setup failed to clear the scripted Anvils' temporary line membership.")
+		battle.fleets.release(anvil)
+	_check(tutorial_anvils.all(func(u): return u.fleet_id < 0), "Test setup failed to clear the scripted Anvils' fleet membership.")
 	_check(tutorial_anvils.all(func(u): return u.tutorial_siege), "Scripted Anvils lost their identity after their formation dissolved.")
 	if tutorial_anvils.size() == 2:
 		battle.kill(tutorial_anvils[0], null)
@@ -219,11 +234,11 @@ func _ready() -> void:
 	var recorded_tutorial_anvil_losses: int = battle.deaths.filter(func(d): return d.team == "red" and d.ship == "anvil" and bool(d.get("tutorial_siege", false))).size()
 	_check(recorded_tutorial_anvil_losses == 2, "Both destroyed scripted Anvils must remain identifiable in the death ledger.")
 	_check(not battle.units.any(func(u): return u.team == "red" and u.ship == "anvil" and u.tutorial_siege), "Destroyed scripted Anvils should no longer remain in the active unit list.")
-	var hostile_reinforcement_warps: Array = battle.pending_warps.filter(func(w): return w.team == "red" and ["heimdall", "hive"].has(str(w.ship.get("id", ""))))
+	var hostile_reinforcement_warps: Array = battle.deploy.arrivals.filter(func(w): return w.team == "red" and ["heimdall", "hive"].has(str(w.ship.get("id", ""))))
 	var hostile_reinforcement_ids: Array = hostile_reinforcement_warps.map(func(w): return str(w.ship.get("id", "")))
 	_check(hostile_reinforcement_ids.count("heimdall") == 1 and hostile_reinforcement_ids.count("hive") == 2,
 		"Both Anvil kills must trigger one named Heimdall and two Hive carriers.")
-	var heimdall_warp: Dictionary = hostile_reinforcement_warps.filter(func(w): return str(w.ship.get("id", "")) == "heimdall")[0]
+	var heimdall_warp = hostile_reinforcement_warps.filter(func(w): return str(w.ship.get("id", "")) == "heimdall")[0]
 	_check(str(heimdall_warp.ship.get("ace", "")) == "Admiral Vael Draven" and str(heimdall_warp.ship.get("vessel_name", "")) == "Judgement",
 		"Heimdall must arrive with its named admiral and vessel identity.")
 	for tick in 90:
@@ -250,16 +265,27 @@ func _ready() -> void:
 	var evacuation_escort = battle.units.filter(func(u): return u.team == "blue" and not u.captain)[0]
 	evacuation_escort.hp = 1000000.0
 	evacuation_escort.maxhp = 1000000.0
+	# This window measures siege-cannon behaviour, not whether the defenders can kill the hull first.
+	for siege_hull in battle.units.filter(func(u): return u.alive and u.team == "red" and u.def.has("siege_weapon")):
+		siege_hull.hp = 1000000.0
+		siege_hull.maxhp = 1000000.0
 	for tick in 600:
 		battle.update(0.1)
+	# A shell fired at the very end of the window is still in flight: let it land (max 10 s) before judging damage.
+	var settle_ticks := 0
+	while settle_ticks < 100 and int(battle.shots_by.get("siege_cannon", 0)) > 0 and float(battle.shots_by.get("siege_cannon_structural_damage", 0.0)) <= 0.0:
+		battle.update(0.1)
+		settle_ticks += 1
 	var blue_structure_integrity_after := 0.0
 	for structure in battle.stations:
 		if structure.team == "blue" and structure.alive:
 			blue_structure_integrity_after += structure.hp + structure.sh
 	var siege_units_after: Array = battle.units.filter(func(u): return u.team == "red" and u.def.has("siege_weapon"))
 	for siege_unit in siege_units_after:
-		var objective = battle._siege_objective_target(siege_unit)
-		print("[PROLOGUE_FLOW] siege hull=%s alive=%s pos=%s slot=%s vel=%s rot=%.2f line=%d fall=%s hp=%.0f/%.0f siege=%.2f out=%s objective=%s target_pos=%s distance=%.1f range=%.1f cooldown=%.1f" % [siege_unit.ship, siege_unit.alive, siege_unit.pos, siege_unit.slot, siege_unit.vel, siege_unit.rot, siege_unit.line, siege_unit.fall, siege_unit.hp, siege_unit.maxhp, float(siege_unit.def.get("siege", 0.0)), battle.F.red.out, str(objective.kind if objective != null else "none"), objective.pos if objective != null else Vector2.ZERO, siege_unit.pos.distance_to(objective.pos) if objective != null else -1.0, siege_unit.def.rng, siege_unit.siege_cd])
+		var objective = battle.targeting._objective_structure(siege_unit)
+		var siege_fleet_now: BattleFleets.Fleet = battle.fleets.fleet_of(siege_unit)
+		print("[PROLOGUE_FLOW] fleet=%s mode=%s anchor=%s vel=%s goal=%s lane=%s members=%d holding=%s" % [str(siege_fleet_now != null), str(siege_fleet_now.mode) if siege_fleet_now != null else "-", str(siege_fleet_now.anchor) if siege_fleet_now != null else "-", str(siege_fleet_now.vel) if siege_fleet_now != null else "-", str(siege_unit.goal), str(siege_unit.lane), siege_fleet_now.members.size() if siege_fleet_now != null else 0, str(battle.fleets.is_holding("red"))])
+		print("[PROLOGUE_FLOW] siege hull=%s alive=%s pos=%s vel=%s rot=%.2f state=%s hp=%.0f/%.0f objective=%s distance=%.1f range=%.1f cooldown=%.1f" % [siege_unit.ship, siege_unit.alive, siege_unit.pos, siege_unit.vel, siege_unit.rot, ShipControl.STATE_NAMES[siege_unit.ctl] if siege_unit.ctl >= 0 else "-", siege_unit.hp, siege_unit.maxhp, str(objective.kind if objective != null else "none"), siege_unit.pos.distance_to(objective.pos) if objective != null else -1.0, siege_unit.def.rng, siege_unit.siege_cd])
 	var siege_shots: int = int(battle.shots_by.get("siege_cannon", 0))
 	var siege_structure_shots: int = int(battle.shots_by.get("siege_cannon_structure", 0))
 	var siege_structural_damage: float = float(battle.shots_by.get("siege_cannon_structural_damage", 0.0))

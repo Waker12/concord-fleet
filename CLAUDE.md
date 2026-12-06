@@ -5,6 +5,8 @@ Battlevoid: Harbinger-style ship-to-ship combat. A finished HTML5 canvas prototy
 `art/`; a playable **Godot 4.7.2 port** lives in `godot/` (landscape on phone and PC).
 
 **Read `DEVELOPMENT_HISTORY.md` first** for the project's complete history, shipped milestones, architecture evolution and current design direction. Then read `HANDOVER.md` (current state, Ziva MCP tooling, gotchas, roadmap). Keep the history updated for meaningful milestones as required by `AGENTS.md`.
+To keep usage low, see `godot/TESTING.md` (run only the suite matching your change; `dev.sh` is quiet by default).
+**Usage rules (always):** load the `token-saver` skill at the start of every task. If a request is big (several systems, many files or deliverables), remind the user to split it into smaller sessions and propose the split before starting. End every reply that finishes a task by reminding the user to start a new session for the next task.
 Load the `space-tow-rts` skill for house rules, plus the godot-* / game-* skills in
 `.claude/skills/` for technique. **Always research first** (web) before designing new content.
 
@@ -30,6 +32,7 @@ Turrets `T(type,x,y,r,wt)`: battery, quad, artillery, pod, ion, cannon, lance, r
 flak, pd, prism, heal, dish. Engines `[x,y,w]`. `salvo` = missile/drone launch points.
 
 ## Design decisions the user has made (don't regress)
+- **Sprites: never generate or draw a sprite yourself.** When asked for a sprite, write a vivid, detailed prompt for ChatGPT to create it (top-down, nose up, symmetric, team-color zones, original design). Tracing/integrating a sprite the user supplies is fine.
 - Ships are firm: no knockback, no sprite squish. Inertia movement; turrets aim, hulls don't.
 - Formations with gaps, no stacking, back rows still fire; support stays backline; smart
   fallback/repair; outgunned fleets hold.

@@ -108,7 +108,7 @@ func _relief(dt: float) -> void:
 		var ids: Array = []
 		for u in go:
 			ids.append(u.ship)
-			sim.warp_out(u)
+			sim.deploy.withdraw(u)
 		var relief := camp._add_fleet(Campaign.TEAM_ALLY, here, ids)
 		camp._stage_fleet(relief, n.id, "reinforcement")
 		camp._log("%d allied ships assemble at %s for %s. Departure next turn; ETA %d turn%s." % [
@@ -589,7 +589,7 @@ func _sector_event() -> void:
 func _gift_wingman(sid: String, why: String) -> void:
 	camp.player.wing.append({"id": sid, "dmg": 0.0})
 	if sim.captain != null:
-		sim.spawn_group("blue", [{"id": sid, "dmg": 0.0}], sim.captain.pos.y, true, true)
+		sim.deploy.arrive("blue", [{"id": sid, "dmg": 0.0}], {"wing": true, "announce": false})
 	hud.banner("%s: %s JOINS YOUR FLEET" % [why, DB.ships[sid].name.to_upper()], Color("#1fd4c8"))
 
 ## In combat = enemy ships in the sector, or your ship took fire in the last few seconds.
