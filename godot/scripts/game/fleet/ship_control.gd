@@ -36,6 +36,13 @@ var tick_count := 0
 func _init(s) -> void:
 	sim = s
 
+## Extra weight inside a class: hulls longer than the 60 px medium reference build speed, brake, turn
+## and strafe progressively worse (sqrt of length ratio). Hulls at or under the reference keep the
+## class profile unchanged, so lights stay snappy and capitals feel heaviest.
+const MASS_REF_LEN := 60.0
+static func mass_k(u: Ent.Unit) -> float:
+	return maxf(1.0, sqrt(u.length / MASS_REF_LEN))
+
 static func profile_of(u: Ent.Unit) -> Dictionary:
 	return PROFILE[DB.ship_class(u.ship)]
 
@@ -176,7 +183,8 @@ func update_health(u: Ent.Unit, dt: float) -> void:
 func fly(u: Ent.Unit, dt: float, dest: Vector2, tg) -> void:
 	var def: Dictionary = u.def
 	var prof: Dictionary = profile_of(u)
-	var acc: float = float(def.acc) * float(prof.acc_k)
+	var mk: float = mass_k(u)
+	var acc: float = float(def.acc) * float(prof.acc_k) / mk
 	var max_v: float = float(def.sp) * 1.15 * u.sp_k * (0.6 if u.slow_t > 0.0 else 1.0)
 	if sim.stance == "retreat" and u.team == "blue" and not u.captain:
 		max_v *= 1.25
@@ -207,9 +215,9 @@ func fly(u: Ent.Unit, dt: float, dest: Vector2, tg) -> void:
 		want_rot = atan2(dv.x, -dv.y)
 	else:
 		want_rot = fwd_h
-	var turn_max: float = minf(float(def.turn), float(prof.turn)) * (1.4 if u.captain else 1.0)
+	var turn_max: float = minf(float(def.turn), float(prof.turn) / mk) * (1.4 if u.captain else 1.0)
 	var err: float = Sim.wrapa(want_rot - u.rot)
-	var ang_acc: float = float(prof.ang) * (1.4 if u.captain else 1.0)
+	var ang_acc: float = float(prof.ang) / mk * (1.4 if u.captain else 1.0)
 	# proportional-derivative heading control with a hard angular acceleration limit
 	var av_goal: float = 0.0
 	if absf(err) > 0.02:
@@ -221,7 +229,7 @@ func fly(u: Ent.Unit, dt: float, dest: Vector2, tg) -> void:
 	# ---- thrust, limited per axis: forward / reverse / lateral
 	var fv := Vector2(sin(u.rot), -cos(u.rot))
 	var lv := Vector2(cos(u.rot), sin(u.rot))
-	var tau: float = float(prof.tau)
+	var tau: float = float(prof.tau) * mk
 	var need: Vector2 = (v_des - u.vel) / tau
 	var a_f: float = clampf(need.dot(fv), -brake_decel, acc)
 	# a hull pointing well away from its path cannot use its main engines usefully

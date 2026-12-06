@@ -25,6 +25,8 @@ func _class_handling() -> void:
 		var peak_w := 0.0
 		var prev_rot := u.rot
 		var v_at_3 := 0.0
+		var cruise_t := -1.0
+		var cruise_v: float = float(u.def.sp) * 1.15 * u.sp_k * 0.8
 		for i in 900:
 			sim.update(1.0 / 30.0)
 			peak_w = maxf(peak_w, absf(angle_difference(prev_rot, u.rot)) * 30.0)
@@ -33,7 +35,9 @@ func _class_handling() -> void:
 				turned = float(i) / 30.0
 			if i == 89:
 				v_at_3 = u.vel.length()
-		stats[sid] = {"turn_t": turned if turned >= 0.0 else 99.0, "peak_w": peak_w, "v3": v_at_3}
+			if cruise_t < 0.0 and u.vel.length() >= cruise_v:
+				cruise_t = float(i) / 30.0
+		stats[sid] = {"cruise_t": cruise_t if cruise_t >= 0.0 else 99.0, "turn_t": turned if turned >= 0.0 else 99.0, "peak_w": peak_w, "v3": v_at_3}
 	print("class handling: ", stats)
 	check("class handling: turn time light < medium < large < capital",
 		stats.wasp.turn_t < stats.vanguard.turn_t and stats.vanguard.turn_t < stats.paladin.turn_t and stats.paladin.turn_t < stats.heimdall.turn_t)
@@ -41,6 +45,9 @@ func _class_handling() -> void:
 		stats.wasp.peak_w > stats.vanguard.peak_w and stats.vanguard.peak_w > stats.heimdall.peak_w)
 	check("class handling: capital is deliberate (peak turn rate under 0.5 rad/s)", stats.heimdall.peak_w < 0.5,
 		"%.2f" % stats.heimdall.peak_w)
+	check("class handling: time-to-cruise rises with hull size",
+		stats.wasp.cruise_t < stats.vanguard.cruise_t and stats.vanguard.cruise_t < stats.paladin.cruise_t and stats.paladin.cruise_t < stats.heimdall.cruise_t,
+		"%.1f %.1f %.1f %.1f" % [stats.wasp.cruise_t, stats.vanguard.cruise_t, stats.paladin.cruise_t, stats.heimdall.cruise_t])
 	check("class handling: lights reach cruise sooner than capitals", stats.wasp.v3 > stats.heimdall.v3)
 
 func _advance_and_envelopes() -> void:

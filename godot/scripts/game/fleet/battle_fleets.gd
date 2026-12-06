@@ -460,7 +460,7 @@ func _refresh_stats(f: Fleet) -> void:
 			slow = minf(slow, v)
 		if d_goal > 90.0 + u.rad:
 			lag += 1
-		acc_min = minf(acc_min, float(u.def.acc) * float(prof.acc_k))
+		acc_min = minf(acc_min, float(u.def.acc) * float(prof.acc_k) / ShipControl.mass_k(u))
 		far_x = maxf(far_x, absf(u.lane.x) + u.rad)
 		var is_siege: bool = u.def.has("siege_weapon") or int(u.def.get("siege", 0)) > 0
 		if is_siege:
