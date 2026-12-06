@@ -175,8 +175,9 @@ func cine(p: Vector2, hold := 2.6) -> void:
 	manual_t = hold
 
 func focus_front() -> void:
-	var gap: float = sim.F.red.ay - sim.F.blue.ay
-	var y: float = sim.front if absf(gap) < 480 else sim.F.blue.ay - 120.0
+	var blue_y: float = sim.fleets.team_front_y("blue")
+	var gap: float = sim.fleets.team_front_y("red") - blue_y
+	var y: float = sim.front if absf(gap) < 480 else blue_y - 120.0
 	focus(Vector2(DB.CX, y))
 
 func view_rect() -> Rect2:

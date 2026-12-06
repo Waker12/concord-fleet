@@ -206,10 +206,7 @@ func _capture_scenario(scenario: Dictionary) -> Dictionary:
 	var ship_pos := Vector2(DB.CX, 620.0)
 	var target_pos := ship_pos + Vector2(0.0, -distance)
 	var attacker: Ent.Unit = sim.spawn(team, ship_id, ship_pos, 0.0)[0]
-	attacker.has_slot = true
-	attacker.slot = ship_pos
-	attacker.hold_t = 999.0
-	attacker.hold_p = ship_pos
+	sim.ships.set_goal(attacker, ship_pos)   # pinned: a scripted hull holds its goal
 	for i in attacker.cds.size():
 		attacker.cds[i] = 0.16 + float(i) * 0.04
 
@@ -220,10 +217,7 @@ func _capture_scenario(scenario: Dictionary) -> Dictionary:
 	target.def["w"] = [{"t": "gun", "tur": 0, "cd": 999.0, "dmg": 0.0}]
 	target.cds = [999.0]
 	target.vel = Vector2.ZERO
-	target.has_slot = true
-	target.slot = target_pos
-	target.hold_t = 999.0
-	target.hold_p = target_pos
+	sim.ships.set_goal(target, target_pos)   # pinned: a scripted hull holds its goal
 	target.hp = 100000.0
 	target.maxhp = 100000.0
 	# Keep the target's real Vanguard shield capacity so leech, magnet and
@@ -246,18 +240,12 @@ func _capture_scenario(scenario: Dictionary) -> Dictionary:
 	var shield_recipient: Ent.Unit = null
 	if ship_id == "mender":
 		support_target = sim.spawn(team, "lancer", ship_pos + Vector2(52, 28), 0.0)[0]
-		support_target.has_slot = true
-		support_target.slot = support_target.pos
-		support_target.hold_t = 999.0
-		support_target.hold_p = support_target.pos
+		sim.ships.set_goal(support_target, support_target.pos)   # pinned: a scripted hull holds its goal
 		support_target.hp = support_target.maxhp * 0.38
 		support_target.sh = 0.0
 	if upgrade_id == "aegis_bulwark":
 		shield_recipient = sim.spawn(team, "lancer", ship_pos + Vector2(54, 24), 0.0)[0]
-		shield_recipient.has_slot = true
-		shield_recipient.slot = shield_recipient.pos
-		shield_recipient.hold_t = 999.0
-		shield_recipient.hold_p = shield_recipient.pos
+		sim.ships.set_goal(shield_recipient, shield_recipient.pos)   # pinned: a scripted hull holds its goal
 		shield_recipient.hp = shield_recipient.maxhp * 0.42
 		shield_recipient.sh = shield_recipient.maxsh * 0.2
 

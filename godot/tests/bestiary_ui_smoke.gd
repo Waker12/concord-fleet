@@ -73,6 +73,40 @@ func _ready() -> void:
 		if DB.ships[ship_id].parts.size() < 40:
 			_fail("Hero hull geometry did not load for " + ship_id)
 			return
+	var heimdall: Dictionary = DB.ships["heimdall"]
+	var heimdall_bounds: Dictionary = heimdall.bounds
+	var dominion_bounds: Dictionary = DB.ships["dominion"].bounds
+	var heimdall_width_ratio: float = float(heimdall_bounds.hw) / maxf(1.0, float(dominion_bounds.hw))
+	var heimdall_length: float = float(heimdall_bounds.bot) - float(heimdall_bounds.top)
+	var dominion_length: float = float(dominion_bounds.bot) - float(dominion_bounds.top)
+	var heimdall_length_ratio: float = heimdall_length / maxf(1.0, dominion_length)
+	if heimdall_width_ratio < 0.85 or heimdall_width_ratio > 0.90 or float(heimdall_bounds.top) > -87.5 or float(heimdall_bounds.bot) < 84.5:
+		_fail("Heimdall must be 85–90% of Dominion's width while retaining its long-spine silhouette.")
+		return
+	if heimdall_length_ratio < 0.97 or heimdall_length_ratio > 1.03:
+		_fail("Heimdall length must remain approximately equal to Dominion.")
+		return
+	if heimdall.parts.size() < 130 or heimdall.engines.size() != 4 or heimdall.turrets.size() != 12:
+		_fail("Heimdall concept geometry, propulsion pods or weapon hardpoints are incomplete.")
+		return
+	var bow_emitters: Array = []
+	var white_cores := 0
+	for part in heimdall.parts:
+		if str(part.get("c", "")) == "wave" and part.has("circ"):
+			bow_emitters.append(part)
+		if str(part.get("c", "")) == "W" and part.has("circ"):
+			white_cores += 1
+	if bow_emitters.size() != 1 or white_cores < 1:
+		_fail("Heimdall bow must have one recessed positron muzzle and a bright focal core.")
+		return
+	var muzzle: Dictionary = bow_emitters[0]
+	var muzzle_center: Array = muzzle.circ
+	if absf(float(muzzle_center[0])) > 0.1 or float(muzzle_center[1]) > -82.0 or float(muzzle_center[2]) < 2.3:
+		_fail("Heimdall positron muzzle is off-center or too small to read at battle scale.")
+		return
+	if heimdall.salvo.is_empty() or heimdall.salvo[0].get("pts", []).size() != 12:
+		_fail("Heimdall hull must retain all twelve paired rocket launch points.")
+		return
 	if DB.ships["tyrant"].turrets.size() != 4:
 		_fail("Tyrant's existing four flak turret mounts changed count.")
 		return

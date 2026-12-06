@@ -459,9 +459,14 @@
    "w": [
     {
      "t": "positron",
-     "cd": 17,
-     "dmg": 520,
-     "ch": 2.6
+     "cd": 24,
+     "dmg": 1800,
+     "ch": 2.6,
+     "dur": 2.4,
+     "bw": 18,
+     "hitw": 12,
+     "length": 440,
+     "dtype": "wave"
     },
     {
      "t": "missiles",
