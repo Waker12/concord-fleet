@@ -383,15 +383,12 @@ func _screen_rot() -> float:
 	return cam.rotation
 
 func _draw_body(g: CanvasItem, e, s: float, alpha := 1.0) -> void:
-	var bank_scale := 1.0
-	if e.kind == Ent.UNIT:
-		bank_scale = 1.0 - absf(e.bank) * 0.12
-	g.draw_set_transform(e.pos, e.rot, Vector2(bank_scale, 1.0))
+	# Hulls are rigid: rotation only, never a non-uniform scale (no banking squash).
+	g.draw_set_transform(e.pos, e.rot)
 	var creature: bool = e.kind == Ent.UNIT and e.ship == "kraken"
 	if creature:
 		_tentacles(g, e, s, alpha)
-	# Hull and every turret share the same subtle banking transform.
-	Art.draw(g, e.key, s, Color(1, 1, 1, alpha))
+		Art.draw(g, e.key, s, Color(1, 1, 1, alpha))
 	if e.kind == Ent.UNIT:
 		_draw_hull_damage(g, e, s, alpha)
 	if creature:
@@ -403,23 +400,22 @@ func _draw_body(g: CanvasItem, e, s: float, alpha := 1.0) -> void:
 		_station_life(g, e.sid, e.team, s, alpha, e.d)
 	elif e.kind == Ent.FLAG:
 		_station_life(g, "citadel", e.team, s, alpha, e.d)
-		g.draw_set_transform(e.pos, e.rot, Vector2(bank_scale, 1.0))
+		g.draw_set_transform(e.pos, e.rot)
 	g.draw_set_transform(Vector2.ZERO)
 
 ## Turret atlas art is rendered separately at native pixel scale so it stays crisp beside hulls.
 func _draw_turret_mounts(g: CanvasItem, e, s: float, alpha := 1.0) -> void:
-	var bank_scale := 1.0 - absf(e.bank) * 0.12 if e.kind == Ent.UNIT else 1.0
 	var mounts: Array = e.d.get("turrets", [])
 	for i in mounts.size():
 		# The original primary turret is replaced by the independent siege hardpoint.
 		if e.kind == Ent.UNIT and e.def.has("siege_weapon") and i == int(e.def.siege_weapon.get("source_turret", -1)):
 			continue
 		var tt: Dictionary = mounts[i]
-		var p: Vector2 = e.pos + Vector2(tt.x * bank_scale, tt.y).rotated(e.rot) * s
+		var p: Vector2 = e.pos + Vector2(tt.x, tt.y).rotated(e.rot) * s
 		var a: float = e.angs[i] if i < e.angs.size() else e.rot - PI / 2.0
 		var st = e.ts[i] if i < e.ts.size() else null
 		var rec: float = (st.r if st != null else 0.0) * tt.r * s * 0.4
-		g.draw_set_transform(p, a, Vector2(bank_scale, 1.0))
+		g.draw_set_transform(p, a)
 		Art.draw_offset(g, "tur:%s:barrels:%s" % [tt.type, e.team], tt.r * s, Vector2(-rec, 0), Color(1, 1, 1, alpha))
 		Art.draw(g, "tur:%s:top:%s" % [tt.type, e.team], tt.r * s, Color(1, 1, 1, alpha))
 	g.draw_set_transform(Vector2.ZERO)
