@@ -6,6 +6,7 @@ Battlevoid: Harbinger-style ship-to-ship combat. A finished HTML5 canvas prototy
 
 **Read `DEVELOPMENT_HISTORY.md` first** for the project's complete history, shipped milestones, architecture evolution and current design direction. Then read `HANDOVER.md` (current state, Ziva MCP tooling, gotchas, roadmap). Keep the history updated for meaningful milestones as required by `AGENTS.md`.
 To keep usage low, see `godot/TESTING.md` (run only the suite matching your change; `dev.sh` is quiet by default).
+**Usage rules (always):** load the `token-saver` skill at the start of every task. If a request is big (several systems, many files or deliverables), remind the user to split it into smaller sessions and propose the split before starting. End every reply that finishes a task by reminding the user to start a new session for the next task.
 Load the `space-tow-rts` skill for house rules, plus the godot-* / game-* skills in
 `.claude/skills/` for technique. **Always research first** (web) before designing new content.
 
