@@ -39,7 +39,7 @@ jobs:
             scene: res://tests/movement_trace_test.tscn
             timeout: 120
             parse_smoke: false
-          - name: Ship controller: class handling, separation, siege
+          - name: "Ship controller: class handling, separation, siege"
             scene: res://tests/fleet_movement_test.tscn
             timeout: 120
             parse_smoke: false
@@ -47,7 +47,7 @@ jobs:
             scene: res://tests/fleet_formation_test.tscn
             timeout: 120
             parse_smoke: false
-          - name: Deployment: reservations, arrivals, warp-out ledger
+          - name: "Deployment: reservations, arrivals, warp-out ledger"
             scene: res://tests/deployment_test.tscn
             timeout: 120
             parse_smoke: false
