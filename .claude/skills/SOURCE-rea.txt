@@ -1,2 +1,2 @@
 Skill reverse-engineer-anything copied from rea-agents 7.0.0 (https://github.com/morluto/rea), MIT licence (LICENSE-rea).
-The MCP server is registered in /.mcp.json via npx rea-agents@7.0.0. To update: bump the version there and re-copy the skill from `rea setup`.
+The MCP server is registered in /.mcp.json and launched by tools/re/rea-mcp.mjs (rea-agents@7.0.0). To update: bump REA_VERSION there and re-copy the skill from `rea setup`.

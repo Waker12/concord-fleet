@@ -11,3 +11,6 @@
 .claude/settings.local.json
 # test screenshots
 godot/tests/out/
+
+# APK reverse-engineering tools (tools/re/install.sh)
+/.tools/

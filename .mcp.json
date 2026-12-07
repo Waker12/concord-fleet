@@ -5,11 +5,9 @@
       "url": "http://127.0.0.1:7012/api/mcp"
     },
     "rea": {
-      "command": "npx",
+      "command": "node",
       "args": [
-        "-y",
-        "rea-agents@7.0.0",
-        "mcp"
+        "tools/re/rea-mcp.mjs"
       ]
     }
   }
