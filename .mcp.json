@@ -3,6 +3,14 @@
     "ziva-godot": {
       "type": "http",
       "url": "http://127.0.0.1:7012/api/mcp"
+    },
+    "rea": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "rea-agents@7.0.0",
+        "mcp"
+      ]
     }
   }
 }
