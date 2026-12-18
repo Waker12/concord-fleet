@@ -60,9 +60,9 @@ flak, pd, prism, heal, dish. Engines `[x,y,w]`. `salvo` = missile/drone launch p
 Playable port exists: see `godot/README.md` for layout, controls and tests. The HTML prototype stays the
 data source (`node godot/tools/export_data.js`, `python3 godot/tools/gen_sfx.py`). Before changing Godot
 code, run `godot --headless --path godot res://tests/sim_test.tscn` and keep it passing.
-Campaign state now supports manual save slots, autosave and rotating checkpoints; tactical state is written
-back before saves and campaign RNG state is restored exactly. Refit and shipyard previews include hull
-hardpoints. Known gaps: matches against an idle player can stall past 10 min (same as the prototype); hull
+The game is **skirmish only** (the tug-of-war mode). The old solar campaign (galaxy map, strategic war,
+missions, saves, prologue, battle director) was removed in Dec 2026 and is kept, unbuilt, in
+`archive/campaign/` (see its README); do not re-add campaign code to `godot/`. Known gaps: matches against an idle player can stall past 10 min (same as the prototype); hull
 lighting is vertex-gradient (no per-pixel normal maps); no music or replay yet. Touch, audio, browser and
 device-performance behavior still require manual validation.
 

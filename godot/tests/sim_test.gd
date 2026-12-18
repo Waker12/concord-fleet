@@ -64,7 +64,7 @@ func _ready() -> void:
 	if not fx_lifecycle_ok:
 		fails += 1
 	# Every game script must compile (the headless sims never load the UI scripts on their own).
-	for path in ["res://scripts/main.gd", "res://scripts/ui/hud.gd", "res://scripts/ui/menus.gd", "res://scripts/ui/ui.gd", "res://scripts/game/world.gd", "res://scripts/game/fx.gd", "res://scripts/game/sim.gd", "res://scripts/art/painter.gd", "res://scripts/art/art.gd", "res://scripts/campaign/campaign.gd", "res://scripts/campaign/starmap.gd", "res://scripts/campaign/bridge.gd", "res://scripts/campaign/transit.gd", "res://scripts/campaign/engineering.gd", "res://scripts/campaign/missions.gd", "res://scripts/game/director.gd", "res://scripts/ui/glyph.gd", "res://scripts/ui/comms.gd"]:
+	for path in ["res://scripts/main.gd", "res://scripts/ui/hud.gd", "res://scripts/ui/menus.gd", "res://scripts/ui/ui.gd", "res://scripts/game/world.gd", "res://scripts/game/fx.gd", "res://scripts/game/sim.gd", "res://scripts/art/painter.gd", "res://scripts/art/art.gd", "res://scripts/game/engineering.gd", "res://scripts/ui/glyph.gd", "res://scripts/ui/comms.gd"]:
 		var sc = load(path)
 		if sc == null or not sc.can_instantiate():
 			printerr("script failed to compile: " + path)
@@ -123,7 +123,7 @@ func _ready() -> void:
 	print("outgunned hold doctrine: 70 percent trigger / 80 percent resume / no-enemy release=%s" % ratio_rules_ok)
 	if not ratio_rules_ok:
 		fails += 1
-	# Campaign attackers use the same doctrine: a side that is outgunned holds, and arriving
+	# Scenario attackers use the same doctrine: a side that is outgunned holds, and arriving
 	# reinforcements restore its willingness to advance (with hysteresis, both factions alike).
 	var doctrine_probe := Sim.new("normal", false, {"blue_flag": false, "red_flag": false,
 		"blue": [], "red": [], "lane": DB.H0, "width": DB.W0, "disable_director": true, "eng": {}})
@@ -434,25 +434,22 @@ func _ready() -> void:
 	print("benchmark selective atlas bake: complete roster, flagship, turrets and field rocks=%s" % benchmark_art_ok)
 	if not benchmark_art_ok:
 		fails += 1
-	# Memory: a finished battle must release everything once disposed. A campaign battle (director, queued FX
+	# Memory: a finished battle must release everything once disposed. A skirmish battle (queued FX
 	# callbacks, ships targeting ships, signals) used to strand 40-60 objects per battle through RefCounted cycles.
 	# A warm-up battle first: lazily built static caches (lookup tables, portraits) are allocated once, not leaked.
-	var warm_camp := Campaign.new(4)
-	var warm_sim: Sim = CampaignBridge.make_sim(warm_camp, "normal")
+	var warm_sim := Sim.new("normal")
 	for i in 30 * 20:
 		warm_sim.update(1.0 / 30.0)
 	warm_sim.dispose()
 	warm_sim = null
-	warm_camp = null
 	var leak_base := int(Performance.get_monitor(Performance.OBJECT_COUNT))
 	for leak_round in 2:
-		var leak_camp := Campaign.new(5 + leak_round)
-		var leak_sim: Sim = CampaignBridge.make_sim(leak_camp, "normal")
+		var leak_sim := Sim.new("normal")
 		for i in 30 * 20:
 			leak_sim.update(1.0 / 30.0)
 		leak_sim.dispose()
 	var leak_left := int(Performance.get_monitor(Performance.OBJECT_COUNT)) - leak_base
-	print("battle disposal: %d objects left after two disposed campaign battles" % leak_left)
+	print("battle disposal: %d objects left after two disposed skirmish battles" % leak_left)
 	if leak_left > 0:
 		printerr("disposed battles leaked %d objects" % leak_left)
 		fails += 1

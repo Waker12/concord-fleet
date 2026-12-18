@@ -1136,41 +1136,9 @@ func _draw_over(g: CanvasItem) -> void:
 	if sim != null:
 		sim.fx.draw_over(g)
 
-## Director visuals: sector hazards, burning capitals, ace tags, arrows to off-screen arrivals.
+## Battle visuals: warp-out ghosts, battle damage, burning capitals, ace tags, arrows to off-screen arrivals.
 func _draw_chaos(g: CanvasItem) -> void:
-	var dr: Director = sim.director
 	var vr := view_rect()
-	if dr != null:
-		match dr.hazard:
-			"nebula":
-				for i in 7:
-					var hp := Vector2(fposmod(i * 211.0 + time * 6.0, DB.W + 300.0) - 150.0, DB.H * (0.1 + i * 0.13))
-					g.draw_texture_rect(Art.dot, Rect2(hp - Vector2(220, 220), Vector2(440, 440)), false, Color(0.55, 0.35, 0.9, 0.1))
-			"gravity":
-				for i in 10:
-					var gy: float = fposmod(i * 190.0 - time * 30.0, DB.H)
-					var gx: float = DB.W - 18.0 + sin(time * 2.0 + i) * 3.0
-					g.draw_polyline(PackedVector2Array([Vector2(gx - 8, gy - 9), Vector2(gx, gy), Vector2(gx - 8, gy + 9)]), Color(0.75, 0.6, 1.0, 0.25), 1.5)
-		if dr.flare_y >= 0.0:
-			var fy: float = dr.flare_y
-			g.draw_rect(Rect2(-300, fy - 40, DB.W + 600, 80), Color(1.0, 0.62, 0.25, 0.12))
-			g.draw_rect(Rect2(-300, fy - 10, DB.W + 600, 20), Color(1.0, 0.8, 0.45, 0.22))
-			g.draw_line(Vector2(-300, fy), Vector2(DB.W + 300, fy), Color(1.0, 0.92, 0.7, 0.55), 2.0)
-		if dr.ion_on > 0.0:
-			g.draw_rect(vr, Color(0.45, 0.5, 1.0, 0.05 + 0.03 * sin(time * 9.0)))
-			for k in 3:
-				if randf() < 0.5:
-					var a := vr.position + Vector2(randf() * vr.size.x, randf() * vr.size.y)
-					var pts := PackedVector2Array([a])
-					for j in 5:
-						a += Vector2(randf_range(-30, 30), randf_range(-30, 30))
-						pts.append(a)
-					g.draw_polyline(pts, Color(0.65, 0.7, 1.0, 0.55), 1.2)
-		for r in dr.rocks:
-			if _vis(r.pos):
-				g.draw_set_transform(r.pos, r.rot)
-				Art.draw(g, "rock:%d" % r.seed, 1.0)
-				g.draw_set_transform(Vector2.ZERO)
 	# jumping out: motion-blur ghosts stretch ahead of the hull as it spools up
 	for u in sim.units:
 		if u.leave_t < 0.0 or not _vis(u.pos, u.length * 3.0):

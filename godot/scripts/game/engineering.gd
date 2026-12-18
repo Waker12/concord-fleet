@@ -1,7 +1,7 @@
 class_name Engineering
 extends RefCounted
 ## Your ship's refit: hardpoints, modules, hull tiers (paid in tech) and the cargo hold.
-## State is a plain Dictionary kept by the Campaign: {tier, w: [module ids], u: [module ids], cargo: [module ids]}.
+## The captain's refit state, a plain Dictionary: {tier, w: [module ids], u: [module ids], cargo: [module ids]}.
 ## Modules come from salvage crates and allied-base shops. Weapon modules add a real turret (or launch tube)
 ## at their hardpoint, so the refit shows on the sprite; utility modules change stats (some add a small mount).
 

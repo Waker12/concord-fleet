@@ -779,7 +779,7 @@ func withdraw(u: Ent.Unit, reason := "jump") -> void:
 	u.leave_t = 0.0   # the jump drive spools: the ship surges forward and stretches before it vanishes
 	sim.fleets.release(u)
 	if reason == "retreat":
-		departed.append({"team": u.team, "id": u.ship, "dmg": Campaign.ship_hp(u.ship) * (1.0 - u.hp / maxf(1.0, u.maxhp)),
+		departed.append({"team": u.team, "id": u.ship, "dmg": (float(DB.U.get(u.ship, {}).get("hp", 300)) + float(DB.U.get(u.ship, {}).get("sh", 0))) * (1.0 - u.hp / maxf(1.0, u.maxhp)),
 			"ace": u.ace, "vessel_name": u.vessel_name, "fleet_tag": u.fleet_tag})
 	if sim.vis(u.pos):
 		sim.fx.snd("warp_in", u.pos)

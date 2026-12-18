@@ -33,7 +33,6 @@ const NAMED_VESSELS := ["Spirit of Fire", "Light Eater", "The Eternity", "Oath o
 const DEFENSE_BATTERY_DAMAGE := 150.0
 const DEFENSE_BATTERY_COOLDOWN := 7.2
 const DEFENSE_BATTERY_SPLASH := 18.0
-var director: Director = null      # campaign only: surprises, hazards, morale
 var heat := 0.0                    # recent damage dealt (how hot the fight is)
 var range_k := 1.0                 # weapon range factor (nebula, ion storm)
 var callouts: Array = []           # off-screen arrivals to point at: {pos, col, t}
@@ -129,12 +128,10 @@ var wcd = {"blue": {}, "red": {}}
 var pending = {"blue": false, "red": false}
 var over = ""
 ## Release a finished battle. A Sim is RefCounted, and a battle forms reference cycles that keep it alive after
-## it is dropped: the director points back at the sim, queued FX callbacks / beams / missile homing capture the
+## it is dropped: queued FX callbacks / beams / missile homing capture the
 ## sim and its ships, ships point at ships (targets, escorts), and signals hold lambdas. Call this when a battle
 ## is replaced or a test/benchmark is done with it; the sim must not be updated afterwards.
 func dispose() -> void:
-	if director != null:
-		director.sim = null
 	fx.clear()
 	# Every entity drops its references to other objects (targets, escorts, drone owners, point-defense locks...).
 	for group in [units, drones, stations, miners, builders, mines]:
@@ -265,19 +262,6 @@ func _init(difficulty := "normal", with_captain := true, config := {}) -> void:
 	flag["civ"] = cf
 	if use_captain and not cfg.has("arrive"):
 		spawn_captain()
-	if campaign and not cfg.get("disable_director", false):
-		director = Director.new(self, str(cfg.get("hazard", "")))
-		director.phase = int(cfg.get("phase", 0))
-		if cfg.get("rift", false):
-			director.setup_rift()
-		if cfg.get("colony", false):
-			director.setup_colony(cfg.get("colony_state", {}))
-		if cfg.get("hideout", false):
-			director.setup_hideout()
-		if cfg.get("convoy", false):
-			director.setup_convoy()
-		for i in int(cfg.get("blackboxes", 0)):
-			loot.append({"pos": Vector2(randf_range(60.0, DB.W - 60.0), randf_range(DB.H * 0.25, DB.H * 0.6)), "vel": Vector2.ZERO, "kind": "blackbox", "amt": 0, "t": -999.0})
 	for sp in ([] if campaign else RELAY_SPOTS):
 		var relay_x: float = DB.CX + (float(sp[0]) - DB.W0 * 0.5) * DB.W / DB.W0
 		relays.append({"pos": Vector2(relay_x, sp[1]), "prog": 0.0, "owner": "", "contested": false})
@@ -2519,8 +2503,6 @@ func update(dt: float) -> void:
 	for c in callouts:
 		c.t -= dt
 	callouts = callouts.filter(func(c): return c.t > 0.0)
-	if director != null:
-		director.update(dt)
 	deploy.update(dt)
 	for r in research:
 		r.t += dt

@@ -1,5 +1,19 @@
 # Concord Fleet
 
+## 18 December 2026 — Solar campaign archived; the game is skirmish only
+
+- Direction change from the user: drop the galaxy map / multi-system war and focus on the tug-of-war skirmish.
+- Moved the campaign layer to `archive/campaign/` (ignored by Godot): starmap, transit, strategic turns and AI,
+  missions, bridge, prologue, SaveManager autoload, battle director, their tests and docs, plus snapshots of the
+  shared files as they were. `engineering.gd` moved to `scripts/game/` (the skirmish captain still uses it).
+- `main.gd` (889 → 262 lines), `menus.gd` and `hud.gd` (2135 → 972 lines) are skirmish only: the start
+  screen leads with "Start skirmish"; refit, fleet, missions, station hub, shop, distress and starmap UI are gone.
+- Fixed a stale-HUD script error on returning to the main menu.
+- Kept for a later cleanup: the sim's config-driven node-battle mode (tests use it as a sandbox), salvage and
+  loot paths, pirate/Old One/civ teams.
+- Tests: check, combat, deployment, formation, movement, shipmove, bestiary and audio pass; CI matrix drops the
+  five archived suites.
+
 ## 5 December 2026 — Phone pixel-ratio cap shipped (#99)
 
 PR #99 is merged to main as daf47b45dda943cb1d9f6c59fdb772859eff0283. Production workflow 47499535200 passed Web export, the QA suites, performance benchmark and GitHub Pages publishing. The cap exposes window.__cfPixelRatioCap for browser-console inspection. The iPhone 15/vivo V27 ratio examples in the PR were simulated user-agent checks; physical-device stability and sharpness still require the phone playtest checklist. This corrects the earlier open-PR status recorded when the checklist was first drafted.
