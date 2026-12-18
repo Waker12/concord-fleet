@@ -21,8 +21,8 @@ When a task changes a player-visible system, architecture, platform support, imp
 
 | Lane | Primary ownership | Avoid editing without coordination |
 |---|---|---|
-| Combat and simulation | `godot/scripts/game/**`, combat-specific tests | Campaign bridge, shared DB, `main.gd` |
-| UI and presentation | `godot/scripts/ui/**`, UI smoke tests | Simulation state, campaign rules, `main.gd` |
+| Combat and simulation | `godot/scripts/game/**`, combat-specific tests | Shared DB, `main.gd` |
+| UI and presentation | `godot/scripts/ui/**`, UI smoke tests | Simulation state, skirmish rules, `main.gd` |
 | Art and content data | `art/**`, generated `godot/data/**`, asset tools | Generated data must be regenerated from its source; never hand-edit generated JSON |
 | Performance and QA | `godot/tests/**`, `godot/tools/**`, benchmark fixtures | Production gameplay files except for a separately approved fix |
 | Integration owner | `godot/scripts/main.gd`, shared interfaces, `godot/scripts/core/db.gd`, project settings, CI workflows | Owns cross-lane changes and resolves integration conflicts |

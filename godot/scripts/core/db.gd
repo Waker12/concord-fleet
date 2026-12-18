@@ -5,7 +5,7 @@ extends Node
 const W0 := 520.0         # reference width used by authored positions and field data
 var W := 1800.0           # standard tactical arena width; battles are square
 const H0 := 1800.0        # standard tactical arena length
-var H := 1800.0           # this battle's square arena length (campaign: 1440 or 1050)
+var H := 1800.0           # this battle's square arena length
 const WAVE := 20.0        # seconds per round: every dock launches together at the start of a round
 const OT_ROUND := 8        # overtime: from this round on, structures and flagships take more damage
 const OT_STEP := 0.2       # +20% per round past OT_ROUND
@@ -114,7 +114,6 @@ const TEAMS := {
 	"red": {"t": Color("#ff5d4d"), "l": Color("#ffbcb2"), "d": Color("#8a1f17"), "e": Color("#ffa06a")},
 	"pirate": {"t": Color("#c6d84a"), "l": Color("#eef7b0"), "d": Color("#4d5a12"), "e": Color("#d8ff6a")},
 	"green": {"t": Color("#5be08a"), "l": Color("#c4ffd6"), "d": Color("#1d6b3a"), "e": Color("#8fffb0")},
-	"civ": {"t": Color("#e8dcb0"), "l": Color("#fff8e0"), "d": Color("#6a6044"), "e": Color("#ffe8a0")},
 	"old": {"t": Color("#b040ff"), "l": Color("#e6b3ff"), "d": Color("#3a1050"), "e": Color("#d070ff")},
 }
 ## Rust Clan hulls: grimy gunmetal and rust brown instead of clean grey.

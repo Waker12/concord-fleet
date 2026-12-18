@@ -16,9 +16,12 @@ The game now focuses on the skirmish tug-of-war mode. Everything below was moved
 | `godot/docs/OPENING_CAMPAIGN.md` | Opening campaign design |
 | `godot/original_shared/` | Snapshots of shared files (`main.gd`, `hud.gd`, `menus.gd`, `sim.gd`, `world.gd`, fleet scripts, `project.godot`, `dev.sh`, `TESTING.md`) **as they were with the campaign wired in**, for anyone restoring it |
 
-Still in the game and used by skirmish: `godot/scripts/game/engineering.gd` (the captain's loadout),
-the sim's config-driven "node battle" mode (`Sim.campaign`, used by tests as a sandbox), captain,
-wingmen, loot and salvage code paths in `sim.gd`. Those leftovers are candidates for a later cleanup.
+Still in the game and used by skirmish: `godot/scripts/game/engineering.gd` (the captain's loadout) and the
+captain / wingmen code in `sim.gd`. The sim's config-driven sandbox (formerly `Sim.campaign`, the "node battle"
+mode) is now `Sim.scenario` and only the tests use it. A follow-up cleanup (18 Dec 2026) removed the remaining
+campaign leftovers from `godot/` (salvage, loot, tutorial flags, campaign base clusters, pirate / Old One /
+civilian sim teams, campaign deployment entry points, unused comms lines); the snapshots in
+`original_shared/` still show them.
 
 To restore the campaign, start from `original_shared/` and move the scripts back; git history has the
 exact last working state (the commit before "Archive the solar campaign").

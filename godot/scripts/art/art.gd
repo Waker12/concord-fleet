@@ -53,7 +53,7 @@ func bake_all(benchmark_ship_ids: Array = []) -> void:
 	var bake_started_usec := Time.get_ticks_usec()
 	var jobs: Array = []
 	var benchmark_mode: bool = not benchmark_ship_ids.is_empty()
-	var teams: Array = ["blue", "red"] if benchmark_mode else ["blue", "red", "pirate", "old", "civ", "green"]
+	var teams: Array = ["blue", "red"] if benchmark_mode else ["blue", "red", "pirate", "old", "green"]
 	for team in teams:
 		if benchmark_mode:
 			for ship_id_value in benchmark_ship_ids:
@@ -75,16 +75,12 @@ func bake_all(benchmark_ship_ids: Array = []) -> void:
 			var oldone: bool = ["kraken", "brood"].has(id)
 			if (team == "old") != oldone:
 				continue
-			if team == "civ":
-				if id == "mender":
-					jobs.append(_hull_job("ship:" + id + ":" + team, DB.ships[id], team))
-				continue
 			var pir: bool = ["gnat", "jackal", "magpie", "torch", "scrapmother", "maw"].has(id)
 			if (team == "pirate") != pir and not (team == "pirate" and ["paladin", "bastion", "fighter", "bombercraft"].has(id)):
 				continue
 			jobs.append(_hull_job("ship:" + id + ":" + team, DB.ships[id], team))
 		for id in DB.stations.keys():
-			if team == "pirate" or (team == "old") != (id == "rift") or (team == "civ" and not ["outpost", "miningdock"].has(id)):
+			if team == "pirate" or (team == "old") != (id == "rift"):
 				continue
 			jobs.append(_hull_job("st:" + id + ":" + team, DB.stations[id], team))
 		for t in DB.TL.keys():

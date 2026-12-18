@@ -26,9 +26,9 @@ Mark each item **PASS**, **ISSUE**, or **NOT TESTED**. An issue needs a short de
 1. Set the phone to landscape and open the production URL in Safari (iPhone) or Chrome (vivo).
 2. Start a stopwatch when navigation begins. Record the time until the main menu is interactive. Note any long black screen, Godot splash freeze, “Assembling fleet” stall, reload or tab closure.
 3. Tap the game to start. Confirm the menu responds and audio can start after the user gesture.
-4. Start a campaign/battle. Confirm the battlefield, ships, HUD and controls all appear.
+4. Start a skirmish. Confirm the battlefield, ships, HUD and controls all appear.
 5. Reload once and repeat. Record whether the second load is faster, slower or less reliable.
-6. Play for at least 10 minutes, then leave the battle and enter another battle/sector if the campaign permits. Watch for rising load time, UI slowdown, tab reloads or browser crashes.
+6. Play for at least 10 minutes, then return to the menu and start another skirmish. Watch for rising load time, UI slowdown, tab reloads or browser crashes.
 7. If “WebGL context lost, please reload page” appears, stop and record exactly when it happened. Do not immediately retry repeatedly. Capture the battle phase, approximate ship count, visible effects, time since load, device temperature and any console errors. Reload once and record whether the game recovers.
 
 **Loading/stability result:** PASS / ISSUE / NOT TESTED  

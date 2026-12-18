@@ -80,7 +80,7 @@ class Unit extends Body:
 	var has_goal := false
 	var lane := Vector2.ZERO   # lane offset inside the owning fleet's frame (x lateral, y distance behind)
 	var fleet_id := -1         # BattleFleets fleet that owns this ship's goal (-1: none)
-	var scripted := false      # a director brain (pirates, old ones, convoy, derelicts) owns the goal
+	var scripted := false      # flown to a fixed goal outside any fleet
 	var regroup := false       # damaged: falling back behind the line to repair
 	var obj = null             # structural objective of a siege hull (its spinal weapon target)
 	var tgt: Body = null
@@ -103,7 +103,6 @@ class Unit extends Body:
 	var captain := false       # the player's own ship
 	var wing := false          # one of the captain's recruited wingmen (flies with the captain)
 	var od_t := 0.0            # Overdrive time left
-	var tutorial_siege := false # scripted prologue siege hull; independent of temporary formation membership
 	var size := "m"
 	var ace := ""              # named commander / ace (gold tag, tougher, drops a bounty)
 	var vessel_name := ""      # individual ship name; deliberately separate from its commander
@@ -112,10 +111,9 @@ class Unit extends Body:
 	var wdis: Array = []       # weapon indices knocked out
 	var slow_t := 0.0          # harpooned: slowed while > 0
 	var fire_t := 0.0          # burning (plasma flamer): hull damage over time while > 0
-	var convoy := false        # escort-mission freighter (not part of any formation)
 	var wslot := -1            # wingman: its slot in your fleet formation (Sim.WING_SLOTS)
 	var woff := Vector2.INF    # wingman: custom offset from your ship (set by dragging in the Fleet panel)
-	var fleet_tag := -1        # campaign fleet this ship belongs to (MCV task groups keep their identity)
+	var fleet_tag := -1        # deploy tag of the fleet this ship arrived with
 	var leave_t := -1.0        # >= 0 while jumping out of the sector
 
 class Station extends Body:

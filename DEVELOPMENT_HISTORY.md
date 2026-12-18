@@ -1,5 +1,28 @@
 # Concord Fleet
 
+## 18 December 2026 — Campaign leftovers removed from `godot/`
+
+- Follow-up to the archive below; `godot/` now carries only the tug-of-war skirmish.
+- `Sim.campaign` (and `campaign_engagement` / `campaign_blue_points` / `campaign_red_points`) became `Sim.scenario`,
+  the config-driven sandbox the tests build with `Sim.new(diff, captain, {...})`; the config key is `"scenario"`.
+  Scenario structures and flagships use the skirmish slots and positions; `tutorial_aggressive` is now `aggressive`.
+- Removed from `sim.gd` (3045 → 2685 lines): campaign base clusters and `CAMP_SLOTS`, the tutorial slot layout and
+  sensor flag, salvage / loot / black boxes / wrecks, campaign ace rolls, Concordia sector claiming, recruit /
+  defect / refit, director bookkeeping (convoy, rift, Old One, Maw, aces down, `deaths`), the `assist` signal and
+  the pirate / Old One / civilian sim teams (no skirmish path spawned them once `director.gd` was archived).
+- `deployment.gd` (806 → 679 lines): dropped the captain jump, wing reconcile, ledger write-back, `campaign_entry`,
+  `cancel_group`, the director "scripted" and `tutorial_siege` options. `reconcile`, `cancel_tag` and
+  `cancel_unless_local` stay (deployment tests use them).
+- `world.gd` lost the loot, wreck and tutorial-waypoint drawing; the atlas no longer bakes civilian hulls (pirate
+  and Old One hulls stay: the bestiary shows them). `comms.gd` keeps the four line sets the sim emits (`ace`,
+  `ally_ace`, `big_arrive_ally`, `big_arrive_enemy`); `portrait.gd` only blue / red faces.
+- Docs: HANDOVER.md and NEXT_SESSIONS.md rewritten around the skirmish; campaign tasks 3 and 18 removed from
+  `copilot-task.yml`; README, Copilot instructions, agent workflow and docs no longer describe a campaign.
+- Found, not changed: the skirmish `main.gd` never connected `sim.comms`, `announce`, `slowmo`, `cinematic` or
+  `intel`, so the comms box and banners stay silent in a skirmish (listed as the next session).
+- Tests (Windows, Godot 4.7.2): `dev.sh check`; combat, deployment, formation, movement, shipmove, bestiary and
+  audio pass; a headless boot of `scenes/main.tscn` (menu → skirmish → restart → menu) logs no SCRIPT ERROR.
+
 ## 18 December 2026 — Solar campaign archived; the game is skirmish only
 
 - Direction change from the user: drop the galaxy map / multi-system war and focus on the tug-of-war skirmish.

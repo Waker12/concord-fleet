@@ -126,7 +126,7 @@ func _ready() -> void:
 	# Scenario attackers use the same doctrine: a side that is outgunned holds, and arriving
 	# reinforcements restore its willingness to advance (with hysteresis, both factions alike).
 	var doctrine_probe := Sim.new("normal", false, {"blue_flag": false, "red_flag": false,
-		"blue": [], "red": [], "lane": DB.H0, "width": DB.W0, "disable_director": true, "eng": {}})
+		"blue": [], "red": [], "lane": DB.H0, "width": DB.W0, "eng": {}})
 	var doctrine_blue: Ent.Unit = doctrine_probe.spawn("blue", "vanguard", Vector2(DB.CX, DB.H * 0.72), 0.0)[0]
 	var doctrine_red: Ent.Unit = doctrine_probe.spawn("red", "vanguard", Vector2(DB.CX, DB.H * 0.28), PI)[0]
 	doctrine_blue.hp = 100.0
@@ -134,7 +134,7 @@ func _ready() -> void:
 	doctrine_red.hp = 69.0
 	doctrine_red.sh = 0.0
 	doctrine_probe.fleets._refresh_hold()
-	var red_holds_in_campaign: bool = doctrine_probe.fleets.is_holding("red")
+	var red_holds_in_scenario: bool = doctrine_probe.fleets.is_holding("red")
 	doctrine_red.hp = 75.0
 	doctrine_probe.fleets._refresh_hold()
 	var red_waits_for_more_support: bool = doctrine_probe.fleets.is_holding("red")
@@ -146,8 +146,8 @@ func _ready() -> void:
 	doctrine_probe.fleets._refresh_hold()
 	var blue_holds_symmetrically: bool = doctrine_probe.fleets.is_holding("blue")
 	print("symmetric battle doctrine: red attacker holds=%s, waits below resume margin=%s, resumes with reinforcements=%s, blue holds=%s" % [
-		red_holds_in_campaign, red_waits_for_more_support, red_rejoins_when_reinforced, blue_holds_symmetrically])
-	if not red_holds_in_campaign or not red_waits_for_more_support or not red_rejoins_when_reinforced or not blue_holds_symmetrically:
+		red_holds_in_scenario, red_waits_for_more_support, red_rejoins_when_reinforced, blue_holds_symmetrically])
+	if not red_holds_in_scenario or not red_waits_for_more_support or not red_rejoins_when_reinforced or not blue_holds_symmetrically:
 		fails += 1
 	# Adaptive presentation limits must never discard callback-driven weapon effects.
 	var saved_tier: int = BattlePerf.tier
@@ -471,7 +471,7 @@ func _ready() -> void:
 	if not positron_config_ok:
 		fails += 1
 
-	var positron_single := Sim.new("normal", false, {"campaign": true, "blue_flag": false, "red_flag": false})
+	var positron_single := Sim.new("normal", false, {"scenario": true, "blue_flag": false, "red_flag": false})
 	var positron_single_ship: Ent.Unit = positron_single.spawn("blue", "heimdall", Vector2(DB.CX, 1100.0), 0.0)[0]
 	var positron_capital: Ent.Unit = positron_single.spawn("red", "dominion", Vector2(DB.CX, 700.0), PI)[0]
 	positron_single_ship.vel = Vector2.ZERO
@@ -490,7 +490,7 @@ func _ready() -> void:
 		fails += 1
 	positron_single.dispose()
 
-	var positron_sweep := Sim.new("normal", false, {"campaign": true, "blue_flag": false, "red_flag": false})
+	var positron_sweep := Sim.new("normal", false, {"scenario": true, "blue_flag": false, "red_flag": false})
 	var positron_sweep_ship: Ent.Unit = positron_sweep.spawn("blue", "heimdall", Vector2(DB.CX, 1100.0), -0.14)[0]
 	positron_sweep_ship.vel = Vector2.ZERO
 	var sweep_targets: Array = []
@@ -519,7 +519,7 @@ func _ready() -> void:
 		fails += 1
 	positron_sweep.dispose()
 
-	var positron_cluster := Sim.new("normal", false, {"campaign": true, "blue_flag": false, "red_flag": false})
+	var positron_cluster := Sim.new("normal", false, {"scenario": true, "blue_flag": false, "red_flag": false})
 	var positron_cluster_ship: Ent.Unit = positron_cluster.spawn("blue", "heimdall", Vector2(DB.CX, 1100.0), 0.0)[0]
 	positron_cluster_ship.vel = Vector2.ZERO
 	var clustered_targets: Array = []
@@ -545,7 +545,7 @@ func _ready() -> void:
 		fails += 1
 	positron_cluster.dispose()
 
-	var positron_abort := Sim.new("normal", false, {"campaign": true, "blue_flag": false, "red_flag": false})
+	var positron_abort := Sim.new("normal", false, {"scenario": true, "blue_flag": false, "red_flag": false})
 	var abort_ship: Ent.Unit = positron_abort.spawn("blue", "heimdall", Vector2(DB.CX, 1100.0), 0.0)[0]
 	var abort_target: Ent.Unit = positron_abort.spawn("red", "dominion", Vector2(DB.CX, 700.0), PI)[0]
 	positron_abort.fire_weapon(abort_ship, abort_ship.def.w[0], abort_target)
@@ -558,7 +558,7 @@ func _ready() -> void:
 		fails += 1
 	positron_abort.dispose()
 
-	var positron_interrupt := Sim.new("normal", false, {"campaign": true, "blue_flag": false, "red_flag": false})
+	var positron_interrupt := Sim.new("normal", false, {"scenario": true, "blue_flag": false, "red_flag": false})
 	var interrupt_ship: Ent.Unit = positron_interrupt.spawn("blue", "heimdall", Vector2(DB.CX, 1100.0), 0.0)[0]
 	var interrupt_target: Ent.Unit = positron_interrupt.spawn("red", "dominion", Vector2(DB.CX, 700.0), PI)[0]
 	positron_interrupt.fire_weapon(interrupt_ship, interrupt_ship.def.w[0], interrupt_target)

@@ -5,7 +5,7 @@ how ChatGPT works alongside Claude, who acts as the integration owner for the re
 
 ## The project
 
-**Concord Fleet**: a landscape 2D space RTS campaign for phone and PC, built in **Godot 4.7.2** with typed
+**Concord Fleet**: a landscape 2D space tug-of-war RTS (skirmish vs the AI) for phone and PC, built in **Godot 4.7.2** with typed
 GDScript. Repository: https://github.com/Waker12/concord-fleet. Production build:
 https://waker12.github.io/concord-fleet/. Ship-to-ship movement feel reference: *Battlevoid: Harbinger*: weighty,
 momentum-driven fleets that advance while firing, hold formation and never pass through friendly hulls.
@@ -85,7 +85,7 @@ Historical plans in those files are not approval; only items marked shipped are 
 - Never describe a diagnostic or partial change as a fix.
 - Never claim device, visual or audio verification you did not perform.
 - Do not change the ship roster, IDs, classes, loadouts or recruitment rules unless the task says so.
-- Do not reintroduce random campaign battle starts or director-forced strategic encounters.
+- Do not re-add the archived campaign (`archive/campaign/`) to `godot/`; the game is skirmish only.
 - Keep the user's private details (email addresses, accounts) out of commits, logs and issues; commits use
   the GitHub noreply address.
 - Ask the user when a decision is genuinely theirs (design direction, visibility, releases); otherwise

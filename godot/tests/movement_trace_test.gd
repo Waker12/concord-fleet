@@ -8,7 +8,7 @@ const DT := 1.0 / 30.0
 const TRACE_EVERY := 30
 # the dummy target carries absurd hull so it never dies; the outgunned-hold doctrine would otherwise (correctly) make
 # the attackers hold, so these traces run with the aggressive flag and measure movement only
-const AGGRESSIVE := {"tutorial_aggressive": true}
+const AGGRESSIVE := {"aggressive": true}
 
 func _ready() -> void:
 	_test_combat_approach("vanguard", false)
@@ -91,7 +91,7 @@ func _test_combat_approach(sid: String, expect_strafe: bool) -> void:
 
 func _test_siege_approach() -> void:
 	var sim := Sim.new("normal", false, {"blue_flag": false, "red_flag": true, "blue": [], "red": [], "lane": DB.H0, "width": 1800.0,
-		"disable_director": true, "eng": {}, "seed": 11})
+		"eng": {}, "seed": 11})
 	var flag_pos: Vector2 = sim.flag.red.pos
 	var inward: Vector2 = (Vector2(DB.CX, DB.H * 0.5) - flag_pos).normalized()
 	var siege: Ent.Unit = ships(sim, "blue", ["anvil"], flag_pos + inward * 900.0)[0]

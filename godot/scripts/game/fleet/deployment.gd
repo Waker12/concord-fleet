@@ -2,14 +2,14 @@ class_name Deployment
 extends RefCounted
 ## Deployment and Transit Controller. Owns every ship's entry into, and exit from, a tactical sector:
 ## reservation of arrival positions, staggered class-scaled arrival schedules, the pending-arrival
-## ledger, idempotent reconciliation with campaign fleets, interrupted / failed arrivals and warp-out.
+## ledger, idempotent reconciliation of tagged fleets, interrupted / failed arrivals and warp-out.
 ##
 ## Lifecycle of an arrival (all of it deterministic given the sim's seeded RNG):
 ##   arrive() -> every position is chosen AND reserved before any effect starts
 ##            -> staggered timers run (light ships are fast, capitals slow)
 ##            -> the ship materialises on its reserved position and joins its fleet lane
 ## Reservations are released on materialisation, cancellation or failure. A ship can never be
-## spawned twice for the same campaign fleet: reconcile() counts live + pending hulls first.
+## spawned twice for the same tagged fleet: reconcile() counts live + pending hulls first.
 
 const ARRIVE_T := {"light": 1.2, "medium": 1.8, "large": 3.0, "capital": 4.5}
 const STAGGER_S := 0.2
@@ -47,7 +47,6 @@ class Group:
 	var remaining := 0
 	var hold := 0.0
 	var instant := false
-	var tutorial_siege := false
 	var green := false
 	var announce := true
 	var started_t := 0.0
@@ -128,13 +127,13 @@ func entry_heading(team: String, at: Vector2) -> Vector2:
 	var best := Vector2.INF
 	var best_d := INF
 	for e in sim.units:
-		if e.alive and sim.hostile(team, e.team) and e.team != "civ":
+		if e.alive and sim.hostile(team, e.team):
 			var d: float = at.distance_squared_to(e.pos)
 			if d < best_d:
 				best_d = d
 				best = e.pos
 	for s in sim.stations:
-		if s.alive and sim.hostile(team, s.team) and s.team != "civ":
+		if s.alive and sim.hostile(team, s.team):
 			var d2: float = at.distance_squared_to(s.pos)
 			if d2 < best_d * 0.6:
 				best_d = d2
@@ -188,11 +187,11 @@ func _fits(cand: Vector2, rad: float, gap: float, ignore_uid: int, ignore_unit) 
 ## Deploy `ships` ([{id, dmg, ace, vessel_name, squad?}]) for `team`. Options:
 ##   at: Vector2   centre of the group (default: chosen from `mode`)
 ##   mode: "line"|"midst"|"flank"|"behind"|"edge"      entry direction when `at` is absent
-##   tag: int      campaign fleet id: ships join the fleet already holding that tag
+##   tag: int      fleet id: ships join the fleet already holding that tag
 ##   join: "main"  join the team's skirmish fleet instead of forming a new one
 ##   instant: bool the fleet is already in place when the battle opens (short arrival effect only)
 ##   stagger: float seconds between arrivals    hold: float seconds the finished fleet forms up
-##   wing: bool    wingmen of the player's captain      tutorial_siege: bool    announce: bool
+##   wing: bool    wingmen of the player's captain      announce: bool
 ## Returns {group, count, center, mode, units} (units only for instant arrivals).
 func arrive(team: String, ships: Array, opts: Dictionary = {}) -> Dictionary:
 	var flat: Array = []
@@ -208,7 +207,6 @@ func arrive(team: String, ships: Array, opts: Dictionary = {}) -> Dictionary:
 		return result
 	var tag: int = int(opts.get("tag", -1))
 	var wing: bool = bool(opts.get("wing", false))
-	var scripted: bool = bool(opts.get("scripted", false))   # director-brain hulls (pirates, Old Ones): no battle fleet
 	var instant: bool = bool(opts.get("instant", false))
 	var mode: String = str(opts.get("mode", "line"))
 	var g := Group.new()
@@ -218,7 +216,6 @@ func arrive(team: String, ships: Array, opts: Dictionary = {}) -> Dictionary:
 	g.tag = tag
 	g.hold = float(opts.get("hold", 0.0))
 	g.instant = instant
-	g.tutorial_siege = bool(opts.get("tutorial_siege", false))
 	g.green = bool(opts.get("green", false))
 	g.announce = bool(opts.get("announce", not instant))
 	g.started_t = sim.t
@@ -230,9 +227,7 @@ func arrive(team: String, ships: Array, opts: Dictionary = {}) -> Dictionary:
 	# ---- the fleet these ships join
 	var fleet: BattleFleets.Fleet = null
 	var center: Vector2 = opts.get("at", Vector2.INF)
-	if scripted:
-		fleet = null
-	elif wing:
+	if wing:
 		fleet = sim.fleets.wing_fleet()
 	elif int(opts.get("fleet", -1)) >= 0 and sim.fleets.fleets.has(int(opts.fleet)):
 		fleet = sim.fleets.fleets[int(opts.fleet)]
@@ -242,11 +237,11 @@ func arrive(team: String, ships: Array, opts: Dictionary = {}) -> Dictionary:
 		fleet = sim.fleets.main_fleet(team)
 	if center == Vector2.INF:
 		center = fleet.anchor if fleet != null and not fleet.members.is_empty() else entry_point(team, mode)
-	if fleet == null and not wing and not scripted and tag < 0:
-		# untagged groups that land beside an assembled fleet join it; a campaign fleet always keeps its own identity
+	if fleet == null and not wing and tag < 0:
+		# untagged groups that land beside an assembled fleet join it; a tagged fleet always keeps its own identity
 		fleet = sim.fleets.nearby_fleet(team, center, 260.0)
 	var heading: Vector2 = opts.get("heading", entry_heading(team, center))
-	if fleet == null and not scripted:
+	if fleet == null:
 		fleet = sim.fleets.create(team, center, heading, tag)
 		fleet.free = true
 		if instant:
@@ -464,7 +459,6 @@ func _materialize(a: Arrival) -> Array:
 	for u in us:
 		u.hp = maxf(u.maxhp * 0.1, u.maxhp - float(ship.get("dmg", 0.0)))
 		u.fleet_tag = a.tag
-		u.tutorial_siege = g != null and g.tutorial_siege
 		_apply_identity(u, ship)
 		u.vel = Vector2.ZERO
 		if instant:
@@ -481,7 +475,7 @@ func _materialize(a: Arrival) -> Array:
 		if g != null and g.green and Art.has("ship:%s:green" % u.ship):
 			u.key = "ship:%s:green" % u.ship   # computer-controlled allied task groups carry green accents
 		if f == null:
-			u.scripted = true   # a director brain owns this hull's goal
+			u.scripted = true   # no fleet: the hull holds where it landed
 			u.goal = u.pos
 			u.has_goal = true
 		else:
@@ -514,14 +508,12 @@ func _apply_identity(u: Ent.Unit, ship: Dictionary) -> void:
 		sim.make_named_vessel(u, vessel)
 	if ace != "":
 		sim.make_ace(u, ace)
-	elif u.team == "red" and sim.campaign and sim.named_hull_allowed(sid) and sim.rng.randf() < 0.06:
-		sim.make_ace(u, Sim.ACE_NAMES[sim.rng.randi() % Sim.ACE_NAMES.size()])
 
 ## Arrival presentation scales with the hull class (small ships: a flash; capitals: shock, boom, banner).
 func _arrival_effects(u: Ent.Unit, cls: String, team: String, instant: bool) -> void:
 	var col: Color = DB.TEAMS[team].e
 	if cls == "large" or cls == "capital":
-		if team != "civ" and team != "old" and sim.rng.randf() < 0.75 and not instant:
+		if sim.rng.randf() < 0.75 and not instant:
 			sim.comms.emit("big_arrive_ally" if team == "blue" else "big_arrive_enemy", "blue" if team == "blue" else team, u.ship,
 				{"ship": DB.ships[u.ship].name, "name": u.ace if u.ace != "" else DB.ships[u.ship].name, "pos": u.pos})
 	if instant:
@@ -582,39 +574,6 @@ func relay_warp(team: String, id: String) -> Vector2:
 	return centre
 
 # ------------------------------------------------------------------ the player's captain
-## Your captain drops out of hyperspace at `at`; wingmen follow around it (called by campaign jumps).
-func arrive_captain(at: Vector2, wing: Array) -> void:
-	var col := Color("#8fb8ff")
-	var cl: float = (DB.ships.falchion.bounds.bot - DB.ships.falchion.bounds.top) * 1.2
-	sim.fx.warp_in(at, 0.0, cl, col, 1.8)
-	sim.fx.snd("horn_ally", at)
-	var cap_arrival := Arrival.new()
-	cap_arrival.uid = _next_uid
-	_next_uid += 1
-	cap_arrival.group = -1
-	cap_arrival.team = "blue"
-	cap_arrival.captain = true
-	cap_arrival.pos = at
-	cap_arrival.rad = 40.0
-	cap_arrival.t = 1.8
-	cap_arrival.cls = "medium"
-	cap_arrival.fixed = true
-	cap_arrival.ship = {"id": "falchion"}
-	cap_arrival.started = true
-	arrivals.append(cap_arrival)
-	for i in wing.size():
-		var ship: Dictionary = wing[i]
-		if not DB.U.has(str(ship.get("id", ""))):
-			continue
-		var s2: Dictionary = ship.duplicate(true)
-		if not s2.has("slot"):
-			s2["slot"] = i
-		var r := arrive("blue", [s2], {"wing": true, "at": at, "stagger": 0.0, "announce": false})
-		# wingmen follow the captain, each 0.35 s behind the last
-		for a in arrivals:
-			if a.group == int(r.group):
-				a.t += 0.4 + float(i) * 0.35
-
 # ------------------------------------------------------------------ cancel / reconcile
 func cancel_tag(tag: int) -> Array:
 	var out: Array = []
@@ -624,18 +583,13 @@ func cancel_tag(tag: int) -> Array:
 			_retire(a)
 	return out
 
-func cancel_group(group_id: int) -> void:
-	for a in arrivals.duplicate():
-		if a.group == group_id:
-			_retire(a)
-
-## Keep only pending arrivals whose campaign fleet is still local.
+## Keep only pending arrivals whose tagged fleet is still local.
 func cancel_unless_local(local_tags: Array) -> void:
 	for a in arrivals.duplicate():
 		if a.tag >= 0 and not local_tags.has(a.tag):
 			_retire(a)
 
-## Idempotent reconciliation of one campaign fleet with this sector. Counts the hulls that are
+## Idempotent reconciliation of one tagged fleet with this sector. Counts the hulls that are
 ## already live or pending per ship id, deploys only the missing ones and withdraws surplus
 ## live hulls. Calling it twice in a row (or across a turn transition) changes nothing.
 func reconcile(team: String, tag: int, ships: Array, opts: Dictionary = {}) -> Dictionary:
@@ -689,90 +643,9 @@ func reconcile(team: String, tag: int, ships: Array, opts: Dictionary = {}) -> D
 			arrived = int(r.count)
 	return {"arrived": arrived, "withdrawn": withdrawn}
 
-## Idempotent reconciliation of the player's wingmen (live + pending hulls are both counted).
-func reconcile_wing(wing: Array) -> Dictionary:
-	var want := {}
-	for s in wing:
-		want[str(s.id)] = int(want.get(str(s.id), 0)) + 1
-	var have := {}
-	var live_by := {}
-	for u in sim.units:
-		if u.alive and u.leave_t < 0.0 and u.wing and not u.captain and u.team == "blue":
-			have[u.ship] = int(have.get(u.ship, 0)) + 1
-			if not live_by.has(u.ship):
-				live_by[u.ship] = []
-			live_by[u.ship].append(u)
-	for a in arrivals:
-		if a.wing:
-			var pid: String = str(a.ship.get("id", ""))
-			have[pid] = int(have.get(pid, 0)) + 1
-	var add: Array = []
-	for sid in want.keys():
-		for i in maxi(0, int(want[sid]) - int(have.get(sid, 0))):
-			add.append({"id": sid, "dmg": 0.0})
-	var withdrawn := 0
-	for sid in have.keys():
-		var surplus: int = int(have[sid]) - int(want.get(sid, 0))
-		for a in arrivals.duplicate():
-			if surplus <= 0:
-				break
-			if a.wing and str(a.ship.get("id", "")) == sid:
-				_retire(a)
-				surplus -= 1
-		var live: Array = live_by.get(sid, [])
-		var k := 0
-		while surplus > 0 and k < live.size():
-			withdraw(live[k], "dismissed")
-			withdrawn += 1
-			surplus -= 1
-			k += 1
-	if not add.is_empty():
-		arrive("blue", add, {"wing": true, "stagger": 0.0, "announce": false})
-	return {"arrived": add.size(), "withdrawn": withdrawn}
-
-## Pending arrivals and failed placements as campaign entries: they must survive a write-back.
-func ledger_entries() -> Array:
-	var out: Array = []
-	for a in arrivals:
-		if a.captain:
-			continue
-		out.append({"team": a.team, "tag": a.tag, "wing": a.wing, "slot": a.wslot, "ship": a.ship})
-	for f in failed:
-		out.append({"team": f.team, "tag": f.tag, "wing": false, "slot": -1, "ship": f.ship})
-	return out
-
-## Seeded campaign entry point for a fleet: defenders form up at their own structures, everyone else
-## enters from their side of the arena, spread by fleet id so two fleets never share a drop point.
-func campaign_entry(node_id: int, fleet_id: int, team: String, arrive_hint := Vector2.INF) -> Vector2:
-	var r := RandomNumberGenerator.new()
-	r.seed = (node_id + 1) * 65537 + fleet_id * 8191 + (173 if team == "blue" else 379)
-	var fw: float = sim.fwd_of(team)
-	var own := Vector2.ZERO
-	var n := 0
-	for st in sim.stations:
-		if st.alive and st.team == team:
-			own += st.pos
-			n += 1
-	if sim.flag[team].alive:
-		own += sim.flag[team].pos
-		n += 1
-	var c: Vector2
-	if n > 0:
-		own /= float(n)
-		c = own + Vector2(r.randf_range(-120.0, 120.0), fw * 190.0)
-	else:
-		c = Vector2(DB.CX + r.randf_range(-0.28, 0.28) * DB.W, DB.H * (0.72 if fw < 0.0 else 0.28))
-	if arrive_hint != Vector2.INF and c.distance_to(arrive_hint) < 340.0:
-		c += (c - arrive_hint).normalized() * 340.0
-	c.x = clampf(c.x, 120.0, DB.W - 120.0)
-	c.y = clampf(c.y, 120.0, DB.H - 120.0)
-	return c
-
-# ------------------------------------------------------------------ extraction
-
 # ------------------------------------------------------------------ extraction
 ## A hull leaves the sector under its own jump drive. `reason`: "retreat" (ledgered, it regroups in a
-## neighbouring sector with its damage), "dismissed" (the campaign moved its fleet) or "jump".
+## neighbouring sector with its damage), "dismissed" (reconcile dropped it) or "jump".
 func withdraw(u: Ent.Unit, reason := "jump") -> void:
 	if u.leave_t >= 0.0 or not u.alive:
 		return

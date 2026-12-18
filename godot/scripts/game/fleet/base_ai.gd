@@ -1,6 +1,6 @@
 class_name BaseAI
 extends RefCounted
-## Base automation for standalone skirmishes (no strategic campaign). It never moves a ship: it
+## Base automation for skirmishes. It never moves a ship: it
 ## only decides what a side's bases build, research, retool and warp in. Ship behaviour belongs to
 ## BattleFleets / ShipControl, arrivals to Deployment.
 ##

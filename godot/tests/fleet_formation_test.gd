@@ -51,7 +51,7 @@ func _reinforcements() -> void:
 	var extra: Array = sim.deploy.arrive("blue", [{"id": "vanguard", "dmg": 0.0}, {"id": "falchion", "dmg": 0.0}], {"tag": 9, "instant": true, "at": f.anchor + Vector2(0, 220.0)}).units
 	run(sim, 3.0)
 	var joined: bool = extra.all(func(u): return u.fleet_id == f.id)
-	check("reinforcement: arrivals with the same campaign tag join the existing fleet", joined and sim.fleets.team_fleets("blue").size() == 1,
+	check("reinforcement: arrivals with the same fleet tag join the existing fleet", joined and sim.fleets.team_fleets("blue").size() == 1,
 		"%d fleets" % sim.fleets.team_fleets("blue").size())
 	var lanes_ok := true
 	for a in f.members:
@@ -74,7 +74,7 @@ func _independent_fleets() -> void:
 	var fa: BattleFleets.Fleet = sim.fleets.fleet_of(a[0])
 	var fb: BattleFleets.Fleet = sim.fleets.fleet_of(b[0])
 	run(sim, 20.0)
-	check("independent fleets: different campaign ids make different fleets", fa != fb and fa.tag == 11 and fb.tag == 12)
+	check("independent fleets: different fleet tags make different fleets", fa != fb and fa.tag == 11 and fb.tag == 12)
 	check("independent fleets: members never migrate between fleets", a.all(func(u): return u.fleet_id == fa.id) and b.all(func(u): return u.fleet_id == fb.id))
 
 func _wings() -> void:

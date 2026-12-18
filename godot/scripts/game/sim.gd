@@ -7,26 +7,15 @@ extends RefCounted
 signal intel(text: String)
 signal toast(text: String)
 signal game_over(winner: String)
-signal announce(text: String, col: Color)   # big banner from the battle director
+signal announce(text: String, col: Color)   # big banner (capital arrivals, aces)
 signal slowmo                               # a capital ship died on screen
 signal cinematic(pos: Vector2)              # a big moment the camera should look at
-signal comms(kind: String, side: String, ship: String, data: Dictionary)
-signal assist(team: String)                   # a side that won't retreat calls nearby fleets for help   # someone talks to you (dialogue box)
+signal comms(kind: String, side: String, ship: String, data: Dictionary)   # someone talks to you (dialogue box)
 
 ## Your fleet formation around your ship, in your ship's frame (x right, -y forward): 3 front, 2 flanks, 3 rear.
 const WING_SLOTS := [Vector2(-52, -62), Vector2(0, -80), Vector2(52, -62), Vector2(-74, 0), Vector2(74, 0),
 	Vector2(-52, 60), Vector2(0, 78), Vector2(52, 60)]
 const WING_MAX := 8
-## Allied officers who lead squadrons, task groups and battle lines.
-const ALLY_NAMES := ["Mira Solenne", "Tobin Hale", "Ayla Brecht", "Corin Vash", "Nadia Quell", "Rhys Calder",
-	"Senna Mori", "Jalen Okoro", "Petra Lune", "Idris Kael", "Wren Halloway", "Soren Adeyemi"]
-const ALLY_RANKS := ["Captain", "Commander", "Commodore", "Admiral"]
-
-static func ally_name(rank := 0) -> String:
-	return "%s %s" % [ALLY_RANKS[clampi(rank, 0, ALLY_RANKS.size() - 1)], ALLY_NAMES[randi() % ALLY_NAMES.size()]]
-
-const ACE_NAMES := ["Vex Marrow", "Ilsa Corvane", "The Gray Widow", "Halden Rook", "Sable Kiru", "Oren Vast",
-	"Dagny Thorne", "Mako Ves", "Juno Kade", "Riven Ash", "Teodor Vale", "Kesh Arno"]
 ## Rare veteran vessels: the hull keeps its class identity while the vessel receives its own proper name.
 const NAMED_VESSELS := ["Spirit of Fire", "Light Eater", "The Eternity", "Oath of Dawn",
 	"Last Argument", "Starbreaker", "Quiet Resolve", "Pale Sovereign", "Unbroken", "Crown of Ash"]
@@ -41,28 +30,14 @@ var rng := RandomNumberGenerator.new()   # seeded: every decision roll of the ne
 var fleets: BattleFleets                 # formations, anchors, objectives, hold/withdraw policy
 var ships: ShipControl                   # the only system that moves a fighting hull
 var targeting: Targeting                 # role/range-aware, stable target selection
-var deploy: Deployment                   # arrival reservations, warp-in, warp-out, campaign reconcile
+var deploy: Deployment                   # arrival reservations, warp-in, warp-out
 var base_ai: BaseAI = null               # skirmish base automation (research, docks, expansion)
 static func named_hull_allowed(ship_id: String) -> bool:
 	return DB.U.has(ship_id) and DB.ship_class(ship_id) != "light"
 
-var wrecks: Array = []             # hulks of destroyed ships (pirates salvage them): {pos, key, s, rot, t, size}
-var pirates_hired := false         # bribed: the clan fights on your side for this battle
 var wing_free := true              # wingmen may break formation to engage (Fleet panel toggle)
-var maw_killed := false            # a clan hideout's boss went down
-var blackboxes := 0                # salvage-mission black boxes picked up this battle
-var salvage := 0                   # campaign: salvage from wrecks (modules, upgrades, bribes)
-var aces_down: Array = []          # names of aces destroyed this battle (bounty missions)
-var rift_closed := false           # the sector's terror rift was destroyed
-var old_killed := false            # an Old One died here
-var colony_saved := false          # you cleared the raiders off a civilian colony
-var convoy_in := 0                 # escort mission: freighters that made it across / were lost
-var convoy_lost := 0
 
 const SLOTS := [[66, 1500], [146, 1528], [66, 1585], [146, 1613], [100, 1690], [454, 1500], [374, 1528], [454, 1585], [374, 1613], [420, 1690], [260, 1562], [260, 1428]]
-# Campaign bases are local clusters centred at a seeded interior point, never fixed to the two map edges.
-const CAMP_CLUSTER_OFFSETS := [Vector2(-140, 0), Vector2(-70, -121), Vector2(70, -121), Vector2(140, 0), Vector2(70, 121), Vector2(-70, 121),
-	Vector2(-200, -180), Vector2(0, -240), Vector2(200, -180), Vector2(200, 180), Vector2(0, 240), Vector2(-200, 180)]
 const XPAD := 11
 const CTRL_FLAG := 360.0
 const CTRL_OUTPOST := 190.0
@@ -86,10 +61,7 @@ var cap_goal := Vector2.INF        # where the player ordered it to go
 var cap_focus = null               # enemy ship or structure the player clicked: fly into range and focus it
 var cap_respawn := 0.0
 var use_captain := true
-var campaign := false              # node battle inside a campaign run (no waves, no base AI, no relays)
-var campaign_engagement := "none" # none | skirmish | clash; calculated from strategic forces
-var campaign_blue_points := 0
-var campaign_red_points := 0
+var scenario := false              # config-driven sandbox battle (tests): no waves, no base AI, no relays
 var cfg := {}
 var hotloop_profile: Dictionary = {}
 
@@ -105,12 +77,8 @@ func _profile_end(label: String, started_usec: int) -> void:
 	row.total_usec = int(row.total_usec) + elapsed
 	row.max_usec = maxi(int(row.max_usec), elapsed)
 	hotloop_profile[label] = row
-const CAMP_SLOTS := [10, 0, 5, 1, 6, 2, 7, 3, 8, 4, 9, 11]            # false for the menu's background battle
 var lost_by := ""
-var loot: Array = []               # campaign salvage floating in space: {pos, vel, kind, amt, t}
-var eng := {}                      # the captain's refit (Engineering state from the campaign)
-var found: Array = []              # module ids salvaged this battle (moved to the cargo hold on write-back)
-var tech := 0                  # why a side lost: "captain" when the player's ship died
+var eng := {}                      # the captain's refit (Engineering loadout)
 var od_cd := 0.0                   # Overdrive cooldown
 const OD_DUR := 6.0
 const OD_CD := 30.0
@@ -137,7 +105,7 @@ func dispose() -> void:
 	for group in [units, drones, stations, miners, builders, mines]:
 		for e in group:
 			_drop_refs(e)
-	# Then the sim's own state: per-tick caches, lists of ships, the director, captain, focus, signals.
+	# Then the sim's own state: per-tick caches, lists of ships, captain, focus, signals.
 	_drop_refs(self, ["fx"])
 	for sig in get_signal_list():
 		for c in get_signal_connection_list(sig.name):
@@ -183,17 +151,9 @@ var stats = {"kills": 0, "lost": 0, "built": 0}
 func _init(difficulty := "normal", with_captain := true, config := {}) -> void:
 	use_captain = with_captain
 	cfg = config
-	campaign = bool(config.get("campaign", not config.is_empty()))
+	scenario = bool(config.get("scenario", not config.is_empty()))
 	eng = config.get("eng", {})
-	for xt in ["pirate", "old", "civ"]:
-		ups[xt] = {}
-		wcd[xt] = {}
-		cap[xt] = 99
-		tier[xt] = 3
-		pending[xt] = false
 	DB.set_lane(float(config.get("lane", DB.H0)), float(config.get("width", DB.H0)))
-	if campaign and not bool(cfg.get("tutorial", false)):
-		cfg["_cluster_centers"] = _campaign_cluster_centers()
 	diff = DIFF.get(difficulty, DIFF.normal)
 	cap.red = diff.cap
 	rng.seed = int(config.get("seed", 1)) * 2654435761 + 97
@@ -201,7 +161,7 @@ func _init(difficulty := "normal", with_captain := true, config := {}) -> void:
 	ships = ShipControl.new(self)
 	targeting = Targeting.new(self)
 	deploy = Deployment.new(self)
-	if not campaign:
+	if not scenario:
 		base_ai = BaseAI.new(self)
 	for f in DB.FIELDS:
 		var rocks: Array = []
@@ -213,9 +173,6 @@ func _init(difficulty := "normal", with_captain := true, config := {}) -> void:
 		fl.kind = Ent.FLAG
 		fl.team = team
 		fl.pos = Vector2(DB.CX, DB.by(1712.0) if team == "blue" else DB.H - DB.by(1712.0))
-		if campaign and not bool(cfg.get("tutorial", false)):
-			var cluster_centers: Dictionary = cfg.get("_cluster_centers", {})
-			fl.pos = cluster_centers.get(team, Vector2(DB.CX, DB.H * 0.5))
 		fl.rot = 0.0 if team == "blue" else PI
 		fl.d = DB.stations.citadel
 		fl.key = "st:citadel:" + team
@@ -225,14 +182,14 @@ func _init(difficulty := "normal", with_captain := true, config := {}) -> void:
 		fl.length = 110.0
 		fl.setup_turrets(-PI / 2 if team == "blue" else PI / 2)
 		flag[team] = fl
-		if campaign:
-			# a campaign node: only the structures that stand there, flagships only where they exist
+		if scenario:
+			# a scenario: only the structures the config lists, flagships only where asked for
 			fl.alive = cfg.get(team + "_flag", false)
 			if fl.alive:
 				fl.hp = fl.maxhp * float(cfg.get(team + "_flag_hp", 1.0))
 			var sl: Array = cfg.get(team, [])
-			for i in mini(sl.size(), CAMP_SLOTS.size()):
-				var st0 := add_station(team, str(i), sl[i].id, _default_ship(sl[i].id), 1.0, slot_pos(team, CAMP_SLOTS[i]))
+			for i in mini(sl.size(), SLOTS.size()):
+				var st0 := add_station(team, str(i), sl[i].id, _default_ship(sl[i].id), 1.0, slot_pos(team, i))
 				st0.hp = st0.maxhp * clampf(float(sl[i].get("frac", 1.0)), 0.05, 1.0)
 			continue
 		var layout: Array = DB.LAYOUT[team]
@@ -242,27 +199,9 @@ func _init(difficulty := "normal", with_captain := true, config := {}) -> void:
 	for st in stations:
 		if st.sid == "lightdock" or st.sid == "heavydock":
 			st.prog = 1.0
-	var pf = Ent.Flag.new()
-	pf.kind = Ent.FLAG
-	pf.team = "pirate"
-	pf.alive = false
-	pf.pos = Vector2(DB.CX, -9999.0)
-	flag["pirate"] = pf
-	var of = Ent.Flag.new()
-	of.kind = Ent.FLAG
-	of.team = "old"
-	of.alive = false
-	of.pos = Vector2(DB.CX, -9999.0)
-	flag["old"] = of
-	var cf = Ent.Flag.new()
-	cf.kind = Ent.FLAG
-	cf.team = "civ"
-	cf.alive = false
-	cf.pos = Vector2(DB.CX, -9999.0)
-	flag["civ"] = cf
 	if use_captain and not cfg.has("arrive"):
 		spawn_captain()
-	for sp in ([] if campaign else RELAY_SPOTS):
+	for sp in ([] if scenario else RELAY_SPOTS):
 		var relay_x: float = DB.CX + (float(sp[0]) - DB.W0 * 0.5) * DB.W / DB.W0
 		relays.append({"pos": Vector2(relay_x, sp[1]), "prog": 0.0, "owner": "", "contested": false})
 	for team in ["blue", "red"]:
@@ -293,7 +232,7 @@ func has_structures_hostile(team: String) -> bool:
 	if not _cache.has(key):
 		var found := false
 		for s in stations:
-			if s.alive and hostile(team, s.team) and s.team != "civ":
+			if s.alive and hostile(team, s.team):
 				found = true
 				break
 		_cache[key] = found or (flag[other(team)].alive and hostile(team, other(team)))
@@ -305,124 +244,8 @@ func other(t2: String) -> String:
 func fwd_of(t2: String) -> float:
 	return -1.0 if t2 == "blue" else 1.0
 
-## Prefer clear asteroid pockets while keeping both sides inside the map, away from fixed edges.
-func _campaign_site_clearance(p: Vector2) -> float:
-	var clearance: float = INF
-	for field in DB.FIELDS:
-		var field_pos := Vector2(float(field.x), float(field.y))
-		var field_radius: float = maxf(35.0, float(field.get("r", 10.0)) * 2.0)
-		clearance = minf(clearance, p.distance_to(field_pos) - field_radius)
-	return clearance
-
-## Clearance for the entire local base footprint, not just its centre.
-func _campaign_cluster_clearance(center: Vector2, team: String) -> float:
-	var clearance: float = INF
-	if bool(cfg.get(team + "_flag", false)):
-		clearance = _campaign_site_clearance(center) - 52.0  # campaign flagship collision radius
-	var structures: Array = cfg.get(team, [])
-	for i in mini(structures.size(), CAMP_CLUSTER_OFFSETS.size()):
-		var spec: Dictionary = structures[i]
-		var sid: String = str(spec.get("id", ""))
-		if not DB.stations.has(sid):
-			continue
-		var bounds: Dictionary = DB.stations[sid].bounds
-		var footprint_radius: float = maxf(float(bounds.hw), (float(bounds.bot) - float(bounds.top)) * 0.5) * float(DB.STS.get(sid, 1.0)) + 6.0
-		var station_pos: Vector2 = center + CAMP_CLUSTER_OFFSETS[i]
-		clearance = minf(clearance, _campaign_site_clearance(station_pos) - footprint_radius)
-	return clearance if clearance != INF else _campaign_site_clearance(center)
-
-## Stable per-sector base locations. Opposing bases are selected as a pair so both have clear asteroid approaches.
-func _campaign_cluster_centers() -> Dictionary:
-	var result: Dictionary = {}
-	var rng := RandomNumberGenerator.new()
-	rng.seed = (int(cfg.get("node", 0)) + 1) * 104729 + int(DB.W) * 31 + int(DB.H) * 17 + 9187
-	var margin: float = maxf(minf(DB.W, DB.H) * 0.24, 260.0)
-	var separation: float = minf(DB.W, DB.H) * 0.50
-	var blue_present: bool = bool(cfg.get("blue_flag", false)) or not Array(cfg.get("blue", [])).is_empty()
-	var red_present: bool = bool(cfg.get("red_flag", false)) or not Array(cfg.get("red", [])).is_empty()
-	var sites: Array = []
-	# A deterministic lattice guarantees coverage of narrow clear pockets that pure random sampling can miss.
-	var grid_steps := 18
-	for gx in range(grid_steps):
-		for gy in range(grid_steps):
-			var site := Vector2(
-				lerpf(margin, DB.W - margin, float(gx) / float(grid_steps - 1)),
-				lerpf(margin, DB.H - margin, float(gy) / float(grid_steps - 1)))
-			sites.append({"pos": site, "blue_clearance": _campaign_cluster_clearance(site, "blue"),
-			"red_clearance": _campaign_cluster_clearance(site, "red")})
-	for attempt in 256:
-		var site := Vector2(rng.randf_range(margin, DB.W - margin), rng.randf_range(margin, DB.H - margin))
-		sites.append({"pos": site, "blue_clearance": _campaign_cluster_clearance(site, "blue"),
-			"red_clearance": _campaign_cluster_clearance(site, "red")})
-	var blue_center := Vector2(DB.CX, DB.H * 0.5)
-	var red_center := Vector2(DB.CX, DB.H * 0.5)
-	if blue_present and red_present:
-		# Optimize the weaker site first: neither side should receive the only good pocket.
-		var best_pair_score: float = -INF
-		for blue_site in sites:
-			for red_site in sites:
-				var candidate_blue: Vector2 = blue_site.pos
-				var candidate_red: Vector2 = red_site.pos
-				var distance: float = candidate_blue.distance_to(candidate_red)
-				if distance < separation:
-					continue
-				var min_clearance: float = minf(float(blue_site.blue_clearance), float(red_site.red_clearance))
-				var mean_clearance: float = (float(blue_site.blue_clearance) + float(red_site.red_clearance)) * 0.5
-				var score: float = min_clearance + mean_clearance * 0.08 + rng.randf_range(0.0, 12.0)
-				if score > best_pair_score:
-					best_pair_score = score
-					blue_center = candidate_blue
-					red_center = candidate_red
-		# If a future arena is too constrained, retain the strongest separation available.
-		if best_pair_score == -INF:
-			var best_distance: float = -INF
-			for blue_site in sites:
-				for red_site in sites:
-					var candidate_blue: Vector2 = blue_site.pos
-					var candidate_red: Vector2 = red_site.pos
-					var distance: float = candidate_blue.distance_to(candidate_red)
-					if distance > best_distance:
-						best_distance = distance
-						blue_center = candidate_blue
-						red_center = candidate_red
-	elif blue_present or red_present:
-		var best_score: float = -INF
-		var selected := Vector2(DB.CX, DB.H * 0.5)
-		for site in sites:
-			var score: float = float(site.blue_clearance if blue_present else site.red_clearance) + rng.randf_range(0.0, 18.0)
-			if score > best_score:
-				best_score = score
-				selected = site.pos
-		if blue_present:
-			blue_center = selected
-		else:
-			red_center = selected
-	if blue_present:
-		result["blue"] = blue_center
-	if red_present:
-		result["red"] = red_center
-	return result
-
 func slot_pos(team: String, i: int) -> Vector2:
 	var s: Array = SLOTS[i]
-	if bool(cfg.get("tutorial", false)) and team == "blue":
-		# The tutorial is initialized through the campaign station-slot path,
-		# whose first six structures use CAMP_SLOTS rather than sequential
-		# slot indices. Resolve the structure's authored order before mapping
-		# it into the compact Earth Station cluster.
-		var tutorial_order: int = CAMP_SLOTS.slice(0, 6).find(i)
-		if tutorial_order >= 0:
-			# Put the defensive battery forward toward the incoming enemy fleet;
-			# production, economy and research structures stay behind it.
-			var tutorial_positions := [Vector2(680.0, DB.by(1530.0)), Vector2(900.0, DB.by(1530.0)), Vector2(1120.0, DB.by(1530.0)),
-				Vector2(900.0, DB.by(1370.0)), Vector2(790.0, DB.by(1710.0)), Vector2(1010.0, DB.by(1710.0))]
-			return tutorial_positions[tutorial_order]
-	if campaign and not bool(cfg.get("tutorial", false)):
-		var centers: Dictionary = cfg.get("_cluster_centers", {})
-		var center: Vector2 = centers.get(team, Vector2(DB.CX, DB.H * 0.5))
-		var order: int = CAMP_SLOTS.find(i)
-		var offset: Vector2 = CAMP_CLUSTER_OFFSETS[clampi(order, 0, CAMP_CLUSTER_OFFSETS.size() - 1)]
-		return center + offset
 	var x: float = DB.CX + (float(s[0]) - DB.W0 / 2.0) * DB.W / DB.W0
 	var y: float = DB.by(s[1])
 	return Vector2(clampf(x, 70.0, DB.W - 70.0), y if team == "blue" else DB.H - y)
@@ -522,11 +345,7 @@ func aura_units_of(team: String) -> Array:
 func hostile(a: String, b: String) -> bool:
 	if a == b:
 		return false
-	if pirates_hired and ((a == "pirate" and b == "blue") or (a == "blue" and b == "pirate")):
-		return false
-	if (a == "civ" and b == "blue") or (a == "blue" and b == "civ"):
-		return false
-	return true
+	return a != b
 
 func detected(team: String, e) -> bool:
 	if flag[team].pos.distance_to(e.pos) < 140:
@@ -534,9 +353,6 @@ func detected(team: String, e) -> bool:
 	for o in team_units_of(team):
 		if o.alive:
 			var dd: float = o.pos.distance_to(e.pos)
-			# Tutorial escorts share local sensor contacts for ordinary uncloaked hulls.
-			if cfg.get("tutorial", false) and team == "blue" and not e.def.get("cloak", 0) and dd < 260.0:
-				return true
 			if o.def.get("aura", 0) and dd < 200:
 				return true
 			if dd < (170.0 if o.ship == "aegis" else 60.0):
@@ -786,9 +602,7 @@ func damage(tg, amt: float, type: String, from: Vector2, cal: String = "m", by =
 				fx.death_small(tg.key, tg.d, tg.pos, 1.1, tg.rot)
 			_: kill(tg, by)
 
-var deaths: Array = []   # recent losses for the director's war chatter: {team, ship, size, ace, wing, tag, pos, t}
 func kill(u: Ent.Unit, by) -> void:
-	deaths.append({"team": u.team, "ship": u.ship, "size": u.size, "ace": u.ace, "wing": u.wing, "tag": u.fleet_tag, "pos": u.pos, "t": t, "cap": u.captain, "tutorial_siege": u.tutorial_siege})
 	u.alive = false
 	u.tgt = null
 	u.aim_tgt = null
@@ -798,34 +612,15 @@ func kill(u: Ent.Unit, by) -> void:
 		fx.death_medium(u.key, u.d, u.pos, u.s, u.rot, u.vel)
 	else:
 		fx.break_ship(u.key, u.d, u.pos, u.s, u.rot)
-	if campaign and u.size != "s":
-		wrecks.append({"pos": u.pos, "key": u.key, "s": u.s, "rot": u.rot, "t": 40.0, "size": u.size})
-	if u.ace != "" and u.ace != "Derelict":
-		aces_down.append(u.ace)
-	if u.convoy:
-		convoy_lost += 1
-	if u.ship == "kraken":
-		old_killed = true
-		announce.emit("THE OLD ONE FALLS", Color("#d070ff"))
-	if u.ship == "maw":
-		maw_killed = true
-		announce.emit("THE MAW IS DOWN: THE HIDEOUT BREAKS", Color("#2fa86a"))
 	if u.size == "l":
 		var bp: Vector2 = u.pos
 		fx.at(0.75, func(): _reactor_blast(bp))
 		if vis(u.pos):
 			slowmo.emit()
-	if u.ace != "" and campaign:
-		var ids: Array = Engineering.MODULES.keys()
-		loot.append({"pos": u.pos + Vector2(randf_range(-14, 14), randf_range(-14, 14)), "vel": Vector2(randf_range(-10, 10), randf_range(-10, 10)), "kind": "module", "amt": 0, "mod": ids[randi() % ids.size()], "t": 0.0})
-		loot.append({"pos": u.pos, "vel": Vector2.ZERO, "kind": "tech", "amt": 2, "t": 0.0})
-		if u.ace != "Derelict":
-			announce.emit("ACE DOWN: %s" % u.ace.to_upper(), Color("#ffc861"))
-	if u.team != "blue" and campaign:
-		_drop_loot(u)
-	elif u.team == "red":
-		credits += round(DB.COST.get(u.ship, 100) / float(u.def.get("n", 1)) * 0.12)
-		stats.kills += 1
+	if u.team == "red":
+		if not scenario:
+			credits += round(DB.COST.get(u.ship, 100) / float(u.def.get("n", 1)) * 0.12)
+			stats.kills += 1
 	else:
 		stats.lost += 1
 	if by != null and by is Ent.Unit and by.alive:
@@ -843,10 +638,6 @@ func kill(u: Ent.Unit, by) -> void:
 				fx.snd("refit", by.pos)
 
 func station_down(st: Ent.Station) -> void:
-	if st.sid == "rift":
-		rift_closed = true
-		announce.emit("TERROR RIFT CLOSED", Color("#2fa86a"))
-		fx.ring(st.pos, 20.0, 220.0, Color("#d070ff"), 1.0, 3.0)
 	st.alive = false
 	fx.death_medium(st.key, st.d, st.pos, st.s, st.rot)
 	fx.boom(st.pos, "l")
@@ -924,7 +715,7 @@ func _update_relays(dt: float) -> void:
 
 ## Overtime: bases weaken every round past DB.OT_ROUND so a match always ends.
 func overtime() -> float:
-	if campaign:
+	if scenario:
 		return 1.0
 	return 1.0 + DB.OT_STEP * maxf(0.0, wave - DB.OT_ROUND)
 
@@ -948,7 +739,7 @@ func structures_left(team: String) -> int:
 	return stations.filter(func(s): return s.team == team and s.alive).size()
 
 func _check_elim(team: String) -> void:
-	if campaign or over != "" or flag[team].alive or structures_left(team) > 0:
+	if scenario or over != "" or flag[team].alive or structures_left(team) > 0:
 		return
 	over = other(team)
 	var w: String = over
@@ -977,19 +768,19 @@ func spawn_captain(at := Vector2.INF) -> void:
 			allied_stations.sort_custom(func(a, b): return a.pos.distance_squared_to(Vector2(DB.CX, DB.H * 0.5)) < b.pos.distance_squared_to(Vector2(DB.CX, DB.H * 0.5)))
 			home = allied_stations[0].pos
 	if home == Vector2.INF:
-		if not campaign:
+		if not scenario:
 			return
 		# An open/neutral sector has no friendly installation: start at a safe central rally point.
 		home = Vector2(DB.CX, DB.H * 0.5)
 	var p: Vector2 = home + Vector2(0, -150)
-	if campaign:
+	if scenario:
 		p = _clear_spot(home + Vector2(0, -180)) if at == Vector2.INF else at
 	var u: Ent.Unit = spawn("blue", "falchion", p, 0.0)[0]
 	u.captain = true
 	_apply_captain(u)
 	u.hp = u.maxhp
 	u.sh = u.maxsh
-	if campaign:
+	if scenario:
 		u.hp = u.maxhp * clampf(float(cfg.get("cap_hp", 1.0)), 0.05, 1.0)
 		u.arrive = 1.0
 		u.warp_t = 1.2
@@ -1030,15 +821,6 @@ func _apply_captain(u: Ent.Unit) -> void:
 		u.cds.append(1.0)
 	u.cds.resize(d.w.size())
 
-## Engineering changed mid-sector: refit the captain in place.
-func refit_captain(e: Dictionary) -> void:
-	eng = e
-	_defc.clear()
-	if captain != null and captain.alive:
-		_apply_captain(captain)
-		fx.ring(captain.pos, captain.rad, captain.rad * 2.2, Color("#6dff9e"), 0.45, 1.2)
-		fx.snd("refit", captain.pos)
-
 func _default_ship(sid: String) -> String:
 	var b: Array = DB.stations.get(sid, {}).get("builds", [])
 	return b[0] if not b.is_empty() and sid != "gantry" else ""
@@ -1064,48 +846,6 @@ func wing_pos(k: int) -> Vector2:
 		return Vector2(DB.CX, DB.H * 0.7)
 	var off: Vector2 = WING_SLOTS[maxi(0, k) % WING_SLOTS.size()]
 	return captain.pos + off.rotated(captain.rot)
-
-## A side may build in this sector only around its HQ or a deployed Citadel.
-func claimed(team: String) -> bool:
-	if flag[team].alive:
-		return true
-	return stations.any(func(s): return s.alive and s.team == team and s.sid == "citadel")
-
-## Whether your Concordia can deploy here: no enemy structures and no enemy warships in the sector.
-func can_deploy() -> String:
-	if structures_left("red") > 0 or flag.red.alive:
-		return "Enemy structures here: take the sector first"
-	if units.any(func(x): return x.alive and x.team == "red"):
-		return "Clear the enemy fleet first"
-	if claimed("blue"):
-		return "This sector is already claimed"
-	return ""
-
-## The Concordia unfolds into a Citadel battlestation where it stands: the sector is yours to build in.
-func deploy_mcv(u: Ent.Unit) -> bool:
-	if can_deploy() != "":
-		return false
-	var p := Vector2(clampf(u.pos.x, 70.0, DB.W - 70.0), clampf(u.pos.y, DB.H * 0.5, DB.H - 90.0))
-	u.alive = false
-	_cache.clear()
-	add_station("blue", "cit", "citadel", "", 0.0, p)
-	fx.warp_in(p, 0.0, 90.0, DB.TEAMS.blue.e, 1.2)
-	fx.snd("build", p)
-	announce.emit("CONCORDIA DEPLOYS: SECTOR CLAIMED", Color("#1fd4c8"))
-	comms.emit("deploy", "home", "concordia", {})
-	Audio.play("deploy")
-	return true
-
-## Recruit an allied ship already in the sector into your fleet.
-func recruit_unit(u: Ent.Unit) -> bool:
-	var k := free_wing_slot()
-	if k < 0 or u.wing or u.captain or u.convoy or u.team != "blue":
-		return false
-	u.wing = true
-	u.wslot = k
-	fx.ring(u.pos, u.rad, u.rad * 2.4, Color("#ffc861"), 0.5, 1.4)
-	fx.snd("refit", u.pos)
-	return true
 
 ## A named enemy ace: tougher, veteran rank, gold name tag; it drops a bounty when destroyed.
 func make_ace(u: Ent.Unit, nm: String) -> void:
@@ -1147,20 +887,6 @@ func make_named_vessel(u: Ent.Unit, nm: String) -> void:
 		for stat_key in ["dmg", "dps"]:
 			if weapon.has(stat_key): weapon[stat_key] = float(weapon[stat_key]) * 1.2
 	u.rank = maxi(u.rank, 3)
-
-## An enemy ship switches sides and joins your private fleet.
-func defect(u: Ent.Unit) -> void:
-	u.team = "blue"
-	u.wing = true
-	u.rot = wrapf(u.rot + PI, -PI, PI)
-	u.def = def_for("blue", u.ship)
-	set_def(u, hull_for("blue", u.ship))
-	u.tgt = null
-	u.has_goal = false
-	fleets.release(u)
-	_cache.clear()
-	fx.ring(u.pos, u.rad, u.rad * 2.6, DB.TEAMS.blue.e, 0.6, 1.6)
-	fx.snd("refit", u.pos)
 
 ## Point at an arrival the camera may not see.
 func callout(p: Vector2, col: Color) -> void:
@@ -1218,85 +944,6 @@ func _reactor_blast(p: Vector2) -> void:
 		var d: float = o.pos.distance_to(p)
 		if d < 120.0 + o.rad:
 			damage(o, 150.0 * clampf(1.0 - d / 160.0, 0.25, 1.0), "kinetic", p, "l")
-
-## Wrecks leave salvage: a scrap crate (credits) and sometimes a tech crate (tech points).
-func _drop_loot(u: Ent.Unit) -> void:
-	var scrap: int = maxi(10, roundi(DB.COST.get(u.ship, 100) / float(u.def.get("n", 1)) * 0.25))
-	loot.append({"pos": u.pos, "vel": u.vel * 0.3 + Vector2(randf_range(-8, 8), randf_range(-8, 8)), "kind": "scrap", "amt": scrap, "t": 0.0})
-	var chance: float = {"s": 0.12, "m": 0.35, "l": 1.0}[u.size]
-	if randf() < chance:
-		loot.append({"pos": u.pos + Vector2(randf_range(-10, 10), randf_range(-10, 10)), "vel": u.vel * 0.3, "kind": "tech", "amt": 2 if u.size == "l" else 1, "t": 0.0})
-	if campaign and randf() < {"s": 0.03, "m": 0.1, "l": 0.35}[u.size]:
-		var ids: Array = Engineering.MODULES.keys()
-		loot.append({"pos": u.pos + Vector2(randf_range(-12, 12), randf_range(-12, 12)), "vel": u.vel * 0.3, "kind": "module", "amt": 0, "mod": ids[randi() % ids.size()], "t": 0.0})
-
-## Vacuum all remaining pickups after the enemy sector is fully cleared.
-func vacuum_loot() -> Dictionary:
-	var total := {"scrap": 0, "tech": 0, "modules": 0, "blackboxes": 0}
-	for item in loot:
-		match str(item.get("kind", "")):
-			"scrap":
-				var scrap_amount := int(item.get("amt", 0))
-				salvage += scrap_amount
-				total.scrap += scrap_amount
-			"tech":
-				var tech_amount := int(item.get("amt", 0))
-				tech += tech_amount
-				total.tech += tech_amount
-			"module":
-				if Engineering.MODULES.has(item.get("mod", "")):
-					found.append(item.mod)
-					total.modules += 1
-			"blackbox":
-				blackboxes += 1
-				total.blackboxes += 1
-	loot.clear()
-	return total
-
-## Your captain and wingmen pick up salvage by flying near it (it drifts toward them when close).
-func _update_loot(dt: float) -> void:
-	var grabbers: Array = units.filter(func(x): return x.alive and (x.captain or x.wing))
-	for l in loot:
-		l.t += dt
-		l.vel *= pow(0.4, dt)
-		for g in grabbers:
-			var d: float = g.pos.distance_to(l.pos)
-			if d < 90.0:
-				l.vel += (g.pos - l.pos).normalized() * 140.0 * dt
-			if d < g.rad + 12.0:
-				l.t = 999.0
-				if l.kind == "scrap":
-					salvage += l.amt
-					fx.text(l.pos, "+%d salvage" % l.amt, Color("#c9d2dc"))
-				elif l.kind == "blackbox":
-					blackboxes += 1
-					fx.text(l.pos, "+ black box", Color("#ffe27a"))
-				elif l.kind == "module":
-					found.append(l.mod)
-					fx.text(l.pos, "+ " + str(Engineering.MODULES[l.mod].name), Color("#ffe27a"))
-				else:
-					tech += l.amt
-					fx.text(l.pos, "+%d tech" % l.amt, Color("#6dff9e"))
-				fx.snd("pop", l.pos)
-				l["picked"] = true
-				break
-		l.pos += l.vel * dt
-	loot = loot.filter(func(l): return not l.get("picked", false) and (campaign or l.t < 45.0))
-	# Keep normal combat pickups available during the fight. Once every hostile ship and
-	# enemy structure is gone, automatically recover whatever remains in the sector.
-	if campaign and not loot.is_empty() and structures_left("red") == 0 and not flag.red.alive and enemies_of("blue").is_empty() and not deploy.arrivals.any(func(a): return hostile("blue", a.team)):
-		var recovered: Dictionary = vacuum_loot()
-		var parts: Array[String] = []
-		if recovered.scrap > 0:
-			parts.append("%d salvage" % recovered.scrap)
-		if recovered.tech > 0:
-			parts.append("%d tech" % recovered.tech)
-		if recovered.modules > 0:
-			parts.append("%d module%s" % [recovered.modules, "" if recovered.modules == 1 else "s"])
-		if recovered.blackboxes > 0:
-			parts.append("%d black box%s" % [recovered.blackboxes, "" if recovered.blackboxes == 1 else "es"])
-		if not parts.is_empty():
-			announce.emit("SECTOR CLEAR · AUTO-RECOVERED " + " · ".join(parts), Color("#1fd4c8"))
 
 ## Player order: fly here (weapons keep firing at anything in range).
 func order_move(p: Vector2) -> void:
@@ -1363,7 +1010,7 @@ func flag_down(f: Ent.Flag) -> void:
 	var s = f.s
 	var r = f.rot
 	fx.at(0.7, func(): fx.break_ship(key, d, p + Vector2(0, -30), s * 0.8, r + 0.3))
-	if campaign:
+	if scenario:
 		toast.emit("Enemy flagship destroyed!" if f.team == "red" else "The allied flagship is lost!")
 		return
 	if f.team == "red":
@@ -2292,8 +1939,8 @@ func field_circles(team: String, extra: Array = []) -> Array:
 	return c
 
 func in_field(team: String, p: Vector2, m := 0.0) -> bool:
-	if campaign and team == "blue":
-		return p.y > DB.H * 0.45 + m   # in a campaign node you may build anywhere on your half
+	if scenario and team == "blue":
+		return p.y > DB.H * 0.45 + m   # in a scenario you may build anywhere on your half
 	for c in field_circles(team):
 		if p.distance_to(c[0]) <= c[1] - m:
 			return true
@@ -2307,8 +1954,6 @@ func can_place(team: String, id: String, p: Vector2) -> String:
 	var fp = footprint(id)
 	if p.x < fp or p.x > DB.W - fp or p.y < fp or p.y > DB.H - fp:
 		return "Too close to the edge of the map"
-	if campaign and team == "blue" and not claimed("blue"):
-		return "No Citadel here: deploy a Concordia to claim this sector"
 	if not in_field(team, p, minf(fp * 0.5, 30.0)):
 		return "Outside your field of control"
 	if LIMIT.has(id):
@@ -2486,7 +2131,7 @@ func update(dt: float) -> void:
 		return
 	t += dt
 	_cache.clear()
-	if not campaign:
+	if not scenario:
 		credits += income * dt
 	for tm in ["blue", "red"]:
 		for k in wcd[tm].keys():
@@ -2497,9 +2142,6 @@ func update(dt: float) -> void:
 		_profile_end("base_ai", base_ai_started_usec)
 	_update_captain(dt)
 	heat *= pow(0.75, dt)
-	for w in wrecks:
-		w.t -= dt
-	wrecks = wrecks.filter(func(w): return w.t > 0.0)
 	for c in callouts:
 		c.t -= dt
 	callouts = callouts.filter(func(c): return c.t > 0.0)
@@ -2525,8 +2167,8 @@ func update(dt: float) -> void:
 				fx.snd("build", st.pos)
 			continue
 		st.tick_turrets(dt)
-		if campaign or st.ship == "" or not DB.U.has(st.ship):
-			continue  # campaign shipyards build on turns, not in real time
+		if scenario or st.ship == "" or not DB.U.has(st.ship):
+			continue  # scenario docks don't build in real time
 		var def: Dictionary = DB.U[st.ship]
 		if def.get("cap", 0):
 			var free: bool = (not exp_alive(st.team)) if def.get("exp", 0) else not cap_alive(st.team, st.ship)
@@ -2610,8 +2252,6 @@ func update(dt: float) -> void:
 				st.cd = 8.4
 				fire_battery(st, 0, tg, 60.0, "", 14.0)
 	update_builders(dt)
-	if campaign:
-		_update_loot(dt)
 	_update_mines(dt)
 	_update_relays(dt)
 	income = 8.0 + 3.0 * relays_held("blue")
@@ -2994,7 +2634,7 @@ func intel_text(txt: String) -> void:
 func intel_line() -> String:
 	if t - intel_note.t < 8:
 		return intel_note.txt
-	if campaign:
+	if scenario:
 		return ""
 	if not flag.red.alive:
 		return "Enemy flagship down · %d enemy structures left" % structures_left("red")

@@ -146,7 +146,7 @@ func _build() -> void:
 	c2.add_child(h2)
 	c2.tooltip_text = "Ships in your fleet / fleet cap"
 	top.add_child(c2)
-	c2.visible = false   # no fleet-cap readout in the campaign HUD
+	c2.visible = false   # no fleet-cap readout in the HUD
 	var c5 = _chip()
 	c5.mouse_filter = Control.MOUSE_FILTER_PASS
 	var h5 = UI.hbox(6)
@@ -584,7 +584,7 @@ func _build_inspect() -> void:
 	if e == null or not e.alive:
 		close_sheet()
 		return
-	var side_name: String = {"blue": "Allied", "red": "Enemy", "pirate": "Rust Clan", "old": "Old One", "civ": "Civilian"}.get(e.team, e.team)
+	var side_name: String = {"blue": "Allied", "red": "Enemy"}.get(e.team, e.team)
 	sheet_title.text = e.vessel_name if e is Ent.Unit and e.vessel_name != "" else side_name
 	sheet_note.text = (side_name + " · " + DB.ships[e.ship].name) if e is Ent.Unit and e.vessel_name != "" else ""
 	if e is Ent.Unit:

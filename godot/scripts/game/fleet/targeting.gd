@@ -117,7 +117,7 @@ func _objective_structure(u: Ent.Unit) -> Ent.Body:
 	var best: Ent.Body = null
 	var best_d := INF
 	for s in sim.stations:
-		if not s.alive or not sim.hostile(u.team, s.team) or s.team == "civ":
+		if not s.alive or not sim.hostile(u.team, s.team):
 			continue
 		var d: float = u.pos.distance_squared_to(s.pos)
 		if d < best_d:
@@ -134,7 +134,7 @@ func _structure_in_reach(u: Ent.Unit, reach: float) -> Ent.Body:
 	var best_score := INF
 	var minr: float = float(u.def.get("minr", 0.0))
 	for s in sim.stations:
-		if not s.alive or not sim.hostile(u.team, s.team) or s.team == "civ":
+		if not s.alive or not sim.hostile(u.team, s.team):
 			continue
 		var d: float = u.pos.distance_to(s.pos)
 		if d >= reach or d < minr:

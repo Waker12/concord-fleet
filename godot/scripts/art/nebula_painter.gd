@@ -44,7 +44,7 @@ func _draw() -> void:
 		draw_texture_rect(Art.dot, Rect2(p - Vector2(r, r) * 4.0, Vector2(r, r) * 8.0), false, Color(0.75, 0.83, 1, 0.5))
 		draw_rect(Rect2(p.x - r * 3.0, p.y - 0.25, r * 6.0, 0.5), Color(0.78, 0.86, 1, 0.25))
 		draw_rect(Rect2(p.x - 0.25, p.y - r * 3.0, 0.5, r * 6.0), Color(0.78, 0.86, 1, 0.25))
-	# (the sector's planet is drawn live by World, so each campaign sector shows its own body)
+	# (the backdrop planet is drawn live by World)
 	# vignette along the long edges
 	for i in 12:
 		var t := i / 12.0

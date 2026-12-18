@@ -58,11 +58,11 @@ func _ready() -> void:
 	print("PERFORMANCE BENCHMARK ", "FAIL" if failed else "PASS")
 	get_tree().quit(1 if failed else 0)
 
-## Separate full-skirmish pass: campaign-only combat profiles intentionally skip strategic AI.
+## Separate full-skirmish pass: scenario combat profiles intentionally skip the base AI.
 ## Force one deterministic decision cycle during warmup, then sample normal per-tick AI overhead.
 func _run_ai_profile() -> Dictionary:
 	seed(20261204)
-	var sim := Sim.new("normal", false, {"campaign": false, "disable_director": true, "profile_hotloops": true})
+	var sim := Sim.new("normal", false, {"scenario": false, "profile_hotloops": true})
 	for side_value in ["blue", "red"]:
 		var side: String = str(side_value)
 		for i in range(24):
@@ -116,8 +116,8 @@ func _run_ai_profile() -> Dictionary:
 func _run_profile(profile: Dictionary) -> Dictionary:
 	var ships_per_side := int(profile.ships_per_side)
 	seed(20261202 + ships_per_side)
-	# Disable unrelated base-building AI/director while retaining ship movement, targeting, weapons and FX.
-	var sim := Sim.new("normal", false, {"disable_director": true, "profile_hotloops": true, "blue": [], "red": []})
+	# Disable unrelated base-building AI while retaining ship movement, targeting, weapons and FX.
+	var sim := Sim.new("normal", false, {"profile_hotloops": true, "blue": [], "red": []})
 	for side_value in ["blue", "red"]:
 		var side: String = str(side_value)
 		for i in range(ships_per_side):

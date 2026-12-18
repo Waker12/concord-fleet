@@ -1,49 +1,30 @@
-# Concord Fleet — Session Handover & Plan (2026-12-06)
+# Concord Fleet — Session Plan (2026-12-18)
 
 ## Objectives
-Ship a finished, stable Concord Fleet on **Web, Android and Windows**:
+Ship a finished, stable Concord Fleet **skirmish** on **Web, Android and Windows**:
 1. Matches always reach a decisive end (no stalls), with a fair comeback curve.
 2. AI that reads well: formations, wings, siege, hold doctrine, dramatic warp-ins.
-3. Complete campaign + prologue, saves that never break.
-4. Verified on real devices (touch feel, audio mix, phone performance).
-5. Low-cost development: one milestone per session, one PR each.
+3. Verified on real devices (touch feel, audio mix, phone performance).
+4. Low-cost development: one milestone per session, one PR each.
+
+The solar campaign is archived (`archive/campaign/`, see `archive/README.md`); it is not on the plan.
 
 ## Where we stand
-- `main` = `98defb9`. It contains the AI and warp rewrite (PR 104) and the ChatGPT Heimdall supercapital with its positron cannon (PR 105).
-- Open branch `claude/sleepy-cannon-cns5pq` (`304c645` + this file) adds the `token-saver` skill and the usage rules in `CLAUDE.md`. **Merge it first.**
-- CI on the last merged commit: all 11 QA suites, the Web export, the benchmark, the visual gallery and the browser playthrough pass. The Android emulator step fails (infrastructure, see below).
+- The game is skirmish only. `godot/` no longer carries campaign code: the sim's sandbox mode is
+  `Sim.scenario` (tests only), salvage / loot / tutorial / director leftovers are gone (18 Dec 2026).
+- CI runs the QA suites (combat, movement, shipmove, formation, deployment, bestiary, audio), the Web export,
+  the benchmark and GitHub Pages publishing.
 
-## What worked
-- **Four-controller AI:** `StrategicAI` (campaign), `BattleFleets` (formations, anchors, wings), `ShipControl` + `Targeting` (movement), `Deployment` (reserved arrivals, warp-out ledger). Old AI and warp code is fully removed, with new tests for each controller.
-- **Heimdall:** new hull, 1,800-damage positron sweep, effects and audio.
-- **Usage tooling:** quiet `dev.sh`, `godot/TESTING.md` (which suite to run), the `token-saver` skill.
-- **Process:** a targeted suite while iterating, full QA once, merge via PR.
-
-## What didn't work / lessons
-- One giant brief per session burned a lot of usage (several context compactions). Split work.
-- Tests passed that assumed exact battle timing; they broke when unrelated balance changed (prologue siege check). Prefer pinning setup over timing luck.
-- A YAML typo in the CI file silently stopped PR 104's CI from running for a day. Check that CI actually ran, not just that nothing failed.
-- The Gemini/ChatGPT image references were close to a trademarked design; keep new ships original.
-- The data exporter (`export_data.js`) is broken, so ship data had to be spliced by hand.
-
-## Known issues (open, not scheduled)
-| Issue | Impact |
-|---|---|
-| Hold-doctrine flicker when reinforcements change the power ratio | AI looks indecisive |
-| `export_data.js` fails on a stale `sower` patch; generated JSON has drifted from `art/ships.js` | Data changes are risky |
-| Android emulator never boots in CI | Launch not verified |
-| Matches vs an idle player can stall past 10 min | Core loop |
-| ObjectDB/resource warnings at test exit | Possible leaks |
-| No music | Polish |
-| Touch, audio and performance unverified on real devices | Release risk |
+## Known issues (open)
+See the table in `HANDOVER.md`. The main ones: the skirmish never shows comms lines, banners or camera
+glances (signals unconnected); matches vs an idle player can stall; hold-doctrine flicker; broken
+`export_data.js`; Android emulator in CI; no music; no real-device verification.
 
 ## Session plan (in order) — each prompt also has its own file in `sessions/`
 
-### 0. Merge usage rules (5 min)
-> Merge branch `claude/sleepy-cannon-cns5pq` into main via a PR (token-saver skill, CLAUDE.md usage rules, NEXT_SESSIONS.md). Docs only; no tests.
-
-### 1. Roadmap audit (docs only, cheap)
-> Compare the HANDOVER.md roadmap (items 1–7) and NEXT_SESSIONS.md against the code with `rg` only. Mark each item done / partial / missing with file references. Update NEXT_SESSIONS.md. No code changes, no tests.
+### 1. Skirmish feedback wiring
+> Connect the sim's comms / announce / slowmo / cinematic signals in the skirmish `main.gd`, tuned so they
+> don't spam. See `sessions/01-skirmish-feedback.md`.
 
 ### 2. Music
 > Add a Music bus with menu, battle and capital-arrival tracks plus crossfades. I'll supply tracks or approve sources.
@@ -57,5 +38,5 @@ Play on your phone and PC; note touch feel, audio levels, FPS and bugs. Then a s
 ## Rules for every session
 - Start a new session per item; one PR each; merge before the next.
 - Name the files and the one test suite in the prompt.
-- Use a cheaper model for 0, 1 and 4.
+- Use a cheaper model for 1 and 4.
 - Sprites: Claude writes ChatGPT prompts and never draws them.
