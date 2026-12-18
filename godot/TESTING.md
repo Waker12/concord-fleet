@@ -7,11 +7,9 @@ Output is quiet by default (PASS/FAIL plus diagnostics; full log path printed on
 |---|---|
 | Ship steering, targeting (`ship_control.gd`, `targeting.gd`) | `./godot/dev.sh test shipmove`, `test movement` |
 | Formations, anchors, wings (`battle_fleets.gd`) | `test formation` |
-| Arrivals, warp-out, bridge (`deployment.gd`, `bridge.gd`) | `test deployment` |
-| Campaign AI (`strategic_ai.gd`, `campaign.gd`) | `test strategicai`, `test campaign` |
+| Arrivals, warp-out (`deployment.gd`) | `test deployment` |
 | Sim, weapons, structures | `test combat` |
-| Live campaign / prologue | `test strategic`, `test prologue` |
-| UI | `test bestiary`, `test refit` |
+| UI | `test bestiary` |
 | Before PR | `check`, `qa`, `bench`, `build web` |
 
 New `class_name` scripts need `godot --headless --path godot --import` first.

@@ -1,5 +1,42 @@
 # Concord Fleet
 
+## 18 December 2026 — Campaign leftovers removed from `godot/`
+
+- Follow-up to the archive below; `godot/` now carries only the tug-of-war skirmish.
+- `Sim.campaign` (and `campaign_engagement` / `campaign_blue_points` / `campaign_red_points`) became `Sim.scenario`,
+  the config-driven sandbox the tests build with `Sim.new(diff, captain, {...})`; the config key is `"scenario"`.
+  Scenario structures and flagships use the skirmish slots and positions; `tutorial_aggressive` is now `aggressive`.
+- Removed from `sim.gd` (3045 → 2685 lines): campaign base clusters and `CAMP_SLOTS`, the tutorial slot layout and
+  sensor flag, salvage / loot / black boxes / wrecks, campaign ace rolls, Concordia sector claiming, recruit /
+  defect / refit, director bookkeeping (convoy, rift, Old One, Maw, aces down, `deaths`), the `assist` signal and
+  the pirate / Old One / civilian sim teams (no skirmish path spawned them once `director.gd` was archived).
+- `deployment.gd` (806 → 679 lines): dropped the captain jump, wing reconcile, ledger write-back, `campaign_entry`,
+  `cancel_group`, the director "scripted" and `tutorial_siege` options. `reconcile`, `cancel_tag` and
+  `cancel_unless_local` stay (deployment tests use them).
+- `world.gd` lost the loot, wreck and tutorial-waypoint drawing; the atlas no longer bakes civilian hulls (pirate
+  and Old One hulls stay: the bestiary shows them). `comms.gd` keeps the four line sets the sim emits (`ace`,
+  `ally_ace`, `big_arrive_ally`, `big_arrive_enemy`); `portrait.gd` only blue / red faces.
+- Docs: HANDOVER.md and NEXT_SESSIONS.md rewritten around the skirmish; campaign tasks 3 and 18 removed from
+  `copilot-task.yml`; README, Copilot instructions, agent workflow and docs no longer describe a campaign.
+- Found, not changed: the skirmish `main.gd` never connected `sim.comms`, `announce`, `slowmo`, `cinematic` or
+  `intel`, so the comms box and banners stay silent in a skirmish (listed as the next session).
+- Tests (Windows, Godot 4.7.2): `dev.sh check`; combat, deployment, formation, movement, shipmove, bestiary and
+  audio pass; a headless boot of `scenes/main.tscn` (menu → skirmish → restart → menu) logs no SCRIPT ERROR.
+
+## 18 December 2026 — Solar campaign archived; the game is skirmish only
+
+- Direction change from the user: drop the galaxy map / multi-system war and focus on the tug-of-war skirmish.
+- Moved the campaign layer to `archive/campaign/` (ignored by Godot): starmap, transit, strategic turns and AI,
+  missions, bridge, prologue, SaveManager autoload, battle director, their tests and docs, plus snapshots of the
+  shared files as they were. `engineering.gd` moved to `scripts/game/` (the skirmish captain still uses it).
+- `main.gd` (889 → 262 lines), `menus.gd` and `hud.gd` (2135 → 972 lines) are skirmish only: the start
+  screen leads with "Start skirmish"; refit, fleet, missions, station hub, shop, distress and starmap UI are gone.
+- Fixed a stale-HUD script error on returning to the main menu.
+- Kept for a later cleanup: the sim's config-driven node-battle mode (tests use it as a sandbox), salvage and
+  loot paths, pirate/Old One/civ teams.
+- Tests: check, combat, deployment, formation, movement, shipmove, bestiary and audio pass; CI matrix drops the
+  five archived suites.
+
 ## 5 December 2026 — Phone pixel-ratio cap shipped (#99)
 
 PR #99 is merged to main as daf47b45dda943cb1d9f6c59fdb772859eff0283. Production workflow 47499535200 passed Web export, the QA suites, performance benchmark and GitHub Pages publishing. The cap exposes window.__cfPixelRatioCap for browser-console inspection. The iPhone 15/vivo V27 ratio examples in the PR were simulated user-agent checks; physical-device stability and sharpness still require the phone playtest checklist. This corrects the earlier open-PR status recorded when the checklist was first drafted.

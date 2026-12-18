@@ -89,7 +89,6 @@ func start(s: Sim) -> void:
 	sim.fx.font = font
 	zoom_k = 1.0
 	_on_resize()
-	tutorial_waypoint.clear()
 	cam.position = Vector2(DB.CX, DB.H - _half_view().y)
 	cam_goal = Vector2.INF
 	_clamp()
@@ -152,20 +151,7 @@ func focus(p: Vector2) -> void:
 	cam_goal = p
 	cam_vel = Vector2.ZERO
 
-func focus_brief(p: Vector2, hold := 4.0) -> void:
-	cam_goal = p
-	cam_vel = Vector2.ZERO
-	manual_t = maxf(manual_t, hold)
-
-func set_tutorial_waypoint(p: Vector2, label: String, kind := "relay") -> void:
-	tutorial_waypoint = {"pos": p, "label": label, "kind": kind}
-	focus_brief(p, 4.0)
-
-func clear_tutorial_waypoint() -> void:
-	tutorial_waypoint.clear()
-
 var _last_cine := -99.0
-var tutorial_waypoint: Dictionary = {}
 ## Big moment somewhere on the map: pan there for a few seconds, then go back to following your ship.
 func cine(p: Vector2, hold := 2.6) -> void:
 	if not Settings.cam_pans or time - _last_cine < 8.0:
@@ -836,7 +822,7 @@ func _draw_ground(g: CanvasItem) -> void:
 	if sim == null:
 		return
 	# front line glow
-	if not sim.campaign:
+	if not sim.scenario:
 		g.draw_line(Vector2(40, sim.front), Vector2(DB.W - 40, sim.front), Color(0.94, 0.71, 0.3, 0.14), 1.0)
 	if not sim.place.is_empty():
 		_draw_field(g, "red", 0.05)
@@ -947,20 +933,6 @@ func _draw_field(g: CanvasItem, team: String, a: float, extra: Array = []) -> vo
 func _draw_under(g: CanvasItem) -> void:
 	if sim == null:
 		return
-	# wrecks: dark, slowly fading hulks (pirates salvage them)
-	for w in sim.wrecks:
-		if not _vis(w.pos, 80):
-			continue
-		var fa: float = clampf(w.t / 6.0, 0.0, 1.0)
-		g.draw_set_transform(w.pos, w.rot)
-		if w.get("derelict", false):
-			var pulse: float = 0.55 + 0.25 * sin(time * 2.2)
-			g.draw_circle(Vector2.ZERO, 44.0, Color(0.82, 0.57, 0.28, 0.07 * pulse))
-			g.draw_arc(Vector2.ZERO, 34.0, 0.0, TAU, 48, Color(0.9, 0.68, 0.38, 0.7 * pulse), 1.6)
-			Art.draw(g, w.key, w.s * 0.92, Color(0.42, 0.34, 0.25, 0.92))
-		else:
-			Art.draw(g, w.key, w.s * 0.92, Color(0.32, 0.28, 0.26, 0.85 * fa))
-		g.draw_set_transform(Vector2.ZERO)
 	# assembly holograms of ships in dock bays
 	for st in sim.stations:
 		if st.build < 1 or st.ship == "" or not DB.U.has(st.ship) or not st.d.has("bay") or not _vis(st.pos, 90):
@@ -1043,7 +1015,7 @@ func _draw_ships(g: CanvasItem) -> void:
 			if d.st == "out":
 				g.draw_circle(Vector2(0, 1.6), 1.2, DB.WC.missile)
 		else:
-			Art.draw(g, ("ship:brood:old" if d.team == "old" else "ship:fighter:%s" % d.team), 0.75)
+			Art.draw(g, "ship:fighter:%s" % d.team, 0.75)
 	g.draw_set_transform(Vector2.ZERO)
 
 func _draw_entity_glow(g: CanvasItem, e) -> void:
@@ -1136,41 +1108,9 @@ func _draw_over(g: CanvasItem) -> void:
 	if sim != null:
 		sim.fx.draw_over(g)
 
-## Director visuals: sector hazards, burning capitals, ace tags, arrows to off-screen arrivals.
+## Battle visuals: warp-out ghosts, battle damage, burning capitals, ace tags, arrows to off-screen arrivals.
 func _draw_chaos(g: CanvasItem) -> void:
-	var dr: Director = sim.director
 	var vr := view_rect()
-	if dr != null:
-		match dr.hazard:
-			"nebula":
-				for i in 7:
-					var hp := Vector2(fposmod(i * 211.0 + time * 6.0, DB.W + 300.0) - 150.0, DB.H * (0.1 + i * 0.13))
-					g.draw_texture_rect(Art.dot, Rect2(hp - Vector2(220, 220), Vector2(440, 440)), false, Color(0.55, 0.35, 0.9, 0.1))
-			"gravity":
-				for i in 10:
-					var gy: float = fposmod(i * 190.0 - time * 30.0, DB.H)
-					var gx: float = DB.W - 18.0 + sin(time * 2.0 + i) * 3.0
-					g.draw_polyline(PackedVector2Array([Vector2(gx - 8, gy - 9), Vector2(gx, gy), Vector2(gx - 8, gy + 9)]), Color(0.75, 0.6, 1.0, 0.25), 1.5)
-		if dr.flare_y >= 0.0:
-			var fy: float = dr.flare_y
-			g.draw_rect(Rect2(-300, fy - 40, DB.W + 600, 80), Color(1.0, 0.62, 0.25, 0.12))
-			g.draw_rect(Rect2(-300, fy - 10, DB.W + 600, 20), Color(1.0, 0.8, 0.45, 0.22))
-			g.draw_line(Vector2(-300, fy), Vector2(DB.W + 300, fy), Color(1.0, 0.92, 0.7, 0.55), 2.0)
-		if dr.ion_on > 0.0:
-			g.draw_rect(vr, Color(0.45, 0.5, 1.0, 0.05 + 0.03 * sin(time * 9.0)))
-			for k in 3:
-				if randf() < 0.5:
-					var a := vr.position + Vector2(randf() * vr.size.x, randf() * vr.size.y)
-					var pts := PackedVector2Array([a])
-					for j in 5:
-						a += Vector2(randf_range(-30, 30), randf_range(-30, 30))
-						pts.append(a)
-					g.draw_polyline(pts, Color(0.65, 0.7, 1.0, 0.55), 1.2)
-		for r in dr.rocks:
-			if _vis(r.pos):
-				g.draw_set_transform(r.pos, r.rot)
-				Art.draw(g, "rock:%d" % r.seed, 1.0)
-				g.draw_set_transform(Vector2.ZERO)
 	# jumping out: motion-blur ghosts stretch ahead of the hull as it spools up
 	for u in sim.units:
 		if u.leave_t < 0.0 or not _vis(u.pos, u.length * 3.0):
@@ -1237,19 +1177,6 @@ func _draw_chaos(g: CanvasItem) -> void:
 func _draw_top(g: CanvasItem) -> void:
 	if sim == null:
 		return
-	for l in sim.loot:
-		if not _vis(l.pos):
-			continue
-		var fade: float = clampf((45.0 - l.t) / 6.0, 0.0, 1.0)
-		g.draw_set_transform(l.pos, time * 0.8 + l.amt)
-		if l.kind == "scrap":
-			g.draw_rect(Rect2(-3.6, -3.6, 7.2, 7.2), Color(0.55, 0.6, 0.66, fade))
-			g.draw_rect(Rect2(-3.6, -0.9, 7.2, 1.8), Color(1.0, 0.6, 0.25, fade))
-			g.draw_rect(Rect2(-3.6, -3.6, 7.2, 7.2), Color(0.05, 0.06, 0.08, fade), false, 0.8)
-		else:
-			g.draw_circle(Vector2.ZERO, 7.0, Color(0.43, 1.0, 0.62, 0.15 * fade))
-			g.draw_colored_polygon(PackedVector2Array([Vector2(0, -5), Vector2(4, 0), Vector2(0, 5), Vector2(-4, 0)]), Color(0.43, 1.0, 0.62, fade))
-		g.draw_set_transform(Vector2.ZERO)
 	_draw_chaos(g)
 	var cp: Ent.Unit = sim.captain
 	if cp != null and cp.alive:
@@ -1277,38 +1204,6 @@ func _draw_top(g: CanvasItem) -> void:
 			g.draw_set_transform(hover.pos + Vector2(0, -hover.r - 10).rotated(cam.rotation), _screen_rot())
 			g.draw_string(UI.mono, Vector2(-40, 0), hover.txt, HORIZONTAL_ALIGNMENT_CENTER, 80, 11, Color(hover.col, 0.85))
 			g.draw_set_transform(Vector2.ZERO)
-	if not tutorial_waypoint.is_empty():
-		var wp: Vector2 = tutorial_waypoint.pos
-		var pulse: float = 0.72 + 0.28 * sin(time * 3.2)
-		var relay_mark: bool = tutorial_waypoint.kind == "relay"
-		var beacon_col := Color("#1fd4c8") if relay_mark else Color("#ffc861")
-		if sim.captain != null and sim.captain.alive:
-			g.draw_dashed_line(sim.captain.pos, wp, Color(beacon_col, 0.24), 1.6, 13.0)
-		# When the destination is outside the camera, keep a compass chevron pinned
-		# just inside the screen edge so the objective never disappears from view.
-		var viewport_size := get_viewport_rect().size
-		var screen_target := world_to_screen(wp)
-		var margin := 52.0
-		var inner := Rect2(Vector2(margin, margin), viewport_size - Vector2(margin * 2.0, margin * 2.0))
-		if not inner.has_point(screen_target):
-			var direction := (screen_target - viewport_size * 0.5).normalized()
-			var edge_t := minf((viewport_size.x * 0.5 - margin) / maxf(0.001, absf(direction.x)), (viewport_size.y * 0.5 - margin) / maxf(0.001, absf(direction.y)))
-			var edge_world := screen_to_world(viewport_size * 0.5 + direction * edge_t)
-			g.draw_set_transform(edge_world, direction.angle() + cam.rotation + PI / 2.0)
-			g.draw_colored_polygon(PackedVector2Array([Vector2(0, -13), Vector2(-9, 9), Vector2(0, 5), Vector2(9, 9)]), Color(beacon_col, 0.95))
-			g.draw_set_transform(Vector2.ZERO)
-		if relay_mark and Art.has("st:relay:blue"):
-			g.draw_circle(wp, 58.0 + 8.0 * pulse, Color(beacon_col, 0.10))
-			g.draw_set_transform(wp, time * 0.12)
-			Art.draw(g, "st:relay:blue", 1.65, Color(1, 1, 1, 0.95))
-			g.draw_set_transform(Vector2.ZERO)
-		else:
-			g.draw_circle(wp, 22.0, Color(beacon_col, 0.16))
-		g.draw_arc(wp, 54.0 + 8.0 * pulse, 0.0, TAU, 64, Color(beacon_col, 0.65 * pulse), 2.0, true)
-		g.draw_arc(wp, 70.0 + 12.0 * pulse, time * 0.7, time * 0.7 + PI * 1.55, 48, Color(beacon_col, 0.7), 1.8, true)
-		g.draw_set_transform(wp + Vector2(0, -158).rotated(cam.rotation), _screen_rot())
-		g.draw_string(UI.display_bold, Vector2.ZERO, str(tutorial_waypoint.label), HORIZONTAL_ALIGNMENT_CENTER, 300, 15, Color(beacon_col, 0.98))
-		g.draw_set_transform(Vector2.ZERO)
 	sim.fx.draw_top(g, _screen_rot())
 	for u in sim.units:
 		if u.warp_t > 0.0 or not _vis(u.pos, u.length):

@@ -7,7 +7,7 @@ var checks := 0
 
 func bare(extra := {}) -> Sim:
 	var cfg := {"blue_flag": false, "red_flag": false, "blue": [], "red": [], "lane": DB.H0, "width": DB.W0,
-		"disable_director": true, "eng": {}, "seed": 7}
+		"eng": {}, "seed": 7}
 	cfg.merge(extra, true)
 	return Sim.new("normal", false, cfg)
 

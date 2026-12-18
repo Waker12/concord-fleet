@@ -73,7 +73,7 @@ func _simultaneous() -> void:
 		sim.fleets.fleet_for_tag("blue", 34) != null and sim.fleets.fleet_for_tag("blue", 35) != null
 		and close_a.all(func(u): return u.fleet_id == sim.fleets.fleet_for_tag("blue", 34).id)
 		and close_b.all(func(u): return u.fleet_id == sim.fleets.fleet_for_tag("blue", 35).id))
-	check("simultaneous: separate campaign ids stay separate fleets", sim.fleets.fleet_for_tag("blue", 31) != sim.fleets.fleet_for_tag("blue", 32))
+	check("simultaneous: separate fleet tags stay separate fleets", sim.fleets.fleet_for_tag("blue", 31) != sim.fleets.fleet_for_tag("blue", 32))
 
 func _bounds_and_structures() -> void:
 	var sim := bare({"width": 1800.0, "blue_flag": true, "red_flag": true})
@@ -137,8 +137,8 @@ func _identity_and_damage() -> void:
 	var w: Ent.Unit = us.filter(func(u): return u.ship == "wasp")[0]
 	var vg: Ent.Unit = us.filter(func(u): return u.ship == "vanguard")[0]
 	var fc: Ent.Unit = us.filter(func(u): return u.ship == "falchion")[0]
-	check("identity: every arrival carries its campaign fleet tag", us.all(func(u): return u.fleet_tag == 71))
-	check("identity: campaign damage is applied on arrival", absf((w.maxhp - w.hp) - 20.0) < 1.0, "%.0f/%.0f" % [w.hp, w.maxhp])
+	check("identity: every arrival carries its fleet tag", us.all(func(u): return u.fleet_tag == 71))
+	check("identity: ledger damage is applied on arrival", absf((w.maxhp - w.hp) - 20.0) < 1.0, "%.0f/%.0f" % [w.hp, w.maxhp])
 	check("identity: named vessel and commander persist", vg.vessel_name == "Test Resolve" and fc.ace == "Ace Tester")
 
 func _warp_out() -> void:
@@ -151,7 +151,7 @@ func _warp_out() -> void:
 	run(sim, 12.0)
 	check("warp-out: the hull leaves the arena", not hurt.alive or hurt.leave_t >= 0.0 or not sim.units.has(hurt))
 	var mine: Array = sim.deploy.departed.filter(func(d): return int(d.get("fleet_tag", -1)) == 81)
-	check("warp-out: it is ledgered exactly once with damage and campaign id", mine.size() == 1 and mine[0].id == "vanguard" and absf(float(mine[0].dmg) - Campaign.ship_hp("vanguard") * (1.0 - hurt.hp / hurt.maxhp)) < 2.0,
+	check("warp-out: it is ledgered exactly once with damage and fleet id", mine.size() == 1 and mine[0].id == "vanguard" and absf(float(mine[0].dmg) - (float(DB.U.vanguard.get("hp", 300)) + float(DB.U.vanguard.get("sh", 0))) * (1.0 - hurt.hp / hurt.maxhp)) < 2.0,
 		str(mine))
 	var f: BattleFleets.Fleet = sim.fleets.fleet_for_tag("blue", 81)
 	check("warp-out: the fleet no longer references the departed hull", f != null and not f.members.has(hurt))

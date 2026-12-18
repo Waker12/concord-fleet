@@ -25,7 +25,7 @@ const SPLIT_COOLDOWN_S := 30.0
 class Fleet:
 	var id := 0
 	var team := "blue"
-	var tag := -1                 # campaign fleet id (-1: skirmish / scripted group)
+	var tag := -1                 # fleet id from deploy (-1: skirmish / untagged group)
 	var kind := "line"            # line | captain_wing
 	var parent := -1              # wing of this fleet (-1: not a wing)
 	var members: Array = []
@@ -293,7 +293,7 @@ func update(dt: float) -> void:
 
 func _adopt_orphans() -> void:
 	for u in sim.units:
-		if not u.alive or u.fleet_id >= 0 or u.scripted or u.captain or u.convoy or u.leave_t >= 0.0:
+		if not u.alive or u.fleet_id >= 0 or u.scripted or u.captain or u.leave_t >= 0.0:
 			continue
 		if u.team != "blue" and u.team != "red":
 			continue
@@ -321,7 +321,7 @@ func _prune(f: Fleet) -> void:
 
 func _refresh_hold() -> void:
 	for team in ["blue", "red"]:
-		if bool(sim.cfg.get("tutorial_aggressive", false)):
+		if bool(sim.cfg.get("aggressive", false)):
 			hold[team] = false
 			continue
 		var own: float = sim.power(team)
@@ -401,9 +401,9 @@ func _update_line(f: Fleet, dt: float) -> void:
 	_step_heading(f, dt, face)
 	_assign_goals(f)
 
-## Defender: a campaign garrison on its own ground, or a fleet with nothing worth pursuing, waits at its guard point.
+## Defender: a scenario garrison on its own ground, or a fleet with nothing worth pursuing, waits at its guard point.
 func _defending(f: Fleet) -> bool:
-	if not sim.campaign or bool(sim.cfg.get("tutorial_aggressive", false)):
+	if not sim.scenario or bool(sim.cfg.get("aggressive", false)):
 		return false
 	if sim.structures_left(f.team) <= 0 and not sim.flag[f.team].alive:
 		return false
@@ -420,7 +420,7 @@ func _guard_point(f: Fleet) -> Vector2:
 		sum += sim.flag[f.team].pos
 		n += 1
 	if n == 0:
-		if sim.campaign:
+		if sim.scenario:
 			return Vector2.INF
 		return Vector2(DB.CX, float(DB.LINES[f.team].hold))
 	var centre: Vector2 = sum / float(n)
@@ -535,7 +535,7 @@ func _pick_structure(f: Fleet) -> bool:
 	var sbest: Ent.Body = null
 	var sd := INF
 	for s in sim.stations:
-		if s.alive and sim.hostile(f.team, s.team) and s.team != "civ":
+		if s.alive and sim.hostile(f.team, s.team):
 			var d2: float = f.anchor.distance_to(s.pos)
 			if d2 < sd:
 				sd = d2
@@ -605,7 +605,7 @@ func _maybe_split(f: Fleet) -> void:
 			continue
 		lats.append(rel.dot(right))
 	for s in sim.stations:
-		if s.alive and sim.hostile(f.team, s.team) and s.team != "civ":
+		if s.alive and sim.hostile(f.team, s.team):
 			var rel2: Vector2 = s.pos - f.anchor
 			if rel2.dot(f.heading) > -40.0 and rel2.length() <= reach:
 				lats.append(rel2.dot(right))

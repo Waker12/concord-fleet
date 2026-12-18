@@ -51,28 +51,8 @@ jobs:
             scene: res://tests/deployment_test.tscn
             timeout: 120
             parse_smoke: false
-          - name: Strategic fleet controller
-            scene: res://tests/strategic_ai_test.tscn
-            timeout: 120
-            parse_smoke: false
-          - name: Campaign progression and seeded runs
-            scene: res://tests/campaign_test.tscn
-            timeout: 300
-            parse_smoke: false
-          - name: Live campaign integration and strategic war
-            scene: res://tests/campaign_live_test.tscn
-            timeout: 240
-            parse_smoke: false
-          - name: Complete prologue flow
-            scene: res://tests/prologue_flow_test.tscn
-            timeout: 120
-            parse_smoke: false
           - name: Bestiary UI and roster smoke test
             scene: res://tests/bestiary_ui_smoke.tscn
-            timeout: 120
-            parse_smoke: false
-          - name: Refit UI and equipment smoke test
-            scene: res://tests/refit_ui_smoke.tscn
             timeout: 120
             parse_smoke: false
           - name: Audio voice management regression

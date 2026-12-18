@@ -6,7 +6,7 @@
 3. Treat the user's explicit design decisions in `CLAUDE.md` and current implementation in `HANDOVER.md` as constraints, not suggestions.
 
 ## Project facts
-- Game: Concord Fleet, a landscape 2D space RTS/campaign for mobile and PC.
+- Game: Concord Fleet, a landscape 2D space tug-of-war RTS (skirmish vs the AI) for mobile and PC. The old campaign is archived in `archive/campaign/`; do not re-add it to `godot/`.
 - Engine: Godot 4.7.2; use typed GDScript and the existing project conventions.
 - Main Godot project: `godot/`.
 - The original HTML prototype under `art/` remains the source of truth for ship/game data where documented. Regenerate derived data with `node godot/tools/export_data.js`; do not hand-edit generated JSON.
@@ -15,8 +15,7 @@
 
 ## Non-negotiable gameplay invariants
 - Do not change the ship roster, internal IDs, hull classes/tiers, faction assignments, weapon loadouts, or recruitment rules unless the task explicitly authorizes it.
-- Do not reintroduce random campaign battle starts, timed random waves, or director-forced strategic encounters. Major engagements must emerge from visible strategic fleet movement and encounters on the starmap.
-- Preserve persistent fleet identity, doctrine, objective, origin, movement and battle write-back.
+- Keep the skirmish loop: 20 s rounds where every dock launches together, a planning card before each launch, one global stance, research refits, Warp Relay reinforcements, and the win condition (enemy flagship and every enemy structure destroyed).
 - Preserve the user's established combat style: firm hulls (no knockback/squish), readable restrained effects, slower deliberate projectiles, orange kinetic rounds/tracers, meaningful weapon charge-ups, and distinct experimental specials.
 - Siege ships specialize in attacking buildings and remain vulnerable to ships.
 - Capitals remain rare and consequential. Do not add warning banners or persistent full-health bars.
@@ -27,7 +26,7 @@
 - Never push directly to `main` or the integration branch. Make a focused branch and PR.
 - Keep changes scoped to the assigned task. Do not perform unrelated refactors or mass-format files.
 - Inspect call sites and data contracts before changing shared APIs, resources, save formats, or signals.
-- Prefer deterministic, seeded tests for simulation and campaign logic.
+- Prefer deterministic, seeded tests for simulation logic (`Sim.new(diff, captain, {...})` builds a scenario sandbox).
 - Add a regression test for every bug fix when practical. Never weaken a test or threshold merely to make CI green.
 - Avoid per-frame allocations, repeated scene-tree searches, unbounded node creation, and expensive work in hot update loops. Reuse existing pooling/batching patterns.
 - For mobile/WebGL work, consider fill rate, draw calls, texture memory, shader cost, touch target size, viewport scaling, and browser lifecycle/context loss.
@@ -36,7 +35,7 @@
 ## Required validation
 Use the repository's scripts and the exact Godot version used by CI:
 - `./godot/dev.sh check`
-- The narrowest relevant test, e.g. `./godot/dev.sh test combat`, `campaign`, `strategic`, `prologue`, or `bestiary`
+- The narrowest relevant test, e.g. `./godot/dev.sh test combat`, `deployment`, `formation`, `movement`, `shipmove`, `bestiary` or `audio`
 - `./godot/dev.sh qa` before handoff when feasible
 - `./godot/dev.sh build web` for Web/export changes
 - `./godot/dev.sh bench` for simulation performance changes

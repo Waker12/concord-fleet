@@ -1,8 +1,9 @@
 # Concord Fleet
 
-A landscape 2D space RTS campaign for phone and PC, built in **Godot 4.7.2** (typed GDScript). You captain one
-ship, build a private fleet, escort Concordia construction ships to claim sectors, and fight through a starmap of
-clashes, sieges, war zones, pirates and Old Ones. Ship-to-ship combat is inspired by Battlevoid: Harbinger.
+A landscape 2D space tug-of-war RTS for phone and PC, built in **Godot 4.7.2** (typed GDScript). Place stations,
+pick what each dock builds every round, research refits and call in warp reinforcements while your fleets fight the
+AI's across one lane; destroy the enemy flagship and every enemy structure to win. Ship-to-ship combat is inspired
+by Battlevoid: Harbinger. (The earlier solar campaign is archived in `archive/campaign/`.)
 
 **Play in a browser:** https://waker12.github.io/concord-fleet/ (landscape; tap to start the audio)
 
@@ -25,9 +26,7 @@ See [the agent workflow](.github/AGENT_WORKFLOW.md) and [task template](.github/
 - Use the local developer toolkit (Godot 4.7.2 required):
   - `./godot/dev.sh check` — import resources and catch GDScript parse errors.
   - `./godot/dev.sh test combat` — run only combat regression.
-  - `./godot/dev.sh test campaign` — run campaign progression tests.
-  - `./godot/dev.sh test strategic` — run live campaign and strategic-war tests.
-  - `./godot/dev.sh test prologue` — run the complete prologue flow test.
+  - `./godot/dev.sh test movement|shipmove|formation|deployment` — fleet movement, formations and arrivals.
   - `./godot/dev.sh test bestiary` — run Bestiary UI and roster smoke tests.
   - `./godot/dev.sh test audio` — audio voice limits, priority stealing, coalescing and impact cooldown regression.
   - `./godot/dev.sh test all` — checks plus all seven QA suites.

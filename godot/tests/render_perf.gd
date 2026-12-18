@@ -90,7 +90,7 @@ func _start_profile(index: int) -> void:
 	spark_segment_samples.clear()
 	spark_batch_samples.clear()
 	var profile: Dictionary = PROFILES[index]
-	sim = Sim.new("normal", false, {"disable_director": true, "blue": [], "red": []})
+	sim = Sim.new("normal", false, {"blue": [], "red": []})
 	sim.fx.shake_enabled = false
 	for side_value in ["blue", "red"]:
 		var side := str(side_value)

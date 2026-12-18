@@ -16,12 +16,8 @@ Concord Fleet developer toolkit
 
   ./godot/dev.sh check             Import resources and run script parse smoke test
   ./godot/dev.sh test combat       Combat simulation regression
-  ./godot/dev.sh test campaign    Campaign progression and seeded runs
-  ./godot/dev.sh test strategic    Live campaign integration and strategic war
-  ./godot/dev.sh test movement|shipmove|formation|deployment|strategicai  Fleet/AI/warp suites
-  ./godot/dev.sh test prologue     Complete prologue flow
+  ./godot/dev.sh test movement|shipmove|formation|deployment  Fleet/AI/warp suites
   ./godot/dev.sh test bestiary     Bestiary UI and roster smoke test
-  ./godot/dev.sh test refit        Refit UI and equipment smoke test
   ./godot/dev.sh test audio        Audio voice budget and priority regression
   ./godot/dev.sh test all          Run all QA suites
   ./godot/dev.sh bench              Run controlled headless simulation performance benchmarks
@@ -87,18 +83,13 @@ run_suite() {
   local suite="$1" scene label seconds
   case "$suite" in
     combat) scene="sim_test.tscn"; label="Combat simulation regression"; seconds=600 ;;
-    campaign) scene="campaign_test.tscn"; label="Campaign progression and seeded runs"; seconds=300 ;;
-    strategic) scene="campaign_live_test.tscn"; label="Live campaign integration and strategic war"; seconds=240 ;;
     movement) scene="movement_trace_test.tscn"; label="Frame-by-frame ship movement regression"; seconds=120 ;;
     shipmove) scene="fleet_movement_test.tscn"; label="Ship controller: class handling, separation, siege"; seconds=120 ;;
     formation) scene="fleet_formation_test.tscn"; label="Battle fleet formations, anchors and wings"; seconds=120 ;;
     deployment) scene="deployment_test.tscn"; label="Deployment: reservations, arrivals, warp-out ledger"; seconds=120 ;;
-    strategicai) scene="strategic_ai_test.tscn"; label="Strategic fleet controller"; seconds=120 ;;
-    prologue) scene="prologue_flow_test.tscn"; label="Complete prologue flow"; seconds=120 ;;
     bestiary) scene="bestiary_ui_smoke.tscn"; label="Bestiary UI and roster smoke test"; seconds=120 ;;
-    refit) scene="refit_ui_smoke.tscn"; label="Refit UI and equipment smoke test"; seconds=120 ;;
     audio) scene="audio_voice_test.tscn"; label="Audio voice management regression"; seconds=120 ;;
-    *) die "Unknown test suite '$suite'. Choose combat, movement, shipmove, formation, deployment, strategicai, campaign, strategic, prologue, bestiary, refit, audio or all." ;;
+    *) die "Unknown test suite '$suite'. Choose combat, movement, shipmove, formation, deployment, bestiary, audio or all." ;;
   esac
   run_logged "$label" "$seconds" "$GODOT_BIN" --headless --path "$ROOT" "res://tests/$scene"
 }
@@ -123,7 +114,7 @@ case "$command" in
     [[ -n "$suite" ]] || die "Specify a test suite. Run ./godot/dev.sh help."
     if [[ "$suite" == "all" ]]; then
       check
-      test_suites combat movement shipmove formation deployment strategicai campaign strategic prologue bestiary refit audio
+      test_suites combat movement shipmove formation deployment bestiary audio
     else
       run_suite "$suite"
     fi
@@ -140,7 +131,7 @@ case "$command" in
     ;;
   qa)
     check
-    test_suites combat movement shipmove formation deployment strategicai campaign strategic prologue bestiary refit audio
+    test_suites combat movement shipmove formation deployment bestiary audio
     echo
     echo "ALL CONCORD FLEET QA CHECKS PASSED"
     ;;

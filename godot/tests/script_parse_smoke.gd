@@ -6,7 +6,8 @@ func _initialize() -> void:
 		"res://scripts/game/sim.gd",
 		"res://scripts/core/battle_performance.gd",
 		"res://scripts/ui/hud.gd",
-		"res://scripts/campaign/prologue.gd",
+		"res://scripts/ui/menus.gd",
+		"res://scripts/game/world.gd",
 		"res://scripts/main.gd",
 		"res://tests/render_perf.gd",
 		"res://tests/audio_voice_test.gd"

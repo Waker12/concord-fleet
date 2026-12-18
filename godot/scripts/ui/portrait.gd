@@ -1,15 +1,13 @@
 class_name Portrait
 extends RefCounted
 ## Comms portraits: a small pixel-art face per speaker, generated from their name so every officer, pilot and
-## commander keeps the same face all campaign. Drop a PNG in user://portraits/<name>.png (lowercase, spaces as _)
+## commander keeps the same face every time. Drop a PNG in user://portraits/<name>.png (lowercase, spaces as _)
 ## to use your own art for a character instead.
 
 const SKIN := [Color("#f1c9a5"), Color("#e0ac80"), Color("#c68c5c"), Color("#a26a42"), Color("#7a4a2c"), Color("#5a3520")]
 const HAIR := [Color("#1c1a1a"), Color("#3b2a1e"), Color("#6b4a2a"), Color("#a87a3c"), Color("#d8c08a"), Color("#9a9aa2"), Color("#7a2a22")]
-const UNIFORM := {"blue": Color("#24507e"), "red": Color("#6e2228"), "pirate": Color("#4e4a26"), "home": Color("#1f5c58"),
-	"command": Color("#1f5c58"), "civ": Color("#6a6044")}
-const BG := {"blue": Color("#0c1a2a"), "red": Color("#220c0e"), "pirate": Color("#1a1a0c"), "home": Color("#0a1e1e"),
-	"command": Color("#0a1e1e"), "civ": Color("#1e1a10"), "old": Color("#140a1c")}
+const UNIFORM := {"blue": Color("#24507e"), "red": Color("#6e2228")}
+const BG := {"blue": Color("#0c1a2a"), "red": Color("#220c0e")}
 
 static var _cache := {}
 
@@ -19,7 +17,7 @@ static func face(key: String, side: String) -> Texture2D:
 		return _cache[k]
 	var tex: Texture2D = _custom(key)
 	if tex == null:
-		tex = ImageTexture.create_from_image(_old_eye() if side == "old" else _draw(key, side))
+		tex = ImageTexture.create_from_image(_draw(key, side))
 	_cache[k] = tex
 	return tex
 
@@ -54,8 +52,6 @@ static func _draw(key: String, side: String) -> Image:
 	if officer:
 		_rect(img, 5, 26, 4, 2, Color("#d8b44a"))    # rank boards
 		_rect(img, 23, 26, 4, 2, Color("#d8b44a"))
-	if side == "pirate":
-		_rect(img, 8, 27, 16, 1, Color("#8a7a3a"))   # bandolier
 	# neck and head
 	_rect(img, 13, 21, 6, 4, skin.darkened(0.15))
 	var hw: int = 5 + r.randi() % 2
@@ -76,9 +72,6 @@ static func _draw(key: String, side: String) -> Image:
 	_rect(img, 14, 18, 4 + (1 if side == "red" else 0), 1, skin.darkened(0.35))
 	if r.randf() < 0.25:
 		_rect(img, 19, 14, 1, 4, skin.darkened(0.3))   # scar
-	if side == "pirate" and r.randf() < 0.5:
-		_rect(img, 11, 12, 4, 3, Color("#141414"))     # eyepatch
-		_rect(img, 10, 11, 12, 1, Color("#141414"))
 	# hair or helmet
 	if pilot:
 		var hc: Color = uni.darkened(0.1)
@@ -106,17 +99,4 @@ static func _draw(key: String, side: String) -> Image:
 	# frame
 	_rect(img, 0, 0, 32, 1, uni.lightened(0.3))
 	_rect(img, 0, 31, 32, 1, uni.darkened(0.3))
-	return img
-
-## Old Ones have no face: a single vast eye in the static.
-static func _old_eye() -> Image:
-	var img := Image.create(32, 32, false, Image.FORMAT_RGBA8)
-	img.fill(Color("#140a1c"))
-	for y in 32:
-		for x in 32:
-			var d := Vector2(x - 15.5, (y - 15.5) * 1.7).length()
-			if d < 11.0:
-				img.set_pixel(x, y, Color("#d070ff").lerp(Color("#3a0a4a"), d / 11.0))
-			if d < 3.5:
-				img.set_pixel(x, y, Color("#0a0008"))
 	return img

@@ -6,7 +6,6 @@ on:
     paths:
       - "godot/scripts/main.gd"
       - "godot/scripts/game/sim.gd"
-      - "godot/scripts/campaign/prologue.gd"
       - "godot/scripts/ui/**"
       - "godot/scripts/art/**"
       - "godot/scripts/core/db.gd"

@@ -3,17 +3,10 @@ extends Control
 ## Overlay screens: loading, start, pause, settings and game over.
 
 signal start_game(difficulty: String)
-signal start_campaign
-signal skip_tutorial
 signal resume
 signal restart
 signal to_menu
 signal open_bestiary
-signal continue_campaign
-signal save_slot(slot: String)
-signal load_slot(slot: String)
-signal save_checkpoint
-signal load_checkpoint(index: int)
 
 var panel: PanelContainer
 var box: VBoxContainer
@@ -76,20 +69,19 @@ func show_loading() -> void:
 	_clear()
 	_title("CONCORD FLEET", "Assembling fleet")
 	_text("Baking hulls, turrets and the battlefield…")
-
 func show_start() -> void:
 	_screen = "start"
 	_clear()
 	$Dim.color = Color(0.016, 0.024, 0.043, 0.45)
 	panel.add_theme_stylebox_override("panel", UI.box(Color(0.02, 0.03, 0.05, 0.72), Color(UI.ACCENT, 0.35), 18))
-	box.add_child(UI.label("A SOLAR CAMPAIGN", 11, UI.ACCENT, UI.mono))
+	box.add_child(UI.label("SPACE TUG-OF-WAR", 11, UI.ACCENT, UI.mono))
 	box.add_child(UI.label("Concord Fleet", 44, UI.FG, UI.display_bold))
-	_text("Captain one ship. Lead your fleet from Earth to the edge of the solar system.", 14, UI.MUTED)
+	_text("Build stations that launch fleets down the lane. Push the front, break their flagship and every structure.", 14, UI.MUTED)
 	# how it plays, at a glance
 	var tips := UI.vbox(6)
-	for t in [["ship", Color("#ffc861"), "Click to fly; click enemies to attack, allies to recruit"],
-			["build", UI.BLUE_L, "Escort Concordias to claim sectors as Citadels"],
-			["fleet", Color("#ffe27a"), "Warp ships into your formation; take missions for rewards"]]:
+	for t in [["build", UI.BLUE_L, "Build docks and yards: they keep launching ships"],
+			["research", UI.SHIELD, "Research upgrades that change your hulls"],
+			["warp", Color("#8fb8ff"), "Warp squads straight to the front from your relays"]]:
 		var h := UI.hbox(10)
 		h.add_child(Glyph.make(t[0], t[1], 22))
 		h.add_child(UI.label(t[2], 13, UI.FG))
@@ -113,21 +105,11 @@ func show_start() -> void:
 		b.button_pressed = Settings.difficulty == d[0]
 		row.add_child(b)
 	box.add_child(row)
-	if SaveManager.has_autosave():
-		var cont := UI.accent_button("Continue campaign", func(): continue_campaign.emit())
-		cont.custom_minimum_size.y = 48
-		box.add_child(cont)
-	var camp_b = UI.accent_button("Begin story prologue", func(): start_campaign.emit())
-	camp_b.custom_minimum_size.y = 56
-	camp_b.add_theme_font_size_override("font_size", 20)
-	box.add_child(camp_b)
-	var skip_b = UI.button("Skip tutorial · start standard campaign", func(): skip_tutorial.emit(), 42)
-	skip_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	box.add_child(skip_b)
+	var go = UI.accent_button("Start skirmish", func(): start_game.emit(Settings.difficulty))
+	go.custom_minimum_size.y = 56
+	go.add_theme_font_size_override("font_size", 20)
+	box.add_child(go)
 	var row2 = UI.hbox(8)
-	var go = UI.button("Skirmish", func(): start_game.emit(Settings.difficulty))
-	go.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row2.add_child(go)
 	var s2 = UI.button("Settings", func(): show_settings("start"))
 	s2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row2.add_child(s2)
@@ -139,27 +121,15 @@ func show_start() -> void:
 		q.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row2.add_child(q)
 	box.add_child(row2)
-	camp_b.grab_focus.call_deferred()
+	go.grab_focus.call_deferred()
 
-func show_pause(info: String, tutorial_active := false, campaign_active := false) -> void:
+func show_pause(info: String) -> void:
 	_screen = "pause"
 	_clear()
 	_title("BATTLE PAUSED", "Paused")
 	_text(info)
 	var r = UI.accent_button("Resume", func(): resume.emit())
 	box.add_child(r)
-	if campaign_active:
-		var saves := UI.hbox(6)
-		for spec in [["Save", func(): show_save_load("save")], ["Load", func(): show_save_load("load")],
-				["Checkpoint", func(): save_checkpoint.emit()]]:
-			var b := UI.button(spec[0], spec[1])
-			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			saves.add_child(b)
-		box.add_child(saves)
-		box.add_child(UI.button("Restore checkpoint", func(): show_checkpoint_load()))
-	if tutorial_active:
-		var skip = UI.button("Skip tutorial · start standard campaign", func(): skip_tutorial.emit(), 42)
-		box.add_child(skip)
 	var codex = UI.button("Ship bestiary", func(): open_bestiary.emit(), 42)
 	box.add_child(codex)
 	var row = UI.hbox(8)
@@ -169,56 +139,6 @@ func show_pause(info: String, tutorial_active := false, campaign_active := false
 		row.add_child(b)
 	box.add_child(row)
 	r.grab_focus.call_deferred()
-
-func show_save_load(mode: String) -> void:
-	var saving := mode == "save"
-	_screen = "save_load"
-	_clear()
-	_title("CAMPAIGN DATA", "Save campaign" if saving else "Load campaign")
-	_text("Three manual slots are kept separately from automatic checkpoints.")
-	var slots := SaveManager.MANUAL_SLOTS.duplicate()
-	if not saving:
-		slots.push_front("autosave")
-	for slot in slots:
-		var info: Dictionary = SaveManager.slot_info(slot)
-		var row := UI.hbox(8)
-		var detail := UI.vbox(2)
-		detail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var label := "AUTOSAVE" if slot == "autosave" else "SLOT %d" % (SaveManager.MANUAL_SLOTS.find(slot) + 1)
-		detail.add_child(UI.label("%s · %s" % [label, str(info.label)], 13, UI.FG))
-		if info.exists:
-			detail.add_child(UI.label(str(info.detail), 10, UI.MUTED))
-		row.add_child(detail)
-		var action := UI.button("Save" if saving else "Load", func():
-			if saving:
-				save_slot.emit(slot)
-			else:
-				load_slot.emit(slot))
-		action.disabled = not saving and not info.exists
-		row.add_child(action)
-		box.add_child(row)
-	box.add_child(UI.button("Back", func(): show_pause("Campaign paused", false, true)))
-
-func show_checkpoint_load() -> void:
-	_screen = "checkpoints"
-	_clear()
-	_title("RECOVERY", "Restore checkpoint")
-	_text("Automatic checkpoints are created on sector arrival and after each strategic turn.")
-	for i in SaveManager.CHECKPOINT_SLOTS.size():
-		var slot: String = SaveManager.CHECKPOINT_SLOTS[i]
-		var info: Dictionary = SaveManager.slot_info(slot)
-		var row := UI.hbox(8)
-		var detail := UI.vbox(2)
-		detail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		detail.add_child(UI.label("CHECKPOINT %d · %s" % [i + 1, str(info.label)], 13, UI.FG))
-		if info.exists:
-			detail.add_child(UI.label(str(info.detail), 10, UI.MUTED))
-		row.add_child(detail)
-		var restore := UI.button("Restore", func(): load_checkpoint.emit(i))
-		restore.disabled = not info.exists
-		row.add_child(restore)
-		box.add_child(row)
-	box.add_child(UI.button("Back", func(): show_pause("Campaign paused", false, true)))
 
 func show_over(win: bool, info: String) -> void:
 	_screen = "over"
