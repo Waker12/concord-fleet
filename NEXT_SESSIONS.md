@@ -54,6 +54,25 @@ Play on your phone and PC; note touch feel, audio levels, FPS and bugs. Then a s
 ### 4. Release pass
 > Full QA, bench, Web, Android and Windows exports; update DEVELOPMENT_HISTORY.md and HANDOVER.md; tag a release.
 
+## Roguelite run layer (design: `docs/RUN_DESIGN.md`, 2026-12-18)
+A new **Run** mode: Slay-the-Spire-style star map, Concordia-only battle starts, Prospector mining economy
+(cheap home fields, rich contested mid-lane fields), salvage shop, roster cap 6, per-hull specializations,
+doctrines, meta unlocks and Alert Levels. Campaign and prologue are untouched. One milestone per session;
+each prompt is in `sessions/1x-run-*.md`.
+
+| # | Session file | Milestone | Suite |
+|---|---|---|---|
+| R1 | `sessions/10-run-r1-mining-economy.md` | Concordia-only start, Prospector cost/cap, fields, miner threat | `test combat` + new `mining_test` |
+| R2 | `sessions/11-run-r2-ai-opening.md` | AI spends credits; Greed / Standard / Raid / Punish openings | `test combat` + `mining_test` |
+| R3 | `sessions/12-run-r3-run-map.md` | Run map generator, RunState, Run menu entry | new `run_map_test` |
+| R4 | `sessions/13-run-r4-node-configs.md` | Elite/Boss/modifier battle configs, results to RunState | `test combat`, `test strategic` |
+| R5 | `sessions/14-run-r5-shop-builds.md` | Drydock shop, roster, specializations, doctrines | `test refit`, `test bestiary`, new `run_shop_test` |
+| R6 | `sessions/15-run-r6-meta-saves.md` | Run/meta saves, Command Archive, Alert Levels | `test campaign`, new `run_save_test` |
+| R7 | `sessions/16-run-r7-balance.md` | Balance batch | AI-vs-AI headless batch |
+
+Open questions before R1 (answer in the PR): concede rule, floors per act (7 or 5), and whether plain
+Skirmish adopts the Concordia-only opening.
+
 ## Rules for every session
 - Start a new session per item; one PR each; merge before the next.
 - Name the files and the one test suite in the prompt.
